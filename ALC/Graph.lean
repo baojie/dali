@@ -1,0 +1,213 @@
+import ALC.KB
+
+/-!
+# Finite graph models and certificate checking (v0.2)
+
+With general TBoxes, models are in general no longer finite trees: "Person ⊑ ∃hasParent.Person"
+has only infinite tree models, and blocking is needed to fold such a tree into a finite graph with
+cycles. `Graph` is such a finite graph: nodes 0…n-1, each node labeled with atomic concepts and
+each edge with a role name.
+
+`Graph.interp R g` is the interpretation it induces, with domain `Fin n`. Role s connects i and j
+iff there is an edge from i to j whose role r satisfies r ⊑* s, so the role hierarchy holds
+automatically.
+
+`holds` evaluates concepts on the graph, and `holds_iff` proves that this agrees with Tarskian
+semantics. `check` evaluates every axiom of the KB at every node, and `check_sound` proves that if
+the check passes, the graph is a model of the KB. This is how counter-models produced by the
+reasoner are verified. The model-building part of the reasoner need not be proved correct: if it
+builds a wrong model, the check fails and the reasoner honestly answers "unknown".
+-/
+
+namespace ALC
+open Concept
+
+structure Graph where
+  labels : Array (List String)
+  edges : List (Nat × Role × Nat)
+  /-- The node denoted by nominal a (v0.5); nominals not listed denote node 0 -/
+  noms : List (String × Nat) := []
+  deriving Repr, Inhabited
+
+namespace Graph
+
+abbrev n (g : Graph) : Nat := g.labels.size
+
+/-- The atomic concepts at node i -/
+def lab (g : Graph) (i : Nat) : List String := g.labels.getD i []
+
+/-- The node denoted by nominal a -/
+def nomOf (g : Graph) (a : String) : Nat := (g.noms.lookup a).getD 0
+
+/-- Nodes i and j are related by s: there is an edge i —r→ j with r(x, y) implying s(x, y),
+or an edge j —r→ i with r(x, y) implying s(y, x) (inverse roles, v0.3) -/
+def roleB (R : RBox) (g : Graph) (s : Role) (i j : Nat) : Bool :=
+  g.edges.any (fun e => e.1 == i && e.2.2 == j && (upF R e.2.1).contains s) ||
+  g.edges.any (fun e => e.1 == j && e.2.2 == i && (upB R e.2.1).contains s)
+
+def interp (R : RBox) (g : Graph) : Interp where
+  Δ := Fin g.n
+  conc a i := a ∈ g.lab i.val
+  role s i j := g.roleB R s i.val j.val = true
+  nm a i := i.val = g.nomOf a
+
+/-- Evaluate the truth value of a concept at node i of the graph -/
+def holds (R : RBox) (g : Graph) : Concept → Nat → Bool
+  | .top, _ => true
+  | .bot, _ => false
+  | .atom a, i => (g.lab i).contains a
+  | .neg c, i => !holds R g c i
+  | .and c d, i => holds R g c i && holds R g d i
+  | .or c d, i => holds R g c i || holds R g d i
+  | .ex r c, i => (List.range g.n).any fun j => g.roleB R r i j && holds R g c j
+  | .all r c, i => (List.range g.n).all fun j => !g.roleB R r i j || holds R g c j
+  | .atLeast n r c, i => n ≤ ((List.finRange g.n).filter fun j => g.roleB R r i j.val && holds R g c j.val).length
+  | .atMost n r c, i => ((List.finRange g.n).filter fun j => g.roleB R r i j.val && holds R g c j.val).length ≤ n
+  | .nom a, i => i == g.nomOf a
+
+/-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics -/
+theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
+    ∀ i : Fin g.n, holds R g c i.val = true ↔ c.sem (interp R g) i := by
+  induction c with
+  | top => intro i; simp [holds, sem]
+  | bot => intro i; simp [holds, sem]
+  | atom a => intro i; simp [holds, sem, interp]
+  | neg c ih => intro i; simp [holds, sem, ← ih]
+  | and c d ihc ihd => intro i; simp [holds, sem, ihc, ihd]
+  | or c d ihc ihd => intro i; simp [holds, sem, ihc, ihd]
+  | ex r c ih =>
+    intro i
+    simp only [holds, sem, List.any_eq_true, List.mem_range, Bool.and_eq_true]
+    constructor
+    · rintro ⟨j, hj, hr, hc⟩
+      exact ⟨⟨j, hj⟩, hr, (ih ⟨j, hj⟩).1 hc⟩
+    · rintro ⟨j, hr, hc⟩
+      exact ⟨j.val, j.isLt, hr, (ih j).2 hc⟩
+  | all r c ih =>
+    intro i
+    simp only [holds, sem, List.all_eq_true, List.mem_range, Bool.or_eq_true, Bool.not_eq_true']
+    constructor
+    · intro h j hr
+      rcases h j.val j.isLt with h | h
+      · exact absurd hr (by simp [interp, h])
+      · exact (ih j).1 h
+    · intro h j hj
+      by_cases hr : g.roleB R r i.val j = true
+      · exact .inr ((ih ⟨j, hj⟩).2 (h ⟨j, hj⟩ hr))
+      · exact .inl (by simpa using hr)
+  | nom a => intro i; simp [holds, sem, interp]
+  | atLeast n r c ih =>
+    intro i
+    simp only [holds, sem, decide_eq_true_eq]
+    constructor
+    · intro h
+      refine ⟨_, (List.nodup_finRange _).sublist List.filter_sublist, h, fun y hy => ?_⟩
+      have hy' := Bool.and_eq_true_iff.1 (List.mem_filter.1 hy).2
+      exact ⟨hy'.1, (ih y).1 hy'.2⟩
+    · rintro ⟨l, hn, hl, hs⟩
+      refine Nat.le_trans hl (List.Nodup.length_le_of_subset hn fun y hy => ?_)
+      exact List.mem_filter.2 ⟨List.mem_finRange y, Bool.and_eq_true_iff.2 ⟨(hs y hy).1, (ih y).2 (hs y hy).2⟩⟩
+  | atMost n r c ih =>
+    intro i
+    simp only [holds, sem, decide_eq_true_eq]
+    constructor
+    · intro h l hn hs
+      refine Nat.le_trans (List.Nodup.length_le_of_subset hn fun y hy => ?_) h
+      exact List.mem_filter.2 ⟨List.mem_finRange y, Bool.and_eq_true_iff.2 ⟨(hs y hy).1, (ih y).2 (hs y hy).2⟩⟩
+    · intro h
+      refine h _ ((List.nodup_finRange _).sublist List.filter_sublist) fun y hy => ?_
+      have hy' := Bool.and_eq_true_iff.1 (List.mem_filter.1 hy).2
+      exact ⟨hy'.1, (ih y).1 hy'.2⟩
+
+/-! ## Checking whether a graph is a model of a KB -/
+
+def nodes (g : Graph) : List Nat := List.range g.n
+
+def checkDefs (R : RBox) (g : Graph) (defs : List (String × Concept)) : Bool :=
+  g.nodes.all fun i => defs.all fun p => holds R g (.atom p.1) i == holds R g p.2 i
+
+def checkGCIs (R : RBox) (g : Graph) (gcis : List (Concept × Concept)) : Bool :=
+  g.nodes.all fun i => gcis.all fun p => !holds R g p.1 i || holds R g p.2 i
+
+def checkIncl (R : RBox) (g : Graph) : Bool :=
+  R.incl.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+    !g.roleB R p.1 i j || g.roleB R p.2 i j
+
+def checkTrans (R : RBox) (g : Graph) : Bool :=
+  R.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
+    !g.roleB R t i j || g.nodes.all fun k => !g.roleB R t j k || g.roleB R t i k
+
+def checkInv (R : RBox) (g : Graph) : Bool :=
+  R.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+    g.roleB R p.1 i j == g.roleB R p.2 j i
+
+/-- The node denoted by every nominal lies in the graph -/
+def checkNoms (g : Graph) : Bool := 0 < g.n && g.noms.all (·.2 < g.n)
+
+/-- Graph g is a model of KB K -/
+def check (K : KB) (g : Graph) : Bool :=
+  checkDefs K.rbox g K.defs && checkGCIs K.rbox g K.gcis &&
+  checkIncl K.rbox g && checkTrans K.rbox g && checkInv K.rbox g && checkNoms g
+
+theorem nomOf_lt {g : Graph} (h : checkNoms g = true) (a : String) : g.nomOf a < g.n := by
+  simp only [checkNoms, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  unfold nomOf
+  cases hl : g.noms.lookup a with
+  | none => simpa using h.1
+  | some v =>
+    simp only [Option.getD_some]
+    have hm : (a, v) ∈ g.noms := by
+      obtain ⟨l₁, l₂, he, _⟩ := List.lookup_eq_some_iff.1 hl
+      rw [he]; simp
+    exact h.2 _ hm
+
+theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (interp K.rbox g) := by
+  simp only [check, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩, hn⟩ := h
+  simp only [checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, nodes, List.all_eq_true,
+    List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hd hg hi ht hv
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_⟩, ?_⟩
+  · intro p hp x
+    have := hd x.val x.isLt p hp
+    have h1 := holds_iff K.rbox g (.atom p.1) x
+    have h2 := holds_iff K.rbox g p.2 x
+    rw [this] at h1
+    exact h1.symm.trans h2
+  · intro p hp x hx
+    rcases hg x.val x.isLt p hp with h | h
+    · exact absurd ((holds_iff _ _ _ x).2 hx) (by simp [h])
+    · exact (holds_iff _ _ _ x).1 h
+  · intro p hp x y hxy
+    rcases hi p hp x.val x.isLt y.val y.isLt with h | h
+    · exact absurd hxy (by simp [interp, h])
+    · exact h
+  · intro t ht' x y z hxy hyz
+    rcases ht t ht' x.val x.isLt y.val y.isLt with h | h
+    · exact absurd hxy (by simp [interp, h])
+    · rcases h z.val z.isLt with h | h
+      · exact absurd hyz (by simp [interp, h])
+      · exact h
+  · intro p hp x y
+    have := hv p hp x.val x.isLt y.val y.isLt
+    simp only [interp]
+    rw [this]
+  · intro a
+    refine ⟨⟨g.nomOf a, nomOf_lt hn a⟩, rfl, fun y hy => Fin.ext hy⟩
+
+end Graph
+
+end ALC
+
+namespace ALC.Graph
+
+/-- Pretty-printing: one node per line, showing the atomic concepts it belongs to and the nodes it links to -/
+def render (g : Graph) (indent : String := "    ") : List String :=
+  (List.range g.n).map fun i =>
+    let ls := g.lab i
+    let ns := (g.noms.filter (·.2 == i)).map fun p => "{" ++ p.1 ++ "}"
+    let ls := ns ++ ls
+    let atoms := if ls.isEmpty then "(nothing)" else ", ".intercalate ls
+    let out := (g.edges.filter (·.1 == i)).reverse.map fun (_, r, j) => s!"—{r}→ x{j}"
+    indent ++ s!"x{i} : {atoms}" ++ (if out.isEmpty then "" else "    " ++ "  ".intercalate out)
+
+end ALC.Graph

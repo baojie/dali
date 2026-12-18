@@ -1,0 +1,241 @@
+import ALC
+open ALC
+
+/-! Randomized tests: random concepts and random knowledge bases from a linear congruential generator -/
+
+structure Rng where s : Nat
+
+def Rng.next (g : Rng) (m : Nat) : Nat × Rng :=
+  let s := (g.s * 6364136223846793005 + 1442695040888963407) % 2^64
+  ((s / 65536) % m, ⟨s⟩)
+
+def atoms : List String := ["A", "B", "C"]
+def roles : List String := ["r", "s", "r⁻", "s⁻"]
+
+def randConceptN (nr : Nat) : Nat → Rng → Concept × Rng
+  | 0, g =>
+    let (k, g) := g.next 4
+    let (a, g) := g.next 3
+    (match k with | 0 => .neg (.atom atoms[a]!) | _ => .atom atoms[a]!, g)
+  | d+1, g =>
+    let (k, g) := g.next 7
+    match k with
+    | 0 => let (c, g) := randConceptN nr d g; (.neg c, g)
+    | 1 | 2 => let (c, g) := randConceptN nr d g; let (e, g) := randConceptN nr d g; (.and c e, g)
+    | 3 => let (c, g) := randConceptN nr d g; let (e, g) := randConceptN nr d g; (.or c e, g)
+    | 4 | 5 =>
+      let (r, g) := g.next nr; let (c, g) := randConceptN nr d g; (.ex roles[r]! c, g)
+    | _ => let (r, g) := g.next nr; let (c, g) := randConceptN nr d g; (.all roles[r]! c, g)
+
+def randConcept := randConceptN 2
+
+def randKB (g : Rng) : KB × Rng :=
+  let (c1, g) := randConcept 1 g
+  let (d1, g) := randConcept 2 g
+  let (a, g) := g.next 3
+  let (d2, g) := randConcept 2 g
+  let (h, g) := g.next 2
+  let (t, g) := g.next 2
+  ({ gcis := [(c1, d1), (.atom atoms[a]!, d2)],
+     rbox := { incl := if h == 0 then [("r", "s")] else [],
+               trans := if t == 0 then ["s"] else [] } }, g)
+
+/-- Random knowledge base with inverse roles: r⁻ and s⁻ are the inverses of r and s; r ⊑ s and
+Trans(s) are added at random -/
+def randKBI (g : Rng) : KB × Rng :=
+  let (c1, g) := randConceptN 4 1 g
+  let (d1, g) := randConceptN 4 2 g
+  let (a, g) := g.next 3
+  let (d2, g) := randConceptN 4 2 g
+  let (h, g) := g.next 2
+  let (t, g) := g.next 2
+  ({ gcis := [(c1, d1), (.atom atoms[a]!, d2)],
+     rbox := { incl := if h == 0 then [("r", "s")] else [],
+               trans := if t == 0 then ["s"] else [],
+               inv := [("r", "r⁻"), ("s", "s⁻")] } }, g)
+
+/-- On simple roles (r, r⁻: no transitive subroles), rewrite ∃r.C as ≥1 r.C and ∀r.C as ≤0 r.¬C;
+the semantics is unchanged. SHIQ allows number restrictions only on simple roles; s may be
+transitive, so it is left alone. -/
+def toQ : Concept → Concept
+  | .neg c => .neg (toQ c)
+  | .and c d => .and (toQ c) (toQ d)
+  | .or c d => .or (toQ c) (toQ d)
+  | .ex r c => if r.startsWith "r" then .atLeast 1 r (toQ c) else .ex r (toQ c)
+  | .all r c => if r.startsWith "r" then .atMost 0 r (.neg (toQ c)) else .all r (toQ c)
+  | .atLeast n r c => .atLeast n r (toQ c)
+  | .atMost n r c => .atMost n r (toQ c)
+  | c => c
+
+def kbToQ (K : KB) : KB := { K with gcis := K.gcis.map fun (c, d) => (toQ c, toQ d) }
+
+/-- Random concept with number restrictions: n in ≥n and ≤n ranges over 0, 1, 2, used only on the
+simple roles r and r⁻ -/
+def randConceptQ : Nat → Rng → Concept × Rng
+  | 0, g => randConceptN 4 0 g
+  | d+1, g =>
+    let (k, g) := g.next 9
+    match k with
+    | 7 =>
+      let (n, g) := g.next 3; let (r, g) := g.next 2; let (c, g) := randConceptQ d g
+      (.atLeast (n+1) (["r", "r⁻"])[r]! c, g)
+    | 8 =>
+      let (n, g) := g.next 2; let (r, g) := g.next 2; let (c, g) := randConceptQ d g
+      (.atMost n (["r", "r⁻"])[r]! c, g)
+    | 0 => let (c, g) := randConceptQ d g; (.neg c, g)
+    | 1 | 2 => let (c, g) := randConceptQ d g; let (e, g) := randConceptQ d g; (.and c e, g)
+    | 3 => let (c, g) := randConceptQ d g; let (e, g) := randConceptQ d g; (.or c e, g)
+    | 4 | 5 => let (r, g) := g.next 4; let (c, g) := randConceptQ d g; (.ex roles[r]! c, g)
+    | _ => let (r, g) := g.next 4; let (c, g) := randConceptQ d g; (.all roles[r]! c, g)
+
+/-- Random knowledge base with number restrictions: randomly adds one axiom A ⊑ ≤1 r.⊤ or
+A ⊑ ≤1 r⁻.⊤ -/
+def randKBQ (g : Rng) : KB × Rng :=
+  let (K, g) := randKBI g
+  let (r, g) := g.next 2
+  let (a, g) := g.next 3
+  let (b, g) := g.next 2
+  let extra := if b == 0 then [(.atom atoms[a]!, .atMost 1 (["r", "r⁻"])[r]! .top)] else []
+  ({ K with gcis := K.gcis ++ extra }, g)
+
+/-- Random concept with nominals: leaves may be {a} or {b} -/
+def randConceptO : Nat → Rng → Concept × Rng
+  | 0, g =>
+    let (k, g) := g.next 6
+    match k with
+    | 0 => (.nom "a", g)
+    | 1 => (.nom "b", g)
+    | 2 => (.neg (.nom "a"), g)
+    | _ => randConceptN 4 0 g
+  | d+1, g =>
+    let (k, g) := g.next 8
+    match k with
+    | 0 => let (c, g) := randConceptO d g; (.neg c, g)
+    | 1 | 2 => let (c, g) := randConceptO d g; let (e, g) := randConceptO d g; (.and c e, g)
+    | 3 => let (c, g) := randConceptO d g; let (e, g) := randConceptO d g; (.or c e, g)
+    | 4 => let (r, g) := g.next 4; let (c, g) := randConceptO d g; (.ex roles[r]! c, g)
+    | 5 => let (r, g) := g.next 4; let (c, g) := randConceptO d g; (.all roles[r]! c, g)
+    | 6 => let (n, g) := g.next 2; let (r, g) := g.next 2; let (c, g) := randConceptO d g
+           (.atMost n (["r", "r⁻"])[r]! c, g)
+    | _ => let (n, g) := g.next 2; let (r, g) := g.next 2; let (c, g) := randConceptO d g
+           (.atLeast (n+1) (["r", "r⁻"])[r]! c, g)
+
+def verdict {K c} : KVerdict K c → Option Bool
+  | .sat .. => some true | .unsat _ => some false | _ => none
+
+def main : IO Unit := do
+  let out ← IO.getStdout
+  let mut t ← IO.monoMsNow
+  -- 1. Empty knowledge base: old vs. new reasoner
+  let mut g : Rng := ⟨20261218⟩
+  let mut agree := 0
+  let mut disagree := 0
+  let mut unk := 0
+  for _ in [0:3000] do
+    let (c, g') := randConcept 6 g
+    g := g'
+    let old := match isSat c with | .sat .. => some true | .unsat _ => some false | _ => none
+    let new := match isSatK {} c with | .sat .. => some true | .unsat _ => some false | _ => none
+    match old, new with
+    | some a, some b => if a == b then agree := agree + 1 else disagree := disagree + 1
+    | _, _ => unk := unk + 1
+  IO.println s!"Empty KB, 3000 random concepts (depth 6): old and new agree {agree}, disagree {disagree}, one side unknown {unk}"
+  out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush; t ← IO.monoMsNow
+  -- 2. Random knowledge bases: general GCIs + absorption + role hierarchy + transitivity
+  let mut sat := 0
+  let mut unsat := 0
+  let mut unknownFuel := 0
+  let mut unknownCheck := 0
+  let mut maxNodes := 0
+  for _ in [0:3000] do
+    let (K, g') := randKB g
+    let (c, g'') := randConcept 4 g'
+    g := g''
+    match isSatK K c 20000 with
+    | .sat m _ _ => sat := sat + 1; maxNodes := max maxNodes m.n
+    | .unsat _ => unsat := unsat + 1
+    | .unknown w => if w.startsWith "out of fuel" then unknownFuel := unknownFuel + 1 else unknownCheck := unknownCheck + 1
+  IO.println s!"Random KBs (2 GCIs, random r ⊑ s and Trans(s)), 3000 random concepts (depth 4):"
+  IO.println s!"  satisfiable (all models passed the check) {sat}, unsatisfiable (with proof) {unsat}, out of fuel {unknownFuel}, model failed the check {unknownCheck}; largest model {maxNodes} nodes"
+
+  out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush; t ← IO.monoMsNow
+  -- 3. New engine (v0.3, completion graph) vs. v0.2: random knowledge bases without inverse roles
+  agree := 0; disagree := 0; unk := 0
+  for _ in [0:3000] do
+    let (K, g') := randKB g
+    let (c, g'') := randConcept 4 g'
+    g := g''
+    match verdict (isSatK K c 20000), verdict (isSatI K c 20000) with
+    | some a, some b => if a == b then agree := agree + 1 else disagree := disagree + 1
+    | _, _ => unk := unk + 1
+  IO.println s!"v0.3 vs. v0.2, 3000 random SH KBs: agree {agree}, disagree {disagree}, one side unknown {unk}"
+  out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush; t ← IO.monoMsNow
+  -- 4. Random knowledge bases with inverse roles
+  sat := 0; unsat := 0; unknownFuel := 0; unknownCheck := 0; maxNodes := 0
+  for _ in [0:3000] do
+    let (K, g') := randKBI g
+    let (c, g'') := randConceptN 4 4 g'
+    g := g''
+    match isSatI K c 20000 with
+    | .sat m _ _ => sat := sat + 1; maxNodes := max maxNodes m.n
+    | .unsat _ => unsat := unsat + 1
+    | .unknown w =>
+      if w.startsWith "out of fuel" then unknownFuel := unknownFuel + 1 else unknownCheck := unknownCheck + 1
+  IO.println s!"Random SHI KBs (r⁻, s⁻ inverses, 2 GCIs, random r ⊑ s and Trans(s)), 3000 random concepts (depth 4):"
+  IO.println s!"  satisfiable (all models passed the check) {sat}, unsatisfiable (with proof) {unsat}, out of fuel {unknownFuel}, model failed the check {unknownCheck}; largest model {maxNodes} nodes"
+  out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush; t ← IO.monoMsNow
+  -- 5. Number restrictions (v0.4): rewriting ∃/∀ as ≥1/≤0 should not change the verdict
+  agree := 0; disagree := 0; unk := 0
+  for _ in [0:3000] do
+    let (K, g') := randKBI g
+    let (c, g'') := randConceptN 4 4 g'
+    g := g''
+    match verdict (isSatI K c 20000), verdict (isSatI (kbToQ K) (toQ c) 20000) with
+    | some a, some b => if a == b then agree := agree + 1 else disagree := disagree + 1
+    | _, _ => unk := unk + 1
+  IO.println s!"∃/∀ vs. ≥1/≤0 on simple roles, 3000 random SHI KBs: agree {agree}, disagree {disagree}, one side unknown {unk}"
+  out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush; t ← IO.monoMsNow
+  -- 6. Random knowledge bases and concepts with number restrictions
+  sat := 0; unsat := 0; unknownFuel := 0; unknownCheck := 0; maxNodes := 0
+  for _ in [0:3000] do
+    let (K, g') := randKBQ g
+    let (c, g'') := randConceptQ 3 g'
+    g := g''
+    match isSatI K c 20000 with
+    | .sat m _ _ => sat := sat + 1; maxNodes := max maxNodes m.n
+    | .unsat _ => unsat := unsat + 1
+    | .unknown w =>
+      if w.startsWith "out of fuel" then unknownFuel := unknownFuel + 1 else unknownCheck := unknownCheck + 1
+  IO.println s!"Random SHIQ KBs (plus a random A ⊑ ≤1 r.⊤ or ≤1 r⁻.⊤), 3000 random concepts with ≥n, ≤n (depth 3):"
+  IO.println s!"  satisfiable (all models passed the check) {sat}, unsatisfiable (with proof) {unsat}, out of fuel {unknownFuel}, model failed the check {unknownCheck}; largest model {maxNodes} nodes"
+  out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush; t ← IO.monoMsNow
+  -- 7. Nominals (v0.5): for a KB without individuals, adding a : C, b : D, (a, b) : r keeps it
+  -- consistent iff C ⊓ ∃r.D is satisfiable
+  agree := 0; disagree := 0; unk := 0
+  for _ in [0:3000] do
+    let (K, g1) := randKBI g
+    let (c, g2) := randConceptN 4 3 g1
+    let (d, g3) := randConceptN 4 3 g2
+    let (r, g4) := g3.next 4
+    g := g4
+    let K' := ((K.inst "a" c).inst "b" d).rel "a" roles[r]! "b"
+    match verdict (isSatI K' .top 20000), verdict (isSatI K (.and c (.ex roles[r]! d)) 20000) with
+    | some x, some y => if x == y then agree := agree + 1 else disagree := disagree + 1
+    | _, _ => unk := unk + 1
+  IO.println s!"ABox check (a : C, b : D, (a, b) : r consistent ⇔ C ⊓ ∃r.D satisfiable), 3000 random SHI KBs: agree {agree}, disagree {disagree}, one side unknown {unk}"
+  out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush; t ← IO.monoMsNow
+  -- 8. Random concepts with nominals and number restrictions
+  sat := 0; unsat := 0; unknownFuel := 0; unknownCheck := 0; maxNodes := 0
+  for _ in [0:3000] do
+    let (K, g1) := randKBQ g
+    let (c, g2) := randConceptO 3 g1
+    let (e, g3) := randConceptN 4 1 g2
+    g := g3
+    match isSatI (K.inst "b" e) c 20000 with
+    | .sat m _ _ => sat := sat + 1; maxNodes := max maxNodes m.n
+    | .unsat _ => unsat := unsat + 1
+    | .unknown w =>
+      if w.startsWith "out of fuel" then unknownFuel := unknownFuel + 1 else unknownCheck := unknownCheck + 1
+  IO.println s!"Random SHOIQ (SHIQ KB plus b : E), 3000 random concepts with nominals, ≥n, ≤n (depth 3):"
+  IO.println s!"  satisfiable (all models passed the check) {sat}, unsatisfiable (with proof) {unsat}, out of fuel {unknownFuel}, model failed the check {unknownCheck}; largest model {maxNodes} nodes"
+  out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush
