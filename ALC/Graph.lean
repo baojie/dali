@@ -55,6 +55,8 @@ def holds (R : RBox) (g : Graph) : Concept → Nat → Bool
   | .or c d, i => holds R g c i || holds R g d i
   | .ex r c, i => (List.range g.n).any fun j => g.roleB R r i j && holds R g c j
   | .all r c, i => (List.range g.n).all fun j => !g.roleB R r i j || holds R g c j
+  | .atLeast n r c, i => n ≤ ((List.finRange g.n).filter fun j => g.roleB R r i j.val && holds R g c j.val).length
+  | .atMost n r c, i => ((List.finRange g.n).filter fun j => g.roleB R r i j.val && holds R g c j.val).length ≤ n
 
 /-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics -/
 theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
@@ -86,6 +88,28 @@ theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
       by_cases hr : g.roleB R r i.val j = true
       · exact .inr ((ih ⟨j, hj⟩).2 (h ⟨j, hj⟩ hr))
       · exact .inl (by simpa using hr)
+  | atLeast n r c ih =>
+    intro i
+    simp only [holds, sem, decide_eq_true_eq]
+    constructor
+    · intro h
+      refine ⟨_, (List.nodup_finRange _).sublist List.filter_sublist, h, fun y hy => ?_⟩
+      have hy' := Bool.and_eq_true_iff.1 (List.mem_filter.1 hy).2
+      exact ⟨hy'.1, (ih y).1 hy'.2⟩
+    · rintro ⟨l, hn, hl, hs⟩
+      refine Nat.le_trans hl (List.Nodup.length_le_of_subset hn fun y hy => ?_)
+      exact List.mem_filter.2 ⟨List.mem_finRange y, Bool.and_eq_true_iff.2 ⟨(hs y hy).1, (ih y).2 (hs y hy).2⟩⟩
+  | atMost n r c ih =>
+    intro i
+    simp only [holds, sem, decide_eq_true_eq]
+    constructor
+    · intro h l hn hs
+      refine Nat.le_trans (List.Nodup.length_le_of_subset hn fun y hy => ?_) h
+      exact List.mem_filter.2 ⟨List.mem_finRange y, Bool.and_eq_true_iff.2 ⟨(hs y hy).1, (ih y).2 (hs y hy).2⟩⟩
+    · intro h
+      refine h _ ((List.nodup_finRange _).sublist List.filter_sublist) fun y hy => ?_
+      have hy' := Bool.and_eq_true_iff.1 (List.mem_filter.1 hy).2
+      exact ⟨hy'.1, (ih y).1 hy'.2⟩
 
 /-! ## Checking whether a graph is a model of a KB -/
 

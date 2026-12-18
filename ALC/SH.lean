@@ -173,7 +173,8 @@ theorem lazy_sound (hI : K.Models I) (x : I.Δ) (c : Concept) (hc : c.sem I x) :
     intro h; apply hc; have := (hI.1 p hp x).2 h; rw [hpa] at this; exact this
   | .top, he | .bot, he | .and _ _, he | .or _ _, he | .ex _ _, he | .all _ _, he
   | .neg .top, he | .neg .bot, he | .neg (.neg _), he | .neg (.and _ _), he
-  | .neg (.or _ _), he | .neg (.ex _ _), he | .neg (.all _ _), he =>
+  | .neg (.or _ _), he | .neg (.ex _ _), he | .neg (.all _ _), he
+  | .atLeast .., he | .atMost .., he | .neg (.atLeast ..), he | .neg (.atMost ..), he =>
     simp [KB.lazy] at he
 
 /-- The successor label holds at the successor -/
@@ -273,6 +274,8 @@ theorem tabK_sound (hI : K.Models I) : ∀ (n : Nat) (todo done : List Concept) 
       | neg c => simp only [tabK] at h; exact move _ _ hc hrest h
       | ex r c => simp only [tabK] at h; exact move _ _ hc hrest h
       | all r c => simp only [tabK] at h; exact move _ _ hc hrest h
+      | atLeast n r c => simp only [tabK] at h; exact move _ _ hc hrest h
+      | atMost n r c => simp only [tabK] at h; exact move _ _ hc hrest h
 
 end Sound
 

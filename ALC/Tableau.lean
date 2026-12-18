@@ -53,25 +53,32 @@ def holds (m : Model) : Concept → Bool
   | .or c d => m.holds c || m.holds d
   | .ex r c => m.succ.any fun p => p.1 == r && p.2.holds c
   | .all r c => m.succ.all fun p => p.1 != r || p.2.holds c
+  | .atLeast .. | .atMost .. => false
 
-/-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics -/
-theorem holds_iff (c : Concept) : ∀ m : Model, m.holds c = true ↔ c.sem interp m := by
+/-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics (since v0.4, only for concepts without number restrictions) -/
+theorem holds_iff (c : Concept) (hq : c.qfree = true) : ∀ m : Model, m.holds c = true ↔ c.sem interp m := by
   induction c with
   | top => intro m; simp [holds, sem]
   | bot => intro m; simp [holds, sem]
   | atom a => intro m; simp [holds, sem, interp]
-  | neg c ih => intro m; simp [holds, sem, ← ih]
-  | and c d ihc ihd => intro m; simp [holds, sem, ihc, ihd]
-  | or c d ihc ihd => intro m; simp [holds, sem, ihc, ihd]
+  | neg c ih => intro m; simp [qfree] at hq; simp [holds, sem, ← ih hq]
+  | and c d ihc ihd =>
+    intro m; simp [qfree] at hq; simp [holds, sem, ihc hq.1, ihd hq.2]
+  | or c d ihc ihd =>
+    intro m; simp [qfree] at hq; simp [holds, sem, ihc hq.1, ihd hq.2]
+  | atLeast => simp [qfree] at hq
+  | atMost => simp [qfree] at hq
   | ex r c ih =>
     intro m
-    simp only [holds, sem, List.any_eq_true, Bool.and_eq_true, beq_iff_eq, ih]
+    simp only [qfree] at hq
+    simp only [holds, sem, List.any_eq_true, Bool.and_eq_true, beq_iff_eq, ih hq]
     constructor
     · rintro ⟨⟨r', y⟩, hmem, rfl, hy⟩; exact ⟨y, hmem, hy⟩
     · rintro ⟨y, hmem, hy⟩; exact ⟨(r, y), hmem, rfl, hy⟩
   | all r c ih =>
     intro m
-    simp only [holds, sem, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, ih]
+    simp only [qfree] at hq
+    simp only [holds, sem, List.all_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, ih hq]
     constructor
     · intro h y hy
       rcases h (r, y) hy with h | h
@@ -246,6 +253,8 @@ theorem tab_sound : ∀ (n : Nat) (todo done : List Concept),
       | neg c => simp only [tab] at h; exact move _ _ h hx
       | ex r c => simp only [tab] at h; exact move _ _ h hx
       | all r c => simp only [tab] at h; exact move _ _ h hx
+      | atLeast n r c => simp only [tab] at h; exact move _ _ h hx
+      | atMost n r c => simp only [tab] at h; exact move _ _ h hx
 
 /-! ## Public interface: answers are returned together with proofs -/
 
@@ -263,8 +272,10 @@ def isSat (c : Concept) : Verdict c :=
   | .unsat => .unsat fun ⟨I, x, hc⟩ =>
       tab_sound _ _ _ h ⟨I, x, by simpa using (nnf_sem I c x).2 hc⟩
   | .sat m =>
-    if hm : m.holds c then .sat m ⟨Model.interp, m, (Model.holds_iff c m).1 hm⟩
-    else .unknown "the model produced by the reasoner failed the check (reasoner bug)"
+    if hq : c.qfree = true then
+      if hm : m.holds c then .sat m ⟨Model.interp, m, (Model.holds_iff c hq m).1 hm⟩
+      else .unknown "the model produced by the reasoner failed the check (reasoner bug)"
+    else .unknown "the v0.1 reasoner does not support number restrictions"
   | .unknown => .unknown "out of fuel"
 
 inductive SubVerdict (c d : Concept) where

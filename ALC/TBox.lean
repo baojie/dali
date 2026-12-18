@@ -36,6 +36,8 @@ def unfold1 (T : TBox) : Concept → Concept
   | .or c d => .or (unfold1 T c) (unfold1 T d)
   | .ex r c => .ex r (unfold1 T c)
   | .all r c => .all r (unfold1 T c)
+  | .atLeast n r c => .atLeast n r (unfold1 T c)
+  | .atMost n r c => .atMost n r (unfold1 T c)
   | c => c
 
 /-- Unfold n levels. For an acyclic TBox, n = the number of definitions unfolds completely -/
@@ -68,6 +70,8 @@ theorem unfold1_sem {I : Interp} {T : TBox} (hI : ModelsT I T) (c : Concept) :
   | or c d ihc ihd => intro x; simp [unfold1, sem, ihc, ihd]
   | ex r c ih => intro x; simp [unfold1, sem, ih]
   | all r c ih => intro x; simp [unfold1, sem, ih]
+  | atLeast n r c ih => intro x; simp [unfold1, sem, ih]
+  | atMost n r c ih => intro x; simp [unfold1, sem, ih]
 
 theorem unfold_sem {I : Interp} {T : TBox} (hI : ModelsT I T) :
     ∀ (n : Nat) (c : Concept) (x : I.Δ), (unfold T n c).sem I x ↔ c.sem I x := by

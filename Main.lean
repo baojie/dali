@@ -42,3 +42,8 @@ def main : IO Unit := do
     IO.println s!"  {r} ≡ {s}⁻"
   IO.println ""
   ask Kin.K Kin.questions (fun K c d => isSubI K c d)
+  IO.println "══ 4. Adding number restrictions (v0.4, SHIQ) ══"
+  IO.println "  Person ⊑ ≤2 hasParent.⊤"
+  IO.println "  Male ⊓ Female ⊑ ⊥"
+  IO.println ""
+  ask Kin.KQ Kin.questionsQ (fun K c d => isSubI K c d)

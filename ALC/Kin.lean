@@ -2,7 +2,7 @@ import ALC.SHI
 import ALC.Ancestry
 
 /-!
-# Example (v0.3): the ancestry ontology with inverse roles
+# Example (v0.3, v0.4): the ancestry ontology with inverse roles, then number restrictions
 
 On top of the v0.2 ancestry ontology, declare two pairs of inverses:
 
@@ -47,6 +47,56 @@ theorem not_child_noble : ¬ K.Sub (.ex hasChild noble) noble :=
 /-- The v0.2 reasoner ignores inverse roles and cannot prove the same question (the model check fails,
 so all it can say is unknown) -/
 example : (isSubK K (.ex hasChild (.all hasParent noble)) noble).isYes = false := by decide
+
+/-! ## Number restrictions (v0.4, SHIQ)
+
+Three more axioms: a person has at most two parents, Male and Female are disjoint, a father is a male
+parent.
+-/
+
+def male : Concept := "Male"
+def female : Concept := "Female"
+
+def KQ : KB where
+  gcis := K.gcis ++ [(person, .atMost 2 hasParent .top), (male ⊓ female, .bot)]
+  rbox := K.rbox
+
+/-- A person cannot have three distinct parents -/
+theorem no_three_parents : KQ.Sub (person ⊓ .atLeast 3 hasParent .top) .bot :=
+  (isSubI KQ _ _).sound (by decide +kernel)
+
+/-- With a male parent and a female parent, one has at least two parents (Male and Female are
+disjoint, so the two parents cannot be the same) -/
+theorem father_mother_two : KQ.Sub (.ex hasParent male ⊓ .ex hasParent female) (.atLeast 2 hasParent .top) :=
+  (isSubI KQ _ _).sound (by decide +kernel)
+
+/-- With only one child, a male child and a noble child, that child is a male noble (the ≤ rule merges
+the two children) -/
+theorem only_child_merge :
+    KQ.Sub (.atMost 1 hasChild .top ⊓ .ex hasChild male ⊓ .ex hasChild noble) (.ex hasChild (male ⊓ noble)) :=
+  (isSubI KQ _ _).sound (by decide +kernel)
+
+/-- Only child: if a parent has only one child and that child is noble, nobody who is not noble can
+be that parent's child (inverse role + number restriction) -/
+theorem only_child_inverse :
+    KQ.Sub (∼noble ⊓ .ex hasParent (.atMost 1 hasChild .top ⊓ .ex hasChild noble)) .bot :=
+  (isSubI KQ _ _).sound (by decide +kernel)
+
+/-- "Two children means two daughters" does not hold: counter-model checked -/
+theorem not_two_daughters : ¬ KQ.Sub (.atLeast 2 hasChild person) (.atLeast 2 hasChild female) :=
+  (isSubI KQ _ _).refute (by decide +kernel)
+
+def questionsQ : List (String × Concept × Concept) := [
+  ("Is it impossible for a person to have three distinct parents? (asks whether this is unsatisfiable)",
+    person ⊓ .atLeast 3 hasParent .top, .bot),
+  ("With a male parent and a female parent, does one have at least two parents?",
+    .ex hasParent male ⊓ .ex hasParent female, .atLeast 2 hasParent .top),
+  ("With only one child, a male child and a noble child, is that child a male noble?",
+    .atMost 1 hasChild .top ⊓ .ex hasChild male ⊓ .ex hasChild noble, .ex hasChild (male ⊓ noble)),
+  ("If a parent has only one child and that child is noble, is it impossible for a non-noble to be their child? (asks whether this is unsatisfiable)",
+    ∼noble ⊓ .ex hasParent (.atMost 1 hasChild .top ⊓ .ex hasChild noble), .bot),
+  ("With two children who are persons, does one have two daughters?", .atLeast 2 hasChild person, .atLeast 2 hasChild female)
+]
 
 def questions : List (String × Concept × Concept) := [
   ("If one has a child whose parents are all noble, is one noble?", .ex hasChild (.all hasParent noble), noble),

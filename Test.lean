@@ -54,6 +54,50 @@ def randKBI (g : Rng) : KB × Rng :=
                trans := if t == 0 then ["s"] else [],
                inv := [("r", "r⁻"), ("s", "s⁻")] } }, g)
 
+/-- On simple roles (r, r⁻: no transitive subroles), rewrite ∃r.C as ≥1 r.C and ∀r.C as ≤0 r.¬C;
+the semantics is unchanged. SHIQ allows number restrictions only on simple roles; s may be
+transitive, so it is left alone. -/
+def toQ : Concept → Concept
+  | .neg c => .neg (toQ c)
+  | .and c d => .and (toQ c) (toQ d)
+  | .or c d => .or (toQ c) (toQ d)
+  | .ex r c => if r.startsWith "r" then .atLeast 1 r (toQ c) else .ex r (toQ c)
+  | .all r c => if r.startsWith "r" then .atMost 0 r (.neg (toQ c)) else .all r (toQ c)
+  | .atLeast n r c => .atLeast n r (toQ c)
+  | .atMost n r c => .atMost n r (toQ c)
+  | c => c
+
+def kbToQ (K : KB) : KB := { K with gcis := K.gcis.map fun (c, d) => (toQ c, toQ d) }
+
+/-- Random concept with number restrictions: n in ≥n and ≤n ranges over 0, 1, 2, used only on the
+simple roles r and r⁻ -/
+def randConceptQ : Nat → Rng → Concept × Rng
+  | 0, g => randConceptN 4 0 g
+  | d+1, g =>
+    let (k, g) := g.next 9
+    match k with
+    | 7 =>
+      let (n, g) := g.next 3; let (r, g) := g.next 2; let (c, g) := randConceptQ d g
+      (.atLeast (n+1) (["r", "r⁻"])[r]! c, g)
+    | 8 =>
+      let (n, g) := g.next 2; let (r, g) := g.next 2; let (c, g) := randConceptQ d g
+      (.atMost n (["r", "r⁻"])[r]! c, g)
+    | 0 => let (c, g) := randConceptQ d g; (.neg c, g)
+    | 1 | 2 => let (c, g) := randConceptQ d g; let (e, g) := randConceptQ d g; (.and c e, g)
+    | 3 => let (c, g) := randConceptQ d g; let (e, g) := randConceptQ d g; (.or c e, g)
+    | 4 | 5 => let (r, g) := g.next 4; let (c, g) := randConceptQ d g; (.ex roles[r]! c, g)
+    | _ => let (r, g) := g.next 4; let (c, g) := randConceptQ d g; (.all roles[r]! c, g)
+
+/-- Random knowledge base with number restrictions: randomly adds one axiom A ⊑ ≤1 r.⊤ or
+A ⊑ ≤1 r⁻.⊤ -/
+def randKBQ (g : Rng) : KB × Rng :=
+  let (K, g) := randKBI g
+  let (r, g) := g.next 2
+  let (a, g) := g.next 3
+  let (b, g) := g.next 2
+  let extra := if b == 0 then [(.atom atoms[a]!, .atMost 1 (["r", "r⁻"])[r]! .top)] else []
+  ({ K with gcis := K.gcis ++ extra }, g)
+
 def verdict {K c} : KVerdict K c → Option Bool
   | .sat .. => some true | .unsat _ => some false | _ => none
 
@@ -111,4 +155,27 @@ def main : IO Unit := do
     | .unknown w =>
       if w.startsWith "out of fuel" then unknownFuel := unknownFuel + 1 else unknownCheck := unknownCheck + 1
   IO.println s!"Random SHI KBs (r⁻, s⁻ inverses, 2 GCIs, random r ⊑ s and Trans(s)), 3000 random concepts (depth 4):"
+  IO.println s!"  satisfiable (all models passed the check) {sat}, unsatisfiable (with proof) {unsat}, out of fuel {unknownFuel}, model failed the check {unknownCheck}; largest model {maxNodes} nodes"
+  -- 5. Number restrictions (v0.4): rewriting ∃/∀ as ≥1/≤0 should not change the verdict
+  agree := 0; disagree := 0; unk := 0
+  for _ in [0:3000] do
+    let (K, g') := randKBI g
+    let (c, g'') := randConceptN 4 4 g'
+    g := g''
+    match verdict (isSatI K c 20000), verdict (isSatI (kbToQ K) (toQ c) 20000) with
+    | some a, some b => if a == b then agree := agree + 1 else disagree := disagree + 1
+    | _, _ => unk := unk + 1
+  IO.println s!"∃/∀ vs. ≥1/≤0 on simple roles, 3000 random SHI KBs: agree {agree}, disagree {disagree}, one side unknown {unk}"
+  -- 6. Random knowledge bases and concepts with number restrictions
+  sat := 0; unsat := 0; unknownFuel := 0; unknownCheck := 0; maxNodes := 0
+  for _ in [0:3000] do
+    let (K, g') := randKBQ g
+    let (c, g'') := randConceptQ 3 g'
+    g := g''
+    match isSatI K c 20000 with
+    | .sat m _ _ => sat := sat + 1; maxNodes := max maxNodes m.n
+    | .unsat _ => unsat := unsat + 1
+    | .unknown w =>
+      if w.startsWith "out of fuel" then unknownFuel := unknownFuel + 1 else unknownCheck := unknownCheck + 1
+  IO.println s!"Random SHIQ KBs (plus a random A ⊑ ≤1 r.⊤ or ≤1 r⁻.⊤), 3000 random concepts with ≥n, ≤n (depth 3):"
   IO.println s!"  satisfiable (all models passed the check) {sat}, unsatisfiable (with proof) {unsat}, out of fuel {unknownFuel}, model failed the check {unknownCheck}; largest model {maxNodes} nodes"
