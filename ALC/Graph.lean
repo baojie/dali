@@ -1,0 +1,152 @@
+import ALC.KB
+
+/-!
+# Finite graph models and certificate checking (v0.2)
+
+With general TBoxes, models are in general no longer finite trees: "Person ⊑ ∃hasParent.Person"
+has only infinite tree models, and blocking is needed to fold such a tree into a finite graph with
+cycles. `Graph` is such a finite graph: nodes 0…n-1, each node labeled with atomic concepts and
+each edge with a role name.
+
+`Graph.interp R g` is the interpretation it induces, with domain `Fin n`. Role s connects i and j
+iff there is an edge from i to j whose role r satisfies r ⊑* s, so the role hierarchy holds
+automatically.
+
+`holds` evaluates concepts on the graph, and `holds_iff` proves that this agrees with Tarskian
+semantics. `check` evaluates every axiom of the KB at every node, and `check_sound` proves that if
+the check passes, the graph is a model of the KB. This is how counter-models produced by the
+reasoner are verified. The model-building part of the reasoner need not be proved correct: if it
+builds a wrong model, the check fails and the reasoner honestly answers "unknown".
+-/
+
+namespace ALC
+open Concept
+
+structure Graph where
+  labels : Array (List String)
+  edges : List (Nat × Role × Nat)
+  deriving Repr, Inhabited
+
+namespace Graph
+
+abbrev n (g : Graph) : Nat := g.labels.size
+
+/-- The atomic concepts at node i -/
+def lab (g : Graph) (i : Nat) : List String := g.labels.getD i []
+
+/-- Nodes i and j are related by s: there is an edge i → j whose role is a subrole of s -/
+def roleB (R : RBox) (g : Graph) (s : Role) (i j : Nat) : Bool :=
+  g.edges.any fun e => e.1 == i && e.2.2 == j && (sups R e.2.1).contains s
+
+def interp (R : RBox) (g : Graph) : Interp where
+  Δ := Fin g.n
+  conc a i := a ∈ g.lab i.val
+  role s i j := g.roleB R s i.val j.val = true
+
+/-- Evaluate the truth value of a concept at node i of the graph -/
+def holds (R : RBox) (g : Graph) : Concept → Nat → Bool
+  | .top, _ => true
+  | .bot, _ => false
+  | .atom a, i => (g.lab i).contains a
+  | .neg c, i => !holds R g c i
+  | .and c d, i => holds R g c i && holds R g d i
+  | .or c d, i => holds R g c i || holds R g d i
+  | .ex r c, i => (List.range g.n).any fun j => g.roleB R r i j && holds R g c j
+  | .all r c, i => (List.range g.n).all fun j => !g.roleB R r i j || holds R g c j
+
+/-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics -/
+theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
+    ∀ i : Fin g.n, holds R g c i.val = true ↔ c.sem (interp R g) i := by
+  induction c with
+  | top => intro i; simp [holds, sem]
+  | bot => intro i; simp [holds, sem]
+  | atom a => intro i; simp [holds, sem, interp]
+  | neg c ih => intro i; simp [holds, sem, ← ih]
+  | and c d ihc ihd => intro i; simp [holds, sem, ihc, ihd]
+  | or c d ihc ihd => intro i; simp [holds, sem, ihc, ihd]
+  | ex r c ih =>
+    intro i
+    simp only [holds, sem, List.any_eq_true, List.mem_range, Bool.and_eq_true]
+    constructor
+    · rintro ⟨j, hj, hr, hc⟩
+      exact ⟨⟨j, hj⟩, hr, (ih ⟨j, hj⟩).1 hc⟩
+    · rintro ⟨j, hr, hc⟩
+      exact ⟨j.val, j.isLt, hr, (ih j).2 hc⟩
+  | all r c ih =>
+    intro i
+    simp only [holds, sem, List.all_eq_true, List.mem_range, Bool.or_eq_true, Bool.not_eq_true']
+    constructor
+    · intro h j hr
+      rcases h j.val j.isLt with h | h
+      · exact absurd hr (by simp [interp, h])
+      · exact (ih j).1 h
+    · intro h j hj
+      by_cases hr : g.roleB R r i.val j = true
+      · exact .inr ((ih ⟨j, hj⟩).2 (h ⟨j, hj⟩ hr))
+      · exact .inl (by simpa using hr)
+
+/-! ## Checking whether a graph is a model of a KB -/
+
+def nodes (g : Graph) : List Nat := List.range g.n
+
+def checkDefs (R : RBox) (g : Graph) (defs : List (String × Concept)) : Bool :=
+  g.nodes.all fun i => defs.all fun p => holds R g (.atom p.1) i == holds R g p.2 i
+
+def checkGCIs (R : RBox) (g : Graph) (gcis : List (Concept × Concept)) : Bool :=
+  g.nodes.all fun i => gcis.all fun p => !holds R g p.1 i || holds R g p.2 i
+
+def checkIncl (R : RBox) (g : Graph) : Bool :=
+  R.incl.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+    !g.roleB R p.1 i j || g.roleB R p.2 i j
+
+def checkTrans (R : RBox) (g : Graph) : Bool :=
+  R.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
+    !g.roleB R t i j || g.nodes.all fun k => !g.roleB R t j k || g.roleB R t i k
+
+/-- Graph g is a model of KB K -/
+def check (K : KB) (g : Graph) : Bool :=
+  checkDefs K.rbox g K.defs && checkGCIs K.rbox g K.gcis &&
+  checkIncl K.rbox g && checkTrans K.rbox g
+
+theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (interp K.rbox g) := by
+  simp only [check, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨hd, hg⟩, hi⟩, ht⟩ := h
+  simp only [checkDefs, checkGCIs, checkIncl, checkTrans, nodes, List.all_eq_true,
+    List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hd hg hi ht
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro p hp x
+    have := hd x.val x.isLt p hp
+    have h1 := holds_iff K.rbox g (.atom p.1) x
+    have h2 := holds_iff K.rbox g p.2 x
+    rw [this] at h1
+    exact h1.symm.trans h2
+  · intro p hp x hx
+    rcases hg x.val x.isLt p hp with h | h
+    · exact absurd ((holds_iff _ _ _ x).2 hx) (by simp [h])
+    · exact (holds_iff _ _ _ x).1 h
+  · intro p hp x y hxy
+    rcases hi p hp x.val x.isLt y.val y.isLt with h | h
+    · exact absurd hxy (by simp [interp, h])
+    · exact h
+  · intro t ht' x y z hxy hyz
+    rcases ht t ht' x.val x.isLt y.val y.isLt with h | h
+    · exact absurd hxy (by simp [interp, h])
+    · rcases h z.val z.isLt with h | h
+      · exact absurd hyz (by simp [interp, h])
+      · exact h
+
+end Graph
+
+end ALC
+
+namespace ALC.Graph
+
+/-- Pretty-printing: one node per line, showing the atomic concepts it belongs to and the nodes it links to -/
+def render (g : Graph) (indent : String := "    ") : List String :=
+  (List.range g.n).map fun i =>
+    let ls := g.lab i
+    let atoms := if ls.isEmpty then "(nothing)" else ", ".intercalate ls
+    let out := (g.edges.filter (·.1 == i)).reverse.map fun (_, r, j) => s!"—{r}→ x{j}"
+    indent ++ s!"x{i} : {atoms}" ++ (if out.isEmpty then "" else "    " ++ "  ".intercalate out)
+
+end ALC.Graph

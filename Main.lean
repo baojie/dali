@@ -1,22 +1,38 @@
 import ALC
-open ALC ALC.Family
+open ALC
 
-/-- Label a node with its primitive concepts, plus the TBox names whose definitions hold there -/
-def label (T : TBox) (m : Model) : List String :=
-  m.atoms ++ (T.filter fun (_, c) => m.holds (unfoldAll T c)).map (·.1)
-
-def main : IO Unit := do
-  IO.println "Family ontology (TBox):"
-  for (a, c) in T do
-    IO.println s!"  {a} ≡ {c}"
-  IO.println ""
-  for (q, c, d) in questions do
+def ask (K : KB) (qs : List (String × Concept × Concept)) : IO Unit := do
+  for (q, c, d) in qs do
     IO.println s!"Q: {q}"
     IO.println s!"    {c} ⊑ {d}"
-    match isSubT T c d with
-    | .yes _ => IO.println "A: Yes (proved: holds in every interpretation that satisfies the TBox)"
-    | .no m _ =>
-      IO.println "A: No. Counter-model (the root node x is in the left-hand concept but not the right):"
-      for l in m.render (label T) "    " do IO.println l
+    match isSubK K c d with
+    | .yes _ => IO.println "A: Yes (proved: holds in every interpretation that satisfies the knowledge base)"
+    | .no g root _ =>
+      IO.println s!"A: No. Counter-model (satisfies every axiom of the knowledge base; x{root} is in the left-hand concept but not the right):"
+      for l in g.render "    " do IO.println l
     | .unknown why => IO.println s!"A: Unknown ({why})"
     IO.println ""
+
+def main : IO Unit := do
+  IO.println "══ 1. Family ontology (definitional TBox, DL Handbook ch. 2) ══"
+  for (a, c) in Family.T do
+    IO.println s!"  {a} ≡ {c}"
+  IO.println ""
+  ask Ancestry.familyKB Family.questions
+  IO.println "══ 2. Ancestry ontology (cyclic GCI, role hierarchy, transitive role) ══"
+  for (c, d) in Ancestry.K.gcis do
+    IO.println s!"  {c} ⊑ {d}"
+  for (r, s) in Ancestry.K.rbox.incl do
+    IO.println s!"  {r} ⊑ {s}"
+  for t in Ancestry.K.rbox.trans do
+    IO.println s!"  Trans({t})"
+  IO.println ""
+  IO.println "Q: Is Person satisfiable?"
+  match isSatK Ancestry.K Ancestry.person with
+  | .sat g root _ =>
+    IO.println s!"A: Satisfiable. Model (a finite graph, x{root} is a Person; blocking folds the infinite chain of parents into a cycle):"
+    for l in g.render "    " do IO.println l
+  | .unsat _ => IO.println "A: Unsatisfiable"
+  | .unknown why => IO.println s!"A: Unknown ({why})"
+  IO.println ""
+  ask Ancestry.K Ancestry.questions
