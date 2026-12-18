@@ -1,4 +1,4 @@
-import ALC.Syntax
+import Dali.Syntax
 
 /-!
 # Semantics of ALC (Tarskian semantics) and negation normal form
@@ -14,7 +14,7 @@ This requires the law of excluded middle (¬∀ ⇒ ∃¬), which is fine: the s
 classical anyway.
 -/
 
-namespace ALC
+namespace Dali
 
 structure Interp where
   Δ : Type
@@ -136,4 +136,4 @@ theorem nnfP_sem (I : Interp) (c : Concept) :
 theorem nnf_sem (I : Interp) (c : Concept) (x : I.Δ) : (nnf c).sem I x ↔ c.sem I x :=
   nnfP_sem I c true x
 
-end ALC
+end Dali

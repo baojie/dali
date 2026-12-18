@@ -1,5 +1,5 @@
-import ALC
-open ALC
+import Dali
+open Dali
 
 def ask (K : KB) (qs : List (String × Concept × Concept))
     (sub : (K : KB) → (c d : Concept) → KSubVerdict K c d := fun K c d => isSubK K c d) : IO Unit := do

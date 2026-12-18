@@ -1,5 +1,5 @@
-import ALC
-open ALC
+import Dali
+open Dali
 
 /-! Randomized tests: random concepts and random knowledge bases from a linear congruential generator -/
 

@@ -1,4 +1,4 @@
-import ALC.Semantics
+import Dali.Semantics
 
 /-!
 # Tableau reasoner: deciding concept satisfiability, with a proof attached to every answer
@@ -22,7 +22,7 @@ proved; fuel serves as a safeguard instead, and when it runs out the reasoner ho
 `unknown`.
 -/
 
-namespace ALC
+namespace Dali
 open Concept
 
 /-! ## Tree models and model checking -/
@@ -300,4 +300,4 @@ theorem SubVerdict.sound {c d : Concept} (v : SubVerdict c d) (h : v.isYes = tru
   | yes h' => exact h'
   | _ => simp [isYes] at h
 
-end ALC
+end Dali

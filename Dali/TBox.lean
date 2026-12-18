@@ -1,4 +1,4 @@
-import ALC.Tableau
+import Dali.Tableau
 
 /-!
 # Definitorial TBoxes: A ≡ C
@@ -15,7 +15,7 @@ Not done yet: general TBoxes (axioms of the form C ⊑ D, cyclic definitions) ne
 left for the next version.
 -/
 
-namespace ALC
+namespace Dali
 open Concept
 
 /-- A definitorial TBox: each entry (A, C) stands for A ≡ C -/
@@ -105,4 +105,4 @@ theorem SubVerdictT.sound {T c d} (v : SubVerdictT T c d) (h : v.isYes = true) :
 /-- Unsatisfiability w.r.t. a TBox: C ⊑ ⊥ -/
 def isUnsatT (T : TBox) (c : Concept) : SubVerdictT T c .bot := isSubT T c .bot
 
-end ALC
+end Dali

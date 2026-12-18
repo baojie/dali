@@ -1,5 +1,5 @@
-import ALC.SH
-import ALC.Family
+import Dali.SH
+import Dali.Family
 
 /-!
 # Example (v0.2): the family ontology on the new reasoner, plus an ancestry ontology
@@ -18,8 +18,8 @@ Person ⊑ ∃hasParent.Person           (cyclic GCI: every person has a parent 
 ```
 -/
 
-namespace ALC.Ancestry
-open ALC Concept
+namespace Dali.Ancestry
+open Dali Concept
 
 /-! ## Family ontology: the v0.1 definitions, put into a KB -/
 
@@ -91,4 +91,4 @@ def questions : List (String × Concept × Concept) := [
   ("Is every person a parent?", person, parent)
 ]
 
-end ALC.Ancestry
+end Dali.Ancestry

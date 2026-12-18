@@ -1,4 +1,4 @@
-import ALC.KB
+import Dali.KB
 
 /-!
 # Finite graph models and certificate checking (v0.2)
@@ -19,7 +19,7 @@ reasoner are verified. The model-building part of the reasoner need not be prove
 builds a wrong model, the check fails and the reasoner honestly answers "unknown".
 -/
 
-namespace ALC
+namespace Dali
 open Concept
 
 structure Graph where
@@ -196,9 +196,9 @@ theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (inte
 
 end Graph
 
-end ALC
+end Dali
 
-namespace ALC.Graph
+namespace Dali.Graph
 
 /-- Pretty-printing: one node per line, showing the atomic concepts it belongs to and the nodes it links to -/
 def render (g : Graph) (indent : String := "    ") : List String :=
@@ -210,4 +210,4 @@ def render (g : Graph) (indent : String := "    ") : List String :=
     let out := (g.edges.filter (·.1 == i)).reverse.map fun (_, r, j) => s!"—{r}→ x{j}"
     indent ++ s!"x{i} : {atoms}" ++ (if out.isEmpty then "" else "    " ++ "  ".intercalate out)
 
-end ALC.Graph
+end Dali.Graph

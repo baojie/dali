@@ -1,5 +1,5 @@
-import ALC.SHI
-import ALC.Ancestry
+import Dali.SHI
+import Dali.Ancestry
 
 /-!
 # Example (v0.3, v0.4): the ancestry ontology with inverse roles, then number restrictions
@@ -16,8 +16,8 @@ x hasChild y means y hasParent x. Now it does, and everything below needs invers
 on a child node has to propagate back to its parent node.
 -/
 
-namespace ALC.Kin
-open ALC Concept Ancestry
+namespace Dali.Kin
+open Dali Concept Ancestry
 
 def hasDescendant : Role := "hasDescendant"
 
@@ -107,4 +107,4 @@ def questions : List (String × Concept × Concept) := [
   ("Does every person have a child?", person, .ex hasChild .top)
 ]
 
-end ALC.Kin
+end Dali.Kin

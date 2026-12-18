@@ -1,5 +1,5 @@
-import ALC.Tableau
-import ALC.Graph
+import Dali.Tableau
+import Dali.Graph
 
 /-!
 # A tableau reasoner for SH (v0.2): general TBoxes, blocking, role hierarchies, transitive roles
@@ -34,7 +34,7 @@ The guarantees are obtained as in v0.1, but both directions are now stronger:
 Termination and completeness are still not proved; fuel serves as a safeguard.
 -/
 
-namespace ALC
+namespace Dali
 open Concept
 
 /-! ## Helper functions for the rules -/
@@ -398,4 +398,4 @@ theorem KVerdict.witness {K c} (v : KVerdict K c) (h : v.isSat = true) : K.Sat c
   | sat _ _ h' => exact h'
   | _ => simp [isSat] at h
 
-end ALC
+end Dali

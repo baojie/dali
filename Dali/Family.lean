@@ -1,4 +1,4 @@
-import ALC.TBox
+import Dali.TBox
 
 /-!
 # Example: the family ontology
@@ -11,8 +11,8 @@ Every theorem below is **computed by the reasoner and checked by the Lean kernel
 mathematical statement about all interpretations.
 -/
 
-namespace ALC.Family
-open ALC Concept
+namespace Dali.Family
+open Dali Concept
 
 def person : Concept := "Person"
 def female : Concept := "Female"
@@ -71,4 +71,4 @@ def questions : List (String × Concept × Concept) := [
     .all "hasChild" female ⊓ .ex "hasChild" person, .ex "hasChild" woman)
 ]
 
-end ALC.Family
+end Dali.Family

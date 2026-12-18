@@ -13,7 +13,7 @@ Atomic concept names and role names are plain strings, so they can be written di
 `"Female"`, `"hasChild"`.
 -/
 
-namespace ALC
+namespace Dali
 
 /-- A role name (an object property in OWL) -/
 abbrev Role := String
@@ -80,4 +80,4 @@ instance : ToString Concept := ⟨toStr⟩
 
 end Concept
 
-end ALC
+end Dali

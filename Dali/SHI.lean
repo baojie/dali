@@ -1,4 +1,4 @@
-import ALC.SH
+import Dali.SH
 
 /-!
 # Completion-graph tableau: SHI (v0.3) and SHIQ (v0.4)
@@ -53,7 +53,7 @@ SHIQ lacks the finite model property (some concepts have only infinite models); 
 the unraveled graph fails the check and the reasoner honestly answers "unknown".
 -/
 
-namespace ALC
+namespace Dali
 open Concept
 
 /-! ## Completion graph -/
@@ -861,4 +861,4 @@ def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) : KSubVerdict K 
   | .sat g root h => .no g root fun hs => (KB.sub_iff K c d).1 hs h
   | .unknown why => .unknown why
 
-end ALC
+end Dali

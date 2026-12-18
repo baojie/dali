@@ -1,4 +1,4 @@
-import ALC.Kin
+import Dali.Kin
 
 /-!
 # Example (v0.5): adding individuals
@@ -14,8 +14,8 @@ A2: Dan : Person    Dan hasParent Ed    Dan hasParent Fred    Ed : Male    Fred 
 Nominals {a} let the TBox mention individuals directly, so an ABox is just a few more GCIs.
 -/
 
-namespace ALC.ABox
-open ALC Concept Ancestry Kin
+namespace Dali.ABox
+open Dali Concept Ancestry Kin
 
 /-- The small TBox for the individual examples. All three axioms have an atomic left-hand side and are
 unfolded only when the atom enters a label (absorption), rather than internalized into a ⊔ attached to
@@ -87,4 +87,4 @@ def questions : List (KB × String × Concept × Concept) := [
   (A2, "Is Ed necessarily not female? (yes, so adding \"Ed is female\" would be inconsistent)", .nom "Ed", ∼female)
 ]
 
-end ALC.ABox
+end Dali.ABox

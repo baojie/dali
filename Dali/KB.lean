@@ -1,4 +1,4 @@
-import ALC.Semantics
+import Dali.Semantics
 
 /-!
 # Knowledge bases: definitions, general TBoxes, RBoxes (v0.2)
@@ -24,7 +24,7 @@ satisfies each of its axioms. Satisfiability and subsumption are defined over **
 interpretations satisfying the KB**, independently of any reasoner.
 -/
 
-namespace ALC
+namespace Dali
 open Concept
 
 /-- An RBox: role inclusions `incl` (each (r, s) stands for r ⊑ s), transitive roles `trans`, and
@@ -243,4 +243,4 @@ theorem transAll_sound {I : Interp} {R : RBox} (hR : KB.ModelsRBox I R) {t : Rol
     have hv := hR.2.2 p hp
     exact (hv x z).2 (hR.2.1 _ ht _ _ _ ((hv y z).1 hyz) ((hv x y).1 hxy))
 
-end ALC
+end Dali
