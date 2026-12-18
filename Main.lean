@@ -47,3 +47,8 @@ def main : IO Unit := do
   IO.println "  Male ⊓ Female ⊑ ⊥"
   IO.println ""
   ask Kin.KQ Kin.questionsQ (fun K c d => isSubI K c d)
+  IO.println "══ 5. Adding individuals (v0.5, SHOIQ) ══"
+  IO.println "  Alan hasChild Bob; Bob : Person ⊓ Noble; Alan : ≤1 hasChild.⊤; Alan hasChild Carl"
+  IO.println "  Dan : Person; Dan hasParent Ed, Fred; Ed and Fred are both male and not the same person (question 6 drops this last fact)"
+  IO.println ""
+  for (K, q, c, d) in ABox.questions do ask K [(q, c, d)] (fun K c d => isSubI K c d)

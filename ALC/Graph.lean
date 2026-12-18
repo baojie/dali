@@ -25,6 +25,8 @@ open Concept
 structure Graph where
   labels : Array (List String)
   edges : List (Nat × Role × Nat)
+  /-- The node denoted by nominal a (v0.5); nominals not listed denote node 0 -/
+  noms : List (String × Nat) := []
   deriving Repr, Inhabited
 
 namespace Graph
@@ -33,6 +35,9 @@ abbrev n (g : Graph) : Nat := g.labels.size
 
 /-- The atomic concepts at node i -/
 def lab (g : Graph) (i : Nat) : List String := g.labels.getD i []
+
+/-- The node denoted by nominal a -/
+def nomOf (g : Graph) (a : String) : Nat := (g.noms.lookup a).getD 0
 
 /-- Nodes i and j are related by s: there is an edge i —r→ j with r(x, y) implying s(x, y),
 or an edge j —r→ i with r(x, y) implying s(y, x) (inverse roles, v0.3) -/
@@ -44,6 +49,7 @@ def interp (R : RBox) (g : Graph) : Interp where
   Δ := Fin g.n
   conc a i := a ∈ g.lab i.val
   role s i j := g.roleB R s i.val j.val = true
+  nm a i := i.val = g.nomOf a
 
 /-- Evaluate the truth value of a concept at node i of the graph -/
 def holds (R : RBox) (g : Graph) : Concept → Nat → Bool
@@ -57,6 +63,7 @@ def holds (R : RBox) (g : Graph) : Concept → Nat → Bool
   | .all r c, i => (List.range g.n).all fun j => !g.roleB R r i j || holds R g c j
   | .atLeast n r c, i => n ≤ ((List.finRange g.n).filter fun j => g.roleB R r i j.val && holds R g c j.val).length
   | .atMost n r c, i => ((List.finRange g.n).filter fun j => g.roleB R r i j.val && holds R g c j.val).length ≤ n
+  | .nom a, i => i == g.nomOf a
 
 /-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics -/
 theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
@@ -88,6 +95,7 @@ theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
       by_cases hr : g.roleB R r i.val j = true
       · exact .inr ((ih ⟨j, hj⟩).2 (h ⟨j, hj⟩ hr))
       · exact .inl (by simpa using hr)
+  | nom a => intro i; simp [holds, sem, interp]
   | atLeast n r c ih =>
     intro i
     simp only [holds, sem, decide_eq_true_eq]
@@ -133,17 +141,32 @@ def checkInv (R : RBox) (g : Graph) : Bool :=
   R.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
     g.roleB R p.1 i j == g.roleB R p.2 j i
 
+/-- The node denoted by every nominal lies in the graph -/
+def checkNoms (g : Graph) : Bool := 0 < g.n && g.noms.all (·.2 < g.n)
+
 /-- Graph g is a model of KB K -/
 def check (K : KB) (g : Graph) : Bool :=
   checkDefs K.rbox g K.defs && checkGCIs K.rbox g K.gcis &&
-  checkIncl K.rbox g && checkTrans K.rbox g && checkInv K.rbox g
+  checkIncl K.rbox g && checkTrans K.rbox g && checkInv K.rbox g && checkNoms g
+
+theorem nomOf_lt {g : Graph} (h : checkNoms g = true) (a : String) : g.nomOf a < g.n := by
+  simp only [checkNoms, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+  unfold nomOf
+  cases hl : g.noms.lookup a with
+  | none => simpa using h.1
+  | some v =>
+    simp only [Option.getD_some]
+    have hm : (a, v) ∈ g.noms := by
+      obtain ⟨l₁, l₂, he, _⟩ := List.lookup_eq_some_iff.1 hl
+      rw [he]; simp
+    exact h.2 _ hm
 
 theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (interp K.rbox g) := by
   simp only [check, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩ := h
+  obtain ⟨⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩, hn⟩ := h
   simp only [checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, nodes, List.all_eq_true,
     List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hd hg hi ht hv
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_⟩, ?_⟩
   · intro p hp x
     have := hd x.val x.isLt p hp
     have h1 := holds_iff K.rbox g (.atom p.1) x
@@ -168,6 +191,8 @@ theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (inte
     have := hv p hp x.val x.isLt y.val y.isLt
     simp only [interp]
     rw [this]
+  · intro a
+    refine ⟨⟨g.nomOf a, nomOf_lt hn a⟩, rfl, fun y hy => Fin.ext hy⟩
 
 end Graph
 
@@ -179,6 +204,8 @@ namespace ALC.Graph
 def render (g : Graph) (indent : String := "    ") : List String :=
   (List.range g.n).map fun i =>
     let ls := g.lab i
+    let ns := (g.noms.filter (·.2 == i)).map fun p => "{" ++ p.1 ++ "}"
+    let ls := ns ++ ls
     let atoms := if ls.isEmpty then "(nothing)" else ", ".intercalate ls
     let out := (g.edges.filter (·.1 == i)).reverse.map fun (_, r, j) => s!"—{r}→ x{j}"
     indent ++ s!"x{i} : {atoms}" ++ (if out.isEmpty then "" else "    " ++ "  ".intercalate out)

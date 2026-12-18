@@ -56,9 +56,12 @@ def ModelsRBox (I : Interp) (R : RBox) : Prop :=
   (∀ t ∈ R.trans, ∀ x y z, I.role t x y → I.role t y z → I.role t x z) ∧
   (∀ p ∈ R.inv, ∀ x y, I.role p.1 x y ↔ I.role p.2 y x)
 
+/-- Each nominal denotes exactly one element (v0.5) -/
+def NomOK (I : Interp) : Prop := ∀ a, ∃ x, I.nm a x ∧ ∀ y, I.nm a y → y = x
+
 /-- Interpretation I satisfies knowledge base K -/
 def Models (K : KB) (I : Interp) : Prop :=
-  ModelsDefs I K.defs ∧ ModelsGCIs I K.gcis ∧ ModelsRBox I K.rbox
+  ModelsDefs I K.defs ∧ ModelsGCIs I K.gcis ∧ ModelsRBox I K.rbox ∧ NomOK I
 
 /-- C is satisfiable w.r.t. K: some interpretation satisfying K has an element belonging to C -/
 def Sat (K : KB) (c : Concept) : Prop := ∃ I, K.Models I ∧ ∃ x : I.Δ, c.sem I x
@@ -71,6 +74,18 @@ theorem sub_iff (K : KB) (c d : Concept) : K.Sub c d ↔ ¬ K.Sat (c ⊓ ∼d) :
   · rintro h ⟨I, hI, x, hc, hd⟩; exact hd (h I hI x hc)
   · intro h I hI x hc
     exact Classical.byContradiction fun hd => h ⟨I, hI, x, hc, hd⟩
+
+/-! ### ABoxes (v0.5): written with nominals
+
+"a belongs to C" is {a} ⊑ C, and "a is related to b by r" is {a} ⊑ ∃r.{b}. The instance check
+"K ⊨ a : C" is K.Sub {a} C, and consistency of the knowledge base is K.Sat ⊤. -/
+
+/-- Add the assertion "a belongs to C" -/
+def inst (K : KB) (a : String) (c : Concept) : KB := { K with gcis := K.gcis ++ [(.nom a, c)] }
+
+/-- Add the assertion "a is related to b by r" -/
+def rel (K : KB) (a : String) (r : Role) (b : String) : KB :=
+  { K with gcis := K.gcis ++ [(.nom a, .ex r (.nom b))] }
 
 end KB
 

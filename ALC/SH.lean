@@ -39,11 +39,12 @@ open Concept
 
 /-! ## Helper functions for the rules -/
 
-def Concept.isAtom : Concept → Bool | .atom _ => true | _ => false
+/-- GCIs whose left-hand side is such a concept can be absorbed: an atom A, or a nominal {a} (v0.5; ABox assertions are written as {a} ⊑ C) -/
+def Concept.isAtom : Concept → Bool | .atom _ => true | .nom _ => true | _ => false
 
 namespace KB
 
-/-- Internalized GCIs: each C ⊑ D whose left-hand side is not atomic becomes nnf(¬C ⊔ D), added to every node -/
+/-- Internalized GCIs: each C ⊑ D whose left-hand side is neither an atom nor a nominal becomes nnf(¬C ⊔ D), added to every node -/
 def tconc (K : KB) : List Concept :=
   (K.gcis.filter fun p => !p.1.isAtom).map fun p => nnf (.or (.neg p.1) p.2)
 
@@ -58,6 +59,7 @@ def lazyNeg (K : KB) (a : String) : List Concept :=
 def lazy (K : KB) : Concept → List Concept
   | .atom a => K.lazyPos a
   | .neg (.atom a) => K.lazyNeg a
+  | .nom a => (K.gcis.filter fun p => p.1 == .nom a).map fun p => nnf p.2
   | _ => []
 
 /-- Role hierarchy: the successor for ∃r.C receives the D of every ∀s.D with s a superrole of r -/
@@ -171,10 +173,15 @@ theorem lazy_sound (hI : K.Models I) (x : I.Δ) (c : Concept) (hc : c.sem I x) :
     obtain ⟨p, ⟨hp, hpa⟩, rfl⟩ := he
     rw [nnfP_sem]; simp only [pol]
     intro h; apply hc; have := (hI.1 p hp x).2 h; rw [hpa] at this; exact this
+  | .nom a, he =>
+    simp only [KB.lazy, List.mem_map, List.mem_filter, beq_iff_eq] at he
+    obtain ⟨p, ⟨hp, hpa⟩, rfl⟩ := he
+    rw [nnf_sem]; apply hI.2.1 p hp x; rw [hpa]; exact hc
   | .top, he | .bot, he | .and _ _, he | .or _ _, he | .ex _ _, he | .all _ _, he
   | .neg .top, he | .neg .bot, he | .neg (.neg _), he | .neg (.and _ _), he
   | .neg (.or _ _), he | .neg (.ex _ _), he | .neg (.all _ _), he
-  | .atLeast .., he | .atMost .., he | .neg (.atLeast ..), he | .neg (.atMost ..), he =>
+  | .atLeast .., he | .atMost .., he | .neg (.atLeast ..), he | .neg (.atMost ..), he
+  | .neg (.nom _), he =>
     simp [KB.lazy] at he
 
 /-- The successor label holds at the successor -/
@@ -191,7 +198,7 @@ theorem succLabel_sound (hI : K.Models I) {done : List Concept} {x y : I.Δ} {r 
     cases a <;> simp at he
     rename_i s d
     obtain ⟨hs, rfl⟩ := he
-    exact hx _ ha y (sups_sound hI.2.2 hs x y hr)
+    exact hx _ ha y (sups_sound hI.2.2.1 hs x y hr)
   · -- ∀⁺
     simp only [KB.allsT, List.mem_flatMap] at he
     obtain ⟨a, ha, he⟩ := he
@@ -199,9 +206,9 @@ theorem succLabel_sound (hI : K.Models I) {done : List Concept} {x y : I.Δ} {r 
     rename_i s d
     obtain ⟨t, ⟨ht, hrt, hts⟩, rfl⟩ := he
     intro z hyz
-    have hxy : I.role t x y := sups_sound hI.2.2 hrt x y hr
-    have hxz : I.role t x z := hI.2.2.2.1 t ht x y z hxy hyz
-    exact hx _ ha z (sups_sound hI.2.2 hts x z hxz)
+    have hxy : I.role t x y := sups_sound hI.2.2.1 hrt x y hr
+    have hxz : I.role t x z := hI.2.2.1.2.1 t ht x y z hxy hyz
+    exact hx _ ha z (sups_sound hI.2.2.1 hts x z hxz)
   · exact tconc_sound hI y e he
 
 theorem tabK_sound (hI : K.Models I) : ∀ (n : Nat) (todo done : List Concept) (anc : List (List Concept)),
@@ -276,6 +283,7 @@ theorem tabK_sound (hI : K.Models I) : ∀ (n : Nat) (todo done : List Concept) 
       | all r c => simp only [tabK] at h; exact move _ _ hc hrest h
       | atLeast n r c => simp only [tabK] at h; exact move _ _ hc hrest h
       | atMost n r c => simp only [tabK] at h; exact move _ _ hc hrest h
+      | nom a => simp only [tabK] at h; exact move _ _ hc hrest h
 
 end Sound
 

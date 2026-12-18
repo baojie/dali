@@ -42,6 +42,7 @@ def interp : Interp where
   Δ := Model
   conc a m := a ∈ m.atoms
   role r m m' := (r, m') ∈ m.succ
+  nm _ m := m = default
 
 /-- Evaluate the truth value of a concept at a node of the model -/
 def holds (m : Model) : Concept → Bool
@@ -53,7 +54,7 @@ def holds (m : Model) : Concept → Bool
   | .or c d => m.holds c || m.holds d
   | .ex r c => m.succ.any fun p => p.1 == r && p.2.holds c
   | .all r c => m.succ.all fun p => p.1 != r || p.2.holds c
-  | .atLeast .. | .atMost .. => false
+  | .atLeast .. | .atMost .. | .nom _ => false
 
 /-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics (since v0.4, only for concepts without number restrictions) -/
 theorem holds_iff (c : Concept) (hq : c.qfree = true) : ∀ m : Model, m.holds c = true ↔ c.sem interp m := by
@@ -68,6 +69,7 @@ theorem holds_iff (c : Concept) (hq : c.qfree = true) : ∀ m : Model, m.holds c
     intro m; simp [qfree] at hq; simp [holds, sem, ihc hq.1, ihd hq.2]
   | atLeast => simp [qfree] at hq
   | atMost => simp [qfree] at hq
+  | nom => simp [qfree] at hq
   | ex r c ih =>
     intro m
     simp only [qfree] at hq
@@ -255,6 +257,7 @@ theorem tab_sound : ∀ (n : Nat) (todo done : List Concept),
       | all r c => simp only [tab] at h; exact move _ _ h hx
       | atLeast n r c => simp only [tab] at h; exact move _ _ h hx
       | atMost n r c => simp only [tab] at h; exact move _ _ h hx
+      | nom a => simp only [tab] at h; exact move _ _ h hx
 
 /-! ## Public interface: answers are returned together with proofs -/
 
@@ -275,7 +278,7 @@ def isSat (c : Concept) : Verdict c :=
     if hq : c.qfree = true then
       if hm : m.holds c then .sat m ⟨Model.interp, m, (Model.holds_iff c hq m).1 hm⟩
       else .unknown "the model produced by the reasoner failed the check (reasoner bug)"
-    else .unknown "the v0.1 reasoner does not support number restrictions"
+    else .unknown "the v0.1 reasoner does not support number restrictions or nominals"
   | .unknown => .unknown "out of fuel"
 
 inductive SubVerdict (c d : Concept) where

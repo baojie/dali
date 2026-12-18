@@ -7,7 +7,8 @@ restrictions, nominals, ...).
 
 ALC has only eight concept constructors: ⊤, ⊥, atomic concepts, negation ¬, conjunction ⊓,
 disjunction ⊔, existential restriction ∃r.C, and universal restriction ∀r.C.
-v0.4 adds the qualified number restrictions ≥n r.C and ≤n r.C (the Q in description logic names).
+v0.4 adds the qualified number restrictions ≥n r.C and ≤n r.C (the Q in description logic names),
+and v0.5 adds nominals {a} (the O).
 Atomic concept names and role names are plain strings, so they can be written directly, e.g.
 `"Female"`, `"hasChild"`.
 -/
@@ -28,6 +29,7 @@ inductive Concept where
   | all (r : Role) (c : Concept) -- ∀r.C, owl:allValuesFrom
   | atLeast (n : Nat) (r : Role) (c : Concept) -- ≥n r.C, owl:minQualifiedCardinality (v0.4)
   | atMost (n : Nat) (r : Role) (c : Concept)  -- ≤n r.C, owl:maxQualifiedCardinality (v0.4)
+  | nom (a : String)            -- {a}, nominal, owl:oneOf (v0.5)
   deriving DecidableEq, Repr, Inhabited
 
 namespace Concept
@@ -40,7 +42,7 @@ instance : Coe String Concept := ⟨atom⟩
 
 /-- The size of a concept (number of constructors), used to set the reasoner's fuel -/
 def size : Concept → Nat
-  | top | bot | atom _ => 1
+  | top | bot | atom _ | nom _ => 1
   | neg c | ex _ c | all _ c | atLeast _ _ c | atMost _ _ c => c.size + 1
   | and c d | or c d => c.size + d.size + 1
 
@@ -56,15 +58,23 @@ def toStrP (paren : Bool) : Concept → String
   | all r c => "∀" ++ r ++ "." ++ c.toStrP true
   | atLeast n r c => s!"≥{n} " ++ r ++ "." ++ c.toStrP true
   | atMost n r c => s!"≤{n} " ++ r ++ "." ++ c.toStrP true
+  | nom a => "{" ++ a ++ "}"
 
 def toStr : Concept → String := toStrP false
 
-/-- No number restrictions (the v0.1 tree models accept only such concepts) -/
+/-- Uses only ALC constructors (no number restrictions or nominals): the v0.1 tree models accept only such concepts -/
 def qfree : Concept → Bool
   | top | bot | atom _ => true
   | neg c | ex _ c | all _ c => c.qfree
   | and c d | or c d => c.qfree && d.qfree
-  | atLeast .. | atMost .. => false
+  | atLeast .. | atMost .. | nom _ => false
+
+/-- The nominals occurring in a concept -/
+def noms : Concept → List String
+  | top | bot | atom _ => []
+  | nom a => [a]
+  | neg c | ex _ c | all _ c | atLeast _ _ c | atMost _ _ c => c.noms
+  | and c d | or c d => c.noms ++ d.noms
 
 instance : ToString Concept := ⟨toStr⟩
 

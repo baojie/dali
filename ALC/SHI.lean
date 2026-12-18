@@ -186,6 +186,8 @@ inductive Act where
   /-- Are a and b the same element or different ones? Split into two branches (merge b into a,
 or record them as distinct) -/
   | merge (a b : Nat)
+  /-- Both a and b have {o} in their labels: they are the same element, so merge directly (v0.5) -/
+  | nomMerge (a b : Nat) (o : String)
   /-- ⊥ is on i -/
   | clashBot (i : Nat)
   /-- Both C and ¬C are on i -/
@@ -215,6 +217,9 @@ def exec (K : KB) (g : CG) : Act → Out
     if i < g.size ∧ g.has i (.atLeast n r c) = true then .one (g.geNodes K i n r c) else .bad
   | .choose i c => if i < g.size then .two (g.add i c) (g.add i (nnf (∼c))) else .bad
   | .merge a b => if a < g.size ∧ b < g.size then .two (g.mergeInto a b) (g.addNeq a b) else .bad
+  | .nomMerge a b o =>
+    if a < g.size ∧ b < g.size ∧ g.has a (.nom o) = true ∧ g.has b (.nom o) = true
+    then .one (g.mergeInto a b) else .bad
   | .clashBot i => if g.has i .bot = true then .clash else .bad
   | .clash i c => if g.has i c = true ∧ g.has i (∼c) = true then .clash else .bad
   | .clashNeq i => if g.neq.contains (i, i) = true then .clash else .bad
@@ -257,31 +262,31 @@ theorem why_sound (hI : K.Models I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I 
   | allF j r s =>
     simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
-    exact hf h2 _ (upF_sound hI.2.2 h3 _ _ (he h1))
+    exact hf h2 _ (upF_sound hI.2.2.1 h3 _ _ (he h1))
   | allB j r s =>
     simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
-    exact hf h2 _ (upB_sound hI.2.2 h3 _ _ (he h1))
+    exact hf h2 _ (upB_sound hI.2.2.1 h3 _ _ (he h1))
   | transF j r t s d =>
     simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem, beq_iff_eq] at h
     obtain ⟨⟨⟨⟨⟨rfl, h1⟩, h2⟩, ht⟩, hrt⟩, hts⟩ := h
     intro z hz
-    have hji : I.role t (π j) (π i) := upF_sound hI.2.2 hrt _ _ (he h1)
-    exact hf h2 z (upF_sound hI.2.2 hts _ _ (transAll_sound hI.2.2 ht _ _ _ hji hz))
+    have hji : I.role t (π j) (π i) := upF_sound hI.2.2.1 hrt _ _ (he h1)
+    exact hf h2 z (upF_sound hI.2.2.1 hts _ _ (transAll_sound hI.2.2.1 ht _ _ _ hji hz))
   | transB j r t s d =>
     simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem, beq_iff_eq] at h
     obtain ⟨⟨⟨⟨⟨rfl, h1⟩, h2⟩, ht⟩, hrt⟩, hts⟩ := h
     intro z hz
-    have hji : I.role t (π j) (π i) := upB_sound hI.2.2 hrt _ _ (he h1)
-    exact hf h2 z (upF_sound hI.2.2 hts _ _ (transAll_sound hI.2.2 ht _ _ _ hji hz))
+    have hji : I.role t (π j) (π i) := upB_sound hI.2.2.1 hrt _ _ (he h1)
+    exact hf h2 z (upF_sound hI.2.2.1 hts _ _ (transAll_sound hI.2.2.1 ht _ _ _ hji hz))
 
 theorem nbr_sound (hI : K.Models I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I π) {i r y}
     (h : g.nbr K.rbox i r y = true) : I.role r (π i) (π y) := by
   simp only [CG.nbr, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq,
     List.contains_iff_mem] at h
   rcases h with ⟨e, he, ⟨h1, h2⟩, h3⟩ | ⟨e, he, ⟨h1, h2⟩, h3⟩
-  · have := hg.2.1 e he; rw [h1, h2] at this; exact upF_sound hI.2.2 h3 _ _ this
-  · have := hg.2.1 e he; rw [h1, h2] at this; exact upB_sound hI.2.2 h3 _ _ this
+  · have := hg.2.1 e he; rw [h1, h2] at this; exact upF_sound hI.2.2.1 h3 _ _ this
+  · have := hg.2.1 e he; rw [h1, h2] at this; exact upB_sound hI.2.2.1 h3 _ _ this
 
 theorem pairNeq_nodup {g : CG} {π : Nat → I.Δ} (hg : g.Real I π) :
     ∀ ys, g.pairNeq ys = true → (ys.map π).Nodup := by
@@ -502,6 +507,13 @@ theorem exec_sound (hI : K.Models I) {g : CG} (a : Act) (hg : g.Inv I) : (exec K
       · exact .inl (merge_inv h.1 h.2 hw hr he)
       · exact .inr (addNeq_inv h.1 h.2 hw hr he)
     · trivial
+  | nomMerge a b o =>
+    simp only [exec]; split
+    · rename_i h
+      obtain ⟨ha, hb, h1, h2⟩ := h
+      obtain ⟨x, _, hu⟩ := hI.2.2.2 o
+      exact merge_inv ha hb hw hr ((hu _ (hf h1)).trans (hu _ (hf h2)).symm)
+    · trivial
   | clashBot i =>
     simp only [exec]; split
     · rename_i h; exact hf h
@@ -589,6 +601,8 @@ inductive BSt where
   | gone
   deriving Inhabited, BEq
 
+def Concept.isNom : Concept → Bool | .nom _ => true | _ => false
+
 /-- Index rebuilt from the completion graph at every step -/
 structure View where
   lab : Array (List Concept)
@@ -609,7 +623,7 @@ def findBlocker (pw : Bool) (lab : Array (List Concept)) (par : Array (Option Na
     (adj : Array (List (Bool × Role × Nat))) (j p : Nat) : Nat → Nat → Option Nat
   | 0, _ => none
   | n+1, w =>
-    let ok := setEq lab[w]! lab[j]! &&
+    let ok := !(lab[w]!.any Concept.isNom) && setEq lab[w]! lab[j]! &&
       (!pw || match par[w]! with
         | some x' => setEq lab[x']! lab[p]! && setEq (View.sig adj x' w) (View.sig adj p j)
         | none => false)
@@ -629,7 +643,8 @@ def CG.view (g : CG) : View :=
     st.push <| if g.dead.contains j then .gone else match par[j]! with
       | none => .live
       | some p => match st[p]! with
-        | .live => match findBlocker pw lab par adj j p (j + 1) p with
+        | .live => if lab[j]!.any Concept.isNom then .live else
+          match findBlocker pw lab par adj j p (j + 1) p with
           | some w => .blocked w
           | none => .live
         | _ => .gone) #[]
@@ -662,7 +677,14 @@ def findAct (K : KB) (g : CG) : Act :=
         let s := greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)
         if n < s.length then some (Act.clashLe i n r c s) else none
       | _ => none
-  -- 2. Non-branching rules
+  -- 2. Merge nodes carrying the same nominal
+  let noms := nodes.findSome? fun i =>
+    if !live i then none else
+    v.lab[i]!.findSome? fun
+      | .nom o => (nodes.filter fun j => i < j && live j).findSome? fun j =>
+          if v.lab[j]!.contains (.nom o) then some (Act.nomMerge i j o) else none
+      | _ => none
+  -- 3. Non-branching rules
   let det := nodes.findSome? fun i =>
     if !live i then none else
     let L := v.lab[i]!
@@ -719,9 +741,16 @@ def findAct (K : KB) (g : CG) : Act :=
         if n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)).length then none
         else some (Act.ge i n r c)
       | _ => none
-  (clash <|> det <|> ors <|> les <|> exs).getD .done
+  (clash <|> noms <|> det <|> ors <|> les <|> exs).getD .done
 
 /-! ## Unraveling the finished graph into a model graph -/
+
+/-- The graph nodes of nominals: the unblocked nodes with {o} in their labels -/
+def CG.nomMap (g : CG) (v : View) (idx : Array (Option Nat)) : List (String × Nat) :=
+  (List.range g.size).flatMap fun i =>
+    if v.st[i]! != .live then [] else match idx[i]! with
+      | some k => v.lab[i]!.filterMap fun | .nom o => some (o, k) | _ => none
+      | none => []
 
 def CG.toGraph (g : CG) : Graph :=
   let v := g.view
@@ -737,7 +766,8 @@ def CG.toGraph (g : CG) : Graph :=
     match m p, m j with
     | some a, some b => some (a, r, b)
     | _, _ => none
-  { labels := (keep.map fun i => posAtoms v.lab[i]!).toArray, edges := edges.eraseDups.reverse }
+  { labels := (keep.map fun i => posAtoms v.lab[i]!).toArray, edges := edges.eraseDups.reverse,
+    noms := g.nomMap v idx }
 
 /-- An alternative unraveling: instead of folding a blocked node into its blocking ancestor w,
 keep it as a separate node with its own label, and copy w's edges onto it (excluding the edge
@@ -767,27 +797,47 @@ def CG.toGraphCopy (g : CG) : Graph :=
         else none
     | _ => []
   { labels := (keep.map fun i => posAtoms v.lab[i]!).toArray,
-    edges := (base ++ copies).eraseDups.reverse }
+    edges := (base ++ copies).eraseDups.reverse, noms := g.nomMap v idx }
 
 /-! ## Public interface -/
 
-def CG.init (K : KB) (c : Concept) : CG where
-  facts := (0, nnf c) :: K.tconc.map (0, ·)
-  edges := []
-  size := 1
+/-- The nominals occurring in the knowledge base and the concept (v0.5) -/
+def KB.nomsWith (K : KB) (c : Concept) : List String :=
+  (c.noms ++ K.defs.flatMap (·.2.noms) ++ K.gcis.flatMap (fun p => p.1.noms ++ p.2.noms)).eraseDups
+
+/-- The initial graph: node 0 carries the concept being tested, and nodes 1…k are the nominals
+that occur (v0.5) -/
+def CG.init (K : KB) (c : Concept) : CG :=
+  let ns := K.nomsWith c
+  { facts := (0, nnf c) :: K.tconc.map (0, ·) ++
+      (List.range ns.length).flatMap fun i => (i + 1, .nom (ns.getD i "")) :: K.tconc.map (i + 1, ·)
+    edges := []
+    size := ns.length + 1 }
 
 theorem CG.init_inv {K : KB} {I : Interp} (hI : K.Models I) {c : Concept} {x : I.Δ}
     (hc : c.sem I x) : (CG.init K c).Inv I := by
-  refine ⟨⟨?_, by simp [CG.init], by simp [CG.init]⟩, fun _ => x, ?_, by simp [CG.init],
-    by simp [CG.init]⟩
+  have hN := hI.2.2.2
+  let ns := K.nomsWith c
+  let π : Nat → I.Δ := fun k => if k = 0 then x else Classical.choose (hN (ns.getD (k - 1) ""))
+  refine ⟨⟨?_, by simp [CG.init], by simp [CG.init]⟩, π, ?_, by simp [CG.init], by simp [CG.init]⟩
   · intro f hf
-    simp only [CG.init, List.mem_cons, List.mem_map] at hf
-    rcases hf with rfl | ⟨e, _, rfl⟩ <;> exact Nat.zero_lt_one
+    simp only [CG.init, List.mem_cons, List.mem_append, List.mem_map, List.mem_flatMap,
+      List.mem_range] at hf
+    rcases hf with (rfl | ⟨e, _, rfl⟩) | ⟨i, hi, rfl | ⟨e, _, rfl⟩⟩
+    · exact Nat.zero_lt_succ _
+    · exact Nat.zero_lt_succ _
+    · show i + 1 < (K.nomsWith c).length + 1; omega
+    · show i + 1 < (K.nomsWith c).length + 1; omega
   · intro f hf
-    simp only [CG.init, List.mem_cons, List.mem_map] at hf
-    rcases hf with rfl | ⟨e, he, rfl⟩
+    simp only [CG.init, List.mem_cons, List.mem_append, List.mem_map, List.mem_flatMap,
+      List.mem_range] at hf
+    rcases hf with (rfl | ⟨e, he, rfl⟩) | ⟨i, _, rfl | ⟨e, he, rfl⟩⟩
     · exact (nnf_sem I c x).2 hc
     · exact tconc_sound hI x e he
+    · show I.nm _ (π (i + 1))
+      simp only [π, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel]
+      exact (Classical.choose_spec (hN _)).1
+    · exact tconc_sound hI _ e he
 
 def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
   match h : run K (findAct K) fuel (CG.init K c) with
