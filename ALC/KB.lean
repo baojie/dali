@@ -8,11 +8,16 @@ parts:
 
 - `defs`: definitions A ≡ C, which may be cyclic;
 - `gcis`: general concept inclusions C ⊑ D (GCIs), where both sides may be complex concepts;
-- `rbox`: role inclusions r ⊑ s (H) and transitive roles Trans(t) (the "S" in SH).
+- `rbox`: role inclusions r ⊑ s (H), transitive roles Trans(t) (the "S" in SH), and inverse roles
+  r ≡ s⁻ (I, v0.3).
 
 ALC extended with general TBoxes, role hierarchies and transitive roles is the description logic
-**SH**. What is still missing on the way to SROIQ is inverse roles (I), number restrictions (Q),
-nominals (O) and complex role inclusions (R).
+**SH**; adding inverse roles gives **SHI**. What is still missing on the way to SROIQ is number
+restrictions (Q), nominals (O) and complex role inclusions (R).
+
+Inverse roles do not change the concept syntax: as with OWL's `InverseObjectProperties`, one
+declares two role names to be inverses of each other, e.g. `hasChild` and `hasParent`. One can
+always give r⁻ a fresh name and declare the two inverses, so the expressive power is that of SHI.
 
 The semantics is still Tarskian: an interpretation `I` satisfies a KB (`KB.Models`) iff it
 satisfies each of its axioms. Satisfiability and subsumption are defined over **all
@@ -22,10 +27,12 @@ interpretations satisfying the KB**, independently of any reasoner.
 namespace ALC
 open Concept
 
-/-- An RBox: role inclusions `incl` (each (r, s) stands for r ⊑ s) and transitive roles `trans` -/
+/-- An RBox: role inclusions `incl` (each (r, s) stands for r ⊑ s), transitive roles `trans`, and
+inverse roles `inv` (each (r, s) says that s is the inverse of r: r(x, y) iff s(y, x)) -/
 structure RBox where
   incl : List (Role × Role) := []
   trans : List Role := []
+  inv : List (Role × Role) := []
   deriving Repr, Inhabited
 
 structure KB where
@@ -46,7 +53,8 @@ def ModelsGCIs (I : Interp) (gcis : List (Concept × Concept)) : Prop :=
 
 def ModelsRBox (I : Interp) (R : RBox) : Prop :=
   (∀ p ∈ R.incl, ∀ x y, I.role p.1 x y → I.role p.2 x y) ∧
-  (∀ t ∈ R.trans, ∀ x y z, I.role t x y → I.role t y z → I.role t x z)
+  (∀ t ∈ R.trans, ∀ x y z, I.role t x y → I.role t y z → I.role t x z) ∧
+  (∀ p ∈ R.inv, ∀ x y, I.role p.1 x y ↔ I.role p.2 y x)
 
 /-- Interpretation I satisfies knowledge base K -/
 def Models (K : KB) (I : Interp) : Prop :=
@@ -109,5 +117,115 @@ theorem self_mem_supsN (ax : List (Role × Role)) (r : Role) :
 
 theorem self_mem_sups (R : RBox) (r : Role) : r ∈ sups R r :=
   self_mem_supsN _ r _ _ (by simp)
+
+/-! ## Closure with inverse roles (v0.3)
+
+With inverse roles, "what follows from r(x, y)" must be tracked in both directions: every s in
+`upF r` satisfies r(x, y) → s(x, y), and every s in `upB r` satisfies r(x, y) → s(y, x). Starting
+from ([r], []), repeatedly apply three steps: go up along r ⊑ s (on each side separately), and
+switch to the other side at an inverse pair. For example, if `hasChild` and `hasParent` are
+inverses, hasParent ⊑ hasAncestor, and `hasAncestor` and `hasDescendant` are inverses, then
+`upF hasChild` contains `hasDescendant`:
+hasChild(x, y) → hasParent(y, x) → hasAncestor(y, x) → hasDescendant(x, y).
+-/
+
+/-- Switch sides along inverse pairs: if the roles in l hold on (x, y), the roles in the result hold on (y, x) -/
+def invF (ax : List (Role × Role)) (l : List Role) : List Role :=
+  (ax.filter fun p => l.contains p.1).map (·.2) ++ (ax.filter fun p => l.contains p.2).map (·.1)
+
+def roleStep (R : RBox) (p : List Role × List Role) : List Role × List Role :=
+  ((p.1 ++ (R.incl.filter fun q => p.1.contains q.1).map (·.2) ++ invF R.inv p.2).eraseDups,
+   (p.2 ++ (R.incl.filter fun q => p.2.contains q.1).map (·.2) ++ invF R.inv p.1).eraseDups)
+
+def roleClo (R : RBox) : Nat → List Role × List Role → List Role × List Role
+  | 0, p => p
+  | n+1, p =>
+    let p' := roleStep R p
+    if p'.1.length == p.1.length && p'.2.length == p.2.length then p else roleClo R n p'
+
+def roleBound (R : RBox) : Nat := 4 * (R.incl.length + R.inv.length) + 2
+
+def roleUp (R : RBox) (r : Role) : List Role × List Role := roleClo R (roleBound R) ([r], [])
+
+/-- The s with r(x, y) → s(x, y) -/
+def upF (R : RBox) (r : Role) : List Role := (roleUp R r).1
+/-- The s with r(x, y) → s(y, x) -/
+def upB (R : RBox) (r : Role) : List Role := (roleUp R r).2
+
+/-- The closure invariant: the first list holds on (x, y), the second on (y, x) -/
+def RoleOK (I : Interp) (r : Role) (p : List Role × List Role) : Prop :=
+  ∀ x y, I.role r x y → (∀ s ∈ p.1, I.role s x y) ∧ (∀ s ∈ p.2, I.role s y x)
+
+theorem invF_flip {I : Interp} {ax : List (Role × Role)}
+    (hax : ∀ p ∈ ax, ∀ x y, I.role p.1 x y ↔ I.role p.2 y x) {l : List Role} {x y : I.Δ}
+    (hl : ∀ t ∈ l, I.role t x y) : ∀ s ∈ invF ax l, I.role s y x := by
+  intro s hs
+  simp only [invF, List.mem_append, List.mem_map, List.mem_filter, List.contains_iff_mem] at hs
+  rcases hs with ⟨p, ⟨hp, hc⟩, rfl⟩ | ⟨p, ⟨hp, hc⟩, rfl⟩
+  · exact (hax p hp x y).1 (hl _ hc)
+  · exact (hax p hp y x).2 (hl _ hc)
+
+theorem incl_up {I : Interp} {ax : List (Role × Role)}
+    (hax : ∀ p ∈ ax, ∀ x y, I.role p.1 x y → I.role p.2 x y) {l : List Role} {x y : I.Δ}
+    (hl : ∀ t ∈ l, I.role t x y) : ∀ s ∈ (ax.filter fun q => l.contains q.1).map (·.2), I.role s x y := by
+  intro s hs
+  simp only [List.mem_map, List.mem_filter, List.contains_iff_mem] at hs
+  obtain ⟨p, ⟨hp, hc⟩, rfl⟩ := hs
+  exact hax p hp x y (hl _ hc)
+
+theorem roleStep_ok {I : Interp} {R : RBox} (hR : KB.ModelsRBox I R) {r : Role}
+    {p : List Role × List Role} (h : RoleOK I r p) : RoleOK I r (roleStep R p) := by
+  intro x y hr
+  obtain ⟨hf, hb⟩ := h x y hr
+  constructor
+  · intro s hs
+    simp only [roleStep, List.mem_eraseDups, List.mem_append] at hs
+    rcases hs with (hs | hs) | hs
+    · exact hf s hs
+    · exact incl_up hR.1 hf s hs
+    · exact invF_flip hR.2.2 hb s hs
+  · intro s hs
+    simp only [roleStep, List.mem_eraseDups, List.mem_append] at hs
+    rcases hs with (hs | hs) | hs
+    · exact hb s hs
+    · exact incl_up hR.1 hb s hs
+    · exact invF_flip hR.2.2 hf s hs
+
+theorem roleClo_ok {I : Interp} {R : RBox} (hR : KB.ModelsRBox I R) {r : Role} :
+    ∀ n p, RoleOK I r p → RoleOK I r (roleClo R n p) := by
+  intro n
+  induction n with
+  | zero => intro p h; exact h
+  | succ n ih =>
+    intro p h
+    simp only [roleClo]
+    split
+    · exact h
+    · exact ih _ (roleStep_ok hR h)
+
+theorem upF_sound {I : Interp} {R : RBox} (hR : KB.ModelsRBox I R) {r s : Role}
+    (h : s ∈ upF R r) : ∀ x y, I.role r x y → I.role s x y := fun x y hr =>
+  (roleClo_ok hR _ ([r], []) (fun x y hr => ⟨by simpa using hr, by simp⟩) x y hr).1 s h
+
+theorem upB_sound {I : Interp} {R : RBox} (hR : KB.ModelsRBox I R) {r s : Role}
+    (h : s ∈ upB R r) : ∀ x y, I.role r x y → I.role s y x := fun x y hr =>
+  (roleClo_ok hR _ ([r], []) (fun x y hr => ⟨by simpa using hr, by simp⟩) x y hr).2 s h
+
+/-- The transitive roles, plus the inverses of transitive roles (which are also transitive) -/
+def transAll (R : RBox) : List Role :=
+  R.trans ++ (R.inv.filter fun p => R.trans.contains p.1).map (·.2) ++
+    (R.inv.filter fun p => R.trans.contains p.2).map (·.1)
+
+theorem transAll_sound {I : Interp} {R : RBox} (hR : KB.ModelsRBox I R) {t : Role}
+    (h : t ∈ transAll R) : ∀ x y z, I.role t x y → I.role t y z → I.role t x z := by
+  simp only [transAll, List.mem_append, List.mem_map, List.mem_filter, List.contains_iff_mem] at h
+  rcases h with (h | ⟨p, ⟨hp, ht⟩, rfl⟩) | ⟨p, ⟨hp, ht⟩, rfl⟩
+  · exact hR.2.1 t h
+  · intro x y z hxy hyz
+    have hv := hR.2.2 p hp
+    exact (hv z x).1 (hR.2.1 _ ht _ _ _ ((hv z y).2 hyz) ((hv y x).2 hxy))
+  · intro x y z hxy hyz
+    have hv := hR.2.2 p hp
+    exact (hv x z).2 (hR.2.1 _ ht _ _ _ ((hv y z).1 hyz) ((hv x y).1 hxy))
 
 end ALC

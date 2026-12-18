@@ -7,3 +7,5 @@ import ALC.KB
 import ALC.Graph
 import ALC.SH
 import ALC.Ancestry
+import ALC.SHI
+import ALC.Kin

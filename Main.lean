@@ -1,11 +1,12 @@
 import ALC
 open ALC
 
-def ask (K : KB) (qs : List (String × Concept × Concept)) : IO Unit := do
+def ask (K : KB) (qs : List (String × Concept × Concept))
+    (sub : (K : KB) → (c d : Concept) → KSubVerdict K c d := fun K c d => isSubK K c d) : IO Unit := do
   for (q, c, d) in qs do
     IO.println s!"Q: {q}"
     IO.println s!"    {c} ⊑ {d}"
-    match isSubK K c d with
+    match sub K c d with
     | .yes _ => IO.println "A: Yes (proved: holds in every interpretation that satisfies the knowledge base)"
     | .no g root _ =>
       IO.println s!"A: No. Counter-model (satisfies every axiom of the knowledge base; x{root} is in the left-hand concept but not the right):"
@@ -36,3 +37,8 @@ def main : IO Unit := do
   | .unknown why => IO.println s!"A: Unknown ({why})"
   IO.println ""
   ask Ancestry.K Ancestry.questions
+  IO.println "══ 3. Ancestry ontology with inverse roles (v0.3, SHI) ══"
+  for (r, s) in Kin.K.rbox.inv do
+    IO.println s!"  {r} ≡ {s}⁻"
+  IO.println ""
+  ask Kin.K Kin.questions (fun K c d => isSubI K c d)

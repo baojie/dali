@@ -199,7 +199,7 @@ theorem succLabel_sound (hI : K.Models I) {done : List Concept} {x y : I.Δ} {r 
     obtain ⟨t, ⟨ht, hrt, hts⟩, rfl⟩ := he
     intro z hyz
     have hxy : I.role t x y := sups_sound hI.2.2 hrt x y hr
-    have hxz : I.role t x z := hI.2.2.2 t ht x y z hxy hyz
+    have hxz : I.role t x z := hI.2.2.2.1 t ht x y z hxy hyz
     exact hx _ ha z (sups_sound hI.2.2 hts x z hxz)
   · exact tconc_sound hI y e he
 

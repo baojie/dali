@@ -34,9 +34,11 @@ abbrev n (g : Graph) : Nat := g.labels.size
 /-- The atomic concepts at node i -/
 def lab (g : Graph) (i : Nat) : List String := g.labels.getD i []
 
-/-- Nodes i and j are related by s: there is an edge i → j whose role is a subrole of s -/
+/-- Nodes i and j are related by s: there is an edge i —r→ j with r(x, y) implying s(x, y),
+or an edge j —r→ i with r(x, y) implying s(y, x) (inverse roles, v0.3) -/
 def roleB (R : RBox) (g : Graph) (s : Role) (i j : Nat) : Bool :=
-  g.edges.any fun e => e.1 == i && e.2.2 == j && (sups R e.2.1).contains s
+  g.edges.any (fun e => e.1 == i && e.2.2 == j && (upF R e.2.1).contains s) ||
+  g.edges.any (fun e => e.1 == j && e.2.2 == i && (upB R e.2.1).contains s)
 
 def interp (R : RBox) (g : Graph) : Interp where
   Δ := Fin g.n
@@ -103,17 +105,21 @@ def checkTrans (R : RBox) (g : Graph) : Bool :=
   R.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
     !g.roleB R t i j || g.nodes.all fun k => !g.roleB R t j k || g.roleB R t i k
 
+def checkInv (R : RBox) (g : Graph) : Bool :=
+  R.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+    g.roleB R p.1 i j == g.roleB R p.2 j i
+
 /-- Graph g is a model of KB K -/
 def check (K : KB) (g : Graph) : Bool :=
   checkDefs K.rbox g K.defs && checkGCIs K.rbox g K.gcis &&
-  checkIncl K.rbox g && checkTrans K.rbox g
+  checkIncl K.rbox g && checkTrans K.rbox g && checkInv K.rbox g
 
 theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (interp K.rbox g) := by
   simp only [check, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨hd, hg⟩, hi⟩, ht⟩ := h
-  simp only [checkDefs, checkGCIs, checkIncl, checkTrans, nodes, List.all_eq_true,
-    List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hd hg hi ht
-  refine ⟨?_, ?_, ?_, ?_⟩
+  obtain ⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩ := h
+  simp only [checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, nodes, List.all_eq_true,
+    List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hd hg hi ht hv
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro p hp x
     have := hd x.val x.isLt p hp
     have h1 := holds_iff K.rbox g (.atom p.1) x
@@ -134,6 +140,10 @@ theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (inte
     · rcases h z.val z.isLt with h | h
       · exact absurd hyz (by simp [interp, h])
       · exact h
+  · intro p hp x y
+    have := hv p hp x.val x.isLt y.val y.isLt
+    simp only [interp]
+    rw [this]
 
 end Graph
 
