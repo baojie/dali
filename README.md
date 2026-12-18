@@ -2,8 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release. The code is being migrated from an internal prototype
-> (SHIQ as of v0.4; nominals, i.e. SHOIQ, in progress). This repository will receive it shortly.
+> Status: pre-release, v0.5.1 (SHOIQ). Migrated from an internal prototype; its history is kept.
 
 ## Why "Dali"
 
@@ -29,18 +28,44 @@ proofs and of the counter-models, is guaranteed.
 The reasoner uses only Lean core: no Mathlib, no `sorry`, no `native_decide`.
 `#print axioms` shows only Lean's three standard axioms.
 
-Reasoning results can be turned into theorems (illustrative; final API names are set during the migration):
+Reasoning results can be turned into theorems (from `Dali/Ancestry.lean`):
 
 ```lean
 -- subsumption holds: the reasoner says yes, `sound` turns that into a statement about all models
 theorem grandparent_ancestor :
-    K.Sub (.ex "hasParent" (.ex "hasParent" "Noble")) (.ex "hasAncestor" "Noble") :=
-  (isSub K _ _).sound (by decide)
+    K.Sub (.ex hasParent (.ex hasParent noble)) (.ex hasAncestor noble) :=
+  (isSubK K _ _).sound (by decide)
 
 -- subsumption fails: the reasoner returns a counter-model, `refute` turns that into a negation
-theorem not_ancestor_parent : ¬ K.Sub (.ex "hasAncestor" "Noble") (.ex "hasParent" "Noble") :=
-  (isSub K _ _).refute (by decide)
+theorem not_ancestor_parent : ¬ K.Sub (.ex hasAncestor noble) (.ex hasParent noble) :=
+  (isSubK K _ _).refute (by decide)
 ```
+
+`isSubK` is the SH engine; `isSubI` / `isSatI` is the completion-graph engine for SHOIQ.
+
+## Build and run
+
+Requires Lean 4.36 (see `lean-toolchain`); no other dependencies.
+
+```
+lake build          # compile and check every proof (about a minute; the examples run the reasoner in the kernel)
+lake exe dali       # demo: 32 questions over five example ontologies, with proofs or counter-models
+lake exe dalitest   # randomized tests: 24,000 cases, differential and model-checked (about a minute)
+```
+
+## Layout
+
+| File | Contents |
+|---|---|
+| `Dali/Syntax.lean`, `Dali/Semantics.lean` | concepts, Tarski semantics, negation normal form |
+| `Dali/Tableau.lean`, `Dali/TBox.lean` | v0.1 ALC tableau, definitorial TBox unfolding |
+| `Dali/KB.lean` | knowledge bases: GCIs, role box (inclusions, transitivity, inverses), ABox as nominal GCIs |
+| `Dali/Graph.lean` | finite models and the proved model checker `Graph.check_sound` |
+| `Dali/SH.lean` | v0.2 SH tableau (`tabK_sound`) |
+| `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` for any rule finder |
+| `Dali/Family.lean`, `Ancestry.lean`, `Kin.lean`, `ABox.lean` | example ontologies and theorems |
+| `Main.lean`, `Test.lean` | demo and randomized tests |
+| `docs/design.md` | design notes for every version, test results, limitations |
 
 ## Expressivity
 
@@ -50,7 +75,11 @@ theorem not_ancestor_parent : ¬ K.Sub (.ex "hasAncestor" "Noble") (.ex "hasPare
 | 0.2 | SH | general TBox (GCIs, absorption), subset blocking, role hierarchy, transitive roles |
 | 0.3 | SHI | inverse roles, completion-graph tableau with global backtracking, equality blocking |
 | 0.4 | SHIQ | qualified number restrictions, pairwise blocking |
-| 0.5 | SHOIQ | nominals (in progress) |
+| 0.5 | SHOIQ | nominals, ABox assertions, instance and consistency checking |
+
+Known limitations: no NN-rule yet (nominals + inverses + number restrictions may give *unknown*);
+number restrictions should be on simple roles (not checked); termination and completeness are not proved.
+See `docs/design.md`.
 
 ## Roadmap
 
@@ -66,7 +95,7 @@ theorem not_ancestor_parent : ¬ K.Sub (.ex "hasAncestor" "Noble") (.ex "hasPare
 - [lean-sroiq-sdd](https://github.com/bio-ontology-research-group/lean-sroiq-sdd): Lean
   formalization of EL reasoning; [arXiv 2608.17741](https://arxiv.org/abs/2608.17741) covers a
   consequence-based calculus for ALCHOQ.
-- [Kobayashi-MaRust](https://arxiv.org/abs/2612.07506): an OWL 2 DL reasoner in Rust and Lean 4,
+- [KM](https://arxiv.org/abs/2612.07506): an OWL 2 DL reasoner in Rust and Lean 4,
   written by coding agents, with partial Lean proofs.
 - Verified ALC tableaux in Isabelle and PVS.
 

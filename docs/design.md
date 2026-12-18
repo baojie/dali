@@ -1,0 +1,440 @@
+# Dali Reasoner: Design Notes
+
+> The prototype was developed as an internal lab project and migrated to this repository at v0.5.
+> The history of the earlier commits (v0.1.0 through v0.5.0) is preserved in git. These notes
+> were written version by version as the prototype grew; they are kept in that order.
+
+Code references below use the current names: the Lean module is `Dali` (files `Dali/*.lean`,
+formerly `ALC/*.lean`), and the executables are `dali` (examples) and `dalitest` (randomized
+tests), formerly `alc` and `alctest`. The logic name "ALC" is kept where it refers to the logic.
+
+## Prior art
+
+The starting question was whether anyone had built OWL reasoning in Lean. A survey (December 2026)
+found:
+
+- **Lean**: the KAUST Bio-Ontology Research Group's
+  [lean-sroiq-sdd](https://github.com/bio-ontology-research-group/lean-sroiq-sdd) formalizes the
+  soundness and completeness of EL/ELK reasoning. The preprint
+  [arXiv 2608.17741](https://arxiv.org/html/2608.17741v1) comes with a Lean 4 development for ALC
+  that uses a consequence-based calculus and canonical-model completeness, not a tableau.
+  facebookresearch/atlas-lean has a planning page for an ALC tableau (issue #38528), not yet
+  implemented.
+- **Other proof assistants**: Coq has [VEL](https://arxiv.org/html/2412.08739v1), a verified OWL 2 EL
+  reasoner that can be extracted to OCaml and run. Isabelle (Chaabani et al.) and PVS
+  (Hidalgo-Doblado et al.) each have a verified ALC tableau.
+- **Gap**: no proof assistant has a fully verified reasoner for SROIQ (OWL 2 DL).
+- **Addendum**: two papers were missed in the first pass.
+  [arXiv 2612.07506](https://arxiv.org/abs/2612.07506) (KAUST, 2026-12-04) presents KM, an OWL 2 DL
+  reasoner written by coding agents: about one million lines of Rust plus Lean 4, outperforming
+  Konclude on ORE 2015, with Lean proofs for parts of the procedure but no full verification. Baobab
+  (arXiv 2608.17741, same group) proves soundness of a consequence-based calculus for ALCHOQ. The
+  "gap" above still stands (nothing is fully verified), but building an OWL 2 DL reasoner with agents
+  has already been done, at a much larger scale.
+
+The project started as an experiment, beginning with ALC.
+
+## v0.1: ALC
+
+### Syntax and semantics
+
+```lean
+inductive Concept where
+  | top | bot | atom (a : String) | neg (c : Concept)
+  | and (c d : Concept) | or (c d : Concept)
+  | ex (r : Role) (c : Concept) | all (r : Role) (c : Concept)
+
+structure Interp where
+  Δ : Type
+  conc : String → Δ → Prop
+  role : Role → Δ → Δ → Prop
+```
+
+`c.sem I x` is the Tarski semantics: "x belongs to concept c". `Satisfiable` and `Subsumes`
+(subsumption, C ⊑ D) are defined directly from it. Both are mathematical statements about **all
+interpretations** and do not depend on the reasoner. `subsumes_iff` proves C ⊑ D ⇔ C ⊓ ¬D is
+unsatisfiable.
+
+### The reasoner: every answer carries a proof
+
+The textbook ALC tableau works like this: at a node, decompose ⊓ and branch on ⊔; close the branch
+on ⊥ or when A and ¬A both occur. If there is no clash, each ∃r.C creates an r-successor whose label
+is C plus every D from the ∀r.D in the node, and the procedure recurses.
+
+Correctness has two directions, guaranteed by two different means:
+
+| Answer | Guarantee | In Lean |
+|---|---|---|
+| Unsatisfiable (subsumption holds) | **Proof**: once the tableau closes, no element of any interpretation satisfies the input | `tab_sound` |
+| Satisfiable (subsumption fails) | **Certificate check**: the reasoner builds a finite tree model along the way, and the original concept is re-evaluated on it; the model checker is proved correct | `holds_iff` |
+
+The interface `isSat c : Verdict c` combines both directions. The proof is in the type of the
+result: `.unsat (h : ¬ Satisfiable c)` or `.sat m (h : Satisfiable c)`. The reasoner itself may
+have bugs, but a wrong answer cannot produce such a proof. This is much less work than verifying the
+whole reasoner (which would also require completeness and termination), and the guarantee is just as
+strong: every answer that is given is correct.
+
+Termination is not proved. The reasoner runs on fuel `(size + 2)²` and honestly returns `unknown`
+when it runs out of fuel.
+
+### TBox
+
+Only definitorial, acyclic TBoxes (A ≡ C) are supported, by unfolding: defined names are replaced by
+their definitions. `unfold_sem` proves that in any interpretation satisfying the TBox, unfolding
+preserves the semantics. So when `isSubT` answers "yes", it carries a proof `SubsumesT` about all
+models of the TBox. When it answers "no", it gives a counter-model for the unfolded concept. Deriving
+"T does not entail this subsumption" from that also needs acyclicity, which v0.1 does not formalize.
+
+### Reasoning results as theorems
+
+```lean
+theorem grandmother_parent : SubsumesT T grandmother parent :=
+  (isSubT T grandmother parent).sound (by decide)
+```
+
+`decide` makes the Lean kernel actually run the reasoner, and `sound` turns "the reasoner says yes"
+into a mathematical statement. `#print axioms` shows that these theorems depend only on Lean's three
+standard axioms (`propext`, `Classical.choice`, `Quot.sound`). There is no `sorry` and no
+`native_decide`, so the compiler need not be trusted. A false statement ("every parent is a
+mother") is rejected by the kernel.
+
+### Example: the family ontology
+
+The ontology is taken from Chapter 2 of *The Description Logic Handbook*. The primitive concepts are
+Person and Female; the roles are hasChild and hasHusband:
+
+```
+Woman ≡ Person ⊓ Female                Father ≡ Man ⊓ ∃hasChild.Person
+Man ≡ Person ⊓ ¬Woman                  Parent ≡ Father ⊔ Mother
+Mother ≡ Woman ⊓ ∃hasChild.Person      Grandmother ≡ Mother ⊓ ∃hasChild.Parent
+MotherWithoutDaughter ≡ Mother ⊓ ∀hasChild.¬Woman
+Wife ≡ Woman ⊓ ∃hasHusband.Man
+```
+
+`lake exe dali` answers 8 questions. Five, such as "every grandmother is a parent", "men and women
+are disjoint" and "a mother without daughters has no daughter", are answered "yes", each with a
+proof. Three, such as "is every parent a mother?", are answered "no" with a printed counter-model,
+for example:
+
+```
+Q: If someone has a child who is a man and a child who is a woman, do they have a child who is both?
+A: No. Counter-model (the root x belongs to the first concept but not the second):
+    x : (nothing)
+      —hasChild→ x1 : Female, Person, Woman
+      —hasChild→ x2 : Person, Man
+```
+
+### Size and tests
+
+633 lines of Lean, of which the tableau and the two soundness proofs take about 280. `lake build`
+finishes in a few seconds. On 3000 random concepts (nesting depth 6, 3 atomic concepts, 2 roles):
+2885 satisfiable, all models passed the check; 115 unsatisfiable, all with proofs; 0 out of fuel.
+
+### Lessons
+
+- **Certificate checking is cheaper than proving completeness.** Proving the satisfiable direction
+  would need Hintikka sets, model construction and termination, several times the work of
+  soundness. "Build a model, then check it" takes a few dozen lines. VEL in Coq is fully verified,
+  and its authors found two errors in the completeness proof of the original paper while doing so.
+  Full verification has value, but an experiment does not need it from the start.
+- **Lean's `split` is awkward on a `match` with overlapping patterns.** In `tab`, "move the remaining
+  concepts to done" is a wildcard branch; calling `split` before `n+1` is simplified creates spurious
+  cases. Doing `cases` on the concrete constructors first and then `simp only [tab]` works.
+
+## v0.2: SH
+
+This version moves from ALC to **SH**: general TBoxes, a counter-model certificate for the TBox
+case, role hierarchies and transitive roles. New code is in `Dali/KB.lean`, `Dali/Graph.lean`,
+`Dali/SH.lean` and `Dali/Ancestry.lean`. The v0.1 files are unchanged and both interfaces remain
+usable.
+
+| Addition | Approach | Correctness |
+|---|---|---|
+| Knowledge base `KB` | Definitions A ≡ C (cycles allowed), general GCIs C ⊑ D, RBox (r ⊑ s, Trans(t)) | Semantics `KB.Models`: every axiom holds |
+| General GCIs | Internalization for GCIs with a non-atomic left side: add nnf(¬C ⊔ D) to every new node | `tconc_sound` |
+| Absorption | GCIs with an atomic left side, and definitions, are expanded only when A (or ¬A) enters a label (lazy unfolding) | `lazy_sound` |
+| Blocking | Subset blocking: a saturated node whose label is contained in some ancestor's label is not expanded | No proof needed: it can only make the reasoner say "unsatisfiable" less often |
+| Role hierarchy H | Super-role closure `sups`; the successor of ∃r receives every ∀s with r ⊑* s | `sups_sound` |
+| Transitive roles | ∀⁺ rule: if r ⊑* t ⊑* s and t is transitive, the successor receives ∀t.D | A part of `succLabel_sound` |
+| Counter-models | Unravel the tree into a finite graph: blocked nodes are folded into their ancestors, transitive edges are added, defined names are recomputed from their definitions | `Graph.check_sound`: the graph satisfies **all** axioms of the KB |
+
+`tabK_sound` generalizes v0.1's `tab_sound` with almost the same structure. The additions are three
+lemmas: internalized GCIs, concepts added by absorption, and successor labels all hold in any model
+of the KB. None of the optimizations (absorption, skipping already satisfied ⊔, deduplication,
+blocking) needs a separate soundness proof.
+
+The satisfiable side is stronger than in v0.1. In v0.1 a counter-model under a TBox was only a
+counter-model for the unfolded concept; now it is a model of the whole KB, checked by the kernel, so
+"K ⊭ C ⊑ D" is a theorem too (`KSubVerdict.refute`).
+
+**Example**: the ancestry ontology (`Dali/Ancestry.lean`) contains Person ⊑ ∃hasParent.Person
+(cyclic, with only infinite tree models; blocking folds it into a single node with a self-loop),
+∃hasChild.Person ⊑ Parent (non-atomic left side), hasParent ⊑ hasAncestor, and Trans(hasAncestor).
+Seven questions: Person is satisfiable (with a model); of the other 6 subsumption questions, 4 are
+"yes" and 2 are "no", all with proofs. The family ontology run on the new reasoner gives the same 8
+answers as v0.1.
+
+Counter-models sometimes look odd: the counter-model for "is every parent a mother?" is a man who is
+his own child. That is a legitimate model in ALC. Excluding it needs SROIQ's irreflexive roles (Irr)
+or inverse roles with number restrictions, which is where the next versions go.
+
+**Tests** (`lake exe dalitest`): on 3000 random concepts over the empty KB, the old and new reasoners
+agree on every one. On 3000 random concepts over random KBs (two GCIs, random r ⊑ s and Trans(s)):
+2691 satisfiable (all models passed the check, largest 41 nodes), 309 unsatisfiable (with proofs),
+0 out of fuel.
+
+**Size**: 1449 lines of Lean (v0.1: 633). A clean `lake build` takes 44 seconds on a large server.
+
+**Lessons**:
+- The benefit of certificate checking is even clearer here. Model construction after blocking
+  (cycles, transitive closure, recomputing defined names) is the most intricate part of tableau
+  theory. Not a single line of proof was written for it; everything is left to `check`. If the
+  construction is wrong, the worst outcome is an "unknown" answer.
+- Optimizations are decoupled from soundness: as long as each rule only adds things that already hold
+  in every model, optimizations can be added freely. This is why absorption could be added directly.
+
+## v0.3: SHI
+
+From this version on, each new piece of expressivity is a separate release. This one adds inverse
+roles **I**, moving from SH to **SHI**. New code is in `Dali/SHI.lean` and `Dali/Kin.lean`, with
+small changes to `KB.lean` and `Graph.lean`; the v0.1 and v0.2 interfaces still work.
+
+**How inverse roles are written**: the concept syntax is unchanged. As with OWL's
+`InverseObjectProperties`, the RBox declares two role names as inverses
+(`inv := [("hasChild", "hasParent")]`), meaning r(x, y) if and only if s(y, x). Since r⁻ can always
+be given a fresh name declared as the inverse of r, the expressivity is exactly SHI.
+
+**Why a new engine**: v0.2's `tabK` recurses node by node; children are created only after the parent
+is finished, and a child never modifies its parent. With inverse roles, ∀hasParent.D on a child
+requires the parent to satisfy D, so the parent can gain new concepts after its children are built,
+which node-by-node recursion cannot handle. One idea was to let the child "send back" concepts to the
+parent, but when that happens inside one branch of a ⊔, it only holds in that branch, and soundness
+becomes unclear. So the engine switched to the textbook approach: the state is the whole completion
+graph, each step picks one applicable rule, ⊔ branches into two, and backtracking is global.
+
+| Component | Approach | Correctness |
+|---|---|---|
+| Completion graph `CG` | Two tables: facts (i, C) and tree edges (i, r, j) | Invariant `CG.Inv`: a map π from nodes to model elements under which all facts and edges hold |
+| Rule justification `Why` | Every concept added to a node carries a justification: ⊓, absorption, ∀ downward (`allF`), ∀ upward (`allB`), ∀⁺ downward and upward | `why_sound`: if the justification holds, the added concept holds under π |
+| One step `exec` | Check the justification, then execute; ⊔ branches into two; ∃ creates a new node (π extended to the witness element) | `exec_sound`: a single branch preserves the invariant; of two branches, at least one does |
+| Search `run` | The right branch is tried only if the left one is unsatisfiable | `run_sound`: if it says "unsatisfiable", the initial graph is not realizable. **Holds for any `find`** |
+| Rule finder `findAct` | Clashes first, then deterministic rules, then ⊔, then ∃; equality blocking | No proof needed |
+| Two-way role closure `upF`/`upB` | Which s(x,y) and which s(y,x) follow from r(x,y): go up along ⊑, flipping the edge at each inverse pair | `upF_sound`, `upB_sound` |
+| Inverses of transitive roles | The inverse of a transitive role is transitive (`transAll`) | `transAll_sound` |
+| Counter-models | Unravel the finished graph: a blocked node is folded into the ancestor that blocks it and its subtree is dropped; graph edges can be read backward | `Graph.check_sound`, with one more check: each pair of inverse roles really is inverse |
+
+**The v0.2 lesson is applied more thoroughly here**: soundness depends only on the justifications that
+`exec` checks, and `run_sound` holds for any rule-selection function. The blocking condition, the
+rule order, and when to consider the graph "complete" all live in `findAct`, without a single line of
+proof. If `findAct` is wrong, the worst cases are proposing an invalid step (`exec` rejects it and the
+answer is "unknown") or producing a model that fails the check (also "unknown"). This division of
+labor pays off when moving to Q and O: rules such as node merging and nominals only need one more
+justification in `Why`/`Act` and a proof that it preserves the invariant.
+
+**The tests caught a bug**: in the first random SHI test, 17 models failed the check. The ∀⁺ rule only
+recognized declared transitive roles and missed that s⁻ is transitive when s is. The checker stopped
+the error; the reasoner answered "unknown" and never answered wrongly. After adding `transAll`,
+everything passed. This is exactly what the split "model construction unproved, checking proved" is
+for.
+
+**Example** (`Dali/Kin.lean`): the ancestry ontology plus two inverse pairs, hasChild ≡ hasParent⁻
+and hasDescendant ≡ hasAncestor⁻. Three "yes" answers all need inverse roles: "if all parents of
+someone's child are noble, that person is noble" (∀ propagated to the parent node); "if all ancestors
+of someone's grandchild are noble, that person is noble" (inverse roles, role hierarchy and
+transitivity together, propagated up two levels); "if a child's child is a person, there is a
+descendant who is a person". Two "no" answers with counter-models: "if someone has a noble child, are
+they noble?" and "does every person have a child?". On the same KB, the v0.2 reasoner cannot prove
+the first one (recorded as an `example` in `Kin.lean`).
+
+**Tests** (`lake exe dalitest`): the two v0.2 groups are unchanged; two groups are new. On random KBs
+without inverse roles, the old and new engines agree on all 3000 cases. On random KBs with inverse
+roles (r⁻ and s⁻ as inverses, random r ⊑ s and Trans(s)), 3000 cases: 2698 satisfiable (all models
+passed the check), 302 unsatisfiable (with proofs), 0 out of fuel. A separate run of 10,000 cases with
+a different seed and depth 5 (not included in the test program; 32 seconds) gave 9064 satisfiable,
+936 unsatisfiable, and no "unknown" answers.
+
+**Size**: 2139 lines of Lean (v0.2: 1449). A clean `lake build` takes about 10 seconds on a 30 GB
+workstation.
+
+## v0.4: SHIQ
+
+This version adds qualified number restrictions **Q**: ≥n r.C (at least n distinct r-successors in C)
+and ≤n r.C, moving from SHI to **SHIQ**. The concept syntax changes (`Concept` gets two new
+constructors), so every file is touched a little. The new rules are added to the v0.3
+completion-graph engine (`Dali/SHI.lean`).
+
+**Semantics**: ≥n r.C means "there is a duplicate-free list of length at least n, each element an
+r-successor in C"; ≤n r.C means "every such duplicate-free list has length at most n". This avoids a
+counting function and makes the NNF conversion (¬≥(n+1) ≡ ≤n) easy to prove. On finite graphs the
+semantics counts (`Graph.holds`), and `holds_iff` proves the two agree, using
+`List.Nodup.length_le_of_subset` from the core library.
+
+| Addition | Approach | Correctness |
+|---|---|---|
+| Inequality list `neq` | The completion graph also records pairs (i, j): i and j are distinct elements | One more invariant: π i ≠ π j |
+| ≥ rule | Create n successors at once, pairwise unequal | π extended over the duplicate-free list given by the semantics (`geNodes_inv`) |
+| ≤ rule (merge) | When more than n r-neighbors are in C, pick two, a and b, not recorded as unequal, and **branch**: merge b into a, or record a ≠ b | Case split on whether π a = π b: if equal, what is copied from b to a still holds (`merge_inv`); if not, the inequality holds |
+| choose rule | With ≤n r.C on x, decide for each r-neighbor of x whether it is in C or ¬C, branching in two | Excluded middle |
+| ≤ clash | n+1 pairwise unequal r-neighbors in C together with ≤n r.C | Pigeonhole principle: they map to n+1 distinct elements, contradicting ≤n |
+| Blocking | With ≤ present, use **pairwise blocking**: a node is blocked only if it, its parent and the edge between them match some pair of ancestors | No proof needed |
+| Counter-models | Two unravelings: fold blocked nodes into their ancestors, or keep each as its own point and copy the ancestor's outgoing edges; use whichever passes the check | `Graph.check_sound` |
+
+The v0.1 and v0.2 engines do not know number restrictions and treat them as unexpanded concepts,
+which does not affect soundness. The v0.1 tree-model checker is proved only for concepts without
+number restrictions (`holds_iff` gains a hypothesis `qfree`), and answers "unknown" when it meets
+one.
+
+**Why merging is easy to prove**: in textbooks, merging is the most troublesome rule (relabeling,
+redirecting edges, pruning subtrees, updating inequalities). Here it is split into two branches: one
+assumes a and b are the same element, the other that they are not. In the first branch, the facts,
+edges and inequalities of b are copied to a, and the old ones are not deleted. The copies obviously
+hold under π; deletion only matters to the rule finder (b is marked "merged" and `findAct` ignores
+it). Pruning subtrees likewise only means the rule finder stops looking at those nodes, and needs no
+proof.
+
+**Problems found by testing**:
+
+1. The first random Q test hung on one case. The ≥ rule checked "there are already n pairwise unequal
+   neighbors" greedily, and a bad order missed some, so it kept creating new nodes. The fix starts the
+   greedy selection from each node and takes the maximum. This code is in the rule finder; it affects
+   termination, not soundness.
+2. A batch of models failed the check. Every one was of the same kind: every node must have a
+   predecessor, while predecessors are limited to at most one (e.g. A ⊑ ∃r⁻.C, A ⊑ ≤1 r.⊤). Such
+   KBs have only infinite tree models or need specially constructed cycles. Starting from a blocked
+   tree, folding into an ancestor adds an extra predecessor, and copying outgoing edges gives the
+   ancestor's successors extra predecessors. This comes from SHIQ lacking the finite model property;
+   it is not a bug. The reasoner answers "unknown", never wrongly. With the second unraveling, 15 of
+   3000 random cases (0.5%) remain.
+3. A differential test that replaces ∃/∀ by ≥1/≤0 (same semantics, so the answers must agree)
+   initially had 45 cases where one side answered "unknown". After ∀s.C becomes ≤0 s.¬C with s
+   transitive, the ∀⁺ rule only recognizes ∀, so ≤0 does not propagate along the transitive chain.
+   SHIQ already requires number restrictions to use only simple roles (no transitive sub-roles). With
+   the conversion restricted to simple roles, all 3000 cases agree, with no "unknown" answers.
+
+**Example** (second half of `Dali/Kin.lean`): the v0.3 KB plus Person ⊑ ≤2 hasParent.⊤ and
+Male ⊓ Female ⊑ ⊥. Four "yes" answers: a person cannot have three distinct parents; someone with a
+male parent and a female parent has at least two parents; someone with only one child, among whose
+children there is a male one and a noble one, has a male noble child (merging); if a parent has only
+one child and that child is noble, then no non-noble person is their child (inverse roles and number
+restrictions together: the person is a child of the parent, who has only one child, so the person is
+that noble child). One "no" answer with a counter-model: having two children who are persons does not
+imply having two daughters.
+
+These theorems are proved with `decide +kernel` (`decide` hits the elaborator's recursion depth
+limit). The proof term is the same as with `decide`: the kernel runs the reasoner itself.
+
+**Tests** (`lake exe dalitest`, 15 seconds on a 30 GB workstation): the first four groups give results
+identical to v0.3. Two groups are new. The differential test replacing ∃/∀ by ≥1/≤0 on simple roles:
+all 3000 cases agree. Random SHIQ KBs (with random A ⊑ ≤1 r.⊤ or ≤1 r⁻.⊤ added) and 3000 random
+concepts with ≥n and ≤n (depth 3): 2785 satisfiable (all models passed the check), 200 unsatisfiable
+(with proofs), 0 out of fuel, 15 models failed the check (item 2 above).
+
+**Where the time goes**: at concept depth 4 with models of hundreds of nodes, some cases take tens of
+seconds, mostly in model checking. `Graph.holds` is not memoized: a concept nested k levels deep is
+evaluated n^k times on a graph with n nodes, and `roleB` scans all edges each time. Speeding it up
+means changing the verified checker (for example, computing the extension of each subconcept bottom
+up), which is left for later.
+
+**Size**: 2674 lines of Lean (v0.3: 2139). A clean `lake build` takes about 90 seconds on a 30 GB
+workstation, mostly the kernel running the reasoner in `Kin.lean`.
+
+## v0.5: SHOIQ
+
+This version adds nominals **O**: the concept {a} contains exactly the element a. The logic moves
+from SHIQ to **SHOIQ** (OWL 1 DL). Nominals also provide ABoxes: "a is in C" is written {a} ⊑ C, and
+"a is related to b by r" is written {a} ⊑ ∃r.{b} (`KB.inst`, `KB.rel`). Instance checking is
+K ⊨ {a} ⊑ C, and consistency checking is satisfiability of ⊤ under K.
+
+| Addition | Approach | Correctness |
+|---|---|---|
+| Semantics | Interpretations get `nm` (which element an individual name denotes); a model of a KB must also satisfy `NomOK`: each individual name denotes exactly one element | Definition |
+| Initial graph | Each individual name mentioned in the KB or the concept starts with its own node (label contains {a}) | π maps it to the element a denotes (`init_inv`, using `Classical.choose`) |
+| Nominal merge | When two node labels both contain {a}, **merge directly**, without branching | The uniqueness in `NomOK` gives π i = π j; then v0.4's `merge_inv` applies |
+| Absorption | GCIs whose left side is {a} (ABox assertions) are also absorbed: the right side is added only when {a} enters a label | Same as atomic absorption; `lazy_sound` gains one case |
+| Blocking | Nodes whose labels contain an individual name are never blocked and never block others | No proof needed |
+| Counter-models | The graph has one more table: which node each individual name denotes | `check` verifies one more condition: these nodes are in the graph, so `NomOK` holds |
+
+The v0.4 merge rule saves work again: a nominal merge is just "the π a = π b branch", and that branch
+is the only possible one, so no branching is needed and the proof is three lines.
+
+**Not done**: the NN rule, the hardest rule of SHOIQ. When nominals, inverse roles and number
+restrictions interact (for example, individual a has at most 2 r⁻-predecessors while many blockable
+nodes in the tree point to it), this rule "names" the neighbors of a; it is needed for completeness
+and termination. Leaving it out does not affect soundness: in such cases the reasoner answers
+"unknown" or runs out of fuel.
+
+**UNA**: OWL does not assume that different names denote different individuals. The first version of
+one example read "Dan's parents Ed and Fred are both male, and a person has at most two parents, so
+all of Dan's parents are male", and the reasoner answered "no". That answer is correct: Ed and Fred
+may be the same person, and Dan can then have a second parent who is not male. Only after stating
+{Ed} ⊑ ¬{Fred} explicitly is the answer "yes". Both are written as theorems
+(`dan_needs_distinct` and `dan_parents_male`).
+
+**The effect of absorption is clearest in this version.** When the individual examples were first
+written as theorems (the kernel running `decide`), they exhausted the 30 GB of memory on the
+development workstation and the process was killed. Measured one at a time on a large server, the
+theorem "all of Dan's parents are male" alone used over 200 GB and still did not finish (it was
+stopped). There were two causes:
+
+1. ABox assertions are written {a} ⊑ C, but the reasoner only absorbed GCIs with an atomic left side.
+   So every ABox assertion was internalized as ¬{a} ⊔ C on **every** node, and backtracking exploded
+   combinatorially.
+2. In the small TBox, ∃hasChild.Person ⊑ Parent and Male ⊓ Female ⊑ ⊥ have non-atomic left sides and
+   were internalized in the same way.
+
+Cause 1 is the reasoner's job: GCIs whose left side is a nominal are now absorbed too (C is added
+only when {a} enters a label); the proof is the same as for atomic absorption, three lines. Cause 2 is
+handled by rewriting the TBox: Male ⊑ ¬Female; and, with inverse roles,
+∃hasChild.Person ⊑ Parent is equivalent to Person ⊑ ∀hasParent.Parent. Measurements on the large
+server (all 8 theorems checked together):
+
+| Formulation | Time | Memory |
+|---|---|---|
+| No absorption (first draft of v0.5) | Over 200 GB for a single theorem; did not finish | — |
+| Nominal absorption, TBox not rewritten | 78 s | 7.5 GB |
+| Nominal absorption, TBox rewritten | 3.5 s | 0.8 GB |
+
+The reasoner cannot yet perform rewrites like cause 2 by itself (binary absorption, role absorption);
+that is the first optimization on the roadmap.
+
+**Tests** (`lake exe dalitest`, 8 groups with 24,000 cases in total, about 65 seconds after
+compilation): the first 6 groups give results identical to v0.4. Two groups are new:
+
+- **ABox comparison**: a random SHI KB (without individuals) extended with a : C, b : D and
+  (a, b) : r is consistent if and only if C ⊓ ∃r.D is satisfiable. Of 3000 cases, 3000 agree and 0
+  disagree.
+- **Random SHOIQ**: the v0.4 random SHIQ KBs plus b : E, with {a}, {b}, ¬{a}, ≥n and ≤n appearing at
+  random in the concepts. Of 3000 cases: 2520 satisfiable (all models passed the check), 464
+  unsatisfiable (with proofs), 0 out of fuel, 16 models failed the check (one more than in v0.4; not
+  analyzed individually; these cases are answered "unknown", never wrongly). The largest model has
+  222 nodes.
+
+## Known limitations
+
+- **Termination and completeness are not proved.** The reasoner runs on fuel and answers "unknown"
+  when it runs out; removing the fuel would require proving that the tableau always produces an
+  answer.
+- **Cyclic definitions**: recomputing defined names from their definitions on a counter-model may not
+  converge; the reasoner then answers "unknown".
+- **Number restrictions** are handled only on simple roles, and the reasoner does not check that roles
+  used in number restrictions are simple.
+- **No finite model property for SHIQ/SHOIQ**: some satisfiable inputs have only infinite models or
+  models that neither unraveling finds; these are answered "unknown" (about 0.5% of the random SHIQ
+  and SHOIQ tests).
+- **No NN rule** (see v0.5): some inputs combining nominals, inverse roles and number restrictions are
+  answered "unknown" or run out of fuel.
+- **Model checking is slow** on deep concepts and large models (see v0.4).
+
+## Roadmap
+
+1. **The rest of SROIQ (OWL 2 DL)**: the NN rule; complex role inclusions R (r∘s ⊑ t, which require
+   expanding ∀ with automata); and the SROIQ-specific role axioms Self, Irreflexive and Disjoint
+   roles.
+2. **Faster model checking**: compute extensions bottom up in `Graph.holds` and use adjacency lists in
+   `roleB`; both need new proofs.
+3. **An OWL parser**: read OWL functional syntax or KRSS, so that the reasoner can run standard test
+   suites: the W3C OWL 2 conformance tests, the Pellet test data, and the DL'98 benchmark.
+4. **Optimizations from Pellet, FaCT++ and HermiT**: binary absorption and role absorption (see the
+   v0.5 measurements), dependency-directed backjumping, caching, model merging, and classification
+   using told subsumers.
+5. **Completeness and termination proofs**, which would remove the fuel and the "unknown" answer.
