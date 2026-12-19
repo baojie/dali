@@ -1,0 +1,96 @@
+import Dali
+open Dali
+
+/-! Adversarial checks of the certificate boundary and a nonchronological jump. -/
+
+private def a : Concept := .atom "A"
+private def b : Concept := .atom "B"
+private def c : Concept := .atom "C"
+private def d : Concept := .atom "D"
+private def kb : KB := {}
+private def tb : TB := kb.absorb
+private def graph : CG :=
+  { facts := [(0, .or a b), (0, .or c d), (0, .neg c), (0, .neg d)]
+    edges := [], size := 1 }
+
+private def pick (g : CG) : Act :=
+  if g.has 0 c then .clash 0 c
+  else if g.has 0 d then .clash 0 d
+  else if !(g.has 0 a || g.has 0 b) then .br 0 a b
+  else .br 0 c d
+
+private def nodes : Refutation → Nat
+  | .close _ => 1
+  | .step _ _ p => 1 + nodes p
+  | .split _ p q => 1 + nodes p + nodes q
+
+private def require (ok : Bool) (msg : String) : IO Unit :=
+  unless ok do throw (IO.userError msg)
+
+def main : IO Unit := do
+  match searchJump kb tb pick 20 graph [] [] with
+  | .unsat p ds =>
+    require (nodes p == 3) "unrelated outer branch was retained"
+    require ds.isEmpty "closed branches escaped in dependency set"
+    require (p.check kb tb graph) "rebuilt refutation did not check"
+  | _ => throw (IO.userError "independent contradiction was missed")
+  for options in [{ semantic := true : SearchOptions }, { cache := true : SearchOptions }] do
+    match searchJumpWith options kb tb pick 20 graph [] [] with
+    | .unsat p _ => require (p.check kb tb graph) "experimental refutation failed replay"
+    | _ => throw (IO.userError "experimental search missed contradiction")
+  let cacheGraph := { graph with neq := [(0, 0)] }
+  let cachePick := fun (g : CG) =>
+    if g.has 0 a then Act.clashNeq 0
+    else if g.has 0 (.neg a) then .done else .choose 0 a
+  -- Deliberately conservative metadata forces the cache path instead of a direct jump.
+  let cacheLabels : Labels := [(.neq 0 0, [20])]
+  match searchJumpWith { cache := true } kb tb cachePick 20 cacheGraph cacheLabels [] with
+  | .unsat p _ => require (p.check kb tb cacheGraph) "cached refutation did not check"
+  | _ => throw (IO.userError "closed refutation was not reused on the right")
+  require (match searchJump kb tb cachePick 20 cacheGraph cacheLabels [] with
+    | .sat _ => true | _ => false) "cache fixture did not reach the uncached right branch"
+  require (match run kb tb pick 20 graph with | .unsat => true | _ => false)
+    "chronological reference did not refute the same graph"
+  require (!(Refutation.close (.clash 0 a)).check kb tb graph)
+    "checker accepted a forged clash"
+  let forged := Refutation.split (.br 0 a b) (.close (.clash 0 a)) (.close (.clash 0 b))
+  require (!forged.check kb tb graph) "checker accepted unrefuted alternatives"
+  let incomplete := Refutation.step (.br 0 a b) 1 (.close (.clash 0 c))
+  require (!incomplete.check kb tb graph) "checker accepted one child for a split"
+  require (match runJump kb tb (fun _ => .clash 0 a) 20 graph with
+    | .unknown => true | _ => false) "invalid action did not yield unknown"
+  require (match runJump kb tb pick 0 graph with | .unknown => true | _ => false)
+    "zero fuel did not yield unknown"
+  let mergeGraph : CG :=
+    { facts := [(0, c), (0, .neg c), (1, c)], edges := [], size := 2 }
+  let mergePick := fun (g : CG) =>
+    if g.dead.contains 1 then Act.clash 0 c
+    else if g.isNeq 0 1 then .done else .merge 0 1
+  -- The right branch deliberately stops: the independent left clash must bypass it.
+  match searchJump kb tb mergePick 20 mergeGraph [] [] with
+  | .unsat p _ =>
+    require (nodes p == 1 && p.check kb tb mergeGraph)
+      "duplicate merge facts lost their independent dependencies"
+  | _ => throw (IO.userError "unrelated merge decision prevented a valid jump")
+  let allocationGraph : CG :=
+    { facts := [(0, .ex "r" c), (0, .all "r" (.neg c))], edges := [], size := 1 }
+  let allocationProof : Refutation :=
+    .step (.new 0 "s" a) 1
+      (.step (.new 0 "r" c) 2
+        (.step (.add 2 (.neg c) (.allF 0 "r" "r")) 3 (.close (.clash 2 c))))
+  require (allocationProof.check kb tb (allocationGraph.add 0 (.ex "s" a)))
+    "allocation fixture was not a valid refutation before the jump"
+  match allocationProof.rebuild kb tb allocationGraph with
+  | some p =>
+    require (nodes p == 3 && p.check kb tb allocationGraph)
+      "rebuilding failed to renumber nodes after a skipped allocation"
+  | none => throw (IO.userError "independent refutation lost after skipped allocation")
+  let (vocabKB, declared, _) := KRSS.readTBox "(define-concept A (and B C))"
+  let tree := KRSS.readTree "(TOP NIL (B C)) (A (B C) (BOTTOM)) (BOTTOM (A) NIL)"
+  let names := (declared ++ KRSS.treeNames tree).eraseDups
+  let hierarchy := classify vocabKB names
+  let idxA := (hierarchy.idx "A").getD 0
+  let parents := (hierarchy.parents idxA).map (hierarchy.names[·]!)
+  require (parents.length == 2 && parents.contains "B" && parents.contains "C")
+    "classification omitted names found only in parent/child lists"
+  IO.println "Backjump tests: independent split removed; forged certificates rejected; fuel and invalid actions checked."

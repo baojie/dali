@@ -598,6 +598,257 @@ theorem run_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound
     | done => intro h; simp at h
     | bad => intro h; simp at h
 
+/-! ## Replayable refutations (dependency metadata is never trusted) -/
+
+/-- A refutation contains only existing checked actions. -/
+inductive Refutation where
+  | close (a : Act)
+  | step (a : Act) (oldSize : Nat) (next : Refutation)
+  | split (a : Act) (left right : Refutation)
+
+/-- Replay a refutation against a graph. No search metadata is consulted. -/
+def Refutation.check (K : KB) (T : TB) (g : CG) : Refutation → Bool
+  | .close a => match exec K T g a with | .clash => true | _ => false
+  | .step a _ p => match exec K T g a with | .one g' => p.check K T g' | _ => false
+  | .split a p q => match exec K T g a with
+    | .two g1 g2 => p.check K T g1 && q.check K T g2
+    | _ => false
+
+theorem Refutation.check_sound {K : KB} {T : TB} {I : Interp}
+    (hI : K.Models I) (hT : T.Sound I) (p : Refutation) :
+    ∀ g, p.check K T g = true → ¬ g.Inv I := by
+  induction p with
+  | close a =>
+    intro g hp hg
+    have he := exec_sound hI hT a hg
+    cases h : exec K T g a <;> simp_all [Refutation.check, Out.Good]
+  | step a oldSize p ih =>
+    intro g hp hg
+    have he := exec_sound hI hT a hg
+    cases h : exec K T g a <;> simp_all [Refutation.check, Out.Good]
+  | split a p q ihp ihq =>
+    intro g hp hg
+    have he := exec_sound hI hT a hg
+    cases h : exec K T g a <;> simp_all [Refutation.check, Out.Good]
+
+/-- Node renaming used only while rebuilding a candidate certificate. -/
+def Why.rename (f : Nat → Nat) : Why → Why
+  | .dom y r => .dom (f y) r
+  | .allF j r s => .allF (f j) r s
+  | .allB j r s => .allB (f j) r s
+  | .transF j r t s d => .transF (f j) r t s d
+  | .transB j r t s d => .transB (f j) r t s d
+  | w => w
+
+def Act.rename (f : Nat → Nat) : Act → Act
+  | .add i c w => .add (f i) c (w.rename f)
+  | .br i c d => .br (f i) c d
+  | .new i r c => .new (f i) r c
+  | .ge i n r c => .ge (f i) n r c
+  | .choose i c => .choose (f i) c
+  | .merge a b => .merge (f a) (f b)
+  | .nomMerge a b o => .nomMerge (f a) (f b) o
+  | .clashBot i => .clashBot (f i)
+  | .clash i c => .clash (f i) c
+  | .clashNeq i => .clashNeq (f i)
+  | .clashLe i n r c ys => .clashLe (f i) n r c (ys.map f)
+  | .done => .done
+
+/-- Rebuild after dropping a branch. Allocation hints allow surviving new nodes to be
+renumbered when earlier allocations disappear. Hints and renaming are untrusted; the
+returned tree is checked in full before an unsatisfiable answer is accepted. -/
+def Refutation.rebuildWith (K : KB) (T : TB) (g : CG) (rename : Nat → Nat) :
+    Refutation → Option Refutation
+  | .close a =>
+    let a' := a.rename rename
+    match exec K T g a' with
+    | .clash => some (.close a')
+    | _ => none
+  | .step a oldSize p =>
+    let a' := a.rename rename
+    match exec K T g a' with
+    | .one g' =>
+      let allocated := g'.size - g.size
+      let rename' := if allocated == 0 then rename else fun k =>
+        if oldSize ≤ k && k < oldSize + allocated then g.size + (k - oldSize) else rename k
+      (p.rebuildWith K T g' rename').map (.step a' g.size)
+    | _ => p.rebuildWith K T g rename
+  | .split a p q =>
+    let a' := a.rename rename
+    match exec K T g a' with
+    | .two g1 g2 => do
+      let p' ← p.rebuildWith K T g1 rename
+      let q' ← q.rebuildWith K T g2 rename
+      pure (.split a' p' q')
+    | _ => (p.rebuildWith K T g rename).orElse fun _ => q.rebuildWith K T g rename
+
+def Refutation.rebuild (K : KB) (T : TB) (g : CG) (p : Refutation) : Option Refutation :=
+  p.rebuildWith K T g id
+
+/-- Search-only dependency labels for facts, edges, node existence, and inequalities. -/
+abbrev Dependencies := List Nat
+inductive LabelKey where
+  | fact (i : Nat) (c : Concept)
+  | edge (i : Nat) (r : Role) (j : Nat)
+  | node (i : Nat)
+  | neq (i j : Nat)
+  deriving BEq
+
+abbrev Labels := List (LabelKey × Dependencies)
+
+def getLabel (ls : Labels) (key : LabelKey) : Dependencies :=
+  ((ls.find? fun p => p.1 == key).map Prod.snd).getD []
+
+def labelOf (ls : Labels) (i : Nat) (c : Concept) := getLabel ls (.fact i c)
+def edgeLabel (ls : Labels) (i : Nat) (r : Role) (j : Nat) := getLabel ls (.edge i r j)
+def neqLabel (ls : Labels) (i j : Nat) :=
+  (getLabel ls (.neq i j) ++ getLabel ls (.neq j i)).eraseDups
+
+def neighborDeps (K : KB) (g : CG) (ls : Labels) (i : Nat) (r : Role) (j : Nat) : Dependencies :=
+  match g.edges.find? (fun e =>
+    (e.1 == i && e.2.2 == j && (upF K.rbox e.2.1).contains r) ||
+    (e.1 == j && e.2.2 == i && (upB K.rbox e.2.1).contains r)) with
+  | some e => edgeLabel ls e.1 e.2.1 e.2.2
+  | none => []
+
+def actionDeps (K : KB) (g : CG) (ls : Labels) : Act → Dependencies
+  | .add i c (.andL d) => labelOf ls i (c ⊓ d)
+  | .add i c (.andR d) => labelOf ls i (d ⊓ c)
+  | .add i _ (.lazy a) => labelOf ls i a
+  | .add i _ (.dom j r) => neighborDeps K g ls i r j
+  | .add i c (.allF j r s) => (labelOf ls j (.all s c) ++ edgeLabel ls j r i).eraseDups
+  | .add i c (.allB j r s) => (labelOf ls j (.all s c) ++ edgeLabel ls i r j).eraseDups
+  | .add i _ (.transF j r _ s d) => (labelOf ls j (.all s d) ++ edgeLabel ls j r i).eraseDups
+  | .add i _ (.transB j r _ s d) => (labelOf ls j (.all s d) ++ edgeLabel ls i r j).eraseDups
+  | .new i r c => labelOf ls i (.ex r c)
+  | .ge i n r c => labelOf ls i (.atLeast n r c)
+  | .br i c d => labelOf ls i (c ⊔ d)
+  | .choose i _ => getLabel ls (.node i)
+  | .merge a b => (getLabel ls (.node a) ++ getLabel ls (.node b)).eraseDups
+  | .nomMerge a b o => (labelOf ls a (.nom o) ++ labelOf ls b (.nom o)).eraseDups
+  | .clashBot i => labelOf ls i .bot
+  | .clash i c => (labelOf ls i c ++ labelOf ls i (∼c)).eraseDups
+  | .clashNeq i => neqLabel ls i i
+  | .clashLe i n r c ys =>
+    (labelOf ls i (.atMost n r c) ++ ys.flatMap (fun y =>
+      labelOf ls y c ++ neighborDeps K g ls i r y) ++
+      ys.flatMap (fun y => ys.filter (· != y) |>.flatMap (neqLabel ls y))).eraseDups
+  | .done => []
+
+/-- Copy premise labels through a merge, including equality dependencies. All other
+new facts, edges, inequalities and nodes inherit the dependencies of their generating rule.
+Copying a duplicate must not overwrite an existing shorter dependency set. -/
+def extendLabels (ls : Labels) (g g' : CG) (ds : Dependencies) (act : Act) : Labels :=
+  let merged := match act with
+    | .merge a b => if g'.dead.length > g.dead.length then some (a, b) else none
+    | .nomMerge a b _ => some (a, b)
+    | _ => none
+  let factDeps := fun f => match merged with
+    | some (_, b) =>
+      let copied := (labelOf ls b f.2 ++ ds).eraseDups
+      let old := labelOf ls f.1 f.2
+      if g.has f.1 f.2 && old.length ≤ copied.length then old else copied
+    | none => ds
+  let edgeDeps := fun e => match merged with
+    | some (a, b) =>
+      let copied := ((g.edges.filter (fun old =>
+        (CG.ren b a old.1, old.2.1, CG.ren b a old.2.2) == e)).flatMap
+          (fun old => edgeLabel ls old.1 old.2.1 old.2.2) ++ ds).eraseDups
+      let old := edgeLabel ls e.1 e.2.1 e.2.2
+      if g.hasE e.1 e.2.1 e.2.2 && old.length ≤ copied.length then old else copied
+    | none => ds
+  let pairDeps := fun p => match merged with
+    | some (a, b) =>
+      let copied := ((g.neq.filter (fun old => (CG.ren b a old.1, CG.ren b a old.2) == p)).flatMap
+        (fun old => neqLabel ls old.1 old.2) ++ ds).eraseDups
+      let old := getLabel ls (.neq p.1 p.2)
+      if g.neq.contains p && old.length ≤ copied.length then old else copied
+    | none => ds
+  (g'.facts.take (g'.facts.length - g.facts.length)).map (fun f => (.fact f.1 f.2, factDeps f)) ++
+  (g'.edges.take (g'.edges.length - g.edges.length)).map (fun e => (.edge e.1 e.2.1 e.2.2, edgeDeps e)) ++
+  (g'.neq.take (g'.neq.length - g.neq.length)).map (fun p => (.neq p.1 p.2, pairDeps p)) ++
+  (List.range' g.size (g'.size - g.size)).map (fun i => (.node i, ds)) ++ ls
+
+inductive JumpResult where
+  | unsat (proof : Refutation) (deps : Dependencies)
+  | sat (g : CG)
+  | unknown
+
+/-- Optional experiments; default settings are chosen from regression measurements. -/
+structure SearchOptions where
+  semantic : Bool := false
+  cache : Bool := false
+
+/-- Dependency-directed search. A jump is only a proposal: rebuilding must succeed, and
+`runJump` independently checks the complete resulting tree before reporting unsatisfiability.
+Branch identifiers decrease with fuel, so no ancestor shares an identifier with a descendant.
+Semantic branching uses a checked choose/split tree. The optional cache replays only a closed
+left-branch refutation on the right; open graphs and unknowns are never cached. -/
+def searchJumpWith (options : SearchOptions) (K : KB) (T : TB) (find : CG → Act) :
+    Nat → CG → Labels → Dependencies → JumpResult
+  | 0, _, _, _ => .unknown
+  | n+1, g, ls, active =>
+    let a := find g
+    let ds := actionDeps K g ls a
+    match exec K T g a with
+    | .clash => .unsat (.close a) ds
+    | .one g' => match searchJumpWith options K T find n g' (extendLabels ls g g' ds a) active with
+      | .unsat p deps => .unsat (.step a g.size p) deps
+      | r => r
+    | .two g1 g2 =>
+      let branch := n+1
+      let next := branch :: active
+      let labels := (branch :: ds).eraseDups
+      match searchJumpWith options K T find n g1 (extendLabels ls g g1 labels a) next with
+      | .unsat p dp =>
+        let jump := if dp.contains branch then none else p.rebuild K T g
+        match jump with
+        | some p' => .unsat p' dp
+        | none =>
+          let right := match a with
+            | .br i c _ => if options.semantic then g2.add i (nnf (∼c)) else g2
+            | _ => g2
+          let cached := if options.cache then p.rebuild K T right else none
+          let result := match cached with
+            | some q => JumpResult.unsat q next
+            | none => searchJumpWith options K T find n right (extendLabels ls g right labels a) next
+          match result with
+          | .unsat q dq =>
+            let jump := if dq.contains branch then none else q.rebuild K T g
+            match jump with
+            | some q' => .unsat q' dq
+            | none =>
+              let proof := match a with
+                | .br i c _ => if options.semantic then
+                    .split (.choose i c) p (.split a p q) else .split a p q
+                | _ => .split a p q
+              .unsat proof ((dp ++ dq).eraseDups.filter (· != branch))
+          | r => r
+      | r => r
+    | .done => .sat g
+    | .bad => .unknown
+
+def searchJump := searchJumpWith {}
+
+/-- Verified boundary around the untrusted dependency-directed search. -/
+def runJump (K : KB) (T : TB) (find : CG → Act) (fuel : Nat) (g : CG) : GRes :=
+  match searchJump K T find fuel g [] [] with
+  | .unsat p _ => if p.check K T g then .unsat else .unknown
+  | .sat g' => .sat g'
+  | .unknown => .unknown
+
+theorem runJump_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
+    (find : CG → Act) (n : Nat) (g : CG) : runJump K T find n g = .unsat → ¬ g.Inv I := by
+  unfold runJump
+  cases searchJump K T find n g [] [] with
+  | unsat p ds =>
+    dsimp only
+    split
+    · intro _; exact p.check_sound hI hT g ‹_›
+    · simp
+  | sat g' => simp
+  | unknown => simp
+
 /-! ## Rule finder (no proof needed) -/
 
 inductive BSt where
@@ -886,9 +1137,9 @@ theorem CG.init_inv {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sou
 def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
   let T := K.absorb
   let X := FCtx.make K T c
-  match h : run K T (findAct K T X) fuel (CG.init K T c) with
+  match h : runJump K T (findAct K T X) fuel (CG.init K T c) with
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
-    run_sound hI (KB.absorb_sound hI) (findAct K T X) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
+    runJump_sound hI (KB.absorb_sound hI) (findAct K T X) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
   | .sat t =>
     let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1) (transClose K.rbox (g0.n + 1) g0)
     let g1 := fin t.toGraph

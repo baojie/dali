@@ -50,7 +50,7 @@ def runOne (dir name : String) (verbose : Bool) : IO Unit := do
   let tree ← read s!"{dir}/{name}.tree"
   let (K, names, skipped) := KRSS.readTBox src
   let es := KRSS.readTree tree
-  let extra := (es.flatMap (·.eq)).map normName |>.filter fun a => a != "TOP" && a != "BOTTOM" && !names.contains a
+  let extra := (KRSS.treeNames es).map normName |>.filter fun a => a != "TOP" && a != "BOTTOM" && !names.contains a
   let t ← IO.monoMsNow
   let h := classify K (names ++ extra.eraseDups)
   let (ok, bad) := compare h es

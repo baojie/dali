@@ -569,9 +569,9 @@ The order in which the standard test suites are taken on, and what each needs, i
 3. **An OWL parser**: read OWL functional syntax, so that the reasoner can run the W3C OWL 2
    conformance tests and the rest of the Pellet test data (KRSS and the DL'98 TBox benchmark are
    done, see v0.7).
-4. **Optimizations from Pellet, FaCT++ and HermiT**: dependency-directed backjumping (needed for
-   the rest of DL'98), semantic branching, caching, model merging, and classification using told subsumers (absorption is done,
-   see v0.6).
+4. **Further search optimizations**: tune semantic branching and caching, add model merging
+   and classification using told subsumers. Absorption (v0.6) and dependency-directed
+   backjumping (v0.9) are implemented; the remaining DL'98 timeouts need more work.
 5. **Completeness and termination proofs**, which would remove the fuel and the "unknown" answer.
 
 ## v0.8: Stage 1, KRSS and DIG test suites
@@ -632,3 +632,83 @@ answers; no new test-data erratum was needed.
 The DL'98 regression rerun reproduced all 18 baseline completions, with unchanged hierarchy
 entry counts and zero undecided pairs in those ontologies. This includes the established
 75/81 ckb-gcis data discrepancy; every other completed hierarchy matches its expected tree.
+
+## v0.9: Stage 2, dependency-directed backjumping
+
+Stage 2 classifies **21 of 31 DL'98 ontologies within 300 seconds**, retaining all 18 baseline
+completions and adding `bike1`, `bike3`, and `platt`. There are no new hierarchy disagreements
+or undecided pairs in completed classifications. **The target of 28 of 31 was not met.**
+The remaining timeouts are bike2, bike4–9, embassi-3, fss-gcis, and uml-2.
+
+Each mode was run with six concurrent jobs and an aggregate 12 GiB memory cap:
+
+| DL'98 search mode | Pass | Wrong | Unknown | Timeout | Unsupported |
+|---|---:|---:|---:|---:|---:|
+| Backjumping (default) | 21 | 0 | 0 | 10 | 0 |
+| With semantic branching | 21 | 0 | 0 | 10 | 0 |
+| With closed-refutation reuse | 21 | 0 | 0 | 10 | 0 |
+
+Pass includes the existing, proved `ckb-gcis` erratum (75/81 raw entries); every other completed
+hierarchy matches all expected entries. The new completions are bike1: 55/55 entries in
+2,479 ms; bike3: 109/109 in 199,194 ms; platt: 317/317 in 1,838 ms. No new data erratum was needed.
+
+Each generated concept, edge, inequality and node carries a search-only set of branch
+identifiers. Conjunction, lazy unfolding, existential generation, domain propagation and
+universal/transitive propagation inherit their premises' labels. Merges copy source labels
+and add the equality decision's dependencies; number clashes collect the bound, neighbor,
+membership and inequality premises. Duplicate facts, edges and inequalities retain an
+existing shorter dependency set. Initial facts have empty dependencies. A clash returns
+its dependencies; closing both alternatives removes their branch identifier. Ancestors
+absent from the set can be skipped if the refutation rebuilds without their decisions.
+
+`exec`, `Why.ok`, the original chronological `run`, and `run_sound` are unchanged. The new
+`Refutation` tree uses existing actions: a clash, a deterministic step, or both children of a
+split. Deterministic steps record an untrusted allocation boundary that the checker ignores.
+Rebuilding drops invalid steps and renumbers surviving allocations; otherwise skipping an
+irrelevant allocation would invalidate later independent node references. Before returning
+unsat, `runJump` checks the entire rebuilt tree against the original graph.
+`Refutation.check_sound` follows from `exec_sound`; `runJump_sound` covers the new entry point.
+Incorrect search metadata can lose performance or cause unknown, but cannot certify a false
+answer. Satisfiable results still pass the original finite-model checker.
+
+The experimental `searchJumpWith` options also use this boundary. Semantic branching adds
+the negation of the left alternative to the right graph and encodes its proof using existing
+`choose` and `br` actions. Closed-refutation reuse tries to replay the left refutation on the
+right before searching it; unknowns and unchecked models are never cached. Neither option
+finishes an additional ontology, so both remain disabled by default.
+
+Semantic branching also regresses the random SHIQ counts: 2792 satisfiable / 200 unsatisfiable /
+0 search unknowns / 8 model-check unknowns become **2790 / 200 / 1 / 9**. With the extra negated
+alternatives, two previously checked-model answers become unknown: one during search/refutation
+checking and one during model checking. The test runner calls the first bucket "out of fuel",
+but it also includes invalid-step and refutation rejection; the aggregate alone does not
+identify which occurred. That SHIQ group takes 160,531 ms, versus 773 ms with default options
+on the same benchmark host. SHOIQ remains 2517 / 464 / 0 / 19. Closed-refutation reuse preserves
+all random-test counts. The shipped default preserves every count in all 24,000 cases.
+
+The DL'98 runner now includes names mentioned only in expected parent/child lists. Previously,
+`bike1` classified only 55 names including TOP/BOTTOM, producing apparent disagreements in
+21 of 55 entries because primitive names were omitted. The corrected inventory classifies
+112 names and matches all 55 entries. This is a runner fix, not a change to KB semantics.
+
+`dalijumptest` covers skipped splits, duplicate merge dependencies, renumbering after a skipped
+allocation, successful refutation reuse, experimental certificates, forged clashes, missing
+branch proofs, zero fuel, invalid actions, and primitive names without their own tree rows.
+KRSS/DIG regression totals remain 5/0/0/0/0 and 45/0/3/0/1 (pass/wrong/unknown/timeout/unsupported).
+The demo is byte-identical. All six required theorems and both new soundness theorems list only
+`propext`, `Classical.choice`, and `Quot.sound`.
+
+A focused bike1 / C41 probe reduces **7,130 rule proposals to 267**. Interpreted search times
+are 12,790 ms for chronological search and 431 ms for backjumping. Semantic branching and
+refutation reuse also take 267 proposals (422 ms and 420 ms). These measure search alone;
+the normal reasoner/classifier supplies the proof-bearing final answers. Reproduce with:
+
+```sh
+systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
+  lake env lean --run scripts/backjump-probe.lean jump data/dl98/tbox/bike1.tkb C41
+```
+
+Replace `jump` with `old`, `semantic`, or `cache`; each `step` line is one rule proposal.
+The local random-test group times total 18,245 ms before the change and 14,742 ms after it,
+with all verdict counts and largest-model sizes unchanged. These are single-run measurements
+on a shared machine; proposal counts give the more direct measure of the search change.

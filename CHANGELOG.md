@@ -5,6 +5,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.9.0] - 2026-12-19
+
+Stage 2: **dependency-directed backjumping** with checked refutation trees.
+
+### Added
+- Search-only concept/edge/inequality/node dependency labels and reconstruction of refutations
+  that omit skipped branch points, including premise tracking through merges and number clashes.
+  Reconstruction renumbers surviving nodes when skipped branches allocated nodes; merge
+  duplicates retain existing shorter dependency sets.
+- `Refutation.check_sound` and `runJump_sound`; `isSatI` now uses the new verified boundary.
+  `exec`, `Why.ok`, the original `run_sound`, and finite-model checking are unchanged.
+- Experimental semantic branching and closed-refutation reuse; no unknown results are cached.
+- `dalijumptest`: skipped-branch, experimental-option and adversarial certificate checks.
+
+### Fixed
+- DL'98 classification now includes names mentioned only in expected parent/child lists.
+  The previously timing-out `bike1` exposed this inventory bug: 34/55 entries appeared to
+  disagree when those primitive names were omitted; all 55 match with the complete vocabulary.
+  A small classification fixture covers the missing-name case.
+
+### Results
+- DL'98: **21 pass, 0 wrong, 0 unknown, 10 timeout, 0 unsupported**, counting the documented
+  ckb-gcis erratum. All 18 baseline completions remain; bike1, bike3 and platt now finish.
+  The 28-of-31 target was not met. Semantic branching and refutation reuse finish the same 21.
+- KRSS/DIG counts remain 5/0/0/0/0 and 45/0/3/0/1; no new data errata.
+- Demo output is byte-identical; focused regressions and all eight theorem axiom audits pass.
+- All 24,000 random-test counts unchanged, including SHIQ 2792/200/8 and SHOIQ 2517/464/19.
+- `bike1` C41: 7,130 → 267 rule proposals. Semantic branching and closed-refutation reuse
+  also take 267 in this probe; both remain disabled by default.
+- Experimental semantic branching changes SHIQ to 2790 satisfiable / 200 unsatisfiable /
+  1 search unknown / 9 model-check unknowns: extra negated alternatives change search
+  and model shape. The search category includes fuel exhaustion and invalid-step/refutation rejection. This regression is confined to the disabled option; default counts do not change.
+
 ## [0.8.0] - 2026-12-19
 
 Stage 1: **Pellet KRSS and DIG test suites**, with no changes to reasoning or soundness proofs.

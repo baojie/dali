@@ -286,4 +286,8 @@ def readTree (src : String) : List Entry :=
         children := match rest with | [s] => some (flat s) | _ => none }
     | _ => none
 
+/-- Include names that occur only as a parent or child, without their own tree row. -/
+def treeNames (entries : List Entry) : List String :=
+  (entries.flatMap fun e => e.eq ++ e.parents ++ e.children.getD []).eraseDups
+
 end Dali.KRSS

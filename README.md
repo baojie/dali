@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.8.0 (SHOIQ; DL'98, KRSS and DIG test runners). Migrated from
+> Status: pre-release, v0.9.0 (SHOIQ; dependency-directed backjumping). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -52,16 +52,28 @@ The Stage 1 suite harness also uses Python 3, standard library only.
 ```
 lake build          # compile and check every proof (about a minute; the examples run the reasoner in the kernel)
 lake exe dali       # demo: 32 questions over five example ontologies, with proofs or counter-models
+lake exe dalijumptest # backjump and adversarial certificate checks
 lake exe dalitest   # randomized tests: 24,000 cases, differential and model-checked (about 30 s)
 scripts/fetch-dl98.sh && scripts/dl98.sh   # DL'98 TBox benchmark (data downloaded, not vendored)
 scripts/fetch-pellet-data.sh && scripts/stage1.sh  # Pellet krss-tests and dig-test
 # Suite scripts apply a 12 GiB memory cap. Stage 1 also requires Python 3 (standard library).
 ```
 
-On the DL'98 TBox benchmark (31 KRSS ontologies), 18 are classified within 300 s each, and every
+On the DL'98 TBox benchmark (31 KRSS ontologies), 21 are classified within 300 s each, and every
 edge of each hierarchy is certified: subsumptions by proofs, non-subsumptions by checked models.
-17 agree with the expected hierarchies entirely; in the 18th the expected hierarchy is wrong about
+20 agree with the expected hierarchies entirely; in the remaining completed case the expected hierarchy is wrong about
 one equivalence. See `docs/design.md`.
+
+Stage 2 results (v0.9.0, 300 seconds per ontology):
+
+| Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
+|---|---:|---:|---:|---:|---:|
+| DL'98 (including the documented ckb-gcis erratum) | 21 | 0 | 0 | 10 | 0 |
+
+All 18 baseline completions remain; `bike1`, `bike3`, and `platt` now finish. The 28-of-31
+performance target remains unmet. On bike1 C41, search falls from 7,130 to 267 rule proposals.
+All 24,000 random-test counts and the demo output are unchanged. Semantic branching and
+closed-refutation reuse were tested and remain disabled; neither adds a completion.
 
 Stage 1 results (v0.8.0, 300 seconds per test):
 
@@ -86,9 +98,9 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `Dali/XML.lean`, `Dali/DIG.lean` | XML fragments and DIG reader/printer; explicit unsupported features |
 | `Dali/KRSS.lean`, `Dali/Classify.lean` | v0.7 KRSS reader; certified classification |
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
-| `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` for any rule finder |
+| `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` and `runJump_sound` for any rule finder |
 | `Dali/Family.lean`, `Ancestry.lean`, `Kin.lean`, `ABox.lean` | example ontologies and theorems |
-| `Main.lean`, `Test.lean`, `Bench.lean` | demo, randomized tests, DL'98 benchmark |
+| `Main.lean`, `Test.lean`, `JumpTest.lean`, `Bench.lean` | demo, randomized tests, backjump/certificate regressions, DL'98 benchmark |
 | `docs/design.md` | design notes for every version, test results, limitations |
 
 ## Expressivity
@@ -103,6 +115,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.6 | SHOIQ | optimization: absorption of GCIs with complex left-hand sides (role and domain absorption) |
 | 0.7 | SHOIQ | KRSS reader, certified classification, the DL'98 TBox benchmark |
 | 0.8 | SHOIQ | XML/DIG readers and printers; Pellet KRSS and DIG suite runners |
+| 0.9 | SHOIQ | dependency-directed backjumping with checked refutation trees |
 
 Known limitations: no NN-rule yet (nominals + inverses + number restrictions may give *unknown*);
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
@@ -111,8 +124,8 @@ See `docs/design.md`.
 ## Roadmap
 
 - SROIQ (OWL 2 DL): complex role inclusions, self restrictions, datatypes.
-- Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: dependency-directed
-  backjumping, semantic branching, caching, model merging, told subsumers.
+- Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: finer dependency tracking,
+  semantic branching, caching, model merging, told subsumers.
 - Standard test suites: the W3C OWL 2 conformance tests and the rest of the Pellet test data.
 - OWL 2 front end: reading ontologies in the standard syntaxes.
 
