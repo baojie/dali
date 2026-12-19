@@ -17,15 +17,20 @@ Nominals {a} let the TBox mention individuals directly, so an ABox is just a few
 namespace Dali.ABox
 open Dali Concept Ancestry Kin
 
-/-- The small TBox for the individual examples. All three axioms have an atomic left-hand side and are
-unfolded only when the atom enters a label (absorption), rather than internalized into a ⊔ attached to
-every node; otherwise backtracking blows up combinatorially and the kernel cannot finish:
+/-- The small TBox for the individual examples:
 
-- Person ⊑ ∀hasParent.Parent: with inverse roles, equivalent to ∃hasChild.Person ⊑ Parent;
-- Male ⊑ ¬Female: Male and Female are disjoint;
-- Person ⊑ ≤2 hasParent.⊤ -/
+- ∃hasChild.Person ⊑ Parent: whoever has a child who is a person is a parent;
+- Male ⊓ Female ⊑ ⊥: Male and Female are disjoint;
+- Person ⊑ ≤2 hasParent.⊤: a person has at most two parents.
+
+The first two have complex left-hand sides. Until v0.5 they were internalized as disjunctions on
+every node, and the examples below had to be stated with the hand-rewritten equivalents
+Person ⊑ ∀hasParent.Parent and Male ⊑ ¬Female, or the kernel needed 78 s and 7.5 GB (and before
+nominal absorption, more than 200 GB without finishing). Since v0.6 the reasoner absorbs them
+itself (`KB.absorb`): role absorption turns the first into Person ⊑ ∀hasParent.Parent, and the
+second becomes Male ⊑ ¬Female. -/
 def T : KB where
-  gcis := [(person, .all hasParent parent), (male, ∼female), (person, .atMost 2 hasParent .top)]
+  gcis := [(.ex hasChild person, parent), (male ⊓ female, .bot), (person, .atMost 2 hasParent .top)]
   rbox := { inv := [(hasChild, hasParent)] }
 
 /-- Alan has children Bob and Carl, and only one child; Bob is a person and a noble -/

@@ -5,6 +5,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.6.0] - 2026-12-18
+
+Optimization: **absorption** of GCIs with complex left-hand sides (Horrocks–Tobies, after Pellet's
+`absorbTerm`).
+
+### Added
+- `Dali/Absorb.lean`: a GCI C ⊑ D is read as the set {C, ¬D} with no common element and rewritten
+  step by step: ⊤ is dropped; nominals and primitive atoms absorb the rest; defined names are
+  unfolded; conjunctions are flattened; disjunctions are split (kept only if both halves are
+  absorbed); ∃r.C with a declared inverse s of r becomes {C, ∃s.(rest)} (role absorption, e.g.
+  ∃hasChild.Person ⊑ Parent becomes Person ⊑ ∀hasParent.Parent); otherwise ∃r.C and ≥n r.C give
+  domain absorption (the axiom is added only to nodes with an r-neighbor). What is left is
+  internalized.
+- The absorbed TBox `TB` (triggers, domains, internalized concepts) replaces `KB.lazy`/`KB.tconc`
+  in the completion-graph engine; new justification `Why.dom`.
+- Soundness: `Absorb.absorbRun_sound` (every emitted axiom holds in every model of the KB, for any
+  move-picking heuristic) and `KB.absorb_sound`. "Satisfiable" answers are still checked against
+  the original KB.
+
+### Changed
+- `Dali/ABox.lean` now states its TBox naturally (∃hasChild.Person ⊑ Parent, Male ⊓ Female ⊑ ⊥)
+  instead of the hand-rewritten equivalents. Kernel check of the file on a 30 GB workstation:
+  210 s and 7.4 GB with v0.5.1, 7.2 s and 0.75 GB with v0.6.0 (the hand-rewritten form takes 6.8 s).
+- `exec`, `run`, `findAct`, `CG.init`, `newNode`, `geNodes` take the absorbed TBox; `run_sound`
+  and `exec_sound` take its soundness.
+
+### Tests
+- `dalitest` runs in 58 s instead of 79 s (same machine). Group counts are unchanged except:
+  - random SHIQ: 2792 satisfiable, 200 unsatisfiable, 8 models failed the check (v0.5.1: 2785, 200,
+    15);
+  - random SHOIQ: 2517 satisfiable, 464 unsatisfiable, 19 models failed the check (v0.5.1: 2520,
+    464, 16).
+
+  All failed checks are of the known kind (≤1 together with an ∃ in the opposite direction: only
+  infinite models, or none that the two unravelings find). Absorption changes the shape of the
+  completion graph, and with it which inputs fall into that class: 7 SHIQ cases moved out; 4 SHOIQ
+  cases moved in and 1 moved out. They are answered "unknown", never wrongly.
+
 ## [0.5.1] - 2026-12-18
 
 ### Changed

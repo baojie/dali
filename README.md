@@ -2,7 +2,8 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.5.1 (SHOIQ). Migrated from an internal prototype; its history is kept.
+> Status: pre-release, v0.6.0 (SHOIQ, with Horrocks–Tobies absorption). Migrated from an internal
+> prototype; its history is kept.
 
 ## Why "Dali"
 
@@ -62,6 +63,7 @@ lake exe dalitest   # randomized tests: 24,000 cases, differential and model-che
 | `Dali/KB.lean` | knowledge bases: GCIs, role box (inclusions, transitivity, inverses), ABox as nominal GCIs |
 | `Dali/Graph.lean` | finite models and the proved model checker `Graph.check_sound` |
 | `Dali/SH.lean` | v0.2 SH tableau (`tabK_sound`) |
+| `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
 | `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` for any rule finder |
 | `Dali/Family.lean`, `Ancestry.lean`, `Kin.lean`, `ABox.lean` | example ontologies and theorems |
 | `Main.lean`, `Test.lean` | demo and randomized tests |
@@ -76,6 +78,7 @@ lake exe dalitest   # randomized tests: 24,000 cases, differential and model-che
 | 0.3 | SHI | inverse roles, completion-graph tableau with global backtracking, equality blocking |
 | 0.4 | SHIQ | qualified number restrictions, pairwise blocking |
 | 0.5 | SHOIQ | nominals, ABox assertions, instance and consistency checking |
+| 0.6 | SHOIQ | optimization: absorption of GCIs with complex left-hand sides (role and domain absorption) |
 
 Known limitations: no NN-rule yet (nominals + inverses + number restrictions may give *unknown*);
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
@@ -84,8 +87,8 @@ See `docs/design.md`.
 ## Roadmap
 
 - SROIQ (OWL 2 DL): complex role inclusions, self restrictions, datatypes.
-- Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: absorption variants,
-  dependency-directed backjumping, caching, model merging.
+- Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: dependency-directed
+  backjumping, semantic branching, caching, model merging, told subsumers.
 - Standard test suites: the W3C OWL 2 conformance tests, the Pellet test data, the DL'98 benchmark.
 - OWL 2 front end: reading ontologies in the standard syntaxes.
 

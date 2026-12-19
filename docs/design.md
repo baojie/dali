@@ -409,6 +409,71 @@ compilation): the first 6 groups give results identical to v0.4. Two groups are 
   analyzed individually; these cases are answered "unknown", never wrongly). The largest model has
   222 nodes.
 
+## v0.6: absorption
+
+This version adds no expressivity; it is the first optimization taken from established reasoners,
+Horrocks–Tobies absorption as in Pellet's `TgBox.absorbTerm`. New code is in `Dali/Absorb.lean`.
+
+**Motivation.** The v0.5 measurements: GCIs with complex left-hand sides were internalized, so
+every node carried a disjunction for each of them, and backtracking over those disjunctions was
+what made the kernel run out of memory. The workaround was to rewrite the TBox by hand.
+
+**The procedure.** A GCI C ⊑ D is read as a set S = {nnf C, nnf ¬D} with the meaning "no element
+belongs to all of S" (`Absorb.Bad`). The set is rewritten until something can be emitted:
+
+| S contains | Move | Emitted or continued with |
+|---|---|---|
+| ⊥ | stop | nothing (the axiom is trivial) |
+| ⊤ | drop it | S∖{⊤} |
+| {a} | nominal absorption | {a} ⊑ ¬⊓(S∖{a}) |
+| A, primitive | atom absorption | A ⊑ ¬⊓(S∖{A}) |
+| A or ¬A, with A ≡ E | unfold | E, resp. nnf ¬E, in place of A |
+| C ⊓ D | flatten | C and D in place of C ⊓ D |
+| C ⊔ D | split (at most 4 deep) | both S∖{C ⊔ D} ∪ {C} and ∪ {D}; kept only if both are absorbed |
+| ∃r.C, s the inverse of r, C contains a trigger | role absorption | {C, ∃s.⊓(S∖{∃r.C})} |
+| ∃r.C or ≥n r.C (n ≥ 1) | domain absorption | "every node with an r-neighbor gets ¬⊓S" |
+| otherwise | internalize | ⊤ ⊑ ¬⊓S |
+
+The order follows Pellet: nominal, atom, unfold, flatten, split, role, internalize. For example
+∃hasChild.Person ⊑ Parent becomes {∃hasChild.Person, ¬Parent}, then by role absorption
+{Person, ∃hasParent.¬Parent}, then Person ⊑ ∀hasParent.Parent: exactly the hand rewrite of v0.5.
+Male ⊓ Female ⊑ ⊥ becomes Male ⊑ ¬Female. Definitions, and GCIs whose left-hand side is an atom
+or a nominal, are absorbed as before.
+
+**Proof.** Only one fact is needed: every emitted axiom holds in every model of the KB. As with
+the tableau, a heuristic `pick` proposes each move and `absorbRun` checks it; `absorbRun_sound`
+holds for every `pick`. Each move preserves `Bad`: dropping ⊤ and flattening are trivial;
+unfolding uses the definition; a split preserves `Bad` on both halves; role absorption uses that
+s(y, x) implies r(x, y) (`upB_sound`). Emission is sound for any member t of S (t ⊑ ¬⊓(S∖{t})
+follows from `Bad`), and domain and internalized axioms hold everywhere. In the tableau, the
+absorbed TBox `TB` replaces `KB.lazy` and `KB.tconc`; the new justification `Why.dom` (i has an
+r-neighbor, and C was absorbed into the domain of r) needs `nbr_sound` and three lines. The
+checker is unchanged: "satisfiable" answers are still models of the original KB.
+
+**Two mistakes caught by the tests.**
+
+1. Role absorption first accepted any s with r ∈ upB(s), i.e. s ⊑ r⁻ rather than s = r⁻. That is
+   sound (∀s is weaker than ∀r⁻), but loses the r-edges that do not come from s, and 8 models of
+   the random SHI group failed the check. Requiring both r ∈ upB(s) and s ∈ upB(r) fixed it.
+2. Splitting disjunctions unconditionally made one random SHIQ case run out of time. The GCI
+   ≤0 r⁻.C ⊑ ≥1 r.B ⊓ ≤0 r.B (whose right-hand side is contradictory) used to be one internalized
+   disjunction ≥1 r⁻.C ⊔ (≥1 r.B ⊓ ≤0 r.B), whose second disjunct clashes at once. Split, it became
+   two disjunctions, and the clash showed only for a combination of choices; chronological
+   backtracking then tried exponentially many combinations. Splits are now kept only if both
+   halves are absorbed. Dependency-directed backjumping would remove this pitfall.
+
+**Measurements** (30 GB workstation, `lake env lean Dali/ABox.lean`, all 8 theorems):
+
+| Formulation | v0.5.1 | v0.6.0 |
+|---|---|---|
+| TBox as stated (∃hasChild.Person ⊑ Parent, Male ⊓ Female ⊑ ⊥) | 210 s, 7.4 GB | 7.2 s, 0.75 GB |
+| TBox rewritten by hand | 6.8 s, 0.74 GB | — |
+
+`Dali/ABox.lean` now uses the TBox as stated. `dalitest` takes 58 s instead of 79 s. The counts
+change in two groups only: random SHIQ goes from 15 to 8 failed model checks, random SHOIQ from 16
+to 19. All are of the known kind (≤1 together with an ∃ in the opposite direction); absorption
+changes the shape of the completion graph and hence which inputs land there.
+
 ## Known limitations
 
 - **Termination and completeness are not proved.** The reasoner runs on fuel and answers "unknown"
@@ -434,7 +499,7 @@ compilation): the first 6 groups give results identical to v0.4. Two groups are 
    `roleB`; both need new proofs.
 3. **An OWL parser**: read OWL functional syntax or KRSS, so that the reasoner can run standard test
    suites: the W3C OWL 2 conformance tests, the Pellet test data, and the DL'98 benchmark.
-4. **Optimizations from Pellet, FaCT++ and HermiT**: binary absorption and role absorption (see the
-   v0.5 measurements), dependency-directed backjumping, caching, model merging, and classification
-   using told subsumers.
+4. **Optimizations from Pellet, FaCT++ and HermiT**: dependency-directed backjumping, semantic
+   branching, caching, model merging, and classification using told subsumers (absorption is done,
+   see v0.6).
 5. **Completeness and termination proofs**, which would remove the fuel and the "unknown" answer.

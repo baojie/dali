@@ -6,6 +6,7 @@ import Dali.Family
 import Dali.KB
 import Dali.Graph
 import Dali.SH
+import Dali.Absorb
 import Dali.Ancestry
 import Dali.SHI
 import Dali.Kin

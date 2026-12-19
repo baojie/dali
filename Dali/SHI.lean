@@ -1,4 +1,4 @@
-import Dali.SH
+import Dali.Absorb
 
 /-!
 # Completion-graph tableau: SHI (v0.3) and SHIQ (v0.4)
@@ -108,18 +108,18 @@ def add (g : CG) (i : Nat) (c : Concept) : CG := { g with facts := (i, c) :: g.f
 def addNeq (g : CG) (a b : Nat) : CG := { g with neq := (a, b) :: g.neq }
 
 /-- ∃r.C creates a new r-successor whose label is C plus the internalized GCIs -/
-def newNode (K : KB) (g : CG) (i : Nat) (r : Role) (c : Concept) : CG :=
+def newNode (T : TB) (g : CG) (i : Nat) (r : Role) (c : Concept) : CG :=
   { g with
-    facts := (g.size, c) :: (K.tconc.map (g.size, ·)) ++ g.facts
+    facts := (g.size, c) :: (T.gci.map (g.size, ·)) ++ g.facts
     edges := (i, r, g.size) :: g.edges
     size := g.size + 1
     tree := (i, g.size) :: g.tree }
 
 /-- ≥n r.C creates n new, pairwise-distinct r-successors -/
-def geNodes (K : KB) (g : CG) (i n : Nat) (r : Role) (c : Concept) : CG :=
+def geNodes (T : TB) (g : CG) (i n : Nat) (r : Role) (c : Concept) : CG :=
   let ks := List.range' g.size n
   { g with
-    facts := ks.flatMap (fun k => (k, c) :: K.tconc.map (k, ·)) ++ g.facts
+    facts := ks.flatMap (fun k => (k, c) :: T.gci.map (k, ·)) ++ g.facts
     edges := ks.map (fun k => (i, r, k)) ++ g.edges
     neq := ks.flatMap (fun k => (ks.filter (k < ·)).map (k, ·)) ++ g.neq
     size := g.size + n
@@ -147,8 +147,10 @@ inductive Why where
   | andL (d : Concept)
   /-- D ⊓ C is on i -/
   | andR (d : Concept)
-  /-- A is on i, and C was absorbed into A -/
+  /-- A (or ¬A, or {a}) is on i, and C was absorbed into it -/
   | lazy (a : Concept)
+  /-- y is an r-neighbor of i, and C was absorbed into the domain of r (v0.6) -/
+  | dom (y : Nat) (r : Role)
   /-- Edge j —r→ i, ∀s.C is on j, and r(x, y) → s(x, y) -/
   | allF (j : Nat) (r s : Role)
   /-- Edge i —r→ j, ∀s.C is on j, and r(x, y) → s(y, x) (inverse role: propagate to the predecessor) -/
@@ -161,10 +163,11 @@ transitive role), and t ⊑* s -/
   | transB (j : Nat) (r t s : Role) (d : Concept)
   deriving Repr
 
-def Why.ok (K : KB) (g : CG) (i : Nat) (c : Concept) : Why → Bool
+def Why.ok (K : KB) (T : TB) (g : CG) (i : Nat) (c : Concept) : Why → Bool
   | .andL d => g.has i (c ⊓ d)
   | .andR d => g.has i (d ⊓ c)
-  | .lazy a => g.has i a && (K.lazy a).contains c
+  | .lazy a => g.has i a && (T.lazy a).contains c
+  | .dom y r => g.nbr K.rbox i r y && (T.domOf r).contains c
   | .allF j r s => g.hasE j r i && g.has j (.all s c) && (upF K.rbox r).contains s
   | .allB j r s => g.hasE i r j && g.has j (.all s c) && (upB K.rbox r).contains s
   | .transF j r t s d => c == .all t d && g.hasE j r i && g.has j (.all s d) &&
@@ -209,12 +212,12 @@ inductive Out where
   | bad
 
 /-- Check and execute one step -/
-def exec (K : KB) (g : CG) : Act → Out
-  | .add i c w => if i < g.size ∧ w.ok K g i c = true then .one (g.add i c) else .bad
+def exec (K : KB) (T : TB) (g : CG) : Act → Out
+  | .add i c w => if i < g.size ∧ w.ok K T g i c = true then .one (g.add i c) else .bad
   | .br i c d => if i < g.size ∧ g.has i (c ⊔ d) = true then .two (g.add i c) (g.add i d) else .bad
-  | .new i r c => if i < g.size ∧ g.has i (.ex r c) = true then .one (g.newNode K i r c) else .bad
+  | .new i r c => if i < g.size ∧ g.has i (.ex r c) = true then .one (g.newNode T i r c) else .bad
   | .ge i n r c =>
-    if i < g.size ∧ g.has i (.atLeast n r c) = true then .one (g.geNodes K i n r c) else .bad
+    if i < g.size ∧ g.has i (.atLeast n r c) = true then .one (g.geNodes T i n r c) else .bad
   | .choose i c => if i < g.size then .two (g.add i c) (g.add i (nnf (∼c))) else .bad
   | .merge a b => if a < g.size ∧ b < g.size then .two (g.mergeInto a b) (g.addNeq a b) else .bad
   | .nomMerge a b o =>
@@ -241,7 +244,7 @@ def Out.Good (I : Interp) : Out → Prop
 /-! ## Soundness -/
 
 section Sound
-variable {K : KB} {I : Interp}
+variable {K : KB} {T : TB} {I : Interp}
 
 theorem CG.has_mem {g : CG} {i c} (h : g.has i c = true) : (i, c) ∈ g.facts := by
   simpa [CG.has] using h
@@ -249,8 +252,16 @@ theorem CG.has_mem {g : CG} {i c} (h : g.has i c = true) : (i, c) ∈ g.facts :=
 theorem CG.hasE_mem {g : CG} {i r j} (h : g.hasE i r j = true) : (i, r, j) ∈ g.edges := by
   simpa [CG.hasE] using h
 
-theorem why_sound (hI : K.Models I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I π) {i : Nat}
-    {c : Concept} (w : Why) (h : w.ok K g i c = true) : c.sem I (π i) := by
+theorem nbr_sound (hI : K.Models I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I π) {i r y}
+    (h : g.nbr K.rbox i r y = true) : I.role r (π i) (π y) := by
+  simp only [CG.nbr, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq,
+    List.contains_iff_mem] at h
+  rcases h with ⟨e, he, ⟨h1, h2⟩, h3⟩ | ⟨e, he, ⟨h1, h2⟩, h3⟩
+  · have := hg.2.1 e he; rw [h1, h2] at this; exact upF_sound hI.2.2.1 h3 _ _ this
+  · have := hg.2.1 e he; rw [h1, h2] at this; exact upB_sound hI.2.2.1 h3 _ _ this
+
+theorem why_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I π)
+    {i : Nat} {c : Concept} (w : Why) (h : w.ok K T g i c = true) : c.sem I (π i) := by
   have hf := fun {k e} (h : g.has k e = true) => hg.1 _ (CG.has_mem h)
   have he := fun {k r l} (h : g.hasE k r l = true) => hg.2.1 _ (CG.hasE_mem h)
   cases w with
@@ -258,7 +269,10 @@ theorem why_sound (hI : K.Models I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I 
   | andR d => exact (hf h).2
   | lazy a =>
     simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem] at h
-    exact lazy_sound hI (π i) a (hf h.1) c h.2
+    exact TB.lazy_sound hT (hf h.1) c h.2
+  | dom y r =>
+    simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem] at h
+    exact TB.domOf_sound hT (nbr_sound hI hg h.1) c h.2
   | allF j r s =>
     simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
@@ -279,14 +293,6 @@ theorem why_sound (hI : K.Models I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I 
     intro z hz
     have hji : I.role t (π j) (π i) := upB_sound hI.2.2.1 hrt _ _ (he h1)
     exact hf h2 z (upF_sound hI.2.2.1 hts _ _ (transAll_sound hI.2.2.1 ht _ _ _ hji hz))
-
-theorem nbr_sound (hI : K.Models I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I π) {i r y}
-    (h : g.nbr K.rbox i r y = true) : I.role r (π i) (π y) := by
-  simp only [CG.nbr, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq,
-    List.contains_iff_mem] at h
-  rcases h with ⟨e, he, ⟨h1, h2⟩, h3⟩ | ⟨e, he, ⟨h1, h2⟩, h3⟩
-  · have := hg.2.1 e he; rw [h1, h2] at this; exact upF_sound hI.2.2.1 h3 _ _ this
-  · have := hg.2.1 e he; rw [h1, h2] at this; exact upB_sound hI.2.2.1 h3 _ _ this
 
 theorem pairNeq_nodup {g : CG} {π : Nat → I.Δ} (hg : g.Real I π) :
     ∀ ys, g.pairNeq ys = true → (ys.map π).Nodup := by
@@ -333,9 +339,9 @@ theorem addNeq_inv {g : CG} {a b} (ha : a < g.size) (hb : b < g.size) (hg : g.WF
     · exact hne
     · exact hr.2.2 p hp
 
-theorem newNode_inv (hI : K.Models I) {g : CG} {i r c} (hi : i < g.size) (hg : g.WF)
+theorem newNode_inv (hT : T.Sound I) {g : CG} {i r c} (hi : i < g.size) (hg : g.WF)
     {π : Nat → I.Δ} (hr : g.Real I π) (hex : (Concept.ex r c).sem I (π i)) :
-    (g.newNode K i r c).Inv I := by
+    (g.newNode T i r c).Inv I := by
   obtain ⟨y, hry, hy⟩ := hex
   have keep : ∀ k, k < g.size → (fun k => if k = g.size then y else π k) k = π k := by
     intro k hk; simp [Nat.ne_of_lt hk]
@@ -357,7 +363,7 @@ theorem newNode_inv (hI : K.Models I) {g : CG} {i r c} (hi : i < g.size) (hg : g
     simp only [CG.newNode, List.mem_cons, List.mem_append, List.mem_map] at hf
     rcases hf with (rfl | ⟨e, he, rfl⟩) | hf
     · simpa using hy
-    · simpa using tconc_sound hI y e he
+    · simpa using TB.gci_sound hT y e he
     · rw [keep _ (hg.1 f hf)]; exact hr.1 f hf
   · intro e he
     simp only [CG.newNode, List.mem_cons] at he
@@ -368,9 +374,9 @@ theorem newNode_inv (hI : K.Models I) {g : CG} {i r c} (hi : i < g.size) (hg : g
     simp only [CG.newNode] at hp
     rw [keep _ (hg.2.2 p hp).1, keep _ (hg.2.2 p hp).2]; exact hr.2.2 p hp
 
-theorem geNodes_inv (hI : K.Models I) {g : CG} {i n r c} (hi : i < g.size) (hg : g.WF)
+theorem geNodes_inv (hT : T.Sound I) {g : CG} {i n r c} (hi : i < g.size) (hg : g.WF)
     {π : Nat → I.Δ} (hr : g.Real I π) (hge : (Concept.atLeast n r c).sem I (π i)) :
-    (g.geNodes K i n r c).Inv I := by
+    (g.geNodes T i n r c).Inv I := by
   obtain ⟨l, hnd, hlen, hs⟩ := hge
   let π' : Nat → I.Δ := fun k =>
     if h : g.size ≤ k ∧ k - g.size < l.length then l[k - g.size] else π k
@@ -406,7 +412,7 @@ theorem geNodes_inv (hI : K.Models I) {g : CG} {i n r c} (hi : i < g.size) (hg :
     simp only [CG.geNodes, List.mem_append, List.mem_flatMap, List.mem_cons, List.mem_map] at hf
     rcases hf with ⟨k, hk, rfl | ⟨e, he, rfl⟩⟩ | hf
     · exact (hs _ (newL k hk)).2
-    · exact tconc_sound hI _ e he
+    · exact TB.gci_sound hT _ e he
     · rw [keep _ (hg.1 f hf)]; exact hr.1 f hf
   · intro e he
     simp only [CG.geNodes, List.mem_append, List.mem_map] at he
@@ -470,13 +476,14 @@ theorem merge_inv {g : CG} {a b} (ha : a < g.size) (_hb : b < g.size) (hg : g.WF
       rw [hren, hren]; exact hr.2.2 p' hp'
     · exact hr.2.2 p hp
 
-theorem exec_sound (hI : K.Models I) {g : CG} (a : Act) (hg : g.Inv I) : (exec K g a).Good I := by
+theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g.Inv I) :
+    (exec K T g a).Good I := by
   obtain ⟨hw, π, hr⟩ := hg
   have hf := fun {k e} (h : g.has k e = true) => hr.1 _ (CG.has_mem h)
   cases a with
   | add i c w =>
     simp only [exec]; split
-    · rename_i h; exact add_inv h.1 hw hr (why_sound hI hr w h.2)
+    · rename_i h; exact add_inv h.1 hw hr (why_sound hI hT hr w h.2)
     · trivial
   | br i c d =>
     simp only [exec]; split
@@ -487,11 +494,11 @@ theorem exec_sound (hI : K.Models I) {g : CG} (a : Act) (hg : g.Inv I) : (exec K
     · trivial
   | new i r c =>
     simp only [exec]; split
-    · rename_i h; exact newNode_inv hI h.1 hw hr (hf h.2)
+    · rename_i h; exact newNode_inv hT h.1 hw hr (hf h.2)
     · trivial
   | ge i n r c =>
     simp only [exec]; split
-    · rename_i h; exact geNodes_inv hI h.1 hw hr (hf h.2)
+    · rename_i h; exact geNodes_inv hT h.1 hw hr (hf h.2)
     · trivial
   | choose i c =>
     simp only [exec]; split
@@ -552,35 +559,35 @@ inductive GRes where
 
 /-- `find` proposes the next step; on a split, the right branch is tried only if the left one is
 unsatisfiable -/
-def run (K : KB) (find : CG → Act) : Nat → CG → GRes
+def run (K : KB) (T : TB) (find : CG → Act) : Nat → CG → GRes
   | 0, _ => .unknown
-  | n+1, g => match exec K g (find g) with
+  | n+1, g => match exec K T g (find g) with
     | .clash => .unsat
-    | .one g' => run K find n g'
-    | .two g1 g2 => match run K find n g1 with
-      | .unsat => run K find n g2
+    | .one g' => run K T find n g'
+    | .two g1 g2 => match run K T find n g1 with
+      | .unsat => run K T find n g2
       | r => r
     | .done => .sat g
     | .bad => .unknown
 
 /-- If the search says "unsatisfiable", the graph is not realizable; this holds for every `find` -/
-theorem run_sound {K : KB} {I : Interp} (hI : K.Models I) (find : CG → Act) :
-    ∀ n g, run K find n g = .unsat → ¬ g.Inv I := by
+theorem run_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
+    (find : CG → Act) : ∀ n g, run K T find n g = .unsat → ¬ g.Inv I := by
   intro n
   induction n with
   | zero => intro g h; simp [run] at h
   | succ n ih =>
     intro g h hg
-    have hgood := exec_sound hI (find g) hg
+    have hgood := exec_sound hI hT (find g) hg
     simp only [run] at h
     revert h hgood
-    cases exec K g (find g) with
+    cases exec K T g (find g) with
     | clash => intro _ h; exact h
     | one g' => intro h hgood; exact ih g' h hgood
     | two g1 g2 =>
       intro h hgood
       dsimp only at h
-      cases h1 : run K find n g1 with
+      cases h1 : run K T find n g1 with
       | unsat =>
         rw [h1] at h
         rcases hgood with hg1 | hg2
@@ -655,7 +662,7 @@ def greedyNeq (g : CG) (ys : List Nat) : List Nat :=
   let one (l : List Nat) := l.foldl (fun s y => if s.all (g.isNeq y ·) then s ++ [y] else s) []
   ys.foldl (fun best y => let s := one (y :: ys.erase y); if best.length < s.length then s else best) []
 
-def findAct (K : KB) (g : CG) : Act :=
+def findAct (K : KB) (T : TB) (g : CG) : Act :=
   let v := g.view
   let R := K.rbox
   let nodes := List.range g.size
@@ -692,7 +699,7 @@ def findAct (K : KB) (g : CG) : Act :=
       | .and a b =>
         if !L.contains a then some (Act.add i a (.andL b))
         else if !L.contains b then some (Act.add i b (.andR a)) else none
-      | c => (K.lazy c).findSome? fun e => if L.contains e then none else some (Act.add i e (.lazy c))
+      | c => (T.lazy c).findSome? fun e => if L.contains e then none else some (Act.add i e (.lazy c))
     let alls := v.adj[i]!.findSome? fun (d, r, j) =>
       if !live j then none else v.lab[j]!.findSome? fun
         | .all s e =>
@@ -709,7 +716,13 @@ def findAct (K : KB) (g : CG) : Act :=
               if (upB R r).contains t && (upF R t).contains s && !L.contains (.all t e)
               then some (Act.add i (.all t e) (.transB j r t s e)) else none
         | _ => none
-    loc <|> alls
+    -- Domain absorption (v0.6): i has an r-neighbor y
+    let doms := if T.dom.isEmpty then none else v.adj[i]!.findSome? fun (d, r', y) =>
+      if !live y then none else
+      T.dom.findSome? fun (s, e) =>
+        if (if d then upF R r' else upB R r').contains s && !L.contains e
+        then some (Act.add i e (.dom y s)) else none
+    loc <|> alls <|> doms
   -- 3. ⊔
   let ors := nodes.findSome? fun i =>
     if !live i then none else
@@ -807,15 +820,15 @@ def KB.nomsWith (K : KB) (c : Concept) : List String :=
 
 /-- The initial graph: node 0 carries the concept being tested, and nodes 1…k are the nominals
 that occur (v0.5) -/
-def CG.init (K : KB) (c : Concept) : CG :=
+def CG.init (K : KB) (T : TB) (c : Concept) : CG :=
   let ns := K.nomsWith c
-  { facts := (0, nnf c) :: K.tconc.map (0, ·) ++
-      (List.range ns.length).flatMap fun i => (i + 1, .nom (ns.getD i "")) :: K.tconc.map (i + 1, ·)
+  { facts := (0, nnf c) :: T.gci.map (0, ·) ++
+      (List.range ns.length).flatMap fun i => (i + 1, .nom (ns.getD i "")) :: T.gci.map (i + 1, ·)
     edges := []
     size := ns.length + 1 }
 
-theorem CG.init_inv {K : KB} {I : Interp} (hI : K.Models I) {c : Concept} {x : I.Δ}
-    (hc : c.sem I x) : (CG.init K c).Inv I := by
+theorem CG.init_inv {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I) {c : Concept}
+    {x : I.Δ} (hc : c.sem I x) : (CG.init K T c).Inv I := by
   have hN := hI.2.2.2
   let ns := K.nomsWith c
   let π : Nat → I.Δ := fun k => if k = 0 then x else Classical.choose (hN (ns.getD (k - 1) ""))
@@ -833,15 +846,17 @@ theorem CG.init_inv {K : KB} {I : Interp} (hI : K.Models I) {c : Concept} {x : I
       List.mem_range] at hf
     rcases hf with (rfl | ⟨e, he, rfl⟩) | ⟨i, _, rfl | ⟨e, he, rfl⟩⟩
     · exact (nnf_sem I c x).2 hc
-    · exact tconc_sound hI x e he
+    · exact TB.gci_sound hT x e he
     · show I.nm _ (π (i + 1))
       simp only [π, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel]
       exact (Classical.choose_spec (hN _)).1
-    · exact tconc_sound hI _ e he
+    · exact TB.gci_sound hT _ e he
 
 def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
-  match h : run K (findAct K) fuel (CG.init K c) with
-  | .unsat => .unsat fun ⟨_, hI, _, hc⟩ => run_sound hI (findAct K) _ _ h (CG.init_inv hI hc)
+  let T := K.absorb
+  match h : run K T (findAct K T) fuel (CG.init K T c) with
+  | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
+    run_sound hI (KB.absorb_sound hI) (findAct K T) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
   | .sat t =>
     let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1) (transClose K.rbox (g0.n + 1) g0)
     let g1 := fin t.toGraph
