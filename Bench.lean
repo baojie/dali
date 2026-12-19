@@ -57,6 +57,8 @@ def runOne (dir name : String) (verbose : Bool) : IO Unit := do
   let dt := (← IO.monoMsNow) - t
   let s := h.stats
   IO.println s!"{name}: {names.length} names, {K.defs.length} definitions, {K.gcis.length} GCIs; entries correct {ok}/{es.length}; undecided {s.unknown}; {s.satTests} sat tests, {s.subTests} subsumption tests, {s.models} checked models; {dt} ms"
+  let answer := if !skipped.isEmpty then "unsupported" else if s.unknown > 0 then "unknown" else if bad.isEmpty then "true" else "false"
+  IO.println s!"RESULT\t{name}\ttrue\t{answer}\t{dt}\t{if answer == "true" || answer == "false" then "proof+model" else "none"}"
   if !skipped.isEmpty then IO.println s!"  skipped forms: {skipped}"
   if verbose then
     for m in bad.take 10 do IO.println s!"  {m}"

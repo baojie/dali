@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.7.0 (SHOIQ, with absorption; runs the DL'98 TBox benchmark). Migrated from
+> Status: pre-release, v0.8.0 (SHOIQ; DL'98, KRSS and DIG test runners). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -46,19 +46,33 @@ theorem not_ancestor_parent : ¬ K.Sub (.ex hasAncestor noble) (.ex hasParent no
 
 ## Build and run
 
-Requires Lean 4.36 (see `lean-toolchain`); no other dependencies.
+The reasoner requires Lean 4.36 (see `lean-toolchain`) with no additional Lean libraries.
+The Stage 1 suite harness also uses Python 3, standard library only.
 
 ```
 lake build          # compile and check every proof (about a minute; the examples run the reasoner in the kernel)
 lake exe dali       # demo: 32 questions over five example ontologies, with proofs or counter-models
 lake exe dalitest   # randomized tests: 24,000 cases, differential and model-checked (about 30 s)
 scripts/fetch-dl98.sh && scripts/dl98.sh   # DL'98 TBox benchmark (data downloaded, not vendored)
+scripts/fetch-pellet-data.sh && scripts/stage1.sh  # Pellet krss-tests and dig-test
+# Suite scripts apply a 12 GiB memory cap. Stage 1 also requires Python 3 (standard library).
 ```
 
 On the DL'98 TBox benchmark (31 KRSS ontologies), 18 are classified within 300 s each, and every
 edge of each hierarchy is certified: subsumptions by proofs, non-subsumptions by checked models.
 17 agree with the expected hierarchies entirely; in the 18th the expected hierarchy is wrong about
 one equivalence. See `docs/design.md`.
+
+Stage 1 results (v0.8.0, 300 seconds per test):
+
+| Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
+|---|---:|---:|---:|---:|---:|
+| Pellet krss-tests (5 ontologies) | 5 | 0 | 0 | 0 | 0 |
+| Pellet dig-test (49 queries in 27 KBs) | 45 | 0 | 3 | 0 | 1 |
+
+The three unknowns are non-finite-model examples (`t5`, `t5f`, `t5x`). The namespace fixture
+`fact1-prefixed` is explicitly unsupported by the small XML reader. Every supported DIG
+fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 
 ## Layout
 
@@ -69,6 +83,7 @@ one equivalence. See `docs/design.md`.
 | `Dali/KB.lean` | knowledge bases: GCIs, role box (inclusions, transitivity, inverses), ABox as nominal GCIs |
 | `Dali/Graph.lean` | finite models and the proved model checker `Graph.check_sound` |
 | `Dali/SH.lean` | v0.2 SH tableau (`tabK_sound`) |
+| `Dali/XML.lean`, `Dali/DIG.lean` | XML fragments and DIG reader/printer; explicit unsupported features |
 | `Dali/KRSS.lean`, `Dali/Classify.lean` | v0.7 KRSS reader; certified classification |
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
 | `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` for any rule finder |
@@ -87,6 +102,7 @@ one equivalence. See `docs/design.md`.
 | 0.5 | SHOIQ | nominals, ABox assertions, instance and consistency checking |
 | 0.6 | SHOIQ | optimization: absorption of GCIs with complex left-hand sides (role and domain absorption) |
 | 0.7 | SHOIQ | KRSS reader, certified classification, the DL'98 TBox benchmark |
+| 0.8 | SHOIQ | XML/DIG readers and printers; Pellet KRSS and DIG suite runners |
 
 Known limitations: no NN-rule yet (nominals + inverses + number restrictions may give *unknown*);
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

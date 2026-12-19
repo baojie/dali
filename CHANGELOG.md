@@ -5,6 +5,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.8.0] - 2026-12-19
+
+Stage 1: **Pellet KRSS and DIG test suites**, with no changes to reasoning or soundness proofs.
+
+### Added
+- Small XML fragment reader/printer and DIG tells/asks reader/printer, with explicit unsupported
+  features, UTF-8/Latin-1 input, qualified cardinalities and collision-free inverse-role names.
+- `dalidig`, `dalireadtest`, and `scripts/stage1.sh`: isolated queries/classifications, per-test
+  timeouts, certificate kinds and pass/wrong/unknown/timeout/unsupported summaries. Supported
+  DIG fixtures must preserve the KB and queries through a printer/reader round-trip.
+- `scripts/fetch-pellet-data.sh`: sparse checkout of all Pellet test data into ignored `data/`.
+  The original fetch script remains a DL'98 compatibility entry point. No data or code vendored.
+- `tests/known-errata.md` records the existing ckb-gcis hierarchy discrepancy and its derivation.
+
+### Changed
+- DL'98 runner applies an aggregate 12 GiB memory cap and permits at most six jobs.
+- `dalibench` retains detailed output and adds a machine-readable result line.
+
+### Results
+- krss-tests: **5 pass, 0 wrong, 0 unknown, 0 timeout, 0 unsupported**.
+- dig-test (49 queries, 27 KBs): **45 pass, 0 wrong, 3 unknown, 0 timeout, 1 unsupported**.
+  Unknowns: `t5`, `t5f`, `t5x` (non-finite-model examples). Unsupported: `fact1-prefixed`
+  (XML namespaces, excluded by the Stage 1 reader scope).
+- DL'98 regression: all 18 baseline completions reproduced with unchanged hierarchy entry counts.
+- `dalitest`: all 24,000 baseline counts unchanged; demo output byte-identical. Reader tests
+  pass; all six required theorem axiom audits contain only the three standard Lean axioms.
+
 ## [0.7.0] - 2026-12-18
 
 **The DL'98 TBox benchmark**: reading KRSS, classification, and comparison with the expected

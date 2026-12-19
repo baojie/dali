@@ -8,6 +8,7 @@ import Dali.Graph
 import Dali.SH
 import Dali.Absorb
 import Dali.KRSS
+import Dali.DIG
 import Dali.Classify
 import Dali.Ancestry
 import Dali.SHI

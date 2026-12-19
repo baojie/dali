@@ -573,3 +573,62 @@ The order in which the standard test suites are taken on, and what each needs, i
    the rest of DL'98), semantic branching, caching, model merging, and classification using told subsumers (absorption is done,
    see v0.6).
 5. **Completeness and termination proofs**, which would remove the fuel and the "unknown" answer.
+
+## v0.8: Stage 1, KRSS and DIG test suites
+
+Stage 1 adds input and test infrastructure without changing search, `exec`, `run`, or any
+soundness theorem. `Dali/XML.lean` reads XML fragments with elements, quoted attributes,
+text, comments and the XML declaration; it rejects DTDs, namespaces and unknown entities.
+The five predefined XML entities are decoded and escaped by the printer. Files are decoded
+as UTF-8, falling back to Latin-1 for historical fixtures.
+
+`Dali/DIG.lean` maps concept declarations, inclusions, equality, disjointness, role inclusions
+(`impliesr`, or binary `parent`), transitivity and functionality into the existing KB.
+Concepts include Boolean connectives, existential/universal restrictions, and qualified
+cardinalities. Inverse role expressions use separate forward/inverse name encodings; even
+input names beginning with the encoding characters cannot collide. A sorted role inventory
+preserves unused roles through printing. Unknown tags, attributes, malformed shapes and
+unsupported features fail explicitly, before any reasoning.
+
+DIG `subsumes` gives the superclass first. The runner reverses its arguments for `isSubI`;
+satisfiability uses `isSatI`. Both return their existing proof-bearing verdicts, including
+checked models for negative subsumption answers. Before reasoning, every supported fixture
+is printed and read again and compared structurally (KB and queries). `dalireadtest` also
+checks malformed XML, entities, query direction, cardinalities, inverse-name collisions,
+unused roles, and unsupported input. This is validation of an unverified reader, not a proof
+that its translation implements DIG semantics.
+
+`scripts/fetch-pellet-data.sh` fetches the entire upstream test-data subtree by sparse
+checkout and records its source commit under the ignored data directory. `fetch-dl98.sh`
+remains a compatibility entry point. No third-party code or fixtures are vendored.
+`scripts/stage1.sh` runs each query or classification in a separate process with a 300-second
+default timeout, under an aggregate 12 GiB memory scope. Its Python standard-library harness
+prints expected answer, actual answer, elapsed milliseconds and certificate kind, with five
+summary counts: pass, wrong, unknown, timeout and unsupported. A process failure is a harness
+error; it cannot be reported as a passing test. Raw logs remain under `data/stage1-results`.
+DL'98 retains its detailed output and gains an aggregate memory cap and a six-job limit.
+
+The random-test counts remain unchanged: SHIQ 2792 satisfiable / 200 unsatisfiable / 8 failed
+model checks, SHOIQ 2517 / 464 / 19; all other groups also match v0.7. The demo output is
+byte-identical. The six required theorem axiom audits contain only `propext`,
+`Classical.choice`, and `Quot.sound`. The existing DL'98 equivalence discrepancy is documented
+in `tests/known-errata.md`.
+
+Results on Pellet test data at commit `4c7d16bd1811ec04117fa4cd96ed592c6cfa956b`, with a
+300-second per-test budget:
+
+| Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
+|---|---:|---:|---:|---:|---:|
+| krss-tests (5 ontologies) | 5 | 0 | 0 | 0 | 0 |
+| dig-test (49 queries, 27 KBs) | 45 | 0 | 3 | 0 | 1 |
+
+All decided queries and classifications took at most 4 ms of reasoner/reader time on the
+benchmark host (process startup excluded). The three unknowns are `t5/true1`, `t5f/true1`,
+`t5x/true1`, described by the fixtures as non-finite-model examples. The unsupported query is
+`fact1-prefixed/false1`: its tells use XML namespaces, deliberately outside Stage 1's XML
+subset. It is counted and named, not silently skipped. Both Stage 1 suites have zero wrong
+answers; no new test-data erratum was needed.
+
+The DL'98 regression rerun reproduced all 18 baseline completions, with unchanged hierarchy
+entry counts and zero undecided pairs in those ontologies. This includes the established
+75/81 ckb-gcis data discrepancy; every other completed hierarchy matches its expected tree.
