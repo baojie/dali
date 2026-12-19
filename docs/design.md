@@ -558,6 +558,9 @@ backjumping.
 
 ## Roadmap
 
+The order in which the standard test suites are taken on, and what each needs, is in
+[`2026-12-19-test-suite-plan.md`](2026-12-19-test-suite-plan.md).
+
 1. **The rest of SROIQ (OWL 2 DL)**: the NN rule; complex role inclusions R (r∘s ⊑ t, which require
    expanding ∀ with automata); and the SROIQ-specific role axioms Self, Irreflexive and Disjoint
    roles.
