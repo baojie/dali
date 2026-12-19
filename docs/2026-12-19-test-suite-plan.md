@@ -35,7 +35,7 @@ Date: 2026-12-19. Status at the time of writing: v0.7.0, which runs the DL'98 TB
 | Pellet `liebig-tests` | about 50 premise/conclusion pairs | OWL RDF/XML | entailment, consistency | RDF/XML reader, OWL mapping, entailment checking |
 | Pellet `owl-test` (W3C OWL 1 WebOnt) | 46 feature groups; 101 positive and 21 negative entailment, 80 consistency, 79 inconsistency tests | RDF/XML + manifests | per test type | as above, plus manifests, `owl:imports`, datatypes |
 | Pellet `modularity`, `misc` | 9 real ontologies with conclusions (koala, wine, galen, SUMO, …); 75 small files | RDF/XML, Turtle | entailment of the conclusions; consistency | as above; galen and SUMO need speed |
-| W3C OWL 2 conformance tests | several hundred tests | OWL 2 functional syntax (most tests also in RDF/XML) | consistency, inconsistency, positive and negative entailment | functional-syntax reader, the rest of SROIQ, datatypes |
+| W3C OWL 2 conformance tests | 489 test cases, about 380 in scope (see stage 5) | RDF/XML (all), functional syntax (about a fifth) | consistency, inconsistency, positive and negative entailment | the RDF/XML reader of stage 3, the rest of SROIQ, datatypes |
 | Pellet `sparql*`, `query`, `swrl*`, `annotations`, `concurrency` | about 1100 files | SPARQL, SWRL | queries and rules | out of scope: not DL reasoning |
 
 ## Stages
@@ -103,9 +103,28 @@ written down.
 
 ### Stage 5 (v0.12 and later): the W3C OWL 2 conformance tests
 
-- **OWL 2 functional-syntax reader**: simpler than RDF/XML, and most OWL 2 tests ship a
-  functional-syntax version. Fetch script: the test cases have to be found in a maintained copy
-  first, because the original wiki is no longer reliable (to be settled when the stage starts).
+- **Where the tests are.** The OWL Working Group kept its test cases in a wiki: first at
+  km.aifb.uni-karlsruhe.de, then, from September 2009, at owl.semanticweb.org (announced on
+  public-owl-wg, 2009-09-24, "New URL for OWL test case site"). That site no longer answers. W3C
+  keeps a frozen copy, linked from https://www.w3.org/2009/owl-test-cases: the directory
+  https://www.w3.org/2009/11/owl-test/ with `all.rdf` (3 MB, 489 test cases, with the ontologies
+  embedded as literals) and per-type and per-profile subsets (`type-consistency.rdf`,
+  `syntax-dl.rdf`, `semantics-direct.rdf`, …). The vocabulary is described in the OWL 2
+  Conformance document (https://www.w3.org/TR/owl2-conformance/). The fetch script downloads
+  `all.rdf` from there.
+- **What is in scope.** Tests with status Approved or Extracredit, species DL and the direct
+  semantics: 169 consistency, 97 inconsistency, 75 positive and 9 negative entailment tests
+  (Approved), plus 31 Extracredit. Proposed tests (86) and tests without a status (22) are run but
+  reported separately; they never became normative.
+- **Syntax.** Every test has RDF/XML. Only about a fifth (78 of the in-scope Approved tests) also
+  have functional syntax. So the RDF/XML reader of stage 3 is the main input path here as well.
+  The functional-syntax reader is added afterwards, and the two readers are cross-checked on the
+  tests that have both.
+- **Reference results.** The Working Group published the results of FaCT++, HermiT and Pellet on
+  every test (https://www.w3.org/2007/OWL/wiki/Test_results, produced 2009-12-14; 266 approved OWL 2
+  DL tests). A test that all three failed is checked by hand before it counts against Dali Reasoner.
+  The WG process was that a test contradicting the specification is reported and then deleted by an
+  erratum. Dali Reasoner's errata file records any such case it finds, with the proof.
 - **Features** taken in this order, each with a minor version, from the roadmap: the NN rule,
   complex role inclusions (r∘s ⊑ t, with automata for ∀), Self, irreflexive, asymmetric and
   disjoint roles, keys. Then a datatype checker for the XSD datatypes these tests use (integers and
@@ -126,7 +145,7 @@ or rule layer above the reasoner, not to the reasoner.
 | 2 | 0.9 | backjumping | medium |
 | 3 | 0.10 | RDF/XML, OWL mapping, entailment, manifests | large |
 | 4 | 0.11 | caching, model merging, faster model checking | large |
-| 5 | 0.12+ | OWL 2 functional syntax, the rest of SROIQ, datatypes | largest, several versions |
+| 5 | 0.12+ | OWL 2 test harness, functional syntax, the rest of SROIQ, datatypes | largest, several versions |
 
 Stages 1 and 2 are independent and can be done in either order. Stage 3 does not depend on stage 2,
 but its real-world ontologies will time out without it.
