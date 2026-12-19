@@ -5,6 +5,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.7.0] - 2026-12-18
+
+**The DL'98 TBox benchmark**: reading KRSS, classification, and comparison with the expected
+hierarchies.
+
+### Added
+- `Dali/KRSS.lean`: a reader for KRSS TBoxes (`.tkb`) and expected classifications (`.tree`):
+  primitive and defined concepts, disjointness, GCIs, role hierarchies, transitive, inverse and
+  functional roles, domains and ranges, `(inv r)`. Concrete domains (`(a f)`, `(min f n)`) are
+  only approximated.
+- `Dali/Classify.lean`: classification in which every edge is certified. A ⊑ B comes with a proof
+  from `isSubI`; A ⋢ B with a model checked against the KB and a node where A holds and B does not
+  (`CModel.refute`). The models returned by satisfiability tests and failed subsumption tests
+  refute most pairs, so few subsumption tests are needed.
+- `dalibench DIR [-v] [NAME…]` (`Bench.lean`), `scripts/fetch-dl98.sh` (downloads the data from the
+  Pellet repository; it is not part of this repository) and `scripts/dl98.sh`.
+- The rule finder takes tables computed once per query (`FCtx`: role closures, transitive roles,
+  the absorbed TBox grouped by trigger). `exec` still checks every step against the KB itself.
+
+### Fixed
+- A GCI A ⊑ D whose left-hand side is a defined name (A ≡ C) is now also absorbed through
+  `absorbRun`, which unfolds A. Lazy unfolding alone adds D only where A is in a label, but A holds
+  in the model wherever C holds, so models failed the check (found on the `bio` ontology).
+
+### Results
+- DL'98, 300 s per ontology: 18 of 31 ontologies classified; 17 agree with the expected hierarchy
+  on every entry. In `ckb-gcis` the expected hierarchy says LICENSED-VEHICLE and VEHICLE differ,
+  but LICENSED-VEHICLE ≡ VEHICLE ⊓ ≥1 LICENSE and VEHICLE ⊑ ≥1 LICENSE, so they are equivalent;
+  Dali Reasoner proves it. The other 13 (bike1–9, embassi-3, fss-gcis, platt, uml-2) do not finish
+  in 300 s: chronological backtracking without backjumping.
+- `dalitest`: counts identical to 0.6.0; 58 s → 24 s.
+
 ## [0.6.0] - 2026-12-18
 
 Optimization: **absorption** of GCIs with complex left-hand sides (Horrocks–Tobies, after Pellet's

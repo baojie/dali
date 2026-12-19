@@ -474,6 +474,72 @@ change in two groups only: random SHIQ goes from 15 to 8 failed model checks, ra
 to 19. All are of the known kind (≤1 together with an ∃ in the opposite direction); absorption
 changes the shape of the completion graph and hence which inputs land there.
 
+## v0.7: KRSS and the DL'98 TBox benchmark
+
+**Reading KRSS** (`Dali/KRSS.lean`). The DL'98 TBox benchmark (Horrocks and Patel-Schneider, from
+the Pellet test data) is 31 ontologies in KRSS, each with the expected classification in a `.tree`
+file. KRSS is Lisp syntax, so unquoted names are case-insensitive and are read upper-cased. Roles are
+read first (`:parents`, `:transitive`, `:inverse`, `:domain`, `:range`, `:feature`); a role written
+`(inv r)` without a declared inverse gets a fresh name declared inverse to r. A
+`define-disjoint-primitive-concept` group becomes pairwise A ⊑ ¬B axioms. One ontology
+(`datamont-gcis-cd`) uses concrete domains: `(a f)` is read as ≥1 f.⊤ with f functional, and
+`(min f n)`, `(max f n)` as ∀f.N for a fresh name N, so numeric interactions are not seen. Some
+files are Latin-1; `dalibench` reads them byte by byte.
+
+**Certified classification** (`Dali/Classify.lean`). Every edge of the computed hierarchy carries
+evidence:
+
+- A ⊑ B: the proof that `isSubI` returns (A ⊓ ¬B is unsatisfiable, by `run_sound`).
+- A ⋢ B: a model checked by `Graph.check` against the original KB, and a node of it where A holds
+  and B does not. `CModel.refute` turns the two into a proof that some model of the KB has an
+  instance of A that is not an instance of B.
+
+The search order is the usual one for tableau classifiers, without the told-subsumer shortcut: one
+satisfiability test per name; then, for each name, the candidate superclasses are those names that
+hold at every model node where it holds, over all models found so far (the models from
+satisfiability tests and from failed subsumption tests); only candidates get a subsumption test, and
+every new counter-model joins the pool. On these ontologies the pool refutes most pairs: `wines`
+needs 1431 subsumption tests for 267 names (71,000 pairs).
+
+**Rule-finder tables.** `findAct` used to recompute role closures (`upF`, `upB`) for every edge at
+every step, and to search the absorbed TBox linearly. It now gets a table computed once per query
+(`FCtx`): the closure of every role that occurs, the transitive roles, and the triggers grouped. The
+tables are lists (no hash maps), so kernel-checked examples still reduce. `exec` is unchanged, so
+nothing new needs a proof. On `bike1` this cut the time per tableau step from 0.4 ms to 0.05 ms;
+`dalitest` went from 58 s to 24 s with identical counts.
+
+**Absorbing GCIs on defined names.** Since v0.2, a GCI A ⊑ D with an atomic left-hand side has been
+absorbed as a lazy-unfolding entry: add D when A is in a label. When A is also defined (A ≡ C), that
+is incomplete: in the model A holds wherever C holds, also at nodes whose label lacks A, and the
+model check fails there (`bio`). Such GCIs now go through `absorbRun`, which unfolds A into C.
+
+**Results** (300 s per ontology, one core each):
+
+| Ontology | Names | Entries correct | Time |
+|---|---|---|---|
+| people, pdwq | 7, 19 | 18/18, 17/17 | < 0.1 s |
+| ckb-roles, datamont-roles, wisber-roles, wisber-gcis | 79–140 | all | 0.2–3.5 s |
+| datamont-gcis, datamont-gcis-cd, fss-roles, wines | 132–267 | all | 4–7 s |
+| embassi-1, umls-1, modkit, uml-1 | 299–495 | all | 18–46 s |
+| veda-all, bio | 46, 20 | all | 71 s, 139 s |
+| embassi-2 | 727 | 657/657 | 205 s |
+| ckb-gcis | 79 | 75/81 | 4 s |
+| bike1–9, embassi-3, fss-gcis, platt, uml-2 | | no answer in 300 s | |
+
+In `ckb-gcis` the six differing entries all come from one equivalence. LICENSED-VEHICLE is defined
+as VEHICLE ⊓ ≥1 LICENSE, and VEHICLE's definition includes ≥1 LICENSE, so the two are equivalent.
+The expected tree lists them as distinct, and Dali Reasoner proves the equivalence. (In
+`ckb-roles`, with the same two definitions, the tree omits LICENSED-VEHICLE.) The comparison
+restricts computed sets to the names the `.tree` file mentions: the trees leave out synonyms such
+as `(define-concept aktiengesellschaft ag)`.
+
+The ontologies without an answer are slow because of backtracking, not because of steps that cost
+too much. For one bike1 concept, the tableau takes 7130 steps to build a 31-node model, because
+it backtracks chronologically. Semantic branching (adding ¬C to the second branch of C ⊔ D) was
+tried. It halved the time on the slowest `bio` tests but did not change which ontologies finish,
+and it was left out to keep the random-test baselines. The next step is dependency-directed
+backjumping.
+
 ## Known limitations
 
 - **Termination and completeness are not proved.** The reasoner runs on fuel and answers "unknown"
@@ -497,9 +563,10 @@ changes the shape of the completion graph and hence which inputs land there.
    roles.
 2. **Faster model checking**: compute extensions bottom up in `Graph.holds` and use adjacency lists in
    `roleB`; both need new proofs.
-3. **An OWL parser**: read OWL functional syntax or KRSS, so that the reasoner can run standard test
-   suites: the W3C OWL 2 conformance tests, the Pellet test data, and the DL'98 benchmark.
-4. **Optimizations from Pellet, FaCT++ and HermiT**: dependency-directed backjumping, semantic
-   branching, caching, model merging, and classification using told subsumers (absorption is done,
+3. **An OWL parser**: read OWL functional syntax, so that the reasoner can run the W3C OWL 2
+   conformance tests and the rest of the Pellet test data (KRSS and the DL'98 TBox benchmark are
+   done, see v0.7).
+4. **Optimizations from Pellet, FaCT++ and HermiT**: dependency-directed backjumping (needed for
+   the rest of DL'98), semantic branching, caching, model merging, and classification using told subsumers (absorption is done,
    see v0.6).
 5. **Completeness and termination proofs**, which would remove the fuel and the "unknown" answer.

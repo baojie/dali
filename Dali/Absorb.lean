@@ -298,6 +298,10 @@ def isPrimAtom (K : KB) : Concept → Bool
   | .atom a => !K.defs.any (·.1 == a)
   | _ => false
 
+def isDefAtom (K : KB) : Concept → Bool
+  | .atom a => K.defs.any (·.1 == a)
+  | _ => false
+
 /-- Does absorbing C (as a member of a set) end in a trigger? A cheap syntactic test -/
 def hasTrigger (K : KB) : Concept → Bool
   | .atom a => isPrimAtom K (.atom a)
@@ -339,10 +343,12 @@ end Absorb
 
 open Absorb in
 /-- The absorbed TBox of a knowledge base. Definitions, and GCIs whose left-hand side is an atom
-or a nominal, are absorbed exactly as before (v0.2–v0.5); every other GCI goes through
-`absorbRun`. -/
+or a nominal, are absorbed exactly as before (v0.2–v0.5); every other GCI, and every GCI whose
+left-hand side is a defined name, goes through `absorbRun`. -/
 def KB.absorb (K : KB) : TB :=
-  let items := (K.gcis.filter fun p => !p.1.isAtom).flatMap fun p =>
+  -- A GCI A ⊑ D with A defined (A ≡ C) also goes through `absorbRun`, which unfolds A: lazy
+  -- unfolding adds D when A is in a label, but A need not be in the label of a node where C holds
+  let items := (K.gcis.filter fun p => !p.1.isAtom || isDefAtom K p.1).flatMap fun p =>
     absorbRun K (pick K) absFuel absSplits [nnf p.1, nnfP false p.2]
   { trig := (K.gcis.filter (·.1.isAtom)).map (fun p => (p.1, nnf p.2)) ++
       K.defs.map (fun p => (.atom p.1, nnf p.2)) ++
@@ -353,7 +359,7 @@ def KB.absorb (K : KB) : TB :=
 
 open Absorb in
 theorem KB.absorb_sound {K : KB} {I : Interp} (hI : K.Models I) : K.absorb.Sound I := by
-  have hit : ∀ it ∈ (K.gcis.filter fun p => !p.1.isAtom).flatMap (fun p =>
+  have hit : ∀ it ∈ (K.gcis.filter fun p => !p.1.isAtom || isDefAtom K p.1).flatMap (fun p =>
       absorbRun K (pick K) absFuel absSplits [nnf p.1, nnfP false p.2]), it.Holds I := by
     intro it h
     simp only [List.mem_flatMap, List.mem_filter] at h

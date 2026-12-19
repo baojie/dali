@@ -662,9 +662,39 @@ def greedyNeq (g : CG) (ys : List Nat) : List Nat :=
   let one (l : List Nat) := l.foldl (fun s y => if s.all (g.isNeq y ·) then s ++ [y] else s) []
   ys.foldl (fun best y => let s := one (y :: ys.erase y); if best.length < s.length then s else best) []
 
-def findAct (K : KB) (T : TB) (g : CG) : Act :=
+/-- The roles occurring in a concept -/
+def Concept.roles : Concept → List Role
+  | .top | .bot | .atom _ | .nom _ => []
+  | .neg c => c.roles
+  | .and c d | .or c d => c.roles ++ d.roles
+  | .ex r c | .all r c | .atLeast _ r c | .atMost _ r c => r :: c.roles
+
+/-- Tables computed once per knowledge base for the rule finder (v0.7): role closures, the
+transitive roles, and the absorbed TBox grouped by trigger. Only the rule finder uses them; `exec`
+still checks every step from the knowledge base itself. -/
+structure FCtx where
+  rt : List (Role × List Role × List Role)
+  tall : List Role
+  lz : List (Concept × List Concept)
+
+def FCtx.make (K : KB) (T : TB) (c : Concept) : FCtx :=
+  let R := K.rbox
+  let roles := (c.roles ++ R.incl.flatMap (fun p => [p.1, p.2]) ++ R.trans ++
+    R.inv.flatMap (fun p => [p.1, p.2]) ++ T.dom.map (·.1) ++
+    T.trig.flatMap (fun p => p.2.roles) ++ T.gci.flatMap Concept.roles).eraseDups
+  { rt := roles.map fun r => (r, upF R r, upB R r)
+    tall := transAll R
+    lz := (T.trig.map (·.1)).eraseDups.map fun t => (t, T.lazy t) }
+
+def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
   let v := g.view
   let R := K.rbox
+  let upF (_ : RBox) (r : Role) : List Role := match X.rt.lookup r with
+    | some p => p.1
+    | none => Dali.upF R r
+  let upB (_ : RBox) (r : Role) : List Role := match X.rt.lookup r with
+    | some p => p.2
+    | none => Dali.upB R r
   let nodes := List.range g.size
   let live (i : Nat) : Bool := v.st[i]! != .gone
   let isLive (i : Nat) : Bool := v.st[i]! == .live
@@ -699,20 +729,21 @@ def findAct (K : KB) (T : TB) (g : CG) : Act :=
       | .and a b =>
         if !L.contains a then some (Act.add i a (.andL b))
         else if !L.contains b then some (Act.add i b (.andR a)) else none
-      | c => (T.lazy c).findSome? fun e => if L.contains e then none else some (Act.add i e (.lazy c))
+      | c => ((X.lz.lookup c).getD []).findSome? fun e =>
+          if L.contains e then none else some (Act.add i e (.lazy c))
     let alls := v.adj[i]!.findSome? fun (d, r, j) =>
       if !live j then none else v.lab[j]!.findSome? fun
         | .all s e =>
           if !d then
             -- Edge j —r→ i: propagate downward
             (if (upF R r).contains s && !L.contains e then some (Act.add i e (.allF j r s)) else none) <|>
-            (transAll R).findSome? fun t =>
+            X.tall.findSome? fun t =>
               if (upF R r).contains t && (upF R t).contains s && !L.contains (.all t e)
               then some (Act.add i (.all t e) (.transF j r t s e)) else none
           else
             -- Edge i —r→ j: propagate upward
             (if (upB R r).contains s && !L.contains e then some (Act.add i e (.allB j r s)) else none) <|>
-            (transAll R).findSome? fun t =>
+            X.tall.findSome? fun t =>
               if (upB R r).contains t && (upF R t).contains s && !L.contains (.all t e)
               then some (Act.add i (.all t e) (.transB j r t s e)) else none
         | _ => none
@@ -854,9 +885,10 @@ theorem CG.init_inv {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sou
 
 def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
   let T := K.absorb
-  match h : run K T (findAct K T) fuel (CG.init K T c) with
+  let X := FCtx.make K T c
+  match h : run K T (findAct K T X) fuel (CG.init K T c) with
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
-    run_sound hI (KB.absorb_sound hI) (findAct K T) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
+    run_sound hI (KB.absorb_sound hI) (findAct K T X) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
   | .sat t =>
     let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1) (transClose K.rbox (g0.n + 1) g0)
     let g1 := fin t.toGraph
