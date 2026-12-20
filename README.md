@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.9.0 (SHOIQ; dependency-directed backjumping). Migrated from
+> Status: pre-release, v0.10.0 (SHOIQ with OWL 1 entailment tests). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -47,7 +47,7 @@ theorem not_ancestor_parent : ¬ K.Sub (.ex hasAncestor noble) (.ex hasParent no
 ## Build and run
 
 The reasoner requires Lean 4.36 (see `lean-toolchain`) with no additional Lean libraries.
-The Stage 1 suite harness also uses Python 3, standard library only.
+The Stage 1 and Stage 3 suite runners use Python 3.9 or later with the standard library.
 
 ```
 lake build          # compile and check every proof (about a minute; the examples run the reasoner in the kernel)
@@ -56,13 +56,32 @@ lake exe dalijumptest # backjump and adversarial certificate checks
 lake exe dalitest   # randomized tests: 24,000 cases, differential and model-checked (about 30 s)
 scripts/fetch-dl98.sh && scripts/dl98.sh   # DL'98 TBox benchmark (data downloaded, not vendored)
 scripts/fetch-pellet-data.sh && scripts/stage1.sh  # Pellet krss-tests and dig-test
-# Suite scripts apply a 12 GiB memory cap. Stage 1 also requires Python 3 (standard library).
+scripts/stage3.sh   # Liebig and WebOnt, using the same Pellet download
+lake build daliowl && PYTHONPATH=scripts python3 -B tests/test_owl.py  # no data download needed
+# Suite scripts apply a 12 GiB memory cap.
 ```
 
 On the DL'98 TBox benchmark (31 KRSS ontologies), 21 are classified within 300 s each, and every
 edge of each hierarchy is certified: subsumptions by proofs, non-subsumptions by checked models.
 20 agree with the expected hierarchies entirely; in the remaining completed case the expected hierarchy is wrong about
 one equivalence. See `docs/design.md`.
+
+Stage 3 results (v0.10.0, 120 seconds per test)
+
+| Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
+|---|---:|---:|---:|---:|---:|
+| Liebig (31) | 27 | 0 | 0 | 2 | 2 |
+| WebOnt reasoning (281) | 114 | 0 | 6 | 3 | 158 |
+| WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
+| Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
+
+The runner checks consistency and positive and negative entailment for the OWL 1 object
+fragment. A counterexample identifies one failed axiom and its witness in a checked model.
+Proofs cover the KB as translated. The RDF/XML reader and OWL mapping are unverified.
+Each supported input round-trips through the printer. Of the 158 unsupported WebOnt
+reasoning tests, 82 require OWL Full, 66 involve datatypes and 10 require other RDF or
+metadata semantics. Six large cardinalities exceed the worker's expansion budget.
+See [the design notes](docs/design.md) for the individual timeouts and limitations.
 
 Stage 2 results (v0.9.0, 300 seconds per ontology):
 
@@ -96,6 +115,9 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `Dali/Graph.lean` | finite models and the proved model checker `Graph.check_sound` |
 | `Dali/SH.lean` | v0.2 SH tableau (`tabK_sound`) |
 | `Dali/XML.lean`, `Dali/DIG.lean` | XML fragments and DIG reader/printer; explicit unsupported features |
+| `Dali/Entail.lean` | entailment proofs and checked counterexamples for class and role axioms |
+| `scripts/rdfxml.py`, `scripts/owl.py` | RDF/XML reader and printer, OWL mapping |
+| `scripts/stage3.py`, `OwlBench.lean` | OWL 1 manifest runner and Lean worker |
 | `Dali/KRSS.lean`, `Dali/Classify.lean` | v0.7 KRSS reader; certified classification |
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
 | `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` and `runJump_sound` for any rule finder |
@@ -116,6 +138,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.7 | SHOIQ | KRSS reader, certified classification, the DL'98 TBox benchmark |
 | 0.8 | SHOIQ | XML/DIG readers and printers; Pellet KRSS and DIG suite runners |
 | 0.9 | SHOIQ | dependency-directed backjumping with checked refutation trees |
+| 0.10 | SHOIQ | OWL 1 RDF/XML subset, entailment and consistency checks |
 
 Known limitations: no NN-rule yet (nominals + inverses + number restrictions may give *unknown*);
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

@@ -32,7 +32,7 @@ Date: 2026-12-19. Status at the time of writing: v0.7.0, which runs the DL'98 TB
 | Pellet `dl-benchmark/tbox` (DL'98) | 31 ontologies | KRSS `.tkb` + `.tree` | classification | done in v0.7; the rest needs backjumping |
 | Pellet `krss-tests` | 5 ontologies | KRSS `.tkb` + `.tree` | classification | nothing new |
 | Pellet `dig-test` | 27 KBs with queries | DIG 1.1 XML | satisfiability and subsumption queries, expected answers in the query ids | XML and DIG readers |
-| Pellet `liebig-tests` | about 50 premise/conclusion pairs | OWL RDF/XML | entailment, consistency | RDF/XML reader, OWL mapping, entailment checking |
+| Pellet `liebig-tests` | 31 manifest tests (29 positive entailment, 1 consistency, 1 inconsistency) | OWL RDF/XML | entailment, consistency | RDF/XML reader, OWL mapping, entailment checking |
 | Pellet `owl-test` (W3C OWL 1 WebOnt) | 46 feature groups; 101 positive and 21 negative entailment, 80 consistency, 79 inconsistency tests | RDF/XML + manifests | per test type | as above, plus manifests, `owl:imports`, datatypes |
 | Pellet `modularity`, `misc` | 9 real ontologies with conclusions (koala, wine, galen, SUMO, …); 75 small files | RDF/XML, Turtle | entailment of the conclusions; consistency | as above; galen and SUMO need speed |
 | W3C OWL 2 conformance tests | 489 test cases, about 380 in scope (see stage 5) | RDF/XML (all), functional syntax (about a fifth) | consistency, inconsistency, positive and negative entailment | the RDF/XML reader of stage 3, the rest of SROIQ, datatypes |

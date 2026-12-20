@@ -1,0 +1,79 @@
+import Dali.Entail
+import Lean.Data.Json
+
+/-! The untrusted front end passes two arrays of normalized axioms as JSON.
+The executable never sees the expected answer. -/
+open Lean Dali Dali.Entail
+
+private partial def concept (j : Json) : Except String Concept := do
+  match (← j.getArr?).toList with
+  | [.str "top"] => return .top
+  | [.str "bot"] => return .bot
+  | [.str "atom", .str n] => return .atom n
+  | [.str "nom", .str n] => return .nom n
+  | [.str "neg", c] => return .neg (← concept c)
+  | [.str "and", c, d] => return .and (← concept c) (← concept d)
+  | [.str "or", c, d] => return .or (← concept c) (← concept d)
+  | [.str "ex", .str r, c] => return .ex r (← concept c)
+  | [.str "all", .str r, c] => return .all r (← concept c)
+  | [.str "min", n, .str r] => return .atLeast (← n.getNat?) r .top
+  | [.str "max", n, .str r] => return .atMost (← n.getNat?) r .top
+  | _ => throw "invalid concept"
+
+private def premises (j : Json) : Except String KB := do
+  let mut k : KB := {}
+  for ax in ← j.getArr? do
+    let b := k.rbox
+    match (← ax.getArr?).toList with
+    | [.str "sub", c, d] => k := { k with gcis := (← concept c, ← concept d) :: k.gcis }
+    | [.str "incl", .str r, .str s] => k := { k with rbox := { b with incl := (r,s) :: b.incl } }
+    | [.str "inv", .str r, .str s] => k := { k with rbox := { b with inv := (r,s) :: b.inv } }
+    | [.str "trans", .str r] => k := { k with rbox := { b with trans := r :: b.trans } }
+    | _ => throw "invalid premise"
+  return k
+
+private def goals (j : Json) : Except String (List Entail.Goal) := do
+  let mut gs := []
+  for ax in ← j.getArr? do
+    match (← ax.getArr?).toList with
+    | [.str "sub", c, d] => gs := Entail.Goal.sub (← concept c) (← concept d) :: gs
+    | [.str "incl", .str r, .str s] => gs := Entail.Goal.incl r s :: gs
+    | [.str "inv", .str r, .str s] =>
+      gs := Entail.Goal.reverse r s :: Entail.Goal.reverse s r :: gs
+    | [.str "trans", .str r] => gs := Entail.Goal.trans r :: gs
+    | _ => throw "invalid goal"
+  return gs.reverse
+
+-- Generating n witnesses also generates n(n-1)/2 inequalities. Either polarity
+-- can occur after negation, so budget both upper and lower bounds before search.
+private def withinBudget : Concept → Bool
+  | .atLeast n _ c | .atMost n _ c => n ≤ 255 && withinBudget c
+  | .and c d | .or c d => withinBudget c && withinBudget d
+  | .neg c | .ex _ c | .all _ c => withinBudget c
+  | _ => true
+
+private def solve (src : String) : Except String String := do
+  let j ← Json.parse src
+  let k ← premises (← j.getObjVal? "premises")
+  let q ← j.getObjVal? "conclusions"
+  let gs ← if q == .null then pure [] else goals q
+  let boundedGoals := gs.all fun
+    | .sub c d => withinBudget c && withinBudget d
+    | _ => true
+  if !boundedGoals || !k.gcis.all (fun (c, d) => withinBudget c && withinBudget d) then
+    return "unknown\tnone\tcardinality exceeds expansion budget (255)"
+  if q == .null then
+    match isSatI k .top with
+    | .sat .. => return "true\tmodel"
+    | .unsat .. => return "false\tproof"
+    | .unknown why => return "unknown\tnone\t" ++ why
+  else
+    match Entail.check k defaultFuel gs with
+    | .yes .. => return "true\tproof"
+    | .no .. => return "false\tcountermodel"
+    | .unknown why => return "unknown\tnone\t" ++ why
+
+def main : IO Unit := do
+  match solve (← (← IO.getStdin).getLine) with
+  | .ok result => IO.println result
+  | .error err => throw (IO.userError err)

@@ -712,3 +712,107 @@ Replace `jump` with `old`, `semantic`, or `cache`; each `step` line is one rule 
 The local random-test group times total 18,245 ms before the change and 14,742 ms after it,
 with all verdict counts and largest-model sizes unchanged. These are single-run measurements
 on a shared machine; proposal counts give the more direct measure of the search change.
+
+## v0.10 — OWL 1 reasoning tests
+
+### Reading the documents
+
+The unverified Python front end uses the standard library. `scripts/rdfxml.py` expands
+namespaces and internal XML entities, resolves relative IRIs against the document IRI and
+nested `xml:base` values, and produces RDF triples. Typed nodes contribute a type triple.
+Collections expand to first/rest cells ending at rdf:nil. The reader distinguishes shared
+node IDs from generated blank nodes and preserves language tags and literal datatypes.
+The printer emits flat descriptions with explicit references, including the list cells.
+The fetched WebOnt directory has only RDF/XML files and no separate reference triple dumps.
+Focused tests check hand-written triple expectations. For every supported case the runner
+prints and rereads each import closure and compares both the triples and the normalized KB
+and goals. Missing input documents, round-trip mismatches and worker crashes fail the run.
+
+The manifest reader in `scripts/stage3.py` uses the levels on the test itself. A DL or Lite
+level qualifies even if the test also lists Full. It follows actual imports through a local
+IRI-to-file index, deduplicates cycles and scopes blank nodes by document. It never fetches
+an import over the network. Premises and conclusions have separate import closures.
+
+`scripts/owl.py` turns expressions and restrictions into concepts. A named class with a
+constructor contributes an equivalence, expanded to two GCIs. It maps instance assertions
+to nominal GCIs, property assertions to existential restrictions, equality and difference
+to nominal inclusion and disjointness, and AllDifferent to pairwise differences. Anonymous
+premise individuals get local names. A tree of anonymous conclusion individuals becomes
+nested existentials. Sharing or a cycle in such a conclusion requires more than this encoding.
+
+For an object property r with domain C and range D the GCIs are ∃r.⊤ ⊑ C and ⊤ ⊑ ∀r.D.
+Functionality gives ⊤ ⊑ ≤1 r.⊤. Inverse functionality uses a fresh inverse role defined in
+the premises, even if only the query mentions it. Equivalence of properties gives two
+inclusions, symmetry an inverse pair of a role with itself. Class and property declarations
+identify the vocabulary. The object semantics do not cover entailments about annotations,
+ontology headers or the existence of RDF syntax nodes. An early run dropped a conclusion
+header and incorrectly accepted Ontology/003. The reader now rejects ontology-header goals
+in both positive and negative tests. Datatype reasoning, including datatype properties, is
+unsupported. Integer literals used to specify cardinalities are part of the object syntax.
+
+### Proofs and witnesses
+
+`OwlBench.lean` receives normalized JSON without the expected answer. Consistency asks
+whether ⊤ is satisfiable. For entailment, `Dali/Entail.lean` checks the satisfiability of
+one violation concept per conjunct. In the table, a is a fresh nominal.
+
+| Goal | Violation at x |
+|---|---|
+| C ⊑ D | C ⊓ ¬D |
+| r ⊑ s | ∃r.{a} ⊓ ¬∃s.{a} |
+| r(x,y) implies s(y,x) | {a} ⊓ ∃r.¬∃s.{a} |
+| r is transitive | ∃r.∃r.{a} ⊓ ¬∃r.{a} |
+
+An inverse equality uses both reverse inclusions. For each role violation, an arbitrary
+counterexample in a model can name the required endpoint by reinterpreting the fresh nominal.
+The proof covers all concepts, including number restrictions. It preserves the KB and
+the existence and uniqueness of each nominal. Thus unsatisfiability implies the goal
+(`Entail.sound`). A negative verdict carries a failed conjunct, its list membership,
+a graph checked against the premises, a valid node and a successful check of the violation
+there. `Entail.Counterexample.refutes` uses `Graph.check_sound`, `Graph.holds_iff` and
+`Entail.refute` to refute the conjunction. An unknown leaves later conjuncts available for
+refutation. All positive conjuncts must have proofs. This guarantee starts at the translated
+KB. The XML and OWL readers remain outside the proof.
+
+A single ≥n expansion creates n(n−1)/2 inequalities. A pilot hit the memory cap on the
+60,000-witness example. The OWL executable now budgets cardinality literals at 255, bounding
+one expansion by 256 witnesses even when negation turns ≤n into ≥n+1. Larger bounds return
+unknown before search, without truncation. The limit is conservative even for an upper bound
+that might never expand. The core engine and the other executables are unchanged.
+
+### Inventory and results
+
+The Pellet data revision was `4c7d16bd1811ec04117fa4cd96ed592c6cfa956b`. All 31 Liebig
+manifests ran, including the three slow cases. They define 29 positive entailments, one
+consistency test and one inconsistency test. These 13 files have no manifest reference and
+no inferred expected result.
+
+`17-conclusion.owl`, `19-2.owl`, `19.owl`, `23Lite.owl`, `24.owl`, `28b.owl`, `29.owl`,
+`29b.owl`, `30.owl`, `31.owl`, `32a.owl`, `32b.owl`, `7b.owl`.
+
+WebOnt has 101 positive and 21 negative entailments, 80 consistency and 79 inconsistency
+tests. The three import entailments and 22 tests of other kinds are reported separately
+so every manifest appears exactly once. Each worker has 120 seconds, with four concurrent
+workers sharing a 12 GiB scope. The per-test TSV files are in `data/stage3-results/`.
+
+| Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
+|---|---:|---:|---:|---:|---:|
+| Liebig (31) | 27 | 0 | 0 | 2 | 2 |
+| WebOnt reasoning (281) | 114 | 0 | 6 | 3 | 158 |
+| WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
+| Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
+
+Liebig 1b and 2b time out. Tests 21 and 22 require datatype properties. The WebOnt
+timeouts are description-logic 209, 501 and 502. The expansion budget affects
+description-logic 903, 904, 906, 907, 909 and 910. Of the 158 unsupported reasoning tests,
+82 are Full-only and 66 involve datatypes (20 flagged in the manifest and 46 detected
+in the graph). Four ask about annotations, two include ontology headers in their goals,
+two use rdfs:Class typing and two ask about standalone RDF structures. The Lite import
+entailment 011 passes, as does the cyclic import consistency test 012. The two other
+import entailments are Full-only. The separate group of 22 consists of nine
+NotOwlFeatureTest, seven ImportLevelTest and six OWLforOWLTest manifests.
+
+Reproduce with `scripts/fetch-pellet-data.sh` followed by `scripts/stage3.sh`. Use
+`--timeout` for the per-worker time limit and `--jobs` for one to six concurrent workers.
+The runner fails on a disagreement and reports each unsupported construct by name.
+The 12 focused tests use synthetic inputs and run without a checkout of the suites.

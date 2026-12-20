@@ -5,6 +5,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.10.0] - 2026-12-19
+
+Stage 3 adds OWL 1 reasoning tests for the SHOIQ object fragment.
+
+### Added
+- RDF/XML triple reader and printer, OWL mapping, offline import resolution and manifest
+  runner. Supported documents round-trip through both the triple and KB representations.
+- Lean entailment proofs for GCIs, role inclusions, reverse inclusions and transitivity.
+  A negative certificate carries a failed conjunct and a checked model with a witness.
+- `daliowl`, `scripts/stage3.sh` and 12 focused reader and certificate tests.
+
+### Results
+- All 31 Liebig manifests and all 306 WebOnt manifests are accounted for at 120 seconds
+  per test. The extra WebOnt groups are counted separately from the 281 reasoning tests.
+
+| Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
+|---|---:|---:|---:|---:|---:|
+| Liebig (31) | 27 | 0 | 0 | 2 | 2 |
+| WebOnt reasoning (281) | 114 | 0 | 6 | 3 | 158 |
+| WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
+| Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
+
+The six unknowns exceed the OWL worker's cardinality budget of 255. Larger bounds are
+never truncated. See `docs/design.md` for unsupported features and timeouts.
+All 24,000 random cases retain the baseline counts and the demo is byte-identical.
+KRSS retains five passes. DIG retains 45 passes, three unknowns and one unsupported test.
+The 12 axiom audits found only standard Lean axioms.
+DL'98 retains all 21 completions with ten timeouts and zero new disagreements.
+
 ## [0.9.0] - 2026-12-19
 
 Stage 2: **dependency-directed backjumping** with checked refutation trees.
