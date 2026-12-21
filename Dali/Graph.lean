@@ -145,9 +145,130 @@ def checkInv (R : RBox) (g : Graph) : Bool :=
 def checkNoms (g : Graph) : Bool := 0 < g.n && g.noms.all (·.2 < g.n)
 
 /-- Graph g is a model of KB K -/
-def check (K : KB) (g : Graph) : Bool :=
+def referenceCheck (K : KB) (g : Graph) : Bool :=
   checkDefs K.rbox g K.defs && checkGCIs K.rbox g K.gcis &&
   checkIncl K.rbox g && checkTrans K.rbox g && checkInv K.rbox g && checkNoms g
+
+/-! ### Indexed checking
+
+Cache rows only for the finite domain. Falling back on other indices makes the
+equations extensional, including for malformed graphs. -/
+-- An explicit array matters here. A function returning a function can be
+-- eta-expanded by the compiler, rebuilding the table at each lookup.
+structure Table (α : Type) where
+  rows : Array α
+  fallback : Nat → α
+
+def Table.get (t : Table α) (i : Nat) : α :=
+  if h : i < t.rows.size then t.rows[i] else t.fallback i
+
+private def table (n : Nat) (f : Nat → α) : Table α :=
+  ⟨Array.ofFn (fun i : Fin n => f i.val), f⟩
+
+private theorem table_eq (n : Nat) (f : Nat → α) : (table n f).get = f := by
+  funext i
+  unfold table Table.get
+  split
+  · rw [Array.getElem_ofFn]
+  · rfl
+
+/-- For each source, index forward and inverse edges with their superroles. -/
+structure Row where
+  forward : List (Nat × List Role)
+  backward : List (Nat × List Role)
+
+def adjacency (R : RBox) (g : Graph) : Table Row :=
+  table g.n fun i =>
+    let forward := (g.edges.filter fun e => e.1 == i).map fun e => (e.2.2, upF R e.2.1)
+    let backward := (g.edges.filter fun e => e.2.2 == i).map fun e => (e.1, upB R e.2.1)
+    ⟨forward, backward⟩
+
+def related (rows : Table Row) (i : Nat) (s : Role) (j : Nat) : Bool :=
+  let row := rows.get i
+  row.forward.any (fun e => e.1 == j && e.2.contains s) ||
+    row.backward.any (fun e => e.1 == j && e.2.contains s)
+
+theorem adjacency_eq (R : RBox) (g : Graph) :
+    related (adjacency R g) = fun i s j => g.roleB R s i j := by
+  funext i s j
+  simp only [related, adjacency, table_eq, List.any_map, Function.comp_def, List.any_filter, roleB]
+  congr 1
+  · apply List.any_congr rfl
+    intro a
+    simp [Bool.and_assoc]
+  · apply List.any_congr rfl
+    intro a
+    simp [Bool.and_assoc, Bool.and_left_comm]
+
+/-- Compute the extension of each subconcept once for a whole graph. -/
+def extensionB (g : Graph) (adj : Nat → Role → Nat → Bool) : Concept → Table Bool
+  | .top => table g.n fun _ => true
+  | .bot => table g.n fun _ => false
+  | .atom a => table g.n fun i => (g.lab i).contains a
+  | .nom a => table g.n fun i => i == g.nomOf a
+  | .neg c =>
+    let v := extensionB g adj c
+    table g.n fun i => !v.get i
+  | .and c d =>
+    let v := extensionB g adj c
+    let w := extensionB g adj d
+    table g.n fun i => v.get i && w.get i
+  | .or c d =>
+    let v := extensionB g adj c
+    let w := extensionB g adj d
+    table g.n fun i => v.get i || w.get i
+  | .ex r c =>
+    let v := extensionB g adj c
+    table g.n fun i => g.nodes.any fun j => adj i r j && v.get j
+  | .all r c =>
+    let v := extensionB g adj c
+    table g.n fun i => g.nodes.all fun j => !adj i r j || v.get j
+  | .atLeast n r c =>
+    let v := extensionB g adj c
+    table g.n fun i => n ≤ ((List.finRange g.n).filter fun j => adj i r j.val && v.get j.val).length
+  | .atMost n r c =>
+    let v := extensionB g adj c
+    table g.n fun i => ((List.finRange g.n).filter fun j => adj i r j.val && v.get j.val).length ≤ n
+
+theorem extensionB_eq (R : RBox) (g : Graph) (c : Concept) :
+    (extensionB g (related (adjacency R g)) c).get = g.holds R c := by
+  induction c <;> funext i <;> simp_all only [extensionB, table_eq, nodes, holds]
+  all_goals simp [adjacency_eq]
+
+def indexedCheck (K : KB) (g : Graph) : Bool :=
+  let adj := related (adjacency K.rbox g)
+  let ext := extensionB g adj
+  (K.defs.all fun p =>
+    let v := ext (.atom p.1)
+    let w := ext p.2
+    g.nodes.all fun i => v.get i == w.get i) &&
+  (K.gcis.all fun p =>
+    let v := ext p.1
+    let w := ext p.2
+    g.nodes.all fun i => !v.get i || w.get i) &&
+  (K.rbox.incl.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+    !adj i p.1 j || adj i p.2 j) &&
+  (K.rbox.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
+    !adj i t j || g.nodes.all fun k => !adj j t k || adj i t k) &&
+  (K.rbox.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+    adj i p.1 j == adj j p.2 i) && checkNoms g
+
+private theorem swapAll (l : List α) (r : List β) (f : α → β → Bool) :
+    (l.all fun x => r.all (f x)) = (r.all fun y => l.all fun x => f x y) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.all_eq_true]
+  exact ⟨fun h y hy x hx => h x hx y hy, fun h x hx y hy => h y hy x hx⟩
+
+theorem indexedCheck_eq (K : KB) (g : Graph) : indexedCheck K g = referenceCheck K g := by
+  simp only [indexedCheck, referenceCheck, checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, extensionB_eq]
+  rw [swapAll K.defs g.nodes, swapAll K.gcis g.nodes, adjacency_eq]
+
+/-- Direct evaluation avoids materializing tables for small certificates. -/
+def check (K : KB) (g : Graph) : Bool :=
+  if g.n < 8 then referenceCheck K g else indexedCheck K g
+
+theorem check_eq (K : KB) (g : Graph) : check K g = referenceCheck K g := by
+  simp [check, indexedCheck_eq]
 
 theorem nomOf_lt {g : Graph} (h : checkNoms g = true) (a : String) : g.nomOf a < g.n := by
   simp only [checkNoms, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
@@ -162,7 +283,7 @@ theorem nomOf_lt {g : Graph} (h : checkNoms g = true) (a : String) : g.nomOf a <
     exact h.2 _ hm
 
 theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (interp K.rbox g) := by
-  simp only [check, Bool.and_eq_true] at h
+  simp only [check_eq, referenceCheck, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩, hn⟩ := h
   simp only [checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, nodes, List.all_eq_true,
     List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hd hg hi ht hv

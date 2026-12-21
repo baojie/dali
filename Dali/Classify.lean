@@ -1,4 +1,5 @@
 import Dali.SHI
+import Dali.Told
 
 /-!
 # Classification (v0.7)
@@ -44,6 +45,9 @@ inductive Rel (K : KB) (c d : Concept) where
   | unknown
 
 structure Stats where
+  satHits : Nat := 0
+  told : Nat := 0
+  merged : Nat := 0
   satTests : Nat := 0
   subTests : Nat := 0
   models : Nat := 0
@@ -86,6 +90,30 @@ def refuteWith {K : KB} (m : CModel K) (c d : Concept) : Option (PLift (¬ K.Sub
       else none
     else none
 
+/-- Any node of a previously checked graph can answer a later satisfiability query. -/
+def CModel.witness {K : KB} (m : CModel K) (c : Concept) : Option (KVerdict K c) :=
+  (List.finRange m.g.n).findSome? fun i =>
+    if h : m.g.holds K.rbox c i.val = true then
+      some (.sat m.g i.val ⟨_, Graph.check_sound K m.g m.ok, i,
+        (Graph.holds_iff _ _ c i).1 h⟩)
+    else none
+
+/-- Overlay two small models at their roots. Retain positive labels from both,
+try the second model's assignment for the disputed name, and recompute defined
+names. The result must pass both the full checker and the counterexample test. -/
+def mergeWitness {K : KB} (a b : CModel K) (c d : Concept) : Option (CModel K) := do
+  guard (0 < a.g.n && 0 < b.g.n && a.g.n + b.g.n ≤ 16)
+  guard (a.g.holds K.rbox c 0 && !b.g.holds K.rbox d 0)
+  let rename := fun j => if j == 0 then 0 else a.g.n + j - 1
+  let edges := a.g.edges ++ b.g.edges.map fun (i, r, j) => (rename i, r, rename j)
+  let root := ((a.g.lab 0).filter fun x => Concept.atom x != d) ++ b.g.lab 0
+  let labels := (a.g.labels.set! 0 root.eraseDups) ++ b.g.labels.extract 1 b.g.n
+  let noms := a.g.noms ++ b.g.noms.map fun (o, j) => (o, rename j)
+  let g : Graph := { labels, edges, noms }
+  let m ← CModel.of? K (fixDefs K.rbox K.defs (K.defs.length + 1) (transClose K.rbox g.n g))
+  let _ ← refuteWith m c d
+  return m
+
 def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier := Id.run do
   let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray
   let n := names.size
@@ -97,8 +125,13 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
   let mut models : Array (CModel K) := #[]
   -- 1. satisfiability of every name, collecting checked models
   for a in [0:n] do
+    let c := nameConcept names[a]!
+    if (models.findSome? fun m => m.witness c).isSome then
+      st := { st with satHits := st.satHits + 1 }
+      cand := cand.set! a (some (Array.replicate n true))
+      continue
     st := { st with satTests := st.satTests + 1 }
-    match isSatI K (nameConcept names[a]!) fuel with
+    match isSatI K c fuel with
     | .unsat _ => unsat := unsat.set! a true
     | .sat g _ _ =>
       cand := cand.set! a (some (Array.replicate n true))
@@ -120,8 +153,26 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
       | none => continue
       | some s =>
         if !s[b]! then continue
+        let c := nameConcept names[a]!
+        let d := nameConcept names[b]!
+        if (told? K c d).isSome then
+          st := { st with told := st.told + 1 }
+          sub := sub.modify a (·.set! b true)
+          continue
+        -- Limit speculative merges. Large graphs and nominal interactions are
+        -- better left to search.
+        if K.defs.length + K.gcis.length ≤ 64 then
+          let merged := do
+            let l ← models.find? (fun m => m.g.holds K.rbox c 0)
+            let r ← models.find? (fun m => !m.g.holds K.rbox d 0)
+            mergeWitness l r c d
+          if let some m := merged then
+            st := { st with merged := st.merged + 1 }
+            models := models.push m
+            cand := refine names m cand
+            continue
         st := { st with subTests := st.subTests + 1 }
-        match isSubI K (nameConcept names[a]!) (nameConcept names[b]!) fuel with
+        match isSubI K c d fuel with
         | .yes _ => sub := sub.modify a (·.set! b true)
         | .no g _ _ =>
           match CModel.of? K g with

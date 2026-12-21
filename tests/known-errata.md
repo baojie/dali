@@ -14,3 +14,25 @@ They are equivalent. The certified classifier establishes both subsumptions thro
 75 of 81 expected entries match. This was established in v0.7 and is retained as an
 explicit data discrepancy, not silently counted as an exact hierarchy match. The
 `ckb-roles` tree omits LICENSED-VEHICLE instead.
+
+## DL'98: fss-gcis, ACTION, PRODUCTION and USE
+
+The three singleton rows in the reference tree have identical parents and
+children. The tree uses only ACTION in the parent and child lists of neighboring
+classes. The TBox forces the three names to denote the same class.
+
+1. ACTION is a conjunction that includes PREDICATE. Every PREDICATE has at
+   least one RESULT successor. Thus every ACTION meets the additional condition
+   in the definition of PRODUCTION. The reverse inclusion follows by projecting
+   ACTION from the definition of PRODUCTION.
+2. Every PREDICATE is also an FSS. Every FSS has at least one PURPOSE successor.
+   Thus every ACTION meets the additional condition in the definition of USE.
+   The reverse inclusion follows by projecting ACTION from the definition of USE.
+
+The raw tree comparison gives 120/134. The differences are the three equivalent
+name lists, the children of PREDICATE and ten parent lists. To reproduce, run
+`.lake/build/bin/dalibench data/dl98/tbox -v fss-gcis` after fetching the data
+and building the benchmark. The separate `ERRATUM` line requires positive
+`isSubI` proofs in both directions for each pair with ACTION and a second
+comparison of every row with all occurrences of the three names expanded to
+their equivalence class. The original tree and raw result stay intact.

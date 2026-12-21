@@ -5,6 +5,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.11.0] - 2026-12-21
+
+### Added
+- Indexed model checking for graphs of eight or more nodes, with a Lean proof of
+  equivalence to the direct checker. Definition iteration stops at a fixed point.
+- Classification reuses witnesses from checked graphs, proves direct subsumptions
+  and tries checked model merges. OWL entailment shares the direct proofs.
+- Modularity and misc runners, synthetic regression tests and separate DL'98
+  diagnostics for proved discrepancies in reference hierarchies.
+
+### Results
+- DL'98 retained all 21 previous completions and added uml-2 and fss-gcis.
+  Of 23 validated hierarchies, 21 match exactly and two require documented
+  equivalence corrections. Eight timed out at 300 seconds.
+- Modularity passed miniTambis. Galen timed out and seven inputs need datatype
+  support. Misc passed six checks, with 17 unscored models and 52 unsupported inputs.
+  All inputs remain in the suite for Stage 5.
+- Demo output, 24,000 random-test counts and the Stage 1 and 3 totals were unchanged.
+
 ## [0.10.0] - 2026-12-19
 
 Stage 3 adds OWL 1 reasoning tests for the SHOIQ object fragment.

@@ -1,4 +1,5 @@
 import Dali.SHI
+import Dali.Told
 
 /-! Entailment of a conjunction of OWL axioms. ABox assertions, domain, range and
 functionality are GCIs. Inverse equality uses two reverse inclusions. -/
@@ -129,12 +130,20 @@ inductive Verdict (K : KB) (gs : List Goal) where
   | no (model : Counterexample K gs)
   | unknown (why : String)
 
+private def testGoal (K : KB) (fuel : Nat) (g : Goal) : KVerdict K (violation "" g) :=
+  match g with
+  | .sub c d =>
+    match told? K c d with
+    | some h => .unsat ((KB.sub_iff K c d).1 h.down)
+    | none => isSatI K (violation "" (.sub c d)) fuel
+  | other => isSatI K (violation "" other) fuel
+
 /-- Keep checking after an unknown since one counterexample suffices. -/
 def check (K : KB) (fuel : Nat := defaultFuel) : (gs : List Goal) → Verdict K gs
   | [] => .yes (by simp [Entails])
   | g :: gs =>
     if ha : "" ∉ K.nomsWith .top then
-      match isSatI K (violation "" g) fuel with
+      match testGoal K fuel g with
       | .sat m i _ =>
         if ok : Graph.check K m = true ∧ i < m.n ∧ m.holds K.rbox (violation "" g) i = true then
           .no ⟨m, i, g, .head _, ok.1, ok.2.1, ok.2.2⟩

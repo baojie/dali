@@ -98,8 +98,11 @@ stage is mostly about speed:
 - faster model checking (roadmap item 2: extensions computed bottom up, adjacency lists in
   `roleB`; needs new proofs), because checking large models is already a visible cost.
 
-Done when the small ontologies pass and galen and SUMO either pass or have a measured bottleneck
-written down.
+The Stage 4 release covers the performance changes and reports every input. Require the
+supported small ontologies to pass and record measured bottlenecks for Galen and SUMO.
+Keep inputs requiring Stage 5 language features in the suite, list the unsupported
+features, and rerun those inputs as support lands. Full small-ontology acceptance
+remains open until those inputs pass.
 
 ### Stage 5 (v0.12 and later): the W3C OWL 2 conformance tests
 

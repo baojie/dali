@@ -11,8 +11,4 @@ case "$JOBS" in 1|2|3|4|5|6) ;; *) echo "JOBS must be 1 through 6" >&2; exit 1;;
 DIR=data/dl98/tbox
 [ -d "$DIR" ] || { echo "no $DIR; run scripts/fetch-dl98.sh first" >&2; exit 1; }
 lake build dalibench >/dev/null
-OUT=data/dl98/results
-mkdir -p "$OUT"
-ls "$DIR"/*.tree | xargs -n1 basename | sed 's/\.tree$//' |
-  xargs -P "$JOBS" -I{} sh -c "timeout $TO .lake/build/bin/dalibench $DIR -v {} > $OUT/{}.out 2>&1 || echo '{}: no result within $TO s' >> $OUT/{}.out"
-for f in "$OUT"/*.out; do head -1 "$f"; done
+exec python3 -B scripts/dl98.py "$DIR" "$TO" "$JOBS"

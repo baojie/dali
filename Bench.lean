@@ -39,6 +39,25 @@ def compare (h : Hier) (es : List KRSS.Entry) : Nat × List String := Id.run do
       if msgs.isEmpty then ok := ok + 1 else bad := s!"{c}: {"; ".intercalate msgs}" :: bad
   return (ok, bad.reverse)
 
+/-- Diagnose a documented tree discrepancy without changing the raw comparison.
+Require both directions for each alias and recheck every row after expanding that
+one equivalence class. No discrepancy is accepted on a match count alone. -/
+def checkErratum (name : String) (K : KB) (h : Hier) (es : List KRSS.Entry) : Bool := Id.run do
+  let group := match name with
+    | "ckb-gcis" => ["VEHICLE", "LICENSED-VEHICLE"]
+    | "fss-gcis" => ["ACTION", "PRODUCTION", "USE"]
+    | _ => []
+  let a :: rest := group | return false
+  let proved := fun x y => match isSubI K (.atom x) (.atom y) with
+    | .yes _ => true
+    | _ => false
+  unless rest.all (fun b => proved a b && proved b a) do return false
+  let expand := fun (xs : List String) =>
+    if xs.any group.contains then (xs ++ group).eraseDups else xs
+  let normalized := es.map fun e => { e with
+    eq := expand e.eq, parents := expand e.parents, children := e.children.map expand }
+  return (compare h normalized).2.isEmpty
+
 def runOne (dir name : String) (verbose : Bool) : IO Unit := do
   -- some files are Latin-1, not UTF-8
   let read (f : String) : IO String := do
@@ -56,12 +75,14 @@ def runOne (dir name : String) (verbose : Bool) : IO Unit := do
   let (ok, bad) := compare h es
   let dt := (← IO.monoMsNow) - t
   let s := h.stats
-  IO.println s!"{name}: {names.length} names, {K.defs.length} definitions, {K.gcis.length} GCIs; entries correct {ok}/{es.length}; undecided {s.unknown}; {s.satTests} sat tests, {s.subTests} subsumption tests, {s.models} checked models; {dt} ms"
+  IO.println s!"{name}: {names.length} names, {K.defs.length} definitions, {K.gcis.length} GCIs; entries correct {ok}/{es.length}; undecided {s.unknown}; {s.satTests} sat tests, {s.subTests} subsumption tests, {s.models} checked models; {s.satHits} cache hits, {s.told} told, {s.merged} merges; {dt} ms"
   let answer := if !skipped.isEmpty then "unsupported" else if s.unknown > 0 then "unknown" else if bad.isEmpty then "true" else "false"
   IO.println s!"RESULT\t{name}\ttrue\t{answer}\t{dt}\t{if answer == "true" || answer == "false" then "proof+model" else "none"}"
+  if answer == "false" && checkErratum name K h es then
+    IO.println s!"ERRATUM\t{name}\tchecked equivalence\t{es.length}/{es.length} after alias expansion"
   if !skipped.isEmpty then IO.println s!"  skipped forms: {skipped}"
   if verbose then
-    for m in bad.take 10 do IO.println s!"  {m}"
+    for m in bad do IO.println s!"  {m}"
     for u in h.unk.take 10 do IO.println s!"  undecided: {u}"
   (← IO.getStdout).flush
 

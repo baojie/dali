@@ -816,3 +816,70 @@ Reproduce with `scripts/fetch-pellet-data.sh` followed by `scripts/stage3.sh`. U
 `--timeout` for the per-worker time limit and `--jobs` for one to six concurrent workers.
 The runner fails on a disagreement and reports each unsupported construct by name.
 The 12 focused tests use synthetic inputs and run without a checkout of the suites.
+
+## Stage 4 (v0.11.0) — model checking and classification
+
+A checked model can witness several satisfiability queries. The classifier searches
+every node of its retained certificates before starting another tableau. For positive
+subsumption answers, `told?` proves identities, bottom and top cases and projections
+from conjunctions in definitions and explicit inclusions. The OWL entailment checker
+shares this proof path. For negative answers on small inputs the classifier can try
+overlaying two roots and recomputing transitive edges and defined names. This is a
+heuristic. The combined model has to pass `Graph.check` and supply a node satisfying
+the subclass and falsifying the proposed superclass. A failed attempt falls back to
+ordinary search. The current limits are 64 definitions plus GCIs and 16 combined nodes.
+
+At eight or more nodes, the checker materializes forward and backward adjacency
+rows including the role hierarchy and evaluates concept extensions bottom up.
+`Graph.adjacency_eq`, `Graph.extensionB_eq` and `Graph.indexedCheck_eq` prove
+equivalence to the direct evaluator. The proof covers arbitrary candidate graphs.
+The size threshold affects only cost. Definition iteration also stops when no label
+changes. Run `lake env lean --run scripts/model-check.lean` for a classifier example,
+negative controls and a timing comparison. One interpreted run took 74 and 453 ms
+for direct checking at 32 and 64 nodes, versus 7 and 24 ms with the index. The
+fixture uses a ring, a subrole, an inverse and qualified cardinality constraints.
+
+### Modularity and misc
+
+After `scripts/fetch-pellet-data.sh`, run `scripts/stage4.sh`. The default is four
+workers with a 60-second limit per Lean call. Reports go to `data/stage4-results/`.
+All nine modularity inputs have conclusion files. The 75 misc inputs have no common
+manifest. Six have independent consistency expectations from the upstream tests.
+The remaining answers are observations and do not contribute to the pass count.
+
+| Suite | Pass | Wrong | Unknown | Timeout | Unsupported | Consistent without reference |
+|---|---:|---:|---:|---:|---:|---:|
+| Modularity | 1 | 0 | 0 | 1 | 7 | 0 |
+| Misc | 6 | 0 | 0 | 0 | 52 | 17 |
+
+miniTambis passed all 133 normalized goals. Galen timed out on 5,228 premise
+axioms and 3,282 goals. In a separate compiled probe of the same normalized input,
+parsing and absorption took 22 ms, leaving 4,636 triggers and zero residual GCIs.
+The direct proof path covered 2,558 goals in 40 ms. Building the search context
+for each of the first four remaining goals took about 100 ms. Their individual
+tableau runs took 5.50, 8.44, 22.04 and 2.07 seconds. Search dominated the time
+even with absorption. These four proofs do not establish the rest of the suite.
+
+SUMO stops in translation with 28 datatype property declarations in 3,688 triples.
+MechanicalEngineering, SWEET, koala, sio, wine and OWL2Primer also declare datatype
+properties. OWL2Primer additionally imports an unavailable ontology and uses role
+chains, Self and keys. Treating these inputs as object-only would change the
+reasoning task. These inputs remain in the Stage 4 reports.
+Stage 5 will rerun them as each missing feature becomes available.
+
+### Regression checks
+
+The demo output and the counts for all 24,000 random cases were unchanged.
+KRSS, DIG, Liebig and WebOnt reproduced the v0.10 totals. The compiled DL'98
+run kept the 300-second cutoff with six workers. It retained every previous
+completion and finished two more ontologies. `uml-2` matched 61/61 in 126,814 ms.
+`fss-gcis` finished in 104,350 ms with a discrepancy about equivalent names
+(see `tests/known-errata.md`). The raw comparison remains visible. A separate
+`ERRATUM` diagnostic requires proofs for the aliases and a full second tree
+comparison. No benchmark data is rewritten. The remaining timeouts are bike2,
+bike4 through bike9 and embassi-3.
+
+The diagnostic rerun verified 81/81 rows for ckb-gcis and 134/134 for fss-gcis
+after expanding just the proved equivalences. Of 31 ontologies, 21 matched
+exactly, two matched with documented errata, and eight timed out. This raises
+the number of validated completions from 21 to 23, still below the target of 28.

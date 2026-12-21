@@ -326,7 +326,7 @@ def fixDefs (R : RBox) (defs : List (String × Concept)) : Nat → Graph → Gra
     let labels := (List.range g.n).map fun i =>
       (g.lab i).filter (!isDef ·) ++
         (defs.filter fun p => g.holds R p.2 i).map (·.1) |>.eraseDups
-    fixDefs R defs n { g with labels := labels.toArray }
+    if labels.toArray == g.labels then g else fixDefs R defs n { g with labels := labels.toArray }
 
 /-! ## Public interface -/
 

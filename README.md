@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.10.0 (SHOIQ with OWL 1 entailment tests). Migrated from
+> Status: pre-release, v0.11.0 (SHOIQ with indexed model checking). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -57,14 +57,27 @@ lake exe dalitest   # randomized tests: 24,000 cases, differential and model-che
 scripts/fetch-dl98.sh && scripts/dl98.sh   # DL'98 TBox benchmark (data downloaded, not vendored)
 scripts/fetch-pellet-data.sh && scripts/stage1.sh  # Pellet krss-tests and dig-test
 scripts/stage3.sh   # Liebig and WebOnt, using the same Pellet download
-lake build daliowl && PYTHONPATH=scripts python3 -B tests/test_owl.py  # no data download needed
+scripts/stage4.sh   # modularity and misc, using the same Pellet download
+lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s tests  # no data download needed
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-On the DL'98 TBox benchmark (31 KRSS ontologies), 21 are classified within 300 s each, and every
-edge of each hierarchy is certified: subsumptions by proofs, non-subsumptions by checked models.
-20 agree with the expected hierarchies entirely; in the remaining completed case the expected hierarchy is wrong about
-one equivalence. See `docs/design.md`.
+Stage 4 results (v0.11.0)
+
+| Suite | Validated | Wrong | Unknown | Timeout | Unsupported | Unscored |
+|---|---:|---:|---:|---:|---:|---:|
+| DL'98 (300 s per ontology) | 23 | 0 | 0 | 8 | 0 | 0 |
+| Modularity (60 s per worker call) | 1 | 0 | 0 | 1 | 7 | 0 |
+| Misc (60 s per worker call) | 6 | 0 | 0 | 0 | 52 | 17 |
+
+Of 31 DL'98 hierarchies, 21 match exactly. Two more match after checking the
+[documented equivalences](tests/known-errata.md) and comparing every row again.
+The runner retains raw results in `data/dl98/results/`. The target remains 28.
+
+miniTambis passed all 133 goals. Galen timed out. Seven modularity inputs require
+datatype support and will be retested in Stage 5. The 17 unscored misc inputs have
+checked models but no independent expected result. See `data/stage4-results/` for
+per-input reports after running `scripts/stage4.sh`.
 
 Stage 3 results (v0.10.0, 120 seconds per test)
 
@@ -117,6 +130,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `Dali/XML.lean`, `Dali/DIG.lean` | XML fragments and DIG reader/printer; explicit unsupported features |
 | `Dali/Entail.lean` | entailment proofs and checked counterexamples for class and role axioms |
 | `scripts/rdfxml.py`, `scripts/owl.py` | RDF/XML reader and printer, OWL mapping |
+| `scripts/stage4.py`, `scripts/dl98.py` | modularity, misc and hierarchy comparison runners |
 | `scripts/stage3.py`, `OwlBench.lean` | OWL 1 manifest runner and Lean worker |
 | `Dali/KRSS.lean`, `Dali/Classify.lean` | v0.7 KRSS reader; certified classification |
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
@@ -139,6 +153,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.8 | SHOIQ | XML/DIG readers and printers; Pellet KRSS and DIG suite runners |
 | 0.9 | SHOIQ | dependency-directed backjumping with checked refutation trees |
 | 0.10 | SHOIQ | OWL 1 RDF/XML subset, entailment and consistency checks |
+| 0.11 | SHOIQ | indexed model checking, certificate reuse, told subsumers and checked model merging |
 
 Known limitations: no NN-rule yet (nominals + inverses + number restrictions may give *unknown*);
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
@@ -148,7 +163,7 @@ See `docs/design.md`.
 
 - SROIQ (OWL 2 DL): complex role inclusions, self restrictions, datatypes.
 - Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: finer dependency tracking,
-  semantic branching, caching, model merging, told subsumers.
+  semantic branching and reuse of closed refutations.
 - Standard test suites: the W3C OWL 2 conformance tests and the rest of the Pellet test data.
 - OWL 2 front end: reading ontologies in the standard syntaxes.
 
