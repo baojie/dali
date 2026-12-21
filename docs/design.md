@@ -552,8 +552,8 @@ backjumping.
 - **No finite model property for SHIQ/SHOIQ**: some satisfiable inputs have only infinite models or
   models that neither unraveling finds; these are answered "unknown" (about 0.5% of the random SHIQ
   and SHOIQ tests).
-- **No NN rule** (see v0.5): some inputs combining nominals, inverse roles and number restrictions are
-  answered "unknown" or run out of fuel.
+- **The NN rule has no completeness proof** (see v0.12): inputs combining nominals, inverse roles and
+  number restrictions may still be answered "unknown" or run out of fuel.
 - **Model checking is slow** on deep concepts and large models (see v0.4).
 
 ## Roadmap
@@ -561,7 +561,7 @@ backjumping.
 The order in which the standard test suites are taken on, and what each needs, is in
 [`2026-12-19-test-suite-plan.md`](2026-12-19-test-suite-plan.md).
 
-1. **The rest of SROIQ (OWL 2 DL)**: the NN rule; complex role inclusions R (r∘s ⊑ t, which require
+1. **The rest of SROIQ (OWL 2 DL)**: complex role inclusions R (r∘s ⊑ t, which require
    expanding ∀ with automata); and the SROIQ-specific role axioms Self, Irreflexive and Disjoint
    roles.
 2. **Faster model checking**: compute extensions bottom up in `Graph.holds` and use adjacency lists in
@@ -883,3 +883,45 @@ The diagnostic rerun verified 81/81 rows for ckb-gcis and 134/134 for fss-gcis
 after expanding just the proved equivalences. Of 31 ontologies, 21 matched
 exactly, two matched with documented errata, and eight timed out. This raises
 the number of validated completions from 21 to 23, still below the target of 28.
+
+## Stage 5, part 1 (v0.12.0) — the NN rule and the OWL 2 harness
+
+### NN
+
+When a named node i carries ≤n r.C and a blockable node satisfying C points at it, the
+number of its r-neighbors has to be fixed before blocking can be trusted. `nnStep` guesses
+that number with checked binary cuts (≤1 or ≥2, then ≤2 or ≥3, and so on), lets the
+ordinary ≥ rule create that many pairwise distinct witnesses, and merges the remaining
+neighbors into them, keeping the "distinct" alternative of each merge. The witnesses are
+listed in `CG.roots` and are never blocked. `roots` has no semantics: `exec`, `run_sound`
+and the certificates are untouched, and no name is added to the interpretation.
+
+`geNodes` marks witnesses as roots only if a blockable predecessor exists. An earlier
+draft omitted this test. Successors of any named node with matching ≥n and ≤n bounds then
+became roots, their successors did too, and the search never ended. Pellet's
+`misc/parents.owl`, which has no inverse role at all, went from under a second to a
+timeout. `dalinntest` contains a reduced form that fails without the guard.
+
+**Measured effect.** No suite gained a completion. On 750 random KBs built around a
+nominal with ≤n r⁻.C, v0.11 and v0.12 gave the same answers (711 satisfiable, 39
+unsatisfiable). We have no input yet that v0.12 decides and v0.11 does not.
+
+### OWL 2 conformance tests
+
+`scripts/stage5.sh` selects species DL and Direct Semantics from the 489 frozen cases:
+350 Approved and 31 Extracredit reasoning tasks, plus 9 Proposed and 21 without a status,
+reported separately. Each task goes through RDF/XML and, where present, functional
+syntax. A wrong answer from either reader fails the run. The table in the README is for
+15 seconds per test. Of the 157 unsupported Approved and Extracredit tasks, most involve
+datatypes or data properties; role chains, Self, keys and disjoint, reflexive,
+irreflexive and asymmetric roles account for most of the others. Six unknowns exceed the
+cardinality budget of 255. The seventh, `owl2-rl-invalid-leftside-maxcard`, ends in a
+candidate model that fails the check. The 11 timeouts are all WebOnt description-logic
+cases.
+
+### Regression checks
+
+The demo and all 24,000 random counts are unchanged, as are the Stage 1, 3 and 4 outcomes
+row by row. The 20 audited theorems use only the standard axioms.
+DL'98 is unchanged for all 31 ontologies
+(21 exact, two documented errata, eight timeouts at 300 seconds).

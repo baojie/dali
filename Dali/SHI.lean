@@ -71,6 +71,8 @@ structure CG where
   tree : List (Nat × Nat) := []
   /-- Nodes merged away: used only by the rule finder; no semantics -/
   dead : List Nat := []
+  /-- Internal names for NN witnesses. They are search metadata, never KB names. -/
+  roots : List Nat := []
   deriving Inhabited
 
 namespace CG
@@ -115,6 +117,18 @@ def newNode (T : TB) (g : CG) (i : Nat) (r : Role) (c : Concept) : CG :=
     size := g.size + 1
     tree := (i, g.size) :: g.tree }
 
+def named (g : CG) (i : Nat) : Bool :=
+  g.roots.contains i || g.facts.any fun f => f.1 == i && match f.2 with
+    | .nom _ => true
+    | _ => false
+
+/-- Does an unnamed (blockable) node satisfying c point at i? Only then can the NN rule apply.
+Without this guard every generated successor of a named node could become an unblockable root,
+whose own successors would become roots again, without end. Roles are not compared here:
+the test only selects search metadata, and roots generated below a root have a named predecessor. -/
+def blockablePred (g : CG) (i : Nat) (c : Concept) : Bool :=
+  g.edges.any fun e => e.2.2 == i && !g.dead.contains e.1 && !g.named e.1 && g.has e.1 c
+
 /-- ≥n r.C creates n new, pairwise-distinct r-successors -/
 def geNodes (T : TB) (g : CG) (i n : Nat) (r : Role) (c : Concept) : CG :=
   let ks := List.range' g.size n
@@ -123,7 +137,8 @@ def geNodes (T : TB) (g : CG) (i n : Nat) (r : Role) (c : Concept) : CG :=
     edges := ks.map (fun k => (i, r, k)) ++ g.edges
     neq := ks.flatMap (fun k => (ks.filter (k < ·)).map (k, ·)) ++ g.neq
     size := g.size + n
-    tree := ks.map (i, ·) ++ g.tree }
+    tree := ks.map (i, ·) ++ g.tree
+    roots := if g.has i (.atMost n r c) && g.named i && g.blockablePred i c then ks ++ g.roots else g.roots }
 
 /-- Renaming used in a merge: replace b by a -/
 def ren (b a k : Nat) : Nat := if k = b then a else k
@@ -135,7 +150,8 @@ def mergeInto (g : CG) (a b : Nat) : CG :=
     edges := (g.edges.filter fun e => e.1 == b || e.2.2 == b).map
       (fun e => (ren b a e.1, e.2.1, ren b a e.2.2)) ++ g.edges
     neq := (g.neq.filter fun p => p.1 == b || p.2 == b).map (fun p => (ren b a p.1, ren b a p.2)) ++ g.neq
-    dead := b :: g.dead }
+    dead := b :: g.dead
+    roots := if g.roots.contains b then a :: g.roots else g.roots }
 
 end CG
 
@@ -877,17 +893,17 @@ def View.sig (adj : Array (List (Bool × Role × Nat))) (x y : Nat) : List (Bool
 
 /-- Search upward from p for an ancestor that blocks j. If `pw` is true, use pairwise blocking
 (when ≤ is present); otherwise use equality blocking -/
-def findBlocker (pw : Bool) (lab : Array (List Concept)) (par : Array (Option Nat))
+def findBlocker (roots : List Nat) (pw : Bool) (lab : Array (List Concept)) (par : Array (Option Nat))
     (adj : Array (List (Bool × Role × Nat))) (j p : Nat) : Nat → Nat → Option Nat
   | 0, _ => none
   | n+1, w =>
-    let ok := !(lab[w]!.any Concept.isNom) && setEq lab[w]! lab[j]! &&
+    let ok := !roots.contains w && !(lab[w]!.any Concept.isNom) && setEq lab[w]! lab[j]! &&
       (!pw || match par[w]! with
         | some x' => setEq lab[x']! lab[p]! && setEq (View.sig adj x' w) (View.sig adj p j)
         | none => false)
     if ok then some w
     else match par[w]! with
-      | some q => findBlocker pw lab par adj j p n q
+      | some q => findBlocker roots pw lab par adj j p n q
       | none => none
 
 def CG.view (g : CG) : View :=
@@ -898,11 +914,11 @@ def CG.view (g : CG) : View :=
   let pw := g.facts.any fun f => match f.2 with | .atMost .. => true | _ => false
   -- Nodes are numbered in creation order, so a parent always comes first
   let st := (List.range g.size).foldl (fun st j =>
-    st.push <| if g.dead.contains j then .gone else match par[j]! with
+    st.push <| if g.dead.contains j then .gone else if g.roots.contains j then .live else match par[j]! with
       | none => .live
       | some p => match st[p]! with
         | .live => if lab[j]!.any Concept.isNom then .live else
-          match findBlocker pw lab par adj j p (j + 1) p with
+          match findBlocker g.roots pw lab par adj j p (j + 1) p with
           | some w => .blocked w
           | none => .live
         | _ => .gone) #[]
@@ -912,6 +928,35 @@ def CG.view (g : CG) : View :=
 def greedyNeq (g : CG) (ys : List Nat) : List Nat :=
   let one (l : List Nat) := l.foldl (fun s y => if s.all (g.isNeq y ·) then s ++ [y] else s) []
   ys.foldl (fun best y => let s := one (y :: ys.erase y); if best.length < s.length then s else best) []
+
+/-- Nominal introduction for a named node with a qualifying blockable
+predecessor. Implement the cardinality guess as checked binary cuts: choose
+≤1 or ≥2, then ≤2 or ≥3, and so on. The positive lower bound is also checked.
+An exact bound lets the ordinary ≥ rule generate pairwise distinct root
+witnesses. Merge each unclassified neighbor into a compatible root, retaining
+the disequality alternative. No fresh name is added to the interpretation. -/
+def nnStep (g : CG) (v : View) (nbrs : Nat → Role → List Nat) (i : Nat) : Option Act :=
+  let named := fun j => g.roots.contains j || v.lab[j]!.any Concept.isNom
+  if v.st[i]! != .live || !named i then none else
+  v.lab[i]!.findSome? fun
+    | .atMost n r c =>
+      if n == 0 || v.lab[i]!.any (fun
+        | .atMost k s d => k < n && r == s && c == d
+        | _ => false) then none else
+      let ys := (nbrs i r).filter fun y => v.lab[y]!.contains c
+      let roots := greedyNeq g (ys.filter named)
+      if n ≤ roots.length then
+        ys.findSome? fun y =>
+          if named y then none else
+          roots.findSome? fun z => if g.isNeq z y then none else some (.merge (min z y) (max z y))
+      else if !ys.any (fun y => !named y && v.adj[i]!.any (fun (forward, _, j) =>
+        !forward && j == y)) then none
+      else if !v.lab[i]!.contains (.atLeast 1 r c) then some (.choose i (.atLeast 1 r c))
+      else match (List.range' 1 (n - 1)).find? fun k =>
+        !v.lab[i]!.contains (.atLeast (k + 1) r c) with
+        | some k => some (.choose i (.atMost k r c))
+        | none => some (.ge i n r c)
+    | _ => none
 
 /-- The roles occurring in a concept -/
 def Concept.roles : Concept → List Role
@@ -1036,7 +1081,7 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
         if n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)).length then none
         else some (Act.ge i n r c)
       | _ => none
-  (clash <|> noms <|> det <|> ors <|> les <|> exs).getD .done
+  (clash <|> noms <|> det <|> ors <|> nodes.findSome? (nnStep g v nbrs) <|> les <|> exs).getD .done
 
 /-! ## Unraveling the finished graph into a model graph -/
 

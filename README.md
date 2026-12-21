@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.11.0 (SHOIQ with indexed model checking). Migrated from
+> Status: pre-release, v0.12.0 (SHOIQ with the NN rule and an OWL 2 test harness). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -58,9 +58,24 @@ scripts/fetch-dl98.sh && scripts/dl98.sh   # DL'98 TBox benchmark (data download
 scripts/fetch-pellet-data.sh && scripts/stage1.sh  # Pellet krss-tests and dig-test
 scripts/stage3.sh   # Liebig and WebOnt, using the same Pellet download
 scripts/stage4.sh   # modularity and misc, using the same Pellet download
+scripts/fetch-owl2.sh && scripts/stage5.sh  # W3C OWL 2 tests (Direct Semantics, species DL)
+lake exe dalinntest # NN rule regressions
 lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s tests  # no data download needed
 # Suite scripts apply a 12 GiB memory cap.
 ```
+
+Stage 5 results so far (v0.12.0, 15 seconds per test)
+
+| W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
+|---|---:|---:|---:|---:|---:|
+| Approved (350) | 200 | 0 | 1 | 7 | 142 |
+| Extracredit (31) | 6 | 0 | 6 | 4 | 15 |
+| Proposed (9) | 2 | 0 | 0 | 0 | 7 |
+| No status (21) | 13 | 0 | 0 | 0 | 8 |
+
+Rows are reasoning tasks; one test case can contribute several. Datatypes account for
+most unsupported tasks. Eleven tasks passed through both the RDF/XML and the
+functional-syntax reader.
 
 Stage 4 results (v0.11.0)
 
@@ -131,12 +146,13 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `Dali/Entail.lean` | entailment proofs and checked counterexamples for class and role axioms |
 | `scripts/rdfxml.py`, `scripts/owl.py` | RDF/XML reader and printer, OWL mapping |
 | `scripts/stage4.py`, `scripts/dl98.py` | modularity, misc and hierarchy comparison runners |
+| `scripts/stage5.py`, `scripts/functional.py` | OWL 2 test runner, functional-syntax reader |
 | `scripts/stage3.py`, `OwlBench.lean` | OWL 1 manifest runner and Lean worker |
 | `Dali/KRSS.lean`, `Dali/Classify.lean` | v0.7 KRSS reader; certified classification |
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
 | `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` and `runJump_sound` for any rule finder |
 | `Dali/Family.lean`, `Ancestry.lean`, `Kin.lean`, `ABox.lean` | example ontologies and theorems |
-| `Main.lean`, `Test.lean`, `JumpTest.lean`, `Bench.lean` | demo, randomized tests, backjump/certificate regressions, DL'98 benchmark |
+| `Main.lean`, `Test.lean`, `JumpTest.lean`, `NNTest.lean`, `Bench.lean` | demo, randomized tests, backjump/certificate and NN regressions, DL'98 benchmark |
 | `docs/design.md` | design notes for every version, test results, limitations |
 
 ## Expressivity
@@ -154,8 +170,9 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.9 | SHOIQ | dependency-directed backjumping with checked refutation trees |
 | 0.10 | SHOIQ | OWL 1 RDF/XML subset, entailment and consistency checks |
 | 0.11 | SHOIQ | indexed model checking, certificate reuse, told subsumers and checked model merging |
+| 0.12 | SHOIQ | NN rule; W3C OWL 2 test runner and functional-syntax reader |
 
-Known limitations: no NN-rule yet (nominals + inverses + number restrictions may give *unknown*);
+Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
 See `docs/design.md`.
 

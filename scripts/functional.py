@@ -1,0 +1,181 @@
+"""An independent OWL Functional Syntax path for the supported object fragment."""
+from itertools import combinations
+import re
+
+from owl import TOP, BOT, fold
+from rdfxml import OWL, RDF, RDFS, XSD, Unsupported
+
+TOKEN = re.compile(r'\s+|#[^\n]*|<[^<>\s]*>|"(?:[^"\\]|\\.)*"|[()=]|[^()<>"=\s]+')
+BUILTINS = {"owl:": OWL, "rdf:": RDF, "rdfs:": RDFS, "xsd:": XSD}
+
+
+def parse(src):
+    stack, out, end = [], [], 0
+    for m in TOKEN.finditer(src):
+        if m.start() != end:
+            raise Unsupported("functional syntax token")
+        end = m.end()
+        token = m.group()
+        if token.isspace() or token.startswith("#"):
+            continue
+        if token == "(":
+            if not out or not isinstance(out[-1], str):
+                raise Unsupported("functional syntax list")
+            op = out.pop()
+            stack.append((op, out))
+            out = []
+        elif token == ")":
+            if not stack:
+                raise Unsupported("unexpected closing parenthesis")
+            op, parent = stack.pop()
+            parent.append((op, out))
+            out = parent
+        else:
+            out.append(token)
+    if stack or end != len(src) or not out or not isinstance(out[-1], tuple) or out[-1][0] != "Ontology":
+        raise Unsupported("functional syntax ontology")
+    prefix = BUILTINS.copy()
+    for entry in out[:-1]:
+        match entry:
+            case ("Prefix", [str(p), "=", str(v)]) if p.endswith(":") and v.startswith("<"):
+                prefix[p] = v[1:-1]
+            case _:
+                raise Unsupported("functional syntax prefix")
+    return prefix, out[-1][1]
+
+
+def write(parsed):
+    prefix, entries = parsed
+
+    def render(term):
+        if isinstance(term, str):
+            return term
+        op, args = term
+        return op + "(" + " ".join(map(render, args)) + ")"
+
+    declarations = [f"Prefix({p}=<{v}>)" for p, v in prefix.items() if BUILTINS.get(p) != v]
+    return "\n".join(declarations + [render(("Ontology", entries))])
+
+
+def translate(src, inverses):
+    prefix, entries = parse(src)
+    result = []
+
+    def iri(x):
+        if not isinstance(x, str):
+            raise Unsupported(x[0])
+        if x.startswith("<"):
+            s = x[1:-1]
+        else:
+            p, sep, name = x.partition(":")
+            if not sep or p + ":" not in prefix:
+                raise Unsupported("functional syntax name " + x)
+            s = prefix[p + ":"] + name
+        if not s or s in {OWL + "topObjectProperty", OWL + "bottomObjectProperty"}:
+            raise Unsupported("built-in or empty IRI")
+        return s
+
+    def role(x):
+        match x:
+            case ("ObjectInverseOf", [r]):
+                name = iri(r)
+                inverses.add(name)
+                return "inverse " + name
+            case _:
+                return iri(x)
+
+    def nom(x):
+        return ["nom", iri(x)]
+
+    def concept(x):
+        if isinstance(x, str):
+            name = iri(x)
+            return {OWL + "Thing": TOP, OWL + "Nothing": BOT}.get(name, ["atom", name])
+        match x:
+            case ("ObjectComplementOf", [c]):
+                return ["neg", concept(c)]
+            case ("ObjectOneOf", xs):
+                return fold("or", list(map(nom, xs)))
+            case ("ObjectUnionOf" | "ObjectIntersectionOf", xs):
+                return fold("or" if x[0] == "ObjectUnionOf" else "and", list(map(concept, xs)))
+            case ("ObjectHasValue", [r, a]):
+                return ["ex", role(r), nom(a)]
+            case ("ObjectSomeValuesFrom" | "ObjectAllValuesFrom", [r, c]):
+                return ["ex" if x[0] == "ObjectSomeValuesFrom" else "all", role(r), concept(c)]
+            case ("ObjectMinCardinality" | "ObjectMaxCardinality" | "ObjectExactCardinality",
+                  [str(n), r]) if n.isdecimal():
+                lo, hi = ["min", int(n), role(r)], ["max", int(n), role(r)]
+                return {"ObjectMinCardinality": lo, "ObjectMaxCardinality": hi,
+                        "ObjectExactCardinality": ["and", lo, hi]}[x[0]]
+            case _:
+                raise Unsupported(x[0])
+
+    def sub(c, d):
+        result.append(["sub", c, d])
+
+    # Optional ontology and version IRIs precede all the axioms.
+    for _ in range(2):
+        if entries and isinstance(entries[0], str):
+            iri(entries.pop(0))
+    for entry in entries:
+        if not isinstance(entry, tuple):
+            raise Unsupported("unexpected token in ontology")
+        op, args = entry
+        args = [x for x in args if not (isinstance(x, tuple) and x[0] == "Annotation")]
+        match op, args:
+            case "Declaration", [(name, [_])] if name in (
+                    "Class", "ObjectProperty", "NamedIndividual", "AnnotationProperty"):
+                continue
+            case "Declaration", [(name, _)]:
+                raise Unsupported(name)
+            case "Annotation", _:
+                continue
+            case "SubClassOf", [a, b]:
+                sub(concept(a), concept(b))
+            case "ClassAssertion", [c, a]:
+                sub(nom(a), concept(c))
+            case "ObjectPropertyAssertion" | "NegativeObjectPropertyAssertion", [r, a, b]:
+                target = ["ex", role(r), nom(b)]
+                sub(nom(a), target if op == "ObjectPropertyAssertion" else ["neg", target])
+            case "EquivalentClasses" | "SameIndividual" | "DisjointClasses" | "DifferentIndividuals", xs if len(xs) > 1:
+                convert = concept if op.endswith("Classes") else nom
+                for a, b in combinations(map(convert, xs), 2):
+                    if op in ("DisjointClasses", "DifferentIndividuals"):
+                        sub(a, ["neg", b])
+                    else:
+                        sub(a, b)
+                        sub(b, a)
+            case "ObjectPropertyRange", [r, c]:
+                sub(TOP, ["all", role(r), concept(c)])
+            case "ObjectPropertyDomain", [r, c]:
+                sub(["ex", role(r), TOP], concept(c))
+            case "TransitiveObjectProperty", [r]:
+                result.append(["trans", role(r)])
+            case "SymmetricObjectProperty", [r]:
+                result.append(["inv", role(r), role(r)])
+            case "InverseObjectProperties", [r, s]:
+                result.append(["inv", role(r), role(s)])
+            case "SubObjectPropertyOf", [r, s]:
+                result.append(["incl", role(r), role(s)])
+            case "FunctionalObjectProperty", [r]:
+                sub(TOP, ["max", 1, role(r)])
+            case "InverseFunctionalObjectProperty", [r]:
+                sub(TOP, ["max", 1, role(("ObjectInverseOf", [r]))])
+            case _:
+                raise Unsupported(op)
+    return result
+
+
+def normalize(premises, conclusions=None):
+    inverses = set()
+    kb = translate(premises, inverses)
+    goals = None if conclusions is None else translate(conclusions, inverses)
+    kb.extend(["inv", r, "inverse " + r] for r in sorted(inverses))
+    return {"premises": kb, "conclusions": goals}
+
+def problem(premises, conclusions=None):
+    task = normalize(premises, conclusions)
+    other = normalize(write(parse(premises)), None if conclusions is None else write(parse(conclusions)))
+    if task != other:
+        raise RuntimeError("Functional Syntax round trip changed the normalized task")
+    return task

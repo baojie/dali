@@ -1,0 +1,41 @@
+"""Exercise the object fragment without downloading the OWL 2 corpus."""
+import unittest
+import functional
+from rdfxml import Unsupported
+
+PREFIX = "Prefix(:=<urn:test:>) "
+
+
+class Functional(unittest.TestCase):
+    def test_object_restriction(self):
+        self.assertEqual(functional.problem(PREFIX + """
+          Ontology( Declaration(Class(:A))
+            SubClassOf( :A ObjectSomeValuesFrom(:r ObjectComplementOf(:B)) )
+          )""")["premises"], [
+            ["sub", ["atom", "urn:test:A"],
+             ["ex", "urn:test:r", ["neg", ["atom", "urn:test:B"]]]]])
+
+    def test_inverse_goal(self):
+        task = functional.problem("Ontology()", PREFIX + """
+          Ontology(ObjectPropertyAssertion(ObjectInverseOf(:r) :b :a))""")
+        self.assertEqual(task["premises"], [["inv", "urn:test:r", "inverse urn:test:r"]])
+        self.assertEqual(task["conclusions"][0][2],
+                         ["ex", "inverse urn:test:r", ["nom", "urn:test:a"]])
+
+    def test_disjoint(self):
+        task = functional.problem(PREFIX + "Ontology(DisjointClasses(:A :B :C))")
+        self.assertEqual(len(task["premises"]), 3)
+        self.assertTrue(all(p[2][0] == "neg" for p in task["premises"]))
+
+    def test_no_silent_omissions(self):
+        for doc in ("Ontology(Declaration(DataProperty(:r)))",
+                    "Ontology(SubObjectPropertyOf(ObjectPropertyChain(:a :b) :c))",
+                    "Ontology(ClassAssertion(ObjectHasSelf(:r) :a))",
+                    "Ontology(Import(<urn:x>))", "Ontology(SubClassOf(:A :B)",
+                    "Ontology(Unknown(:x))", "Ontology() other"):
+            with self.subTest(doc=doc), self.assertRaises(Unsupported):
+                functional.problem(PREFIX + doc)
+
+
+if __name__ == "__main__":
+    unittest.main()

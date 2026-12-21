@@ -5,6 +5,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.12.0] - 2026-12-21
+
+Stage 5 begins: the NN rule and the W3C OWL 2 test harness.
+
+### Added
+- NN rule for named nodes with a cardinality bound and a blockable predecessor. It is
+  search code only: every cut, witness and merge is an existing action checked by `exec`.
+- `dalinntest`: cuts, distinct roots, merges, both kinds of certificate and termination
+  below a named node.
+- `scripts/fetch-owl2.sh` (pinned checksum) and `scripts/stage5.sh`, which run the
+  Direct Semantics, species DL tasks of the frozen W3C corpus.
+- A functional-syntax reader for the object fragment, cross-checked with RDF/XML.
+
+### Results
+- OWL 2 at 15 seconds per test: zero wrong. Approved 200 of 350, Extracredit 6 of 31.
+  Most of the rest is unsupported, mainly datatypes. See `docs/design.md`.
+- NN added no completion on any suite, and changed no answer on 750 random KBs aimed at
+  nominals, inverses and number restrictions. Its value so far is coverage of the rule.
+- Demo output, 24,000 random-test counts and the Stage 1, 3 and 4 outcomes are unchanged.
+- DL'98 is unchanged for all 31 ontologies: 21 exact, two documented errata, eight timeouts
+  at 300 seconds. The target of 28 remains unmet.
+
 ## [0.11.0] - 2026-12-21
 
 ### Added
