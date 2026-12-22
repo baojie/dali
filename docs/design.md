@@ -1148,3 +1148,22 @@ TBox again for every goal. `KB.prep` keeps the result together with the proof th
 
 Left: Galen, where the proof checker scans the whole TBox at each lazy unfolding; wine; and
 cardinalities of 128 and more.
+
+## Indexes (v0.21.0)
+
+**The TBox in the checker.** A step `lazy a` is valid if the TBox has an axiom a ⊑ c. The checker
+used to scan all axioms at each step. `TB.tab` holds them in buckets by a hash of the trigger, and
+`TB.Sound` also covers the buckets: `mem_buckets` shows that every entry comes from the list. Proofs
+in the kernel leave the index empty and scan the list, as before.
+
+**Different individuals.** The wine ontology with its imports has 33,662 inclusions
+{a} ⊑ ¬{b} between 53 individuals (832 different pairs). Copying them into labels took one step each and made
+every label long. They matter only when a node carries both a and b, so the finder keeps the pairs in
+a table and adds ¬{b} at that moment, which gives the clash. Disjunctions of nominals also ask the
+table, so an excluded side still counts as false. Below 500 pairs the copies are cheaper.
+
+Hashes are reduced as machine words (`slot`): `hash.toNat` is often a big number, and dividing it
+cost more than the scan it replaced.
+
+Left: in wine, Galen and `WebOnt-description-logic-661` the view of the graph is rebuilt from all
+facts at each step. It should be updated instead.

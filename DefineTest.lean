@@ -2,7 +2,8 @@ import Dali.Entail
 import Dali.Define
 
 /-! Definitions among the GCIs (v0.20): fixed cases for `KB.define`, and random comparisons of a
-knowledge base with its rewritten form. Usage: dalidefinetest [CASES] [SEED] -/
+knowledge base with its rewritten form. Many different individuals (v0.21): the table of
+exclusions against plain labels. Usage: dalidefinetest [CASES] [SEED] -/
 open Dali
 
 private def expect (ok : Bool) (msg : String) : IO Unit := do
@@ -55,6 +56,47 @@ private partial def rand (d : Nat) (g : StdGen) : Concept × StdGen := Id.run do
   let (r, g) := pick ["r", "s", "r-"] g
   return (if k ≤ 7 then .ex r c else if k == 8 then .all r c else .atMost 1 r c, g)
 
+/-- 33 pairwise different individuals give 528 pairs, enough for the table. The search without
+`memo` copies the pairs into the labels instead -/
+private def distinct (n : Nat) (g : StdGen) : IO Unit := do
+  let ind := fun (i : Nat) => Concept.nom s!"i{i}"
+  let ids := List.range 33
+  let apart := ids.flatMap fun i => (List.range i).map fun j => (ind i, (ind j).neg)
+  let mut g := g
+  let mut (sat, unsat, unk1, unk2) := (0, 0, 0, 0)
+  for _ in [0:n] do
+    let mut gcis := apart
+    -- Random enumerations of the few individuals x0 … x3, each equal to one of the 33
+    let mut few : List Concept := []
+    for x in ["x0", "x1", "x2", "x3"] do
+      let (a, g1) := pick (List.range 3) g
+      let (b, g2) := pick (List.range 3) g1
+      let (both, g3) := randNat g2 0 3
+      g := g3
+      few := .nom x :: few
+      gcis := (.nom x, if both == 0 then ind a else .or (ind a) (ind b)) :: gcis
+      let (r, g4) := randNat g 0 1
+      g := g4
+      if r == 0 then gcis := (ind 5, .ex "r" (.nom x)) :: gcis
+    let (x, g1) := pick few g
+    let (y, g2) := pick few g1
+    let (k, g3) := randNat g2 0 2
+    let (m, g4) := randNat g3 1 3
+    g := g4
+    gcis := (ind 5, .atMost m "r" .top) :: gcis
+    if k == 0 then gcis := (x, .neg y) :: gcis
+    if k == 1 then gcis := (ind 5, .atLeast 2 "r" (.or (ind 0) (ind 1))) :: gcis
+    let K : KB := { gcis }
+    expect ((K.prep).X.apart.size > 0) "table not used"
+    let v1 := res (isSatI K .top 20000)
+    let v2 := res (isSatI K .top 20000 (memo := false))
+    if v1 == .unknown then unk1 := unk1 + 1
+    if v2 == .unknown then unk2 := unk2 + 1
+    if v1 != .unknown && v2 != .unknown then
+      expect (v1 == v2) s!"verdicts differ on {gcis.take 12}"
+      if v1 == .sat then sat := sat + 1 else unsat := unsat + 1
+  IO.println s!"Different individuals, table vs. labels, {n} cases: both satisfiable {sat}, both unsatisfiable {unsat}, unknown {unk1}/{unk2}"
+
 def main (args : List String) : IO Unit := do
   fixed
   IO.println "Definition cases passed: split right sides, extra inclusions, cycles, second definitions."
@@ -82,3 +124,4 @@ def main (args : List String) : IO Unit := do
       expect (v1 == v2) s!"verdicts differ on {c}"
       if v1 == .sat then sat := sat + 1 else unsat := unsat + 1
   IO.println s!"Pairs of inclusions vs. definitions, {n} cases, {defs} definitions: both satisfiable {sat}, both unsatisfiable {unsat}, unknown {unk1}/{unk2}"
+  distinct (n / 10) g

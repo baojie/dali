@@ -5,6 +5,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.21.0] - 2026-12-21
+
+Indexes for large knowledge bases.
+
+### Changed
+- The absorbed TBox has an index by trigger, used by the proof checker too. `TB.index_sound` proves
+  that it holds only axioms of the TBox.
+- With 500 or more inclusions {a} ⊑ ¬{b}, the rule finder keeps them in a table and adds one to a
+  label only at a node that carries both nominals.
+- Role closures are looked up by hash, and equal nominals are found in one pass over the facts.
+
+### Added
+- `dalidefinetest` also compares the table with plain labels, for 33 different individuals.
+
+### Results
+- OWL 2 at 15 seconds per test: Extracredit 14 of 31 (was 13; `WebOnt-miscellaneous-011` positive
+  entailment). SWEET takes 1 second instead of 4 on the development machine. All other suite outcomes,
+  the demo and the existing random-test counts are the same as in v0.20.
+
 ## [0.20.0] - 2026-12-21
 
 Definitions are found among the inclusions, and tables are built once per knowledge base.

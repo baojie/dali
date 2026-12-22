@@ -1181,19 +1181,12 @@ def trueIn (L : List Concept) : Concept → Bool
   | c => L.contains c
 
 /-- ¬c follows from the label L by propositional rules alone -/
-def falseIn (L : List Concept) : Concept → Bool
-  | .or a b => falseIn L a && falseIn L b
-  | .and a b => falseIn L a || falseIn L b
+def falseIn (ex : Concept → Bool) (L : List Concept) : Concept → Bool
+  | .or a b => falseIn ex L a && falseIn ex L b
+  | .and a b => falseIn ex L a || falseIn ex L b
   | .neg c => L.contains c
   | .bot => true
-  | c => L.contains (nnf (∼c))
-
-/-- A shallow hash of atoms, negated atoms and nominals, the usual triggers -/
-def Concept.key : Concept → Nat
-  | .atom a => a.hash.toNat
-  | .neg (.atom a) => a.hash.toNat + 1
-  | .nom a => a.hash.toNat + 2
-  | _ => 0
+  | c => ex c || L.contains (nnf (∼c))
 
 /-- Tables computed once per knowledge base for the rule finder (v0.7): role closures, the
 transitive roles, and the absorbed TBox grouped by trigger. Only the rule finder uses them; `exec`
@@ -1201,9 +1194,13 @@ still checks every step from the knowledge base itself. -/
 structure FCtx where
   rt : List (Role × List Role × List Role)
   tall : List Role
+  /-- `rt` in buckets by the hash of the role (v0.21), or empty -/
+  rtab : Array (List (Role × List Role × List Role)) := #[]
   lz : List (Concept × List Concept)
   /-- `lz` in buckets by `Concept.key` (v0.20). Empty for proofs in the kernel -/
   tab : Array (List (Concept × List Concept)) := #[]
+  /-- The pairs (a, b) with an inclusion {a} ⊑ ¬{b}, in buckets by `pairKey` -/
+  apart : Array (List (String × String)) := #[]
   /-- Try the side of a disjunction that needs no new successors first (v0.18) -/
   easy : Bool := true
   /-- Remember scans without a result (v0.19). Proofs that run the reasoner in the kernel turn this off:
@@ -1212,9 +1209,16 @@ structure FCtx where
 
 /-- Group the triggers by key first: one pass over the TBox instead of one per trigger -/
 def FCtx.bucket (trig : List (Concept × Concept)) : Array (List (Concept × List Concept)) :=
-  let n := trig.length + 1
-  let raw := trig.foldr (fun p a => a.modify (p.1.key % n) (p :: ·)) (Array.replicate n [])
-  raw.map fun l => (l.map (·.1)).eraseDups.map fun t => (t, (l.filter (·.1 == t)).map (·.2))
+  (TB.buckets (trig.length + 1) trig).map fun l =>
+    (l.map (·.1)).eraseDups.map fun t => (t, (l.filter (·.1 == t)).map (·.2))
+
+/-- The inclusions {a} ⊑ ¬{b} (v0.21). With n different individuals there are n² of them, and they
+matter only at a node that carries both nominals, so the finder does not copy them into labels -/
+def apart? : Concept × Concept → Option (String × String)
+  | (.nom a, .neg (.nom b)) => some (a, b)
+  | _ => none
+
+def pairKey (a b : String) : UInt64 := mixHash a.hash b.hash
 
 def FCtx.make (K : KB) (T : TB) (fast : Bool := false) : FCtx :=
   let R := K.rbox
@@ -1222,19 +1226,52 @@ def FCtx.make (K : KB) (T : TB) (fast : Bool := false) : FCtx :=
     R.chains.flatMap (fun p => p.2 :: p.1) ++ R.disj.flatMap (fun p => [p.1, p.2]) ++
     R.inv.flatMap (fun p => [p.1, p.2]) ++ T.dom.map (·.1) ++
     T.trig.flatMap (fun p => p.2.roles) ++ T.gci.flatMap Concept.roles).eraseDups
-  { rt := roles.map fun r => (r, upF R r, upB R r)
+  let rt := roles.map fun r => (r, upF R r, upB R r)
+  let pairs := if fast then T.trig.filterMap apart? else []
+  -- With few pairs, copying them is cheaper than looking them up
+  let few := pairs.length < 500
+  { rt := rt
+    rtab := if !fast then #[] else
+      rt.foldl (fun q e => q.modify (slot e.1.hash q.size) (e :: ·)) (Array.replicate (rt.length + 1) [])
     tall := transAll R
-    tab := if fast then bucket T.trig else #[]
+    tab := if fast then bucket (if few then T.trig else T.trig.filter (apart? · |>.isNone)) else #[]
+    apart := if few then #[] else
+      pairs.foldl (fun q p => q.modify (slot (pairKey p.1 p.2) q.size) (p :: ·)) (Array.replicate (pairs.length + 1) [])
     lz := if fast then [] else (T.trig.map (·.1)).eraseDups.map fun t => (t, T.lazy t) }
 
 /-- What the trigger c adds -/
 def FCtx.lazy (X : FCtx) (c : Concept) : List Concept :=
-  ((if X.tab.size != 0 then X.tab[c.key % X.tab.size]! else X.lz).lookup c).getD []
+  ((if X.tab.size != 0 then X.tab[slot c.key X.tab.size]! else X.lz).lookup c).getD []
+
+/-- Is there an inclusion {a} ⊑ ¬{b}? -/
+def FCtx.isApart (X : FCtx) (a b : String) : Bool :=
+  X.apart.size != 0 && X.apart[slot (pairKey a b) X.apart.size]!.contains (a, b)
+
+/-- Two nominals in the label L that exclude each other -/
+def FCtx.apartIn (X : FCtx) (L : List Concept) : Option (String × String) :=
+  if X.apart.size == 0 then none else
+  let ns := L.filterMap fun | .nom a => some a | _ => none
+  match ns with
+  | [] | [_] => none
+  | _ => ns.findSome? fun a => (ns.find? (X.isApart a)).map (a, ·)
+
+/-- The label L excludes the nominal c -/
+def FCtx.excludes (X : FCtx) (L : List Concept) : Concept → Bool
+  | .nom b => X.apart.size != 0 && L.any fun | .nom a => X.isApart a b || X.isApart b a | _ => false
+  | _ => false
+
+/-- The roles above r, in both directions -/
+def FCtx.role (X : FCtx) (r : Role) : Option (List Role × List Role) :=
+  if X.rtab.size == 0 then X.rt.lookup r else X.rtab[slot r.hash X.rtab.size]!.lookup r
 
 /-- Add the roles that occur only in the tested concept -/
 def FCtx.withRoles (X : FCtx) (R : RBox) (c : Concept) : FCtx :=
-  let new := c.roles.eraseDups.filter fun r => (X.rt.lookup r).isNone
-  { X with rt := new.map (fun r => (r, upF R r, upB R r)) ++ X.rt }
+  let new := c.roles.eraseDups.filter fun r => (X.role r).isNone
+  let new := new.map fun r => (r, upF R r, upB R r)
+  { X with
+    rt := new ++ X.rt
+    rtab := if X.rtab.size == 0 then #[] else
+      new.foldl (fun q e => q.modify (slot e.1.hash q.size) (e :: ·)) X.rtab }
 
 /-- What the finder remembers between steps (v0.19). `clash`, `data`, `det` and `split` mark nodes
 where that scan found nothing. An entry stays valid until the node, its edges or a neighbor
@@ -1291,10 +1328,10 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
   let s := if X.memo then s.refresh g v else s
   let done := fun (a : Act) (s : FState) => (a, { s with last := a })
   let R := K.rbox
-  let upF (_ : RBox) (r : Role) : List Role := match X.rt.lookup r with
+  let upF (_ : RBox) (r : Role) : List Role := match X.role r with
     | some p => p.1
     | none => Dali.upF R r
-  let upB (_ : RBox) (r : Role) : List Role := match X.rt.lookup r with
+  let upB (_ : RBox) (r : Role) : List Role := match X.role r with
     | some p => p.2
     | none => Dali.upB R r
   let nodes := List.range g.size
@@ -1309,6 +1346,9 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
   let (clash, q) := scan X.memo live nodes (q := s.clash) fun i =>
     let L := v.lab[i]!
     if L.contains .bot then some (Act.clashBot i)
+    else if let some (a, b) := X.apartIn L then
+      if L.contains (.neg (.nom b)) then some (Act.clash i (.nom b))
+      else some (Act.add i (.neg (.nom b)) (.lazy (.nom a)))
     else L.findSome? fun
       | .neg a => if L.contains a then some (Act.clash i a) else match a with
         | .self r => if (nbrs i r).contains i then some (Act.clashSelf i r) else none
@@ -1331,7 +1371,15 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
   let s := { s with data := q }
   if let some a := clash then done a s else
   -- 2. Merge nodes carrying the same nominal
-  let noms := nodes.findSome? fun i =>
+  -- With `memo`, first look for a nominal at two nodes in one pass over the facts
+  let twice := !X.memo || (let ns := g.facts.filterMap fun | (i, .nom o) => if live i then some (o, i) else none | _ => none
+    if ns.isEmpty then false else
+    let n := ns.length + 1
+    (ns.foldl (fun (q : Array (List (String × Nat)) × Bool) (o, i) =>
+      let k := slot o.hash n
+      if q.2 then q else
+      (q.1.modify k ((o, i) :: ·), q.1[k]!.any fun p => p.1 == o && p.2 != i)) (Array.replicate n [], false)).2)
+  let noms := if !twice then none else nodes.findSome? fun i =>
     if !live i then none else
     v.lab[i]!.findSome? fun
       | .nom o => (nodes.filter fun j => i < j && live j).findSome? fun j =>
@@ -1397,7 +1445,7 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
     if (X.memo && s.split[i]!) || !live i then none else
     let L := v.lab[i]!
     L.findSome? fun
-      | .or a b => if (falseIn L a || falseIn L b) && !(trueIn L a || trueIn L b) then some (split i a b) else none
+      | .or a b => if (falseIn (X.excludes L) L a || falseIn (X.excludes L) L b) && !(trueIn L a || trueIn L b) then some (split i a b) else none
       | _ => none)
   if let some a := ors then done a s else
   let (ors, q) := scan X.memo live nodes (q := s.split) fun i =>
@@ -1414,7 +1462,7 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
       | .atMost n r c =>
         let ns := nbrs i r
         (ns.findSome? fun y =>
-          if v.lab[y]!.contains c || v.lab[y]!.contains (nnf (∼c)) then none
+          if v.lab[y]!.contains c || v.lab[y]!.contains (nnf (∼c)) || X.excludes v.lab[y]! c then none
           else some (Act.choose y c)) <|>
         (let ys := ns.filter fun y => v.lab[y]!.contains c
          if n < ys.length then
@@ -1625,7 +1673,8 @@ structure Prep (K : KB) where
 
 def KB.prep (K : KB) (memo : Bool := true) : Prep K :=
   let T := K.absorb
-  { T, X := FCtx.make K T memo, sound := KB.absorb_sound }
+  if memo then { T := T.index, X := FCtx.make K T true, sound := fun h => TB.index_sound (KB.absorb_sound h) }
+  else { T, X := FCtx.make K T, sound := KB.absorb_sound }
 
 /-- One search; `retry` answers if the search ends with a graph that gives no model -/
 def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool) (retry : Unit → KVerdict K c) : KVerdict K c :=

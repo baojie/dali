@@ -35,6 +35,16 @@ for), never soundness. "Satisfiable" answers are still checked against the origi
 namespace Dali
 open Concept
 
+/-- The bucket of a hash. Reduced as a machine word: `hash.toNat` is often a big number -/
+def slot (h : UInt64) (n : Nat) : Nat := (h % n.toUInt64).toNat
+
+/-- A shallow hash of atoms, negated atoms and nominals, the usual triggers -/
+def Concept.key : Concept → UInt64
+  | .atom a => a.hash
+  | .neg (.atom a) => a.hash + 1
+  | .nom a => a.hash + 2
+  | _ => 0
+
 /-- An absorbed TBox, used by the completion-graph tableau instead of `KB.lazy` and `KB.tconc` -/
 structure TB where
   /-- (t, e): whenever t (an atom, a negated atom or a nominal) is in a label, add e -/
@@ -43,6 +53,8 @@ structure TB where
   dom : List (Role × Concept) := []
   /-- Internalized: added to every node -/
   gci : List Concept := []
+  /-- `trig` in buckets by `Concept.key` (v0.21), or empty -/
+  tab : Array (List (Concept × Concept)) := #[]
   deriving Inhabited
 
 namespace TB
@@ -51,9 +63,14 @@ namespace TB
 def Sound (I : Interp) (T : TB) : Prop :=
   (∀ p ∈ T.trig, ∀ x, p.1.sem I x → p.2.sem I x) ∧
   (∀ p ∈ T.dom, ∀ x y, I.role p.1 x y → p.2.sem I x) ∧
-  (∀ c ∈ T.gci, ∀ x, c.sem I x)
+  (∀ c ∈ T.gci, ∀ x, c.sem I x) ∧
+  (∀ i : Nat, ∀ p ∈ (T.tab[i]?.getD [] : List (Concept × Concept)), ∀ x : I.Δ, p.1.sem I x → p.2.sem I x)
 
-def lazy (T : TB) (c : Concept) : List Concept := (T.trig.filter (·.1 == c)).map (·.2)
+/-- The entries that can have the trigger c -/
+def bucket (T : TB) (c : Concept) : List (Concept × Concept) :=
+  if T.tab.size = 0 then T.trig else T.tab[slot c.key T.tab.size]?.getD []
+
+def lazy (T : TB) (c : Concept) : List Concept := ((T.bucket c).filter (·.1 == c)).map (·.2)
 
 def domOf (T : TB) (r : Role) : List Concept := (T.dom.filter (·.1 == r)).map (·.2)
 
@@ -62,7 +79,10 @@ theorem lazy_sound {I : Interp} {T : TB} (hT : T.Sound I) {x : I.Δ} {c : Concep
   intro e he
   simp only [lazy, List.mem_map, List.mem_filter, beq_iff_eq] at he
   obtain ⟨p, ⟨hp, rfl⟩, rfl⟩ := he
-  exact hT.1 p hp x hc
+  simp only [bucket] at hp
+  split at hp
+  · exact hT.1 p hp x hc
+  · exact hT.2.2.2 _ p hp x hc
 
 theorem domOf_sound {I : Interp} {T : TB} (hT : T.Sound I) {x y : I.Δ} {r : Role}
     (hr : I.role r x y) : ∀ e ∈ T.domOf r, e.sem I x := by
@@ -72,7 +92,37 @@ theorem domOf_sound {I : Interp} {T : TB} (hT : T.Sound I) {x y : I.Δ} {r : Rol
   exact hT.2.1 p hp x y hr
 
 theorem gci_sound {I : Interp} {T : TB} (hT : T.Sound I) (x : I.Δ) : ∀ e ∈ T.gci, e.sem I x :=
-  fun e he => hT.2.2 e he x
+  fun e he => hT.2.2.1 e he x
+
+def buckets (n : Nat) : List (Concept × Concept) → Array (List (Concept × Concept))
+  | [] => Array.replicate n []
+  | p :: l => (buckets n l).modify (slot p.1.key n) (p :: ·)
+
+theorem mem_buckets {n : Nat} {p : Concept × Concept} :
+    ∀ {l : List (Concept × Concept)} {i : Nat}, p ∈ (buckets n l)[i]?.getD [] → p ∈ l
+  | [], i, h => by
+    simp only [buckets, Array.getElem?_replicate] at h
+    split at h <;> simp_all
+  | q :: l, i, h => by
+    simp only [buckets, Array.getElem?_modify] at h
+    have ih := mem_buckets (n := n) (p := p) (l := l) (i := i)
+    by_cases hi : slot q.1.key n = i
+    · simp only [hi, ite_true] at h
+      cases hb : (buckets n l)[i]? with
+      | none => simp [hb] at h
+      | some b =>
+        simp only [hb, Option.map_some, Option.getD_some, List.mem_cons] at h
+        rcases h with rfl | h
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (ih (by simpa [hb] using h))
+    · simp only [hi, ite_false] at h
+      exact List.mem_cons_of_mem _ (ih h)
+
+/-- Build the index -/
+def index (T : TB) : TB := { T with tab := buckets (T.trig.length + 1) T.trig }
+
+theorem index_sound {I : Interp} {T : TB} (hT : T.Sound I) : T.index.Sound I :=
+  ⟨hT.1, hT.2.1, hT.2.2.1, fun _ p hp => hT.1 p (mem_buckets hp)⟩
 
 end TB
 
@@ -369,7 +419,7 @@ theorem KB.absorb_sound {K : KB} {I : Interp} (hI : K.Models I) : K.absorb.Sound
     have h1 := (nnf_sem I p.1 x).1 (hall _ (by simp))
     have h2 := (nnfP_sem I p.2 false x).1 (hall _ (by simp))
     exact h2 (hI.2.1 p hp x h1)
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, by simp [KB.absorb]⟩
   · intro q hq x hx
     simp only [KB.absorb, List.mem_append, List.mem_map, List.mem_filter, List.mem_eraseDups,
       List.mem_filterMap] at hq
