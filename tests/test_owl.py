@@ -157,8 +157,7 @@ class Reader(unittest.TestCase):
         self.assertEqual(answer(["ex", top, ["neg", ["nom", "urn:a"]]]), "true\tmodel")
 
     def test_unsupported(self):
-        for source in ['<owl:DatatypeProperty rdf:ID="p"/>',
-                       '<owl:Class rdf:ID="C"><owl:hasKey rdf:resource="#x"/></owl:Class>',
+        for source in ['<owl:Class rdf:ID="C"><owl:hasKey rdf:resource="#x"/></owl:Class>',
                        '<owl:Ontology/>',
                        '<owl:Class rdf:ID="A"><rdfs:comment>note</rdfs:comment></owl:Class>']:
             with self.subTest(source=source), self.assertRaises(Unsupported):

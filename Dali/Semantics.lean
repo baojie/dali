@@ -22,6 +22,9 @@ structure Interp where
   role : Role → Δ → Δ → Prop
   /-- The elements denoted by nominal a (v0.5). A model of a knowledge base additionally requires there to be exactly one; see `KB.NomOK` -/
   nm : String → Δ → Prop
+  /-- The data value an element stands for, if any (v0.15). Only the values that occur need to be in
+  the domain; a knowledge base requires different elements to have different values, see `KB.ValOK` -/
+  val : Δ → Option Value
 
 namespace Concept
 
@@ -40,6 +43,7 @@ def sem (I : Interp) : Concept → I.Δ → Prop
   | atMost n r c, x => ∀ l : List I.Δ, l.Nodup → (∀ y ∈ l, I.role r x y ∧ c.sem I y) → l.length ≤ n
   | nom a, x => I.nm a x
   | self r, x => I.role r x x
+  | data a, x => ∃ v, I.val x = some v ∧ a.mem v = true
 
 end Concept
 
@@ -86,6 +90,8 @@ def nnfP : Bool → Concept → Concept
   | false, .nom a => .neg (.nom a)
   | true, .self r => .self r
   | false, .self r => .neg (.self r)
+  | true, .data a => .data a
+  | false, .data a => .neg (.data a)
 
 def nnf (c : Concept) : Concept := nnfP true c
 
@@ -125,6 +131,7 @@ theorem nnfP_sem (I : Interp) (c : Concept) :
     · simp only [nnfP, sem, pol, ih', ite_true]
   | nom a => intro b x; cases b <;> simp [nnfP, sem, pol]
   | self r => intro b x; cases b <;> simp [nnfP, sem, pol]
+  | data a => intro b x; cases b <;> simp [nnfP, sem, pol]
   | atMost n r c ih =>
     intro b x
     have ih' : ∀ y, (nnfP true c).sem I y ↔ c.sem I y := fun y => by simpa [pol] using ih true y

@@ -46,7 +46,7 @@ class Functional(unittest.TestCase):
         self.assertEqual(len(task["premises"]), 8)
 
     def test_no_silent_omissions(self):
-        for doc in ("Ontology(Declaration(DataProperty(:r)))",
+        for doc in ("Ontology(HasKey(:A () (:r)))",
                     "Ontology(SubObjectPropertyOf(ObjectPropertyChain(:a) :c))",
                     "Ontology(HasKey(:A (:r) ()))",
                     "Ontology(Import(<urn:x>))", "Ontology(SubClassOf(:A :B)",

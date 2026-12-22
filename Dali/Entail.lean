@@ -69,7 +69,7 @@ theorem refute {K : KB} {g : Goal} {a : String}
   · obtain ⟨⟨y, p, n⟩, f⟩ := hx
     exact f ⟨y, hh x y p, n⟩
   · obtain ⟨⟨y, r, n⟩, z, s, m⟩ := hx
-    obtain ⟨u, _, hu⟩ := hi.2.2.2 a
+    obtain ⟨u, _, hu⟩ := hi.2.2.2.1 a
     rw [hu y n] at r; rw [hu z m] at s
     exact hh x u r s
 
@@ -89,7 +89,7 @@ private theorem rename {K : KB} {I : Interp} {a : String} (hi : K.Models I)
     (ha : a ∉ K.nomsWith .top) (y : I.Δ) : K.Models (nameAt I a y) := by
   simp only [KB.nomsWith, List.mem_eraseDups, List.mem_append, not_or,
     List.mem_flatMap, not_exists, not_and] at ha
-  refine ⟨?_, ?_, hi.2.2.1, ?_⟩
+  refine ⟨?_, ?_, hi.2.2.1, ?_, hi.2.2.2.2⟩
   · intro p hp x
     exact (hi.1 p hp x).trans (unchanged I a y p.2 (ha.1.2 p hp) x).symm
   · intro p hp x hc
@@ -98,7 +98,7 @@ private theorem rename {K : KB} {I : Interp} {a : String} (hi : K.Models I)
   · intro b
     by_cases e : b = a
     · exact ⟨y, by simp [nameAt, e], by simp [nameAt, e]⟩
-    · simpa [nameAt, e] using hi.2.2.2 b
+    · simpa [nameAt, e] using hi.2.2.2.1 b
 
 /-- The fresh name is needed only for proving role axioms from unsatisfiability. -/
 theorem sound {K : KB} {a : String} {g : Goal} (ha : a ∉ K.nomsWith .top)

@@ -17,7 +17,7 @@ EXPECTED = {"ConsistencyTest": "true", "InconsistencyTest": "false",
             "PositiveEntailmentTest": "true", "NegativeEntailmentTest": "false"}
 GOALS = {"PositiveEntailmentTest": "ConclusionOntology",
          "NegativeEntailmentTest": "NonConclusionOntology"}
-SPECIAL = {"hasKey", "topDataProperty", "bottomDataProperty", "DatatypeProperty"}
+SPECIAL = {"hasKey", "topDataProperty"}
 
 
 def refs(node, field):

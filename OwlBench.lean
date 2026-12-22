@@ -5,6 +5,29 @@ import Lean.Data.Json
 The executable never sees the expected answer. -/
 open Lean Dali Dali.Entail
 
+private def value (j : Json) : Except String Value := do
+  match (← j.getArr?).toList with
+  | [.str "num", n, d] => return .num (mkRat (← n.getInt?) (← d.getNat?))
+  | [.str "disc", .str s, k] => return .disc s (← k.getInt?)
+  | [.str "text", .str s, .str l] => return .text s l
+  | _ => throw "invalid value"
+
+private def range (l : List Json) : Except String DAtom := do
+  match l with
+  | [.str "any"] => return .any
+  | [.str "num"] => return .num
+  | [.str "dec"] => return .dec
+  | [.str "int"] => return .int
+  | [.str "text"] => return .text
+  | [.str "plain"] => return .plain
+  | [.str "sort", .str s] => return .sort s
+  | [.str "dle", .str s, k] => return .dle s (← k.getInt?)
+  | [.str "dge", .str s, k] => return .dge s (← k.getInt?)
+  | [.str "le", b, n, d] => return .le (← b.getBool?) (mkRat (← n.getInt?) (← d.getNat?))
+  | [.str "ge", b, n, d] => return .ge (← b.getBool?) (mkRat (← n.getInt?) (← d.getNat?))
+  | [.str "value", v] => return .value (← value v)
+  | _ => throw "invalid data range"
+
 private partial def concept (j : Json) : Except String Concept := do
   match (← j.getArr?).toList with
   | [.str "top"] => return .top
@@ -12,6 +35,7 @@ private partial def concept (j : Json) : Except String Concept := do
   | [.str "atom", .str n] => return .atom n
   | [.str "nom", .str n] => return .nom n
   | [.str "self", .str r] => return .self r
+  | .str "data" :: rest => return .data (← range rest)
   | [.str "neg", c] => return .neg (← concept c)
   | [.str "and", c, d] => return .and (← concept c) (← concept d)
   | [.str "or", c, d] => return .or (← concept c) (← concept d)

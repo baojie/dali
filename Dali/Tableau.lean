@@ -43,6 +43,7 @@ def interp : Interp where
   conc a m := a ∈ m.atoms
   role r m m' := (r, m') ∈ m.succ
   nm _ m := m = default
+  val _ := none
 
 /-- Evaluate the truth value of a concept at a node of the model -/
 def holds (m : Model) : Concept → Bool
@@ -54,7 +55,7 @@ def holds (m : Model) : Concept → Bool
   | .or c d => m.holds c || m.holds d
   | .ex r c => m.succ.any fun p => p.1 == r && p.2.holds c
   | .all r c => m.succ.all fun p => p.1 != r || p.2.holds c
-  | .atLeast .. | .atMost .. | .nom _ | .self _ => false
+  | .atLeast .. | .atMost .. | .nom _ | .self _ | .data _ => false
 
 /-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics (since v0.4, only for concepts without number restrictions) -/
 theorem holds_iff (c : Concept) (hq : c.qfree = true) : ∀ m : Model, m.holds c = true ↔ c.sem interp m := by
@@ -71,6 +72,7 @@ theorem holds_iff (c : Concept) (hq : c.qfree = true) : ∀ m : Model, m.holds c
   | atMost => simp [qfree] at hq
   | nom => simp [qfree] at hq
   | self => simp [qfree] at hq
+  | data => simp [qfree] at hq
   | ex r c ih =>
     intro m
     simp only [qfree] at hq
@@ -260,6 +262,7 @@ theorem tab_sound : ∀ (n : Nat) (todo done : List Concept),
       | atMost n r c => simp only [tab] at h; exact move _ _ h hx
       | nom a => simp only [tab] at h; exact move _ _ h hx
       | self r => simp only [tab] at h; exact move _ _ h hx
+      | data a => simp only [tab] at h; exact move _ _ h hx
 
 /-! ## Public interface: answers are returned together with proofs -/
 

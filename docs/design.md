@@ -561,7 +561,7 @@ backjumping.
 The order in which the standard test suites are taken on, and what each needs, is in
 [`2026-12-19-test-suite-plan.md`](2026-12-19-test-suite-plan.md).
 
-1. **The rest of SROIQ (OWL 2 DL)**: keys, then datatypes.
+1. **The rest of SROIQ (OWL 2 DL)**: keys, dates, XML literals and string patterns.
 2. **Faster model checking**: compute extensions bottom up in `Graph.holds` and use adjacency lists in
    `roleB`; both need new proofs.
 3. **An OWL parser**: read OWL functional syntax, so that the reasoner can run the W3C OWL 2
@@ -998,3 +998,45 @@ endless path with ≤1 restrictions.
 
 The demo, all 24,000 random counts and the Stage 1 and 3 outcomes are unchanged. DL'98 is
 unchanged for all 31 ontologies. The audited theorems use only the standard axioms.
+
+## Stage 5, part 4 (v0.15.0) — data values
+
+**Semantics.** Data values are elements of the domain. An interpretation has a partial map `val`
+from elements to values, and different elements must have different values (`ValOK`). So one value
+is one element, like a nominal, and `data a` holds of x if x has a value in the range a. Only the
+values that occur need to be in the domain. Data properties are ordinary roles, and number
+restrictions, role inclusions and disjointness need nothing new.
+
+A `Value` is a rational number, an element of a discretely ordered sort, or a text with a language
+tag. Booleans and floats are such sorts; a float is its position in the order of all floats, so
+-0 and 0 are different values, next to each other. `DAtom` has the basic ranges (all, rational,
+decimal, integer, bounds, sort, text, untagged text, one value). All other ranges are ordinary
+concepts over them: xsd:byte is integer ⊓ ≥ -128 ⊓ ≤ 127.
+
+**Engine.** Two actions are new. `clashData` closes a node whose data literals contradict each
+other: `refute` checks numbers, texts and sorts separately, enumerating integer intervals of up to
+4,097 values, and `refute_sound` proves that no value satisfies a set it rejects. `valMerge`
+merges two nodes with the same value. For completeness the finder splits a node on its possible values
+when it has at least as many recorded distinct data nodes as values.
+
+**Models.** `CG.values` assigns a value to every data node, most constrained nodes first, avoiding
+the values of distinct nodes. Nodes with the same value are then joined. The model checker verifies
+the values and that no two nodes share one, so this code needs no proof.
+
+**Separating objects and data.** OWL keeps individuals and data values in separate domains. For a
+KB that uses data, `datatypes.separate` adds a range for every role and makes every individual an
+object. An axiom C ⊑ D that would constrain data values is restricted to objects. Goals are always
+restricted, because a class may hold at a data value in a model; without this a data value could
+be a false counterexample. If a goal is about roles, every role also gets a domain. KBs without data are
+passed on unchanged.
+
+**Datatypes.** Supported: rdfs:Literal, rdf:PlainLiteral, owl:real, owl:rational, xsd:decimal,
+the integer types, xsd:string, xsd:boolean, xsd:float and xsd:double, with the four order facets.
+Irrational numbers have no literals, so owl:real adds them as a sort without an order, and facets
+on owl:real are rejected. Other datatypes and facets, user-defined datatypes and
+owl:topDataProperty are reported as unsupported. An ill-typed literal is also reported.
+
+**Tests.** `dalidatatest` checks both kinds of certificate, forged steps and model checks. Random
+sets of literals must be refuted or have a value: all 9,000 were decided. Random KBs over the
+integers 0, 1, 2 agree with the same KBs over three distinct individuals in 2,700 cases, with no
+unknowns. `tests/test_datatypes.py` covers the readers, separation included.

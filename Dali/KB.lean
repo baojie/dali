@@ -71,9 +71,12 @@ def ModelsRBox (I : Interp) (R : RBox) : Prop :=
 /-- Each nominal denotes exactly one element (v0.5) -/
 def NomOK (I : Interp) : Prop := ∀ a, ∃ x, I.nm a x ∧ ∀ y, I.nm a y → y = x
 
+/-- Different elements stand for different data values (v0.15) -/
+def ValOK (I : Interp) : Prop := ∀ x y v, I.val x = some v → I.val y = some v → x = y
+
 /-- Interpretation I satisfies knowledge base K -/
 def Models (K : KB) (I : Interp) : Prop :=
-  ModelsDefs I K.defs ∧ ModelsGCIs I K.gcis ∧ ModelsRBox I K.rbox ∧ NomOK I
+  ModelsDefs I K.defs ∧ ModelsGCIs I K.gcis ∧ ModelsRBox I K.rbox ∧ NomOK I ∧ ValOK I
 
 /-- C is satisfiable w.r.t. K: some interpretation satisfying K has an element belonging to C -/
 def Sat (K : KB) (c : Concept) : Prop := ∃ I, K.Models I ∧ ∃ x : I.Δ, c.sem I x

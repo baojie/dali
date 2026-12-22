@@ -1,11 +1,12 @@
-"""An independent OWL Functional Syntax path for the supported object fragment."""
+"""An independent OWL Functional Syntax path for the supported fragment."""
 from itertools import combinations
 import re
 
-from owl import TOP, BOT, builtins, fold
+import datatypes
+from owl import EMPTY_DATA, TOP, BOT, builtins, fold, used_data
 from rdfxml import OWL, RDF, RDFS, XSD, Unsupported
 
-TOKEN = re.compile(r'\s+|#[^\n]*|<[^<>\s]*>|"(?:[^"\\]|\\.)*"|[()=]|[^()<>"=\s]+')
+TOKEN = re.compile(r'\s+|#[^\n]*|<[^<>\s]*>|"(?:[^"\\]|\\.)*"(?:@[\w-]+|\^\^(?:<[^<>\s]*>|[^()<>"=\s]+))?|[()=]|[^()<>"=\s]+')
 BUILTINS = {"owl:": OWL, "rdf:": RDF, "rdfs:": RDFS, "xsd:": XSD}
 
 
@@ -57,7 +58,7 @@ def write(parsed):
     return "\n".join(declarations + [render(("Ontology", entries))])
 
 
-def translate(src, inverses):
+def translate(src, inverses, objects, data):
     prefix, entries = parse(src)
     result = []
 
@@ -79,10 +80,39 @@ def translate(src, inverses):
         match x:
             case ("ObjectInverseOf", [r]):
                 name = iri(r)
+                objects.add(name)
                 inverses.add(name)
                 return "inverse " + name
             case _:
+                objects.add(iri(x))
                 return iri(x)
+
+    def data_role(x):
+        data.add(iri(x))
+        return iri(x)
+
+    def literal(x):
+        m = re.fullmatch(r'"(.*)"(?:@([\w-]+)|\^\^(.+))?', x, re.S) if isinstance(x, str) else None
+        if not m:
+            raise Unsupported("literal")
+        text = re.sub(r"\\(.)", r"\1", m[1], flags=re.S)
+        return datatypes.literal(text, iri(m[3]) if m[3] else "", m[2] or "")
+
+    def data_range(x):
+        if isinstance(x, str):
+            return datatypes.datatype(iri(x))
+        match x:
+            case ("DataComplementOf", [c]):
+                return datatypes.complement(data_range(c))
+            case ("DataOneOf", xs):
+                return fold("or", [datatypes.value(literal(v)) for v in xs])
+            case ("DataUnionOf" | "DataIntersectionOf", xs):
+                return fold("or" if x[0] == "DataUnionOf" else "and", list(map(data_range, xs)))
+            case ("DatatypeRestriction", [base, *facets]) if len(facets) % 2 == 0:
+                return datatypes.restriction(iri(base), [
+                    (iri(f), literal(v)) for f, v in zip(facets[::2], facets[1::2])])
+            case _:
+                raise Unsupported(x[0])
 
     def nom(x):
         return ["nom", iri(x)]
@@ -104,12 +134,19 @@ def translate(src, inverses):
                 return ["self", role(r)]
             case ("ObjectSomeValuesFrom" | "ObjectAllValuesFrom", [r, c]):
                 return ["ex" if x[0] == "ObjectSomeValuesFrom" else "all", role(r), concept(c)]
-            case ("ObjectMinCardinality" | "ObjectMaxCardinality" | "ObjectExactCardinality",
+            case ("DataHasValue", [r, v]):
+                return ["ex", data_role(r), datatypes.value(literal(v))]
+            case ("DataSomeValuesFrom" | "DataAllValuesFrom", [r, c]):
+                return ["ex" if x[0] == "DataSomeValuesFrom" else "all", data_role(r), data_range(c)]
+            case ("ObjectMinCardinality" | "ObjectMaxCardinality" | "ObjectExactCardinality"
+                  | "DataMinCardinality" | "DataMaxCardinality" | "DataExactCardinality",
                   [str(n), r, *qualifier]) if n.isdecimal() and len(qualifier) < 2:
-                filler = list(map(concept, qualifier))
-                lo, hi = ["min", int(n), role(r)] + filler, ["max", int(n), role(r)] + filler
-                return {"ObjectMinCardinality": lo, "ObjectMaxCardinality": hi,
-                        "ObjectExactCardinality": ["and", lo, hi]}[x[0]]
+                is_data = x[0].startswith("Data")
+                filler = list(map(data_range if is_data else concept, qualifier))
+                r = data_role(r) if is_data else role(r)
+                lo, hi = ["min", int(n), r] + filler, ["max", int(n), r] + filler
+                return {"Min": lo, "Max": hi, "Exa": ["and", lo, hi]}[
+                    x[0].removeprefix("Data").removeprefix("Object")[:3]]
             case _:
                 raise Unsupported(x[0])
 
@@ -127,7 +164,7 @@ def translate(src, inverses):
         args = [x for x in args if not (isinstance(x, tuple) and x[0] == "Annotation")]
         match op, args:
             case "Declaration", [(name, [_])] if name in (
-                    "Class", "ObjectProperty", "NamedIndividual", "AnnotationProperty"):
+                    "Class", "ObjectProperty", "NamedIndividual", "AnnotationProperty", "DataProperty", "Datatype"):
                 continue
             case "Declaration", [(name, _)]:
                 raise Unsupported(name)
@@ -180,6 +217,23 @@ def translate(src, inverses):
                 sub(TOP, ["neg", ["self", role(r)]])
             case "AsymmetricObjectProperty", [r]:
                 result.append(["disj", role(r), role(("ObjectInverseOf", [r]))])
+            case "DataPropertyAssertion" | "NegativeDataPropertyAssertion", [r, a, v]:
+                target = ["ex", data_role(r), datatypes.value(literal(v))]
+                sub(nom(a), target if op == "DataPropertyAssertion" else ["neg", target])
+            case "SubDataPropertyOf", [r, s]:
+                result.append(["incl", data_role(r), data_role(s)])
+            case "EquivalentDataProperties" | "DisjointDataProperties", rs if len(rs) > 1:
+                for r, s in combinations(map(data_role, rs), 2):
+                    if op == "DisjointDataProperties":
+                        result.append(["disj", r, s])
+                    else:
+                        result.extend([["incl", r, s], ["incl", s, r]])
+            case "DataPropertyDomain", [r, c]:
+                sub(["ex", data_role(r), TOP], concept(c))
+            case "DataPropertyRange", [r, c]:
+                sub(TOP, ["all", data_role(r), data_range(c)])
+            case "FunctionalDataProperty", [r]:
+                sub(TOP, ["max", 1, data_role(r)])
             case "SubObjectPropertyOf", [r, s]:
                 result.append(["incl", role(r), role(s)])
             case "FunctionalObjectProperty", [r]:
@@ -192,12 +246,15 @@ def translate(src, inverses):
 
 
 def normalize(premises, conclusions=None):
-    inverses = set()
-    kb = translate(premises, inverses)
-    goals = None if conclusions is None else translate(conclusions, inverses)
+    inverses, objects, data = set(), set(), {EMPTY_DATA}
+    kb = translate(premises, inverses, objects, data)
+    goals = None if conclusions is None else translate(conclusions, inverses, objects, data)
+    if objects & data:
+        raise Unsupported("property with both object and data values")
     kb.extend(["inv", r, "inverse " + r] for r in sorted(inverses))
     kb.extend(builtins(kb + (goals or [])))
-    return {"premises": kb, "conclusions": goals}
+    kb, query = datatypes.separate(kb, goals or [], used_data(data, kb + (goals or [])))
+    return {"premises": kb, "conclusions": None if goals is None else query}
 
 def problem(premises, conclusions=None):
     task = normalize(premises, conclusions)

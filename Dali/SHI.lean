@@ -230,6 +230,10 @@ add the edge from x to the end of the path (v0.13) -/
   | clashSelf (i : Nat) (r : Role)
   /-- j is both an r- and an s-neighbor of i, and r and s are disjoint (v0.14) -/
   | clashDisj (i j : Nat) (r s : Role)
+  /-- The data literals ls are all on i, one of them is positive, and they contradict each other (v0.15) -/
+  | clashData (i : Nat) (ls : List DLit)
+  /-- Both a and b stand for the data value v: they are the same element (v0.15) -/
+  | valMerge (a b : Nat) (v : Value)
   /-- ⊥ is on i -/
   | clashBot (i : Nat)
   /-- Both C and ¬C are on i -/
@@ -241,6 +245,9 @@ add the edge from x to the end of the path (v0.13) -/
   /-- No rule is applicable -/
   | done
   deriving Repr
+
+/-- The concept a data literal stands for -/
+def DLit.concept (l : DLit) : Concept := if l.1 then .data l.2 else ∼(.data l.2)
 
 inductive Out where
   | clash
@@ -273,6 +280,12 @@ def exec (K : KB) (T : TB) (g : CG) : Act → Out
   | .clashDisj i j r s =>
     if K.rbox.disj.contains (r, s) = true ∧ g.nbr K.rbox i r j = true ∧ g.nbr K.rbox i s j = true
     then .clash else .bad
+  | .clashData i ls =>
+    if ls.all (fun l => g.has i (DLit.concept l)) = true ∧ ls.any (·.1) = true ∧ refute ls = true
+    then .clash else .bad
+  | .valMerge a b v =>
+    if a < g.size ∧ b < g.size ∧ g.has a (.data (.value v)) = true ∧ g.has b (.data (.value v)) = true
+    then .one (g.mergeInto a b) else .bad
   | .clashBot i => if g.has i .bot = true then .clash else .bad
   | .clash i c => if g.has i c = true ∧ g.has i (∼c) = true then .clash else .bad
   | .clashNeq i => if g.neq.contains (i, i) = true then .clash else .bad
@@ -551,6 +564,7 @@ theorem merge_inv {g : CG} {a b} (ha : a < g.size) (_hb : b < g.size) (hg : g.WF
 theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g.Inv I) :
     (exec K T g a).Good I := by
   obtain ⟨hw, π, hr⟩ := hg
+  have hw' := hw
   have hf := fun {k e} (h : g.has k e = true) => hr.1 _ (CG.has_mem h)
   cases a with
   | add i c w =>
@@ -590,7 +604,7 @@ theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g
     simp only [exec]; split
     · rename_i h
       obtain ⟨ha, hb, h1, h2⟩ := h
-      obtain ⟨x, _, hu⟩ := hI.2.2.2 o
+      obtain ⟨x, _, hu⟩ := hI.2.2.2.1 o
       exact merge_inv ha hb hw hr ((hu _ (hf h1)).trans (hu _ (hf h2)).symm)
     · trivial
   | chain x rs t ys =>
@@ -619,6 +633,41 @@ theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g
     · rename_i h
       exact hI.2.2.1.2.2.2.2 _ (List.contains_iff_mem.1 h.1) _ _
         (nbr_sound hI hr h.2.1) (nbr_sound hI hr h.2.2)
+    · trivial
+  | clashData i ls =>
+    simp only [exec]; split
+    · rename_i h
+      obtain ⟨hall, hpos, href⟩ := h
+      simp only [List.all_eq_true] at hall
+      obtain ⟨⟨b, a⟩, hl, hb⟩ := List.any_eq_true.1 hpos
+      simp only at hb; subst hb
+      obtain ⟨v, hv, _⟩ := (by simpa [DLit.concept] using hf (hall _ hl) :
+        (Concept.data a).sem I (π i))
+      have := refute_sound href v
+      rw [← Bool.not_eq_true] at this
+      apply this
+      apply List.all_eq_true.2
+      rintro ⟨b, a'⟩ hl'
+      have hs := hf (hall _ hl')
+      cases b
+      · simp only [DLit.concept, Bool.false_eq_true, ite_false, sem] at hs
+        cases hm : a'.mem v with
+        | false => rfl
+        | true => exact absurd ⟨v, hv, hm⟩ hs
+      · simp only [DLit.concept, ite_true, sem] at hs
+        obtain ⟨w, hw, hm⟩ := hs
+        rw [hv] at hw; cases hw
+        simp [hm]
+    · trivial
+  | valMerge a b v =>
+    simp only [exec]; split
+    · rename_i h
+      obtain ⟨ha, hb, h1, h2⟩ := h
+      obtain ⟨u, hu, eu⟩ := hf h1
+      obtain ⟨w, hw, ew⟩ := hf h2
+      simp only [DAtom.mem, beq_iff_eq] at eu ew
+      subst eu; subst ew
+      exact merge_inv ha hb hw' hr (hI.2.2.2.2 _ _ _ hu hw)
     · trivial
   | clashBot i =>
     simp only [exec]; split
@@ -751,6 +800,8 @@ def Act.rename (f : Nat → Nat) : Act → Act
   | .selfEdge i r => .selfEdge (f i) r
   | .clashSelf i r => .clashSelf (f i) r
   | .clashDisj i j r s => .clashDisj (f i) (f j) r s
+  | .clashData i ls => .clashData (f i) ls
+  | .valMerge a b v => .valMerge (f a) (f b) v
   | .clashBot i => .clashBot (f i)
   | .clash i c => .clash (f i) c
   | .clashNeq i => .clashNeq (f i)
@@ -834,6 +885,8 @@ def actionDeps (K : KB) (g : CG) (ls : Labels) : Act → Dependencies
   | .selfEdge i r => labelOf ls i (.self r)
   | .clashSelf i r => (labelOf ls i (∼(.self r)) ++ neighborDeps K g ls i r i).eraseDups
   | .clashDisj i j r s => (neighborDeps K g ls i r j ++ neighborDeps K g ls i s j).eraseDups
+  | .clashData i ds => (ds.flatMap fun l => labelOf ls i (DLit.concept l)).eraseDups
+  | .valMerge a b v => (labelOf ls a (.data (.value v)) ++ labelOf ls b (.data (.value v))).eraseDups
   | .clashBot i => labelOf ls i .bot
   | .clash i c => (labelOf ls i c ++ labelOf ls i (∼c)).eraseDups
   | .clashNeq i => neqLabel ls i i
@@ -849,7 +902,7 @@ Copying a duplicate must not overwrite an existing shorter dependency set. -/
 def extendLabels (ls : Labels) (g g' : CG) (ds : Dependencies) (act : Act) : Labels :=
   let merged := match act with
     | .merge a b => if g'.dead.length > g.dead.length then some (a, b) else none
-    | .nomMerge a b _ => some (a, b)
+    | .nomMerge a b _ | .valMerge a b _ => some (a, b)
     | _ => none
   let factDeps := fun f => match merged with
     | some (_, b) =>
@@ -1067,11 +1120,39 @@ def nnStep (g : CG) (v : View) (nbrs : Nat → Role → List Nat) (i : Nat) : Op
 
 /-- The roles occurring in a concept -/
 def Concept.roles : Concept → List Role
-  | .top | .bot | .atom _ | .nom _ => []
+  | .top | .bot | .atom _ | .nom _ | .data _ => []
   | .neg c => c.roles
   | .and c d | .or c d => c.roles ++ d.roles
   | .self r => [r]
   | .ex r c | .all r c | .atLeast _ r c | .atMost _ r c => r :: c.roles
+
+/-- The data literals in a label; empty unless one of them is positive -/
+def dataLits (l : List Concept) : List DLit :=
+  let ds := l.filterMap fun | .data a => some (true, a) | .neg (.data a) => some (false, a) | _ => none
+  if ds.any (·.1) then ds else []
+
+/-- The data nodes recorded as distinct from i -/
+def rivals (g : CG) (v : View) (i : Nat) : List Nat :=
+  (g.neq.filterMap fun p => if p.1 == i then some p.2 else if p.2 == i then some p.1 else none).eraseDups
+    |>.filter fun j => v.st[j]! != .gone && !(dataLits v.lab[j]!).isEmpty
+
+/-- Rules for data nodes (v0.15). If a node has no more possible values than rivals, split on one of
+them; otherwise a free value always remains when the model is built. Data nodes reached through
+disjoint roles must differ. -/
+def dataStep (K : KB) (g : CG) (v : View) (nbrs : Nat → Role → List Nat) (nodes : List Nat) : Option Act :=
+  let live := nodes.filter fun i => v.st[i]! != .gone
+  (live.findSome? fun i =>
+    let ds := dataLits v.lab[i]!
+    if ds.isEmpty || ds.any (fun | (true, .value _) => true | _ => false) then none else
+    let n := (rivals g v i).length
+    if n == 0 then none else
+    let vs := candidates ds (n + 1)
+    if n < vs.length then none else
+    (vs.find? fun x => !ds.contains (false, .value x)).map fun x => .choose i (.data (.value x))) <|>
+  (if K.rbox.disj.isEmpty then none else live.findSome? fun i => K.rbox.disj.findSome? fun (r, s) =>
+    (nbrs i r).findSome? fun a => if (dataLits v.lab[a]!).isEmpty then none else
+      ((nbrs i s).find? fun b => a != b && !(dataLits v.lab[b]!).isEmpty && !g.isNeq a b).map fun b =>
+        .merge (min a b) (max a b))
 
 /-- Tables computed once per knowledge base for the rule finder (v0.7): role closures, the
 transitive roles, and the absorbed TBox grouped by trigger. Only the rule finder uses them; `exec`
@@ -1125,12 +1206,22 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
     if !live i then none else R.disj.findSome? fun (r, s) =>
       let ys := nbrs i s
       ((nbrs i r).find? ys.contains).map fun j => Act.clashDisj i j r s
+  let hasData := g.facts.any fun | (_, .data _) => true | _ => false
+  let clash := clash <|> if !hasData then none else nodes.findSome? fun i =>
+    if !live i then none else
+    let ds := dataLits v.lab[i]!
+    if !ds.isEmpty && refute ds then some (Act.clashData i ds) else none
   -- 2. Merge nodes carrying the same nominal
   let noms := nodes.findSome? fun i =>
     if !live i then none else
     v.lab[i]!.findSome? fun
       | .nom o => (nodes.filter fun j => i < j && live j).findSome? fun j =>
           if v.lab[j]!.contains (.nom o) then some (Act.nomMerge i j o) else none
+      | _ => none
+  let noms := noms <|> if !hasData then none else nodes.findSome? fun i =>
+    if !live i then none else v.lab[i]!.findSome? fun
+      | .data (.value x) => (nodes.find? fun j => i < j && live j && v.lab[j]!.contains (.data (.value x))).map
+          fun j => Act.valMerge i j x
       | _ => none
   -- 3. Non-branching rules
   let det := nodes.findSome? fun i =>
@@ -1208,7 +1299,8 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
         if n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)).length then none
         else some (Act.ge i n r c)
       | _ => none
-  (clash <|> noms <|> det <|> chs <|> ors <|> nodes.findSome? (nnStep g v nbrs) <|> les <|> exs).getD .done
+  (clash <|> noms <|> det <|> chs <|> ors <|> nodes.findSome? (nnStep g v nbrs) <|>
+    (if hasData then dataStep K g v nbrs nodes else none) <|> les <|> exs).getD .done
 
 /-! ## Unraveling the finished graph into a model graph -/
 
@@ -1218,6 +1310,35 @@ def CG.nomMap (g : CG) (v : View) (idx : Array (Option Nat)) : List (String × N
     if v.st[i]! != .live then [] else match idx[i]! with
       | some k => v.lab[i]!.filterMap fun | .nom o => some (o, k) | _ => none
       | none => []
+
+/-- Choose a value for every data node, different from the values of its rivals and, if possible, from
+all others (v0.15). Nodes with few possible values go first. -/
+def CG.values (g : CG) (v : View) : List (Nat × Value) :=
+  let ds := (List.range g.size).filterMap fun i =>
+    let l := dataLits v.lab[i]!
+    if v.st[i]! == .gone || l.isEmpty then none else some (i, l)
+  if ds.isEmpty then [] else
+  let ds := ds.map fun (i, l) => (i, candidates l (ds.length + 1))
+  let ds := ds.mergeSort fun a b => a.2.length ≤ b.2.length
+  ds.foldl (fun acc (i, vs) =>
+    let rs := rivals g v i
+    let taken := acc.filterMap fun (j, x) => if rs.contains j then some x else none
+    match (vs.find? fun x => acc.all (·.2 != x)) <|> (vs.find? fun x => !taken.contains x) with
+    | some x => (i, x) :: acc
+    | none => acc) []
+
+/-- Join the nodes that stand for the same data value -/
+def Graph.joinVals (g : Graph) : Graph :=
+  if g.vals.isEmpty then g else
+  let rep (i : Nat) : Nat := match g.valOf i with
+    | some v => ((g.vals.filter (·.2 == v)).map (·.1)).foldl min i
+    | none => i
+  let keep := (List.range g.n).filter fun i => rep i == i
+  let idx := (Array.range g.n).map fun i => (keep.idxOf? (rep i)).getD 0
+  { labels := (keep.map g.lab).toArray
+    edges := (g.edges.map fun (i, r, j) => (idx[i]!, r, idx[j]!)).eraseDups
+    noms := g.noms.map fun (a, i) => (a, idx[i]!)
+    vals := (g.vals.filter fun p => rep p.1 == p.1).map fun (i, v) => (idx[i]!, v) }
 
 def CG.toGraph (g : CG) (chains : Bool := false) : Graph :=
   let v := g.view chains
@@ -1234,7 +1355,8 @@ def CG.toGraph (g : CG) (chains : Bool := false) : Graph :=
     | some a, some b => some (a, r, b)
     | _, _ => none
   { labels := (keep.map fun i => posAtoms v.lab[i]!).toArray, edges := edges.eraseDups.reverse,
-    noms := g.nomMap v idx }
+    noms := g.nomMap v idx
+    vals := (g.values v).filterMap fun (i, x) => if v.st[i]! == .live then (idx[i]!).map (·, x) else none }
 
 /-- An alternative unraveling: instead of folding a blocked node into its blocking ancestor w,
 keep it as a separate node with its own label, and copy w's edges onto it (excluding the edge
@@ -1265,7 +1387,8 @@ def CG.toGraphCopy (g : CG) (chains : Bool := false) : Graph :=
         else none
     | _ => []
   { labels := (keep.map fun i => posAtoms v.lab[i]!).toArray,
-    edges := (base ++ copies).eraseDups.reverse, noms := g.nomMap v idx }
+    edges := (base ++ copies).eraseDups.reverse, noms := g.nomMap v idx
+    vals := (g.values v).filterMap fun (i, x) => (idx[i]!).map (·, x) }
 
 def Concept.usesSelf : Concept → Bool
   | .self _ => true
@@ -1304,7 +1427,9 @@ def CG.toGraphUnroll (g : CG) (chains : Bool := false) : Graph :=
   { labels := (keep.map fun (i, _) => posAtoms v.lab[i]!).toArray
     edges := edges.eraseDups.reverse
     noms := keep.zipIdx.flatMap fun ((i, _), k) =>
-      v.lab[i]!.filterMap fun | .nom o => some (o, k) | _ => none }
+      v.lab[i]!.filterMap fun | .nom o => some (o, k) | _ => none
+    vals := let vs := g.values v
+      keep.zipIdx.filterMap fun ((i, _), k) => (vs.lookup i).map (k, ·) }
 
 /-! ## Public interface -/
 
@@ -1323,7 +1448,7 @@ def CG.init (K : KB) (T : TB) (c : Concept) : CG :=
 
 theorem CG.init_inv {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I) {c : Concept}
     {x : I.Δ} (hc : c.sem I x) : (CG.init K T c).Inv I := by
-  have hN := hI.2.2.2
+  have hN := hI.2.2.2.1
   let ns := K.nomsWith c
   let π : Nat → I.Δ := fun k => if k = 0 then x else Classical.choose (hN (ns.getD (k - 1) ""))
   refine ⟨⟨?_, by simp [CG.init], by simp [CG.init]⟩, π, ?_, by simp [CG.init], by simp [CG.init]⟩
@@ -1364,7 +1489,7 @@ def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
     runJump_sound hI (KB.absorb_sound hI) (findAct K T X) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
   | .sat t =>
     let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1)
-      (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0)
+      (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
     let chains := !K.rbox.chains.isEmpty
     match (fin (t.toGraph chains)).verdict? K c with
     | some v => v

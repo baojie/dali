@@ -1,7 +1,7 @@
-"""Map the object fragment of OWL RDF graphs to the normalized Lean input."""
+"""Map OWL RDF graphs without keys to the normalized Lean input."""
 from collections import Counter, defaultdict
 from itertools import combinations
-import re
+import datatypes
 from rdfxml import RDF, RDFS, OWL, TYPE, XSD, Literal, Unsupported
 
 TOP = ["top"]
@@ -13,13 +13,17 @@ FACETS = {OWL + x for x in ("someValuesFrom", "allValuesFrom", "hasValue",
                             "qualifiedCardinality")}
 STRUCT = {RDF + "first", RDF + "rest", OWL + "onProperty", OWL + "onClass",
           OWL + "distinctMembers", OWL + "members", OWL + "sourceIndividual",
-          OWL + "assertionProperty", OWL + "targetIndividual"}
+          OWL + "assertionProperty", OWL + "targetIndividual",
+          OWL + "targetValue", OWL + "onDataRange", OWL + "onDatatype", OWL + "withRestrictions",
+          OWL + "datatypeComplementOf"} | {XSD + f for f in datatypes.FACETS}
 REIFIED = [OWL + x for x in ("annotatedSource", "annotatedProperty", "annotatedTarget")]
 UNIVERSAL, EMPTY = OWL + "topObjectProperty", OWL + "bottomObjectProperty"
+EMPTY_DATA = OWL + "bottomDataProperty"
 METADATA = {RDFS + x for x in ("comment", "label", "seeAlso", "isDefinedBy")} | {
     OWL + x for x in ("versionInfo", "priorVersion", "backwardCompatibleWith", "incompatibleWith")}
 DECL = {OWL + x for x in ("Ontology", "Class", "ObjectProperty", "Restriction",
-                          "AnnotationProperty", "NamedIndividual")} | {RDF + "List"}
+                          "AnnotationProperty", "NamedIndividual", "DatatypeProperty",
+                          "DataRange")} | {RDF + "List", RDFS + "Datatype"}
 
 
 def blank(t):
@@ -43,6 +47,13 @@ def fold(op, cs):
     return acc
 
 
+def used_data(data, axioms):
+    if OWL + "topDataProperty" in str(axioms):
+        raise Unsupported("top data property")
+    text = str(axioms)
+    return {r for r in data if repr(r) in text}
+
+
 def builtins(axioms):
     """Define owl:topObjectProperty and owl:bottomObjectProperty where they are used.
 
@@ -59,8 +70,8 @@ def builtins(axioms):
     if UNIVERSAL in names:
         out += [["trans", UNIVERSAL], ["inv", UNIVERSAL, UNIVERSAL],
                 ["sub", TOP, ["ex", UNIVERSAL, ["nom", "anchor of the top property"]]]]
-    if EMPTY in names:
-        out.append(["sub", TOP, ["all", EMPTY, BOT]])
+    for r in sorted({EMPTY, EMPTY_DATA} & names):
+        out.append(["sub", TOP, ["all", r, BOT]])
     return out
 
 
@@ -74,6 +85,7 @@ class Mapping:
         self.inverses = set()
         self.classes = {s for s, p, o in graph if p == TYPE and o == OWL + "Class"}
         self.roles = {s for s, p, o in graph if p == TYPE and o == OWL + "ObjectProperty"}
+        self.datatypes = {s for s, p, o in graph if p == TYPE and o in (RDFS + "Datatype", OWL + "DataRange")}
         for s, p, o in graph:
             if conclusion and p == TYPE and o == OWL + "Ontology":
                 raise Unsupported("owl:Ontology in conclusion")
@@ -81,8 +93,6 @@ class Mapping:
                 if conclusion:
                     raise Unsupported("annotation conclusion " + p)
                 continue
-            if p == TYPE and o in {OWL + "DatatypeProperty", OWL + "DataRange", RDFS + "Datatype"}:
-                raise Unsupported("datatype " + o)
             if p.startswith("http://www.w3.org/2003/11/swrl"):
                 raise Unsupported("SWRL")
             self.graph.append((s, p, o))
@@ -90,6 +100,13 @@ class Mapping:
         for s, p, o in self.graph:
             self.index[s][p].append(o)
             self.incoming[o] += 1
+        # Properties not declared here (say, in a conclusion) are recognized by their use.
+        self.data = {s for s, p, o in graph if p == TYPE and o == OWL + "DatatypeProperty"} | {
+            OWL + "topDataProperty", OWL + "bottomDataProperty"}
+        self.data |= {p for s, p, o in self.graph if isinstance(o, Literal)
+                      and not p.startswith((RDF, RDFS, OWL, XSD))}
+        if self.data & self.roles:
+            raise Unsupported("property with both object and data values")
 
     def drop_annotated(self):
         """An annotated axiom repeats its main triple. Its annotations are already gone."""
@@ -136,10 +153,49 @@ class Mapping:
         self.inverses.add(r)
         return "inverse " + r
 
+    def value(self, x):
+        if not isinstance(x, Literal):
+            raise Unsupported("individual as data value")
+        return datatypes.value(datatypes.literal(x.text, x.datatype, x.lang))
+
+    def filler(self, r, x, path=()):
+        return self.data_range(x, path) if r in self.data else self.concept(x, path)
+
+    def data_range(self, x, path=()):
+        if isinstance(x, Literal):
+            raise Unsupported("literal as data range")
+        if not blank(x):
+            return datatypes.datatype(x)
+        if x in path:
+            raise Unsupported("cyclic data range")
+        path += (x,)
+        ops = set(self.index[x]) - {TYPE}
+        if ops == {OWL + "onDatatype", OWL + "withRestrictions"}:
+            facets = []
+            for node in self.items(self.one(x, OWL + "withRestrictions")):
+                (facet, _), = self.index[node].items()
+                v = self.one(node, facet)
+                if not isinstance(v, Literal):
+                    raise Unsupported("facet value")
+                facets.append((facet, datatypes.literal(v.text, v.datatype, v.lang)))
+            return datatypes.restriction(self.one(x, OWL + "onDatatype"), facets)
+        if len(ops) != 1:
+            raise Unsupported("data range constructor")
+        op = ops.pop()
+        o = self.one(x, op)
+        if op == OWL + "oneOf":
+            return fold("or", list(map(self.value, self.items(o))))
+        if op in (OWL + "datatypeComplementOf", OWL + "complementOf"):
+            return datatypes.complement(self.data_range(o, path))
+        if op in (OWL + "unionOf", OWL + "intersectionOf"):
+            return fold("or" if op == OWL + "unionOf" else "and",
+                        [self.data_range(a, path) for a in self.items(o)])
+        raise Unsupported("data range constructor " + op)
+
     def concept(self, x, path=()):
         if x in (OWL + "Thing", OWL + "Nothing"):
             return TOP if x == OWL + "Thing" else BOT
-        if isinstance(x, Literal) or x.startswith(XSD) or x == RDFS + "Literal":
+        if isinstance(x, Literal) or x.startswith(XSD) or x == RDFS + "Literal" or x in self.datatypes:
             raise Unsupported("datatype range")
         if not blank(x):
             return ["atom", x]
@@ -165,17 +221,15 @@ class Mapping:
                 raise Unsupported("hasSelf value")
             return ["self", r]
         if p == OWL + "hasValue":
-            return ["ex", r, self.nominal(o)]
+            return ["ex", r, self.value(o) if r in self.data else self.nominal(o)]
         if p in (OWL + "someValuesFrom", OWL + "allValuesFrom"):
-            return ["ex" if p == OWL + "someValuesFrom" else "all", r, self.concept(o, path)]
-        if not isinstance(o, Literal) or not re.fullmatch(r"\+?[0-9]+", o.text.strip()):
+            return ["ex" if p == OWL + "someValuesFrom" else "all", r, self.filler(r, o, path)]
+        if not isinstance(o, Literal):
             raise Unsupported("cardinality literal")
-        if o.lang or o.datatype not in ("", XSD + "int", XSD + "integer", XSD + "nonNegativeInteger"):
-            raise Unsupported("cardinality datatype " + o.datatype)
-        n = int(o.text)
+        n = datatypes.cardinality(o.text, o.datatype, o.lang)
         lo, hi = ["min", n, r], ["max", n, r]
         if "ualifiedCardinality" in p:
-            c = self.concept(self.one(x, OWL + "onClass"), path)
+            c = self.filler(r, self.one(x, OWL + ("onDataRange" if r in self.data else "onClass")), path)
             lo, hi = lo + [c], hi + [c]
         if p in (OWL + "cardinality", OWL + "qualifiedCardinality"):
             return ["and", lo, hi]
@@ -183,6 +237,8 @@ class Mapping:
 
     def target(self, obj, path=()):
         # An unshared tree of existential variables in a conclusion is a concept.
+        if isinstance(obj, Literal):
+            return self.value(obj)
         if not self.conclusion or not blank(obj):
             return self.nominal(obj)
         if obj in path or self.incoming[obj] != 1:
@@ -233,9 +289,12 @@ class Mapping:
                         else:
                             out.append(["disj", self.role(a), self.role(b)])
                 elif o == OWL + "NegativePropertyAssertion":
-                    a, r, b = (self.one(s, OWL + f) for f in (
-                        "sourceIndividual", "assertionProperty", "targetIndividual"))
-                    sub(self.nominal(a), ["neg", ["ex", self.role(r), self.nominal(b)]])
+                    a, r = (self.one(s, OWL + f) for f in ("sourceIndividual", "assertionProperty"))
+                    if r in self.data:
+                        b = self.value(self.one(s, OWL + "targetValue"))
+                    else:
+                        b = self.nominal(self.one(s, OWL + "targetIndividual"))
+                    sub(self.nominal(a), ["neg", ["ex", self.role(r), b]])
                 elif o == OWL + "ReflexiveProperty":
                     sub(TOP, ["self", self.role(s)])
                 elif o == OWL + "IrreflexiveProperty":
@@ -250,6 +309,8 @@ class Mapping:
                 elif o == OWL + "FunctionalProperty":
                     sub(TOP, ["max", 1, named(s)])
                 elif o == OWL + "InverseFunctionalProperty":
+                    if s in self.data:
+                        raise Unsupported("inverse-functional data property")
                     self.inverses.add(named(s))
                     sub(TOP, ["max", 1, "inverse " + s])
                 elif (o.startswith((RDF, RDFS, OWL)) and o not in self.classes
@@ -288,7 +349,7 @@ class Mapping:
             elif p == RDFS + "domain":
                 sub(["ex", named(s), TOP], self.concept(o))
             elif p == RDFS + "range":
-                sub(TOP, ["all", named(s), self.concept(o)])
+                sub(TOP, ["all", named(s), self.filler(s, o)])
             elif p == OWL + "sameAs":
                 sub(self.nominal(s), self.nominal(o))
             elif p == OWL + "differentFrom":
@@ -314,9 +375,14 @@ def problem(premises, conclusions=None):
                    if p == TYPE and o == OWL + "AnnotationProperty"}
     kb = Mapping(premises, annotations, False)
     query = Mapping(conclusions or [], annotations, True)
+    # Property types may be declared in either document.
+    kb.data = query.data = kb.data | query.data
+    if kb.data & (kb.roles | query.roles):
+        raise Unsupported("property with both object and data values")
     axioms, goals = kb.axioms(), query.axioms()
     # Fresh inverse roles are definitional extensions, including for query-only roles.
     for r in sorted(kb.inverses | query.inverses):
         axioms.append(["inv", r, "inverse " + r])
     axioms += builtins(axioms + goals)
+    axioms, goals = datatypes.separate(axioms, goals, used_data(kb.data, axioms + goals))
     return {"premises": axioms, "conclusions": None if conclusions is None else goals}

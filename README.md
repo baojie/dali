@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.14.0 (SROIQ without keys and datatypes). Migrated from
+> Status: pre-release, v0.15.0 (SROIQ with data values, without keys). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -62,21 +62,22 @@ scripts/fetch-owl2.sh && scripts/stage5.sh  # W3C OWL 2 tests (Direct Semantics,
 lake exe dalinntest # NN rule regressions
 lake exe dalichaintest # role chains
 lake exe daliroletest # Self and role axioms
+lake exe dalidatatest # data values
 lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s tests  # no data download needed
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Stage 5 results so far (v0.14.0, 15 seconds per test)
+Stage 5 results so far (v0.15.0, 15 seconds per test)
 
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
-| Approved (350) | 226 | 0 | 1 | 7 | 116 |
-| Extracredit (31) | 6 | 0 | 6 | 4 | 15 |
-| Proposed (9) | 3 | 0 | 0 | 0 | 6 |
-| No status (21) | 16 | 0 | 0 | 0 | 5 |
+| Approved (350) | 309 | 0 | 1 | 14 | 26 |
+| Extracredit (31) | 8 | 0 | 8 | 15 | 0 |
+| Proposed (9) | 5 | 0 | 0 | 0 | 4 |
+| No status (21) | 19 | 0 | 0 | 0 | 2 |
 
-Rows are reasoning tasks; one test case can contribute several. Datatypes account for
-most unsupported tasks. 47 tasks passed through both the RDF/XML and the
+Rows are reasoning tasks; one test case can contribute several. Keys account for
+11 of the 26 unsupported Approved tasks. 58 tasks passed through both the RDF/XML and the
 functional-syntax reader.
 
 Stage 4 results (v0.11.0)
@@ -93,25 +94,26 @@ The runner retains raw results in `data/dl98/results/`. The target remains 28.
 
 miniTambis passed all 133 goals. Galen timed out. Seven modularity inputs require
 datatype support and will be retested in Stage 5. The 17 unscored misc inputs have
-checked models but no independent expected result. Versions 0.13 and 0.14 added checked
-models for nine more misc inputs, so 43 are unsupported and 26 unscored. See `data/stage4-results/` for
+checked models but no independent expected result. With v0.15, misc has 27 unsupported
+inputs, three timeouts and 39 unscored ones (38 models and one checked inconsistency), and
+the modularity test for koala passes. See `data/stage4-results/` for
 per-input reports after running `scripts/stage4.sh`.
 
-Stage 3 results (v0.10.0, 120 seconds per test)
+Stage 3 results (v0.15.0, 120 seconds per test)
 
 | Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
-| Liebig (31) | 27 | 0 | 0 | 2 | 2 |
-| WebOnt reasoning (281) | 114 | 0 | 6 | 3 | 158 |
+| Liebig (31) | 29 | 0 | 0 | 2 | 0 |
+| WebOnt reasoning (281) | 155 | 0 | 6 | 7 | 113 |
 | WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
 | Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
 
-The runner checks consistency and positive and negative entailment for the OWL 1 object
-fragment. A counterexample identifies one failed axiom and its witness in a checked model.
+The runner checks consistency and positive and negative entailment for OWL 1 DL without
+annotation entailments. A counterexample identifies one failed axiom and its witness in a checked model.
 Proofs cover the KB as translated. The RDF/XML reader and OWL mapping are unverified.
-Each supported input round-trips through the printer. Of the 158 unsupported WebOnt
-reasoning tests, 82 require OWL Full, 66 involve datatypes and 10 require other RDF or
-metadata semantics. Six large cardinalities exceed the worker's expansion budget.
+Each supported input round-trips through the printer. Of the 113 unsupported WebOnt
+reasoning tests, 82 require OWL Full; the others mostly involve metadata semantics or
+datatypes without support. Six large cardinalities exceed the worker's expansion budget.
 See [the design notes](docs/design.md) for the individual timeouts and limitations.
 
 Stage 2 results (v0.9.0, 300 seconds per ontology):
@@ -141,6 +143,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | File | Contents |
 |---|---|
 | `Dali/Syntax.lean`, `Dali/Semantics.lean` | concepts, Tarski semantics, negation normal form |
+| `Dali/Data.lean` | data values, data ranges and the proved check for contradictory ranges |
 | `Dali/Tableau.lean`, `Dali/TBox.lean` | v0.1 ALC tableau, definitorial TBox unfolding |
 | `Dali/KB.lean` | knowledge bases: GCIs, role box (inclusions, transitivity, inverses), ABox as nominal GCIs |
 | `Dali/Graph.lean` | finite models and the proved model checker `Graph.check_sound` |
@@ -150,12 +153,13 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `scripts/rdfxml.py`, `scripts/owl.py` | RDF/XML reader and printer, OWL mapping |
 | `scripts/stage4.py`, `scripts/dl98.py` | modularity, misc and hierarchy comparison runners |
 | `scripts/stage5.py`, `scripts/functional.py` | OWL 2 test runner, functional-syntax reader |
+| `scripts/datatypes.py` | literals, data ranges and the axioms that separate objects from data values |
 | `scripts/stage3.py`, `OwlBench.lean` | OWL 1 manifest runner and Lean worker |
 | `Dali/KRSS.lean`, `Dali/Classify.lean` | v0.7 KRSS reader; certified classification |
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
 | `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` and `runJump_sound` for any rule finder |
 | `Dali/Family.lean`, `Ancestry.lean`, `Kin.lean`, `ABox.lean` | example ontologies and theorems |
-| `Main.lean`, `Test.lean`, `JumpTest.lean`, `NNTest.lean`, `ChainTest.lean`, `RoleTest.lean`, `Bench.lean` | demo, randomized tests, backjump/certificate, NN, role chain and role axiom regressions, DL'98 benchmark |
+| `Main.lean`, `Test.lean`, `JumpTest.lean`, `NNTest.lean`, `ChainTest.lean`, `RoleTest.lean`, `DataTest.lean`, `Bench.lean` | demo, randomized tests, backjump/certificate, NN, role chain, role axiom and data regressions, DL'98 benchmark |
 | `docs/design.md` | design notes for every version, test results, limitations |
 
 ## Expressivity
@@ -176,6 +180,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.12 | SHOIQ | NN rule; W3C OWL 2 test runner and functional-syntax reader |
 | 0.13 | SHOIQ + chains | role chains r₁ ∘ … ∘ rₙ ⊑ t in the KB, conclusions and OWL readers |
 | 0.14 | SROIQ | Self, reflexive, irreflexive, asymmetric and disjoint roles, top and bottom roles |
+| 0.15 | SROIQ(D) | numbers, strings, booleans and floats; data ranges, facets and data property axioms |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
@@ -183,7 +188,7 @@ See `docs/design.md`.
 
 ## Roadmap
 
-- SROIQ (OWL 2 DL): keys, datatypes.
+- SROIQ (OWL 2 DL): keys, and the datatypes still missing (dates, XML literals, string patterns).
 - Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: finer dependency tracking,
   semantic branching and reuse of closed refutations.
 - Standard test suites: the W3C OWL 2 conformance tests and the rest of the Pellet test data.

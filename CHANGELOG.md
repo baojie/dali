@@ -5,6 +5,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.15.0] - 2026-12-21
+
+Data values: SROIQ(D) with numbers, strings, booleans and floats.
+
+### Added
+- `Dali/Data.lean`: values, basic data ranges, and `refute`, a check for contradictory ranges
+  with the proof `refute_sound`. `Concept.data` uses the ranges; both model checkers verify values.
+- Two proof steps, `clashData` and `valMerge`, and a rule that counts the values left for a node.
+- `scripts/datatypes.py`: literals, the integer types, decimal, rational, real, string, plain
+  literal, boolean, float and double, the four order facets, and the axioms that keep individuals
+  and data values apart.
+- Data properties, data ranges and data cardinalities in both OWL readers.
+- `dalidatatest` and `tests/test_datatypes.py`.
+
+### Changed
+- Cardinalities may be literals of any numeric type with a whole value.
+
+### Results
+- OWL 2 at 15 seconds per test: Approved 309 of 350 (was 226), Extracredit 8 of 31 (was 6),
+  Proposed 5 of 9 (was 3), no status 19 of 21 (was 16), zero wrong. No task lost its answer.
+  58 tasks passed through both readers.
+- Seven more Approved and eleven more Extracredit tasks are now read but time out.
+- OWL 1 at 120 seconds per test: WebOnt 155 of 281 (was 114), Liebig 29 of 31 (was 27),
+  zero wrong. No test lost its answer. Pellet's koala
+  modularity test passes. 12 more misc inputs have checked models and one a checked
+  inconsistency; none has a reference answer.
+- Demo output, 24,000 random-test counts and Stage 1 outcomes are unchanged.
+- DL'98 is unchanged: 21 exact, two documented errata, eight timeouts.
+
 ## [0.14.0] - 2026-12-21
 
 Self restrictions and the remaining role axioms of SROIQ.

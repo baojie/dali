@@ -74,6 +74,7 @@ theorem unfold1_sem {I : Interp} {T : TBox} (hI : ModelsT I T) (c : Concept) :
   | atMost n r c ih => intro x; simp [unfold1, sem, ih]
   | nom a => intro x; simp [unfold1]
   | self r => intro x; simp [unfold1]
+  | data a => intro x; simp [unfold1]
 
 theorem unfold_sem {I : Interp} {T : TBox} (hI : ModelsT I T) :
     ∀ (n : Nat) (c : Concept) (x : I.Δ), (unfold T n c).sem I x ↔ c.sem I x := by

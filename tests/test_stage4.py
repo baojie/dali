@@ -70,7 +70,6 @@ class Runner(unittest.TestCase):
 
     def test_unhandled(self):
         for body, reason in [
-            ('<owl:DatatypeProperty rdf:about="urn:p"/>', "datatype"),
             ('<owl:ObjectProperty rdf:about="' + OWL + 'topDataProperty"/>', "built-in"),
             ('<owl:Ontology><owl:imports rdf:resource="urn:absent"/></owl:Ontology>', "unresolved"),
         ]:

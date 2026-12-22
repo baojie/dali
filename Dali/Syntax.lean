@@ -1,3 +1,5 @@
+import Dali.Data
+
 /-!
 # Syntax of ALC
 
@@ -31,6 +33,7 @@ inductive Concept where
   | atMost (n : Nat) (r : Role) (c : Concept)  -- ≤n r.C, owl:maxQualifiedCardinality (v0.4)
   | nom (a : String)            -- {a}, nominal, owl:oneOf (v0.5)
   | self (r : Role)              -- ∃r.Self, owl:hasSelf (v0.14)
+  | data (a : DAtom)            -- data values in the range a (v0.15)
   deriving DecidableEq, Repr, Inhabited
 
 namespace Concept
@@ -43,7 +46,7 @@ instance : Coe String Concept := ⟨atom⟩
 
 /-- The size of a concept (number of constructors), used to set the reasoner's fuel -/
 def size : Concept → Nat
-  | top | bot | atom _ | nom _ | self _ => 1
+  | top | bot | atom _ | nom _ | self _ | data _ => 1
   | neg c | ex _ c | all _ c | atLeast _ _ c | atMost _ _ c => c.size + 1
   | and c d | or c d => c.size + d.size + 1
 
@@ -61,6 +64,7 @@ def toStrP (paren : Bool) : Concept → String
   | atMost n r c => s!"≤{n} " ++ r ++ "." ++ c.toStrP true
   | nom a => "{" ++ a ++ "}"
   | self r => "∃" ++ r ++ ".Self"
+  | data a => "[" ++ a.toStr ++ "]"
 
 def toStr : Concept → String := toStrP false
 
@@ -69,11 +73,11 @@ def qfree : Concept → Bool
   | top | bot | atom _ => true
   | neg c | ex _ c | all _ c => c.qfree
   | and c d | or c d => c.qfree && d.qfree
-  | atLeast .. | atMost .. | nom _ | self _ => false
+  | atLeast .. | atMost .. | nom _ | self _ | data _ => false
 
 /-- The nominals occurring in a concept -/
 def noms : Concept → List String
-  | top | bot | atom _ | self _ => []
+  | top | bot | atom _ | self _ | data _ => []
   | nom a => [a]
   | neg c | ex _ c | all _ c | atLeast _ _ c | atMost _ _ c => c.noms
   | and c d | or c d => c.noms ++ d.noms

@@ -27,6 +27,8 @@ structure Graph where
   edges : List (Nat × Role × Nat)
   /-- The node denoted by nominal a (v0.5); nominals not listed denote node 0 -/
   noms : List (String × Nat) := []
+  /-- The nodes that stand for data values (v0.15) -/
+  vals : List (Nat × Value) := []
   deriving Repr, Inhabited
 
 namespace Graph
@@ -39,6 +41,13 @@ def lab (g : Graph) (i : Nat) : List String := g.labels.getD i []
 /-- The node denoted by nominal a -/
 def nomOf (g : Graph) (a : String) : Nat := (g.noms.lookup a).getD 0
 
+/-- The data value of node i -/
+def valOf (g : Graph) (i : Nat) : Option Value := g.vals.lookup i
+
+def inRange (g : Graph) (a : DAtom) (i : Nat) : Bool := match g.valOf i with
+  | some v => a.mem v
+  | none => false
+
 /-- Nodes i and j are related by s: there is an edge i —r→ j with r(x, y) implying s(x, y),
 or an edge j —r→ i with r(x, y) implying s(y, x) (inverse roles, v0.3) -/
 def roleB (R : RBox) (g : Graph) (s : Role) (i j : Nat) : Bool :=
@@ -50,6 +59,7 @@ def interp (R : RBox) (g : Graph) : Interp where
   conc a i := a ∈ g.lab i.val
   role s i j := g.roleB R s i.val j.val = true
   nm a i := i.val = g.nomOf a
+  val i := g.valOf i.val
 
 /-- Evaluate the truth value of a concept at node i of the graph -/
 def holds (R : RBox) (g : Graph) : Concept → Nat → Bool
@@ -65,6 +75,7 @@ def holds (R : RBox) (g : Graph) : Concept → Nat → Bool
   | .atMost n r c, i => ((List.finRange g.n).filter fun j => g.roleB R r i j.val && holds R g c j.val).length ≤ n
   | .nom a, i => i == g.nomOf a
   | .self r, i => g.roleB R r i i
+  | .data a, i => g.inRange a i
 
 /-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics -/
 theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
@@ -98,6 +109,10 @@ theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
       · exact .inl (by simpa using hr)
   | nom a => intro i; simp [holds, sem, interp]
   | self r => intro i; simp [holds, sem, interp]
+  | data a =>
+    intro i
+    simp only [holds, sem, interp, inRange]
+    cases g.valOf i.val <;> simp
   | atLeast n r c ih =>
     intro i
     simp only [holds, sem, decide_eq_true_eq]
@@ -172,12 +187,35 @@ theorem chainFrom_sound (R : RBox) (g : Graph) (x : Fin g.n) (t : Role) : ∀ rs
 /-- The node denoted by every nominal lies in the graph -/
 def checkNoms (g : Graph) : Bool := 0 < g.n && g.noms.all (·.2 < g.n)
 
+/-- Different nodes stand for different data values -/
+def checkVals (g : Graph) : Bool := decide (g.vals.map (·.2)).Nodup
+
+theorem checkVals_sound {g : Graph} (h : checkVals g = true) {i j : Nat} {v : Value}
+    (hi : g.valOf i = some v) (hj : g.valOf j = some v) : i = j := by
+  have mem : ∀ {k}, g.valOf k = some v → (k, v) ∈ g.vals := by
+    intro k hk
+    obtain ⟨l₁, l₂, he, _⟩ := List.lookup_eq_some_iff.1 hk
+    rw [he]; simp
+  have go : ∀ l : List (Nat × Value), (l.map (·.2)).Nodup → (i, v) ∈ l → (j, v) ∈ l → i = j := by
+    intro l
+    induction l with
+    | nil => intro _ h; simp at h
+    | cons p l ih =>
+      intro hn h1 h2
+      rw [List.map_cons, List.nodup_cons] at hn
+      rcases List.mem_cons.1 h1 with e1 | h1 <;> rcases List.mem_cons.1 h2 with e2 | h2
+      · exact (Prod.mk.inj (e1.trans e2.symm)).1
+      · exact absurd (List.mem_map.2 ⟨_, h2, by rw [← e1]⟩) hn.1
+      · exact absurd (List.mem_map.2 ⟨_, h1, by rw [← e2]⟩) hn.1
+      · exact ih hn.2 h1 h2
+  exact go _ (of_decide_eq_true h) (mem hi) (mem hj)
+
 /-- Graph g is a model of KB K -/
 def referenceCheck (K : KB) (g : Graph) : Bool :=
   checkDefs K.rbox g K.defs && checkGCIs K.rbox g K.gcis &&
   checkIncl K.rbox g && checkTrans K.rbox g && checkInv K.rbox g &&
   checkChains K.rbox g (fun i s j => g.roleB K.rbox s i j) &&
-  checkDisj K.rbox g (fun i s j => g.roleB K.rbox s i j) && checkNoms g
+  checkDisj K.rbox g (fun i s j => g.roleB K.rbox s i j) && checkNoms g && checkVals g
 
 /-! ### Indexed checking
 
@@ -237,6 +275,7 @@ def extensionB (g : Graph) (adj : Nat → Role → Nat → Bool) : Concept → T
   | .atom a => table g.n fun i => (g.lab i).contains a
   | .nom a => table g.n fun i => i == g.nomOf a
   | .self r => table g.n fun i => adj i r i
+  | .data a => table g.n fun i => g.inRange a i
   | .neg c =>
     let v := extensionB g adj c
     table g.n fun i => !v.get i
@@ -282,7 +321,7 @@ def indexedCheck (K : KB) (g : Graph) : Bool :=
   (K.rbox.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
     !adj i t j || g.nodes.all fun k => !adj j t k || adj i t k) &&
   (K.rbox.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
-    adj i p.1 j == adj j p.2 i) && checkChains K.rbox g adj && checkDisj K.rbox g adj && checkNoms g
+    adj i p.1 j == adj j p.2 i) && checkChains K.rbox g adj && checkDisj K.rbox g adj && checkNoms g && checkVals g
 
 private theorem swapAll (l : List α) (r : List β) (f : α → β → Bool) :
     (l.all fun x => r.all (f x)) = (r.all fun y => l.all fun x => f x y) := by
@@ -315,10 +354,10 @@ theorem nomOf_lt {g : Graph} (h : checkNoms g = true) (a : String) : g.nomOf a <
 
 theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (interp K.rbox g) := by
   simp only [check_eq, referenceCheck, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩, hc⟩, hx⟩, hn⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩, hc⟩, hx⟩, hn⟩, hw⟩ := h
   simp only [checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, nodes, List.all_eq_true,
     List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hd hg hi ht hv
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro p hp x
     have := hd x.val x.isLt p hp
     have h1 := holds_iff K.rbox g (.atom p.1) x
@@ -353,6 +392,8 @@ theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (inte
     simp [h1, h2] at this
   · intro a
     refine ⟨⟨g.nomOf a, nomOf_lt hn a⟩, rfl, fun y hy => Fin.ext hy⟩
+  · intro x y v hx hy
+    exact Fin.ext (checkVals_sound hw hx hy)
 
 end Graph
 
@@ -365,7 +406,7 @@ def render (g : Graph) (indent : String := "    ") : List String :=
   (List.range g.n).map fun i =>
     let ls := g.lab i
     let ns := (g.noms.filter (·.2 == i)).map fun p => "{" ++ p.1 ++ "}"
-    let ls := ns ++ ls
+    let ls := ns ++ (match g.valOf i with | some v => ["[" ++ (DAtom.value v).toStr ++ "]"] | none => []) ++ ls
     let atoms := if ls.isEmpty then "(nothing)" else ", ".intercalate ls
     let out := (g.edges.filter (·.1 == i)).reverse.map fun (_, r, j) => s!"—{r}→ x{j}"
     indent ++ s!"x{i} : {atoms}" ++ (if out.isEmpty then "" else "    " ++ "  ".intercalate out)
