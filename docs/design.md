@@ -1117,6 +1117,34 @@ and models by `Graph.check`, as before.
 
 The kernel reduces array updates slowly, and the example theorems in `Dali/ABox.lean` and `Dali/Kin.lean` did not finish. They use `memo := false`.
 
-After this change no single function dominates. `embassi-3`, Galen, wine and the remaining OWL 2 timeouts need
+After this change no single function dominates. `embassi-3` (solved in v0.20), Galen, wine and the remaining OWL 2 timeouts need
 other work: views updated step by step, faster `neq` lookups for large cardinalities, and better
 handling of large enumerations.
+
+## Definitions among the inclusions (v0.20.0)
+
+OWL has no separate syntax for definitions in this pipeline: A ≡ C arrived as A ⊑ C and C ⊑ A. The
+second inclusion became a choice at every node. In `WebOnt-description-logic-201`, with 66 acyclic
+definitions, a graph of 75 nodes had 1,500 open choices.
+
+The reasoner has handled definitions lazily since v0.2: C is added only where A is in a label, ¬C
+only where ¬A is, and `fixDefs` computes the extension of A in the finished model. `KB.define` makes
+the inclusions available to it. A pair is accepted if
+
+- C ⊑ A is an inclusion and every conjunct of C follows from A by an inclusion A ⊑ D (so the right
+  side may be split over several axioms);
+- A has no other definition;
+- the definition closes no cycle with those chosen before. `fixDefs` would not settle on a cycle.
+
+Only the first condition matters for correctness, and `KB.define` checks it again after the unproved
+choice. `KB.define_models` states that the old and the new knowledge base have the same models.
+
+The search can end in a different graph. In random tests a few cases changed from an answer to
+unknown and more changed the other way, so the front end asks the original knowledge base if the
+rewritten one gives unknown. `dalidefinetest` compares the two forms and requires equal answers.
+
+**Shared tables.** For SWEET, with 1,619 goals, nearly all the time went into absorbing the same
+TBox again for every goal. `KB.prep` keeps the result together with the proof that it is sound.
+
+Left: Galen, where the proof checker scans the whole TBox at each lazy unfolding; wine; and
+cardinalities of 128 and more.

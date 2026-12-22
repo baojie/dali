@@ -135,6 +135,15 @@ class Reasoning(unittest.TestCase):
             ("false", "SubDataPropertyOf(:p :q)", "SubDataPropertyOf(:q :p)"),
         ])
 
+    def test_definitions_with_data(self):
+        self.check([
+            ("true", "EquivalentClasses(:A DataHasValue(:p \"1\")) DataPropertyAssertion(:p :a \"1\")",
+             "ClassAssertion(:A :a)"),
+            ("false", "EquivalentClasses(:A DataSomeValuesFrom(:p rdfs:Literal))", "SubClassOf(owl:Thing :A)"),
+            ("true", "EquivalentClasses(:A DataMaxCardinality(0 :p))",
+             "SubClassOf(ObjectComplementOf(:A) DataSomeValuesFrom(:p rdfs:Literal))"),
+        ])
+
     def test_objects_and_values_are_separate(self):
         self.check([
             # The object domain has one element; data values do not count.

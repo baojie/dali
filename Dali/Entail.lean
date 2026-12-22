@@ -169,38 +169,43 @@ inductive Verdict (K : KB) (gs : List Goal) where
   | no (model : Counterexample K gs)
   | unknown (why : String)
 
-private def testGoal (K : KB) (fuel : Nat) (g : Goal) : KVerdict K (violation "" g) :=
+private def testGoal (K : KB) (fuel : Nat) (P : Prep K) (g : Goal) : KVerdict K (violation "" g) :=
   match g with
   | .sub c d =>
     match told? K c d with
     | some h => .unsat ((KB.sub_iff K c d).1 h.down)
-    | none => isSatI K (violation "" (.sub c d)) fuel
-  | other => isSatI K (violation "" other) fuel
+    | none => isSatI K (violation "" (.sub c d)) fuel (P := P)
+  | other => isSatI K (violation "" other) fuel (P := P)
 
 /-- Keep checking after an unknown since one counterexample suffices. -/
-def check (K : KB) (fuel : Nat := defaultFuel) : (gs : List Goal) → Verdict K gs
+def checkWith (K : KB) (fuel : Nat) (P : Prep K) (ha : "" ∉ K.nomsWith .top) :
+    (gs : List Goal) → Verdict K gs
   | [] => .yes (by simp [Entails])
   | g :: gs =>
-    if ha : "" ∉ K.nomsWith .top then
-      match testGoal K fuel g with
-      | .sat m i _ =>
-        if ok : Graph.check K m = true ∧ i < m.n ∧ m.holds K.rbox (violation "" g) i = true then
-          .no ⟨m, i, g, .head _, ok.1, ok.2.1, ok.2.2⟩
-        else .unknown "invalid counterexample"
-      | .unsat h =>
-        match check K fuel gs with
-        | .yes ht => .yes (by
-          intro I hi t ht'
-          rcases List.mem_cons.mp ht' with rfl | hm
-          · exact sound ha h I hi
-          · exact ht I hi t hm)
-        | .no m => .no (m.weaken g)
-        | .unknown w => .unknown w
-      | .unknown w =>
-        match check K fuel gs with
-        | .no m => .no (m.weaken g)
-        | _ => .unknown w
-    else .unknown "reserved witness name in KB"
+    match testGoal K fuel P g with
+    | .sat m i _ =>
+      if ok : Graph.check K m = true ∧ i < m.n ∧ m.holds K.rbox (violation "" g) i = true then
+        .no ⟨m, i, g, .head _, ok.1, ok.2.1, ok.2.2⟩
+      else .unknown "invalid counterexample"
+    | .unsat h =>
+      match checkWith K fuel P ha gs with
+      | .yes ht => .yes (by
+        intro I hi t ht'
+        rcases List.mem_cons.mp ht' with rfl | hm
+        · exact sound ha h I hi
+        · exact ht I hi t hm)
+      | .no m => .no (m.weaken g)
+      | .unknown w => .unknown w
+    | .unknown w =>
+      match checkWith K fuel P ha gs with
+      | .no m => .no (m.weaken g)
+      | _ => .unknown w
+
+def check (K : KB) (fuel : Nat := defaultFuel) (gs : List Goal) : Verdict K gs :=
+  if ha : "" ∉ K.nomsWith .top then checkWith K fuel K.prep ha gs
+  else match gs with
+    | [] => .yes (by simp [Entails])
+    | _ => .unknown "reserved witness name in KB"
 
 end Entail
 end Dali

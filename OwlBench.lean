@@ -1,4 +1,5 @@
 import Dali.Entail
+import Dali.Define
 import Lean.Data.Json
 
 /-! The untrusted front end passes two arrays of normalized axioms as JSON.
@@ -103,16 +104,20 @@ private def solve (src : String) : Except String String := do
     | _ => true
   if !boundedGoals || !k.gcis.all (fun (c, d) => withinBudget c && withinBudget d) then
     return "unknown\tnone\tcardinality exceeds expansion budget (255)"
-  if q == .null then
-    match isSatI k .top with
-    | .sat .. => return "true\tmodel"
-    | .unsat .. => return "false\tproof"
-    | .unknown why => return "unknown\tnone\t" ++ why
-  else
-    match Entail.check k defaultFuel gs with
-    | .yes .. => return "true\tproof"
-    | .no .. => return "false\tcountermodel"
-    | .unknown why => return "unknown\tnone\t" ++ why
+  let run := fun (k : KB) =>
+    if q == .null then
+      match isSatI k .top with
+      | .sat .. => "true\tmodel"
+      | .unsat .. => "false\tproof"
+      | .unknown why => "unknown\tnone\t" ++ why
+    else
+      match Entail.check k defaultFuel gs with
+      | .yes .. => "true\tproof"
+      | .no .. => "false\tcountermodel"
+      | .unknown why => "unknown\tnone\t" ++ why
+  -- `k.define` has the same models (`KB.define_models`), but its search can end in another graph
+  let first := run k.define
+  return if first.startsWith "unknown" && !k.define.defs.isEmpty then run k else first
 
 def main : IO Unit := do
   match solve (← (← IO.getStdin).getLine) with

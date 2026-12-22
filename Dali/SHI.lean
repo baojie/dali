@@ -1188,6 +1188,13 @@ def falseIn (L : List Concept) : Concept → Bool
   | .bot => true
   | c => L.contains (nnf (∼c))
 
+/-- A shallow hash of atoms, negated atoms and nominals, the usual triggers -/
+def Concept.key : Concept → Nat
+  | .atom a => a.hash.toNat
+  | .neg (.atom a) => a.hash.toNat + 1
+  | .nom a => a.hash.toNat + 2
+  | _ => 0
+
 /-- Tables computed once per knowledge base for the rule finder (v0.7): role closures, the
 transitive roles, and the absorbed TBox grouped by trigger. Only the rule finder uses them; `exec`
 still checks every step from the knowledge base itself. -/
@@ -1195,21 +1202,39 @@ structure FCtx where
   rt : List (Role × List Role × List Role)
   tall : List Role
   lz : List (Concept × List Concept)
+  /-- `lz` in buckets by `Concept.key` (v0.20). Empty for proofs in the kernel -/
+  tab : Array (List (Concept × List Concept)) := #[]
   /-- Try the side of a disjunction that needs no new successors first (v0.18) -/
   easy : Bool := true
   /-- Remember scans without a result (v0.19). Proofs that run the reasoner in the kernel turn this off:
   the kernel reduces the bookkeeping slowly. The actions are the same. -/
   memo : Bool := true
 
-def FCtx.make (K : KB) (T : TB) (c : Concept) : FCtx :=
+/-- Group the triggers by key first: one pass over the TBox instead of one per trigger -/
+def FCtx.bucket (trig : List (Concept × Concept)) : Array (List (Concept × List Concept)) :=
+  let n := trig.length + 1
+  let raw := trig.foldr (fun p a => a.modify (p.1.key % n) (p :: ·)) (Array.replicate n [])
+  raw.map fun l => (l.map (·.1)).eraseDups.map fun t => (t, (l.filter (·.1 == t)).map (·.2))
+
+def FCtx.make (K : KB) (T : TB) (fast : Bool := false) : FCtx :=
   let R := K.rbox
-  let roles := (c.roles ++ R.incl.flatMap (fun p => [p.1, p.2]) ++ R.trans ++
+  let roles := (R.incl.flatMap (fun p => [p.1, p.2]) ++ R.trans ++
     R.chains.flatMap (fun p => p.2 :: p.1) ++ R.disj.flatMap (fun p => [p.1, p.2]) ++
     R.inv.flatMap (fun p => [p.1, p.2]) ++ T.dom.map (·.1) ++
     T.trig.flatMap (fun p => p.2.roles) ++ T.gci.flatMap Concept.roles).eraseDups
   { rt := roles.map fun r => (r, upF R r, upB R r)
     tall := transAll R
-    lz := (T.trig.map (·.1)).eraseDups.map fun t => (t, T.lazy t) }
+    tab := if fast then bucket T.trig else #[]
+    lz := if fast then [] else (T.trig.map (·.1)).eraseDups.map fun t => (t, T.lazy t) }
+
+/-- What the trigger c adds -/
+def FCtx.lazy (X : FCtx) (c : Concept) : List Concept :=
+  ((if X.tab.size != 0 then X.tab[c.key % X.tab.size]! else X.lz).lookup c).getD []
+
+/-- Add the roles that occur only in the tested concept -/
+def FCtx.withRoles (X : FCtx) (R : RBox) (c : Concept) : FCtx :=
+  let new := c.roles.eraseDups.filter fun r => (X.rt.lookup r).isNone
+  { X with rt := new.map (fun r => (r, upF R r, upB R r)) ++ X.rt }
 
 /-- What the finder remembers between steps (v0.19). `clash`, `data`, `det` and `split` mark nodes
 where that scan found nothing. An entry stays valid until the node, its edges or a neighbor
@@ -1326,10 +1351,10 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
         if !L.contains a then some (Act.add i a (.andL b))
         else if !L.contains b then some (Act.add i b (.andR a)) else none
       | .self r => if (nbrs i r).contains i then
-          ((X.lz.lookup (.self r)).getD []).findSome? fun e =>
+          (X.lazy (.self r)).findSome? fun e =>
             if L.contains e then none else some (Act.add i e (.lazy (.self r)))
         else some (Act.selfEdge i r)
-      | c => ((X.lz.lookup c).getD []).findSome? fun e =>
+      | c => (X.lazy c).findSome? fun e =>
           if L.contains e then none else some (Act.add i e (.lazy c))
     let alls := v.adj[i]!.findSome? fun (d, r, j) =>
       if !live j then none else v.lab[j]!.findSome? fun
@@ -1591,13 +1616,24 @@ def Graph.verdict? (K : KB) (c : Concept) (g : Graph) : Option (KVerdict K c) :=
     else none
   else none
 
-/-- One search; `retry` answers if the search ends with a graph that gives no model -/
-def isSatWith (K : KB) (c : Concept) (fuel : Nat) (memo easy : Bool) (retry : Unit → KVerdict K c) : KVerdict K c :=
+/-- Everything that depends only on the knowledge base (v0.20). Callers with many questions about
+one knowledge base compute it once -/
+structure Prep (K : KB) where
+  T : TB
+  X : FCtx
+  sound : ∀ {I : Interp}, K.Models I → T.Sound I
+
+def KB.prep (K : KB) (memo : Bool := true) : Prep K :=
   let T := K.absorb
-  let X := { FCtx.make K T c with easy, memo }
+  { T, X := FCtx.make K T memo, sound := KB.absorb_sound }
+
+/-- One search; `retry` answers if the search ends with a graph that gives no model -/
+def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool) (retry : Unit → KVerdict K c) : KVerdict K c :=
+  let T := P.T
+  let X := { P.X.withRoles K.rbox c with easy, memo }
   match h : runJump K T (findStep K T X) {} fuel (CG.init K T c) with
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
-    runJump_sound hI (KB.absorb_sound hI) (findStep K T X) {} _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
+    runJump_sound hI (P.sound hI) (findStep K T X) {} _ _ h (CG.init_inv hI (P.sound hI) hc)
   | .sat t =>
     let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
@@ -1616,12 +1652,12 @@ def isSatWith (K : KB) (c : Concept) (fuel : Nat) (memo easy : Bool) (retry : Un
   | .unknown => .unknown "out of fuel, or the reasoner proposed an invalid step"
 
 /-- The two orders of the disjuncts can lead to different graphs, so the second is a second chance -/
-def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) : KVerdict K c :=
-  isSatWith K c fuel memo true fun _ => isSatWith K c fuel memo false fun _ =>
+def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) (P : Prep K := K.prep memo) : KVerdict K c :=
+  isSatWith K c fuel P memo true fun _ => isSatWith K c fuel P memo false fun _ =>
     .unknown "the model built by the reasoner failed the check (a reasoner bug, cyclic definitions, or only infinite models exist)"
 
-def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) : KSubVerdict K c d :=
-  match isSatI K (c ⊓ ∼d) fuel memo with
+def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) (P : Prep K := K.prep memo) : KSubVerdict K c d :=
+  match isSatI K (c ⊓ ∼d) fuel memo P with
   | .unsat h => .yes ((KB.sub_iff K c d).2 h)
   | .sat g root h => .no g root fun hs => (KB.sub_iff K c d).1 hs h
   | .unknown why => .unknown why

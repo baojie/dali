@@ -9,7 +9,7 @@ def main (args : List String) : IO Unit := do
   let (K, _, _) := KRSS.readTBox src
   let c := Concept.atom args[2]!
   let T := K.absorb
-  let X := FCtx.make K T c
+  let X := (FCtx.make K T).withRoles K.rbox c
   let g := CG.init K T c
   let find := fun g => dbgTrace "step" fun _ => findAct K T X g
   let t ← IO.monoMsNow

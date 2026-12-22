@@ -15,3 +15,4 @@ import Dali.SHI
 import Dali.Kin
 import Dali.ABox
 import Dali.Entail
+import Dali.Define

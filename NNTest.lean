@@ -11,7 +11,7 @@ def main : IO Unit := do
   let g : CG := {
     size := 2, edges := [(1, "r", 0)],
     facts := [(0, .nom "a"), (0, .atMost 2 "s" c), (1, c)] }
-  let find := findAct k t (FCtx.make k t .top)
+  let find := findAct k t (FCtx.make k t)
   let .choose 0 (.atLeast 1 "s" _) := find g | throw (IO.userError "no lower cut")
   let .two l z := exec k t g (find g) | throw (IO.userError "invalid cut")
   expect (match find z with | .clashLe .. => true | _ => false) "zero branch did not close"

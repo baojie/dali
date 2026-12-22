@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.19.0 (OWL 2 DL without topDataProperty and some datatypes). Migrated from
+> Status: pre-release, v0.20.0 (OWL 2 DL without topDataProperty and some datatypes). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -63,15 +63,16 @@ lake exe dalinntest # NN rule regressions
 lake exe dalichaintest # role chains
 lake exe daliroletest # Self and role axioms
 lake exe dalidatatest # data values
+lake exe dalidefinetest # definitions among inclusions
 lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s tests  # no data download needed
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Stage 5 results so far (v0.19.0, 15 seconds per test)
+Stage 5 results so far (v0.20.0, 15 seconds per test)
 
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
-| Approved (350) | 341 | 0 | 0 | 9 | 0 |
+| Approved (350) | 347 | 0 | 0 | 3 | 0 |
 | Extracredit (31) | 8 | 0 | 8 | 15 | 0 |
 | Proposed (9) | 9 | 0 | 0 | 0 | 0 |
 | No status (21) | 19 | 0 | 0 | 0 | 2 |
@@ -80,30 +81,29 @@ Rows are reasoning tasks; one test case can contribute several. The two unsuppor
 tasks use an undeclared datatype and a nested element that the RDF/XML reader rejects. 69 tasks passed through both the RDF/XML and the
 functional-syntax reader.
 
-Stage 4 results (v0.19.0)
+Stage 4 results (v0.20.0)
 
 | Suite | Validated | Wrong | Unknown | Timeout | Unsupported | Unscored |
 |---|---:|---:|---:|---:|---:|---:|
-| DL'98 (300 s per ontology) | 30 | 0 | 0 | 1 | 0 | 0 |
+| DL'98 (300 s per ontology) | 31 | 0 | 0 | 0 | 0 | 0 |
 | Modularity (60 s per worker call) | 3 | 0 | 0 | 2 | 4 | 0 |
 | Misc (60 s per worker call) | 6 | 0 | 0 | 1 | 27 | 41 |
 
-Of 31 DL'98 hierarchies, 28 match exactly. Two more match after checking the
+Of 31 DL'98 hierarchies, 29 match exactly. Two more match after checking the
 [documented equivalences](tests/known-errata.md) and comparing every row again.
-The runner retains raw results in `data/dl98/results/`. The target of 28 is reached;
-`embassi-3` still times out.
+The runner retains raw results in `data/dl98/results/`. The target was 28.
 
 The modularity tests for miniTambis, koala and SWEET passed. Galen and wine timed out. The 41
 unscored misc inputs (40 checked models and one checked inconsistency) have no independent
 expected result. See `data/stage4-results/` for
 per-input reports after running `scripts/stage4.sh`.
 
-Stage 3 results (v0.19.0, 120 seconds per test)
+Stage 3 results (v0.20.0, 120 seconds per test)
 
 | Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Liebig (31) | 29 | 0 | 0 | 2 | 0 |
-| WebOnt reasoning (281) | 157 | 0 | 6 | 6 | 112 |
+| WebOnt reasoning (281) | 161 | 0 | 6 | 2 | 112 |
 | WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
 | Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
 
@@ -184,6 +184,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.17 | SROIQ(D) + keys | dates with times, XML literals, finite string patterns; the rest of the OWL 2 test syntax |
 | 0.18 | SROIQ(D) + keys | optimization: order of disjunctions and of their sides, second search order |
 | 0.19 | SROIQ(D) + keys | optimization: the rule finder remembers nodes without applicable rules |
+| 0.20 | SROIQ(D) + keys | optimization: definitions among inclusions, tables shared by all questions about a KB |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

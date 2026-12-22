@@ -5,6 +5,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.20.0] - 2026-12-21
+
+Definitions are found among the inclusions, and tables are built once per knowledge base.
+
+### Added
+- `KB.define` turns pairs A ⊑ C, C ⊑ A into definitions. `KB.define_models` proves that the models
+  stay the same. The OWL front end uses it.
+- `dalidefinetest`.
+
+### Changed
+- `KB.prep` holds the absorbed TBox and the tables of the rule finder. `Entail.check` and
+  `classify` compute it once instead of once per question. Triggers are looked up in buckets.
+- `FCtx.make` no longer takes the tested concept; `FCtx.withRoles` adds its roles.
+- For knowledge bases with data, names defined by a pair of inclusions are typed as classes of
+  objects, so that the pair is still recognized.
+
+### Results
+- DL'98: `embassi-3` now finishes and matches the reference, so all 31 are validated (was 30).
+- OWL 2 at 15 seconds per test: Approved 347 of 350 (was 341), Extracredit 13 of 31 (was 8), zero
+  wrong. No test lost its answer.
+- OWL 1 WebOnt: 161 of 281 (was 157). SWEET takes 7 seconds instead of 46.
+- The demo and the existing random-test counts are the same as in v0.19.
+
 ## [0.19.0] - 2026-12-21
 
 The rule finder remembers which nodes have nothing to do.

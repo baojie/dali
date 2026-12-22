@@ -310,4 +310,10 @@ def separate(axioms, goals, data_roles):
     typing += [["sub", ["nom", a], OBJECT] for a in sorted(individuals) or ["some object"]]
     if any(x[0] != "sub" for x in goals):
         typing += [["sub", ["ex", r, TOP], OBJECT] for r in sorted(roles)]
-    return [restrict(x) for x in axioms] + typing, [restrict(x, True) for x in goals]
+    # Classes contain only objects. Said for the names defined by C ⊑ A and A ⊑ C, it lets the
+    # reasoner see the restricted pair as the definition A ≡ C ⊓ OBJECT
+    restricted = [restrict(x) for x in axioms]
+    heads = {tuple(x[2]) for x, y in zip(axioms, restricted) if x != y and x[2][0] == "atom"}
+    subjects = {tuple(x[1]) for x in axioms if x[0] == "sub" and x[1][0] == "atom"}
+    typing += [["sub", list(a), OBJECT] for a in sorted(heads & subjects)]
+    return restricted + typing, [restrict(x, True) for x in goals]

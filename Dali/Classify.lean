@@ -117,6 +117,7 @@ def mergeWitness {K : KB} (a b : CModel K) (c d : Concept) : Option (CModel K) :
 def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier := Id.run do
   let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray
   let n := names.size
+  let P := K.prep
   let mut st : Stats := {}
   let mut unsat := Array.replicate n false
   let mut unk : List String := []
@@ -131,7 +132,7 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
       cand := cand.set! a (some (Array.replicate n true))
       continue
     st := { st with satTests := st.satTests + 1 }
-    match isSatI K c fuel with
+    match isSatI K c fuel (P := P) with
     | .unsat _ => unsat := unsat.set! a true
     | .sat g _ _ =>
       cand := cand.set! a (some (Array.replicate n true))
@@ -172,7 +173,7 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
             cand := refine names m cand
             continue
         st := { st with subTests := st.subTests + 1 }
-        match isSubI K c d fuel with
+        match isSubI K c d fuel (P := P) with
         | .yes _ => sub := sub.modify a (·.set! b true)
         | .no g _ _ =>
           match CModel.of? K g with
