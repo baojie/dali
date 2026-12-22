@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.15.0 (SROIQ with data values, without keys). Migrated from
+> Status: pre-release, v0.16.0 (SROIQ with data values and keys). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -67,17 +67,17 @@ lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s test
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Stage 5 results so far (v0.15.0, 15 seconds per test)
+Stage 5 results so far (v0.16.0, 15 seconds per test)
 
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
-| Approved (350) | 309 | 0 | 1 | 14 | 26 |
+| Approved (350) | 320 | 0 | 1 | 14 | 15 |
 | Extracredit (31) | 8 | 0 | 8 | 15 | 0 |
 | Proposed (9) | 5 | 0 | 0 | 0 | 4 |
 | No status (21) | 19 | 0 | 0 | 0 | 2 |
 
-Rows are reasoning tasks; one test case can contribute several. Keys account for
-11 of the 26 unsupported Approved tasks. 58 tasks passed through both the RDF/XML and the
+Rows are reasoning tasks; one test case can contribute several. The 15 unsupported
+Approved tasks need dates, XML literals, annotation entailments or missing imports. 69 tasks passed through both the RDF/XML and the
 functional-syntax reader.
 
 Stage 4 results (v0.11.0)
@@ -181,6 +181,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.13 | SHOIQ + chains | role chains r₁ ∘ … ∘ rₙ ⊑ t in the KB, conclusions and OWL readers |
 | 0.14 | SROIQ | Self, reflexive, irreflexive, asymmetric and disjoint roles, top and bottom roles |
 | 0.15 | SROIQ(D) | numbers, strings, booleans and floats; data ranges, facets and data property axioms |
+| 0.16 | SROIQ(D) + keys | keys for named individuals, translated to concept inclusions |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
@@ -188,7 +189,7 @@ See `docs/design.md`.
 
 ## Roadmap
 
-- SROIQ (OWL 2 DL): keys, and the datatypes still missing (dates, XML literals, string patterns).
+- SROIQ (OWL 2 DL): the datatypes still missing (dates, XML literals, string patterns).
 - Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: finer dependency tracking,
   semantic branching and reuse of closed refutations.
 - Standard test suites: the W3C OWL 2 conformance tests and the rest of the Pellet test data.

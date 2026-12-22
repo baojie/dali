@@ -5,6 +5,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.16.0] - 2026-12-21
+
+Keys (`HasKey`) in premises, in both OWL readers.
+
+### Added
+- `owl.expand_keys`: one concept inclusion for each pair of named individuals. The kernel is
+  unchanged. Keys in conclusions are reported as unsupported.
+- `tests/test_keys.py`, including unnamed members and unnamed shared values, where a key
+  must not apply.
+
+### Results
+- OWL 2 at 15 seconds per test: Approved 320 of 350 (was 309), zero wrong. The 11 new passes are
+  all the tasks with keys. 69 tasks (was 58) passed through both readers.
+- All other OWL 1 and OWL 2 outcomes are unchanged. There is no change in Lean code, so DL'98,
+  Stage 1 and the random tests were not affected.
+
 ## [0.15.0] - 2026-12-21
 
 Data values: SROIQ(D) with numbers, strings, booleans and floats.

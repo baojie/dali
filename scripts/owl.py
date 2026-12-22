@@ -1,4 +1,4 @@
-"""Map OWL RDF graphs without keys to the normalized Lean input."""
+"""Map OWL RDF graphs to the normalized Lean input."""
 from collections import Counter, defaultdict
 from itertools import combinations
 import datatypes
@@ -47,6 +47,41 @@ def fold(op, cs):
     return acc
 
 
+NAMED = ["atom", "named individual"]
+
+
+def expand_keys(keys, axioms, inverses):
+    """Axioms for HasKey, given as (class, properties, data properties).
+
+    A key applies to named individuals that share named values or data values, so it is a
+    finite set of concept inclusions, one per pair. NAMED needs only the inclusions that put
+    names into it: a model may always shrink it to exactly those elements."""
+    if not keys:
+        return []
+    found, todo = set(), list(axioms) + [k[0] for k in keys]
+    while todo:
+        x = todo.pop()
+        if x[0] == "nom":
+            found.add(x[1])
+        elif x[0] not in ("data", "chain"):
+            todo.extend(y for y in x[1:] if isinstance(y, list))
+    names = sorted(a for a in found if not blank(a))
+    out = [["sub", ["nom", a], NAMED] for a in names]
+    for c, roles, data in keys:
+        def inverse(r):
+            if r.startswith("inverse "):
+                return r.removeprefix("inverse ")
+            inverses.add(r)
+            return "inverse " + r
+
+        for a, b in combinations(names, 2):
+            other = ["and", ["nom", b], c]
+            shared = [["ex", r, ["and", NAMED, ["ex", inverse(r), other]]] for r in roles]
+            shared += [["ex", d, ["ex", inverse(d), other]] for d in data]
+            out.append(["sub", fold("and", [["nom", a], c] + shared), ["nom", b]])
+    return out
+
+
 def used_data(data, axioms):
     if OWL + "topDataProperty" in str(axioms):
         raise Unsupported("top data property")
@@ -83,6 +118,7 @@ class Mapping:
         self.incoming = Counter()
         self.used = set()
         self.inverses = set()
+        self.keys = []
         self.classes = {s for s, p, o in graph if p == TYPE and o == OWL + "Class"}
         self.roles = {s for s, p, o in graph if p == TYPE and o == OWL + "ObjectProperty"}
         self.datatypes = {s for s, p, o in graph if p == TYPE and o in (RDFS + "Datatype", OWL + "DataRange")}
@@ -335,6 +371,14 @@ class Mapping:
                 equiv(self.concept(s), fold("or", members))
                 for a, b in combinations(members, 2):
                     sub(a, ["neg", b])
+            elif p == OWL + "hasKey":
+                if self.conclusion:
+                    raise Unsupported("key in conclusion")
+                props = [self.role(r) for r in self.items(o)]
+                if not props:
+                    raise Unsupported("empty key")
+                self.keys.append((self.concept(s), [r for r in props if r not in self.data],
+                                  [r for r in props if r in self.data]))
             elif p == OWL + "propertyDisjointWith":
                 out.append(["disj", self.role(s), self.role(o)])
             elif p == OWL + "propertyChainAxiom":
@@ -380,6 +424,7 @@ def problem(premises, conclusions=None):
     if kb.data & (kb.roles | query.roles):
         raise Unsupported("property with both object and data values")
     axioms, goals = kb.axioms(), query.axioms()
+    axioms += expand_keys(kb.keys, axioms + goals, kb.inverses)
     # Fresh inverse roles are definitional extensions, including for query-only roles.
     for r in sorted(kb.inverses | query.inverses):
         axioms.append(["inv", r, "inverse " + r])

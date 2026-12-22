@@ -3,7 +3,7 @@ from itertools import combinations
 import re
 
 import datatypes
-from owl import EMPTY_DATA, TOP, BOT, builtins, fold, used_data
+from owl import EMPTY_DATA, TOP, BOT, builtins, expand_keys, fold, used_data
 from rdfxml import OWL, RDF, RDFS, XSD, Unsupported
 
 TOKEN = re.compile(r'\s+|#[^\n]*|<[^<>\s]*>|"(?:[^"\\]|\\.)*"(?:@[\w-]+|\^\^(?:<[^<>\s]*>|[^()<>"=\s]+))?|[()=]|[^()<>"=\s]+')
@@ -20,9 +20,13 @@ def parse(src):
         if token.isspace() or token.startswith("#"):
             continue
         if token == "(":
-            if not out or not isinstance(out[-1], str):
+            if stack and stack[-1][0] == "HasKey" and out and (
+                    not isinstance(out[-1], str) or ":" in out[-1]):
+                op = ""  # a property list of HasKey
+            elif not out or not isinstance(out[-1], str):
                 raise Unsupported("functional syntax list")
-            op = out.pop()
+            else:
+                op = out.pop()
             stack.append((op, out))
             out = []
         elif token == ")":
@@ -58,7 +62,7 @@ def write(parsed):
     return "\n".join(declarations + [render(("Ontology", entries))])
 
 
-def translate(src, inverses, objects, data):
+def translate(src, inverses, objects, data, keys=None):
     prefix, entries = parse(src)
     result = []
 
@@ -234,6 +238,10 @@ def translate(src, inverses, objects, data):
                 sub(TOP, ["all", data_role(r), data_range(c)])
             case "FunctionalDataProperty", [r]:
                 sub(TOP, ["max", 1, data_role(r)])
+            case "HasKey", [c, ("", rs), ("", ds)] if rs or ds:
+                if keys is None:
+                    raise Unsupported("key in conclusion")
+                keys.append((concept(c), list(map(role, rs)), list(map(data_role, ds))))
             case "SubObjectPropertyOf", [r, s]:
                 result.append(["incl", role(r), role(s)])
             case "FunctionalObjectProperty", [r]:
@@ -247,8 +255,10 @@ def translate(src, inverses, objects, data):
 
 def normalize(premises, conclusions=None):
     inverses, objects, data = set(), set(), {EMPTY_DATA}
-    kb = translate(premises, inverses, objects, data)
+    keys = []
+    kb = translate(premises, inverses, objects, data, keys)
     goals = None if conclusions is None else translate(conclusions, inverses, objects, data)
+    kb.extend(expand_keys(keys, kb + (goals or []), inverses))
     if objects & data:
         raise Unsupported("property with both object and data values")
     kb.extend(["inv", r, "inverse " + r] for r in sorted(inverses))

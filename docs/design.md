@@ -561,7 +561,7 @@ backjumping.
 The order in which the standard test suites are taken on, and what each needs, is in
 [`2026-12-19-test-suite-plan.md`](2026-12-19-test-suite-plan.md).
 
-1. **The rest of SROIQ (OWL 2 DL)**: keys, dates, XML literals and string patterns.
+1. **The rest of SROIQ (OWL 2 DL)**: dates, XML literals and string patterns.
 2. **Faster model checking**: compute extensions bottom up in `Graph.holds` and use adjacency lists in
    `roleB`; both need new proofs.
 3. **An OWL parser**: read OWL functional syntax, so that the reasoner can run the W3C OWL 2
@@ -1040,3 +1040,18 @@ owl:topDataProperty are reported as unsupported. An ill-typed literal is also re
 sets of literals must be refuted or have a value: all 9,000 were decided. Random KBs over the
 integers 0, 1, 2 agree with the same KBs over three distinct individuals in 2,700 cases, with no
 unknowns. `tests/test_datatypes.py` covers the readers, separation included.
+
+## Stage 5, part 5 (v0.16.0) — keys
+
+HasKey(C, r, d) says that two named individuals in C are equal if they share a value for the object
+property r and one for the data property d. The shared object must be named too; any data value will
+do. This is a finite set of concept inclusions. With an atom N that holds of all named
+individuals, there is one for each pair a, b:
+
+    {a} ⊓ C ⊓ ∃r.(N ⊓ ∃r⁻.({b} ⊓ C)) ⊓ ∃d.∃d⁻.({b} ⊓ C) ⊑ {b}
+
+The translation is exact. N only occurs on the left, so the inclusions {a} ⊑ N suffice: from any
+model we get another by shrinking N to the named individuals. A data value is one element of the
+domain, so ∃d.∃d⁻ expresses a shared value. The number of inclusions is quadratic in the number of
+names. Anonymous individuals are not named, and names that occur only in the conclusion count, since
+they belong to the vocabulary of the task. The reader rejects keys in conclusions.
