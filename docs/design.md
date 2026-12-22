@@ -1079,3 +1079,22 @@ annotations in conclusions, because OWL 1 gives them a meaning. A class expressi
 nothing, but it must be readable. An anonymous individual in a conclusion that nothing else
 mentions says that some object belongs to a class, expressed with the top property. Imported
 documents may import other documents of the test collection.
+
+## Search order (v0.18.0)
+
+Three changes to the rule finder, which needs no proof, and one small new proof step.
+
+1. **Known disjunctions.** Disjunctions are nested: a ⊔ (b ⊔ c). The finder used to split unless
+   a or (b ⊔ c) itself was in the label, even if c was. Now it evaluates the disjunction from the
+   label.
+2. **False sides first.** A disjunction with a side that contradicts the label leaves no real
+   choice, so it is split before the others.
+3. **Easy sides first.** A definition such as A ≡ ∀r.B adds A ⊔ ∃r.¬B to every node. Trying the
+   existential first creates successors that need successors of their own. The new step `brR` tries the
+   right side first when only the left side asks for successors.
+
+The order of the sides decides which graph the search finds, and a few finished graphs cannot be
+folded into a model. In that case `isSatI` searches once more in the plain order. Because of this no
+random case went from an answer to unknown; two went from unknown to a checked model.
+
+`WebOnt-description-logic-631` went from 14 seconds to 0.03, and 634 from a timeout to 0.03.

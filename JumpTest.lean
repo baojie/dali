@@ -61,6 +61,11 @@ def main : IO Unit := do
     | .unknown => true | _ => false) "invalid action did not yield unknown"
   require (match runJump kb tb pick 0 graph with | .unknown => true | _ => false)
     "zero fuel did not yield unknown"
+  -- The right-first split needs its disjunction, and takes the right side first (v0.18)
+  let orGraph : CG := { facts := [(0, .or a c)], edges := [], size := 1 }
+  require (match exec kb tb orGraph (.brR 0 c a) with | .bad => true | _ => false) "forged split accepted"
+  require (match exec kb tb orGraph (.brR 0 a c) with | .two g h => g.has 0 c && h.has 0 a | _ => false)
+    "wrong order of the right-first split"
   let mergeGraph : CG :=
     { facts := [(0, c), (0, .neg c), (1, c)], edges := [], size := 2 }
   let mergePick := fun (g : CG) =>

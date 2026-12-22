@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.17.0 (OWL 2 DL without topDataProperty and some datatypes). Migrated from
+> Status: pre-release, v0.18.0 (OWL 2 DL without topDataProperty and some datatypes). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -67,11 +67,11 @@ lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s test
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Stage 5 results so far (v0.17.0, 15 seconds per test)
+Stage 5 results so far (v0.18.0, 15 seconds per test)
 
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
-| Approved (350) | 332 | 0 | 1 | 17 | 0 |
+| Approved (350) | 341 | 0 | 0 | 9 | 0 |
 | Extracredit (31) | 8 | 0 | 8 | 15 | 0 |
 | Proposed (9) | 9 | 0 | 0 | 0 | 0 |
 | No status (21) | 19 | 0 | 0 | 0 | 2 |
@@ -80,31 +80,29 @@ Rows are reasoning tasks; one test case can contribute several. The two unsuppor
 tasks use an undeclared datatype and a nested element that the RDF/XML reader rejects. 69 tasks passed through both the RDF/XML and the
 functional-syntax reader.
 
-Stage 4 results (v0.11.0)
+Stage 4 results (v0.18.0)
 
 | Suite | Validated | Wrong | Unknown | Timeout | Unsupported | Unscored |
 |---|---:|---:|---:|---:|---:|---:|
-| DL'98 (300 s per ontology) | 23 | 0 | 0 | 8 | 0 | 0 |
-| Modularity (60 s per worker call) | 1 | 0 | 0 | 1 | 7 | 0 |
-| Misc (60 s per worker call) | 6 | 0 | 0 | 0 | 52 | 17 |
+| DL'98 (300 s per ontology) | 25 | 0 | 0 | 6 | 0 | 0 |
+| Modularity (60 s per worker call) | 2 | 0 | 0 | 3 | 4 | 0 |
+| Misc (60 s per worker call) | 6 | 0 | 0 | 1 | 27 | 41 |
 
-Of 31 DL'98 hierarchies, 21 match exactly. Two more match after checking the
+Of 31 DL'98 hierarchies, 23 match exactly. Two more match after checking the
 [documented equivalences](tests/known-errata.md) and comparing every row again.
 The runner retains raw results in `data/dl98/results/`. The target remains 28.
 
-miniTambis passed all 133 goals. Galen timed out. Seven modularity inputs require
-datatype support and will be retested in Stage 5. The 17 unscored misc inputs have
-checked models but no independent expected result. With v0.15, misc has 27 unsupported
-inputs, three timeouts and 39 unscored ones (38 models and one checked inconsistency), and
-the modularity test for koala passes. See `data/stage4-results/` for
+The modularity tests for miniTambis and koala passed. Galen, SWEET and wine timed out. The 41
+unscored misc inputs (40 checked models and one checked inconsistency) have no independent
+expected result. See `data/stage4-results/` for
 per-input reports after running `scripts/stage4.sh`.
 
-Stage 3 results (v0.17.0, 120 seconds per test)
+Stage 3 results (v0.18.0, 120 seconds per test)
 
 | Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Liebig (31) | 29 | 0 | 0 | 2 | 0 |
-| WebOnt reasoning (281) | 155 | 0 | 6 | 8 | 112 |
+| WebOnt reasoning (281) | 157 | 0 | 6 | 6 | 112 |
 | WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
 | Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
 
@@ -183,6 +181,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.15 | SROIQ(D) | numbers, strings, booleans and floats; data ranges, facets and data property axioms |
 | 0.16 | SROIQ(D) + keys | keys for named individuals, translated to concept inclusions |
 | 0.17 | SROIQ(D) + keys | dates with times, XML literals, finite string patterns; the rest of the OWL 2 test syntax |
+| 0.18 | SROIQ(D) + keys | optimization: order of disjunctions and of their sides, second search order |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

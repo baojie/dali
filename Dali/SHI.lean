@@ -210,6 +210,8 @@ inductive Act where
   | add (i : Nat) (c : Concept) (w : Why)
   /-- C ⊔ D is on i: split into two branches -/
   | br (i : Nat) (c d : Concept)
+  /-- The same split, trying d first (v0.18) -/
+  | brR (i : Nat) (c d : Concept)
   /-- ∃r.C is on i: create a new successor -/
   | new (i : Nat) (r : Role) (c : Concept)
   /-- ≥n r.C is on i: create n new, pairwise-distinct successors -/
@@ -264,6 +266,7 @@ def exec (K : KB) (T : TB) (g : CG) : Act → Out
   | .new i r c => if i < g.size ∧ g.has i (.ex r c) = true then .one (g.newNode T i r c) else .bad
   | .ge i n r c =>
     if i < g.size ∧ g.has i (.atLeast n r c) = true then .one (g.geNodes T i n r c) else .bad
+  | .brR i c d => if i < g.size ∧ g.has i (c ⊔ d) = true then .two (g.add i d) (g.add i c) else .bad
   | .choose i c => if i < g.size then .two (g.add i c) (g.add i (nnf (∼c))) else .bad
   | .merge a b => if a < g.size ∧ b < g.size then .two (g.mergeInto a b) (g.addNeq a b) else .bad
   | .nomMerge a b o =>
@@ -578,6 +581,13 @@ theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g
       · exact .inl (add_inv h.1 hw hr hc)
       · exact .inr (add_inv h.1 hw hr hd)
     · trivial
+  | brR i c d =>
+    simp only [exec]; split
+    · rename_i h
+      rcases hf h.2 with hd | hc
+      · exact .inr (add_inv h.1 hw hr hd)
+      · exact .inl (add_inv h.1 hw hr hc)
+    · trivial
   | new i r c =>
     simp only [exec]; split
     · rename_i h; exact newNode_inv hT h.1 hw hr (hf h.2)
@@ -791,6 +801,7 @@ def Why.rename (f : Nat → Nat) : Why → Why
 def Act.rename (f : Nat → Nat) : Act → Act
   | .add i c w => .add (f i) c (w.rename f)
   | .br i c d => .br (f i) c d
+  | .brR i c d => .brR (f i) c d
   | .new i r c => .new (f i) r c
   | .ge i n r c => .ge (f i) n r c
   | .choose i c => .choose (f i) c
@@ -876,7 +887,7 @@ def actionDeps (K : KB) (g : CG) (ls : Labels) : Act → Dependencies
   | .add i _ (.transB j r _ s d) => (labelOf ls j (.all s d) ++ edgeLabel ls i r j).eraseDups
   | .new i r c => labelOf ls i (.ex r c)
   | .ge i n r c => labelOf ls i (.atLeast n r c)
-  | .br i c d => labelOf ls i (c ⊔ d)
+  | .br i c d | .brR i c d => labelOf ls i (c ⊔ d)
   | .choose i _ => getLabel ls (.node i)
   | .merge a b => (getLabel ls (.node a) ++ getLabel ls (.node b)).eraseDups
   | .nomMerge a b o => (labelOf ls a (.nom o) ++ labelOf ls b (.nom o)).eraseDups
@@ -1154,6 +1165,27 @@ def dataStep (K : KB) (g : CG) (v : View) (nbrs : Nat → Role → List Nat) (no
       ((nbrs i s).find? fun b => a != b && !(dataLits v.lab[b]!).isEmpty && !g.isNeq a b).map fun b =>
         .merge (min a b) (max a b))
 
+/-- The concept asks for a successor in every propositional alternative -/
+def Concept.generates : Concept → Bool
+  | .ex .. | .atLeast .. | .self _ => true
+  | .and a b => a.generates || b.generates
+  | .or a b => a.generates && b.generates
+  | _ => false
+
+/-- c follows from the label L by propositional rules alone -/
+def trueIn (L : List Concept) : Concept → Bool
+  | .or a b => trueIn L a || trueIn L b || L.contains (.or a b)
+  | .and a b => (trueIn L a && trueIn L b) || L.contains (.and a b)
+  | c => L.contains c
+
+/-- ¬c follows from the label L by propositional rules alone -/
+def falseIn (L : List Concept) : Concept → Bool
+  | .or a b => falseIn L a && falseIn L b
+  | .and a b => falseIn L a || falseIn L b
+  | .neg c => L.contains c
+  | .bot => true
+  | c => L.contains (nnf (∼c))
+
 /-- Tables computed once per knowledge base for the rule finder (v0.7): role closures, the
 transitive roles, and the absorbed TBox grouped by trigger. Only the rule finder uses them; `exec`
 still checks every step from the knowledge base itself. -/
@@ -1161,6 +1193,8 @@ structure FCtx where
   rt : List (Role × List Role × List Role)
   tall : List Role
   lz : List (Concept × List Concept)
+  /-- Try the side of a disjunction that needs no new successors first (v0.18) -/
+  easy : Bool := true
 
 def FCtx.make (K : KB) (T : TB) (c : Concept) : FCtx :=
   let R := K.rbox
@@ -1268,12 +1302,19 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
     (R.chains ++ X.tall.map fun t => ([t, t], t)).findSome? fun (rs, t) => nodes.findSome? fun i =>
       if !live i then none else (paths rs i).findSome? fun ys =>
         if (nbrs i t).contains (CG.pathEnd i ys) then none else some (Act.chain i rs t ys)
-  -- 4. ⊔
-  let ors := nodes.findSome? fun i =>
+  -- Try the side without new successors first
+  let split := fun i a b => if X.easy && a.generates && !b.generates then Act.brR i a b else Act.br i a b
+  -- 4. ⊔: first the disjunctions with a false side (v0.18), which leave no real choice
+  let ors := (nodes.findSome? fun i =>
     if !live i then none else
     let L := v.lab[i]!
     L.findSome? fun
-      | .or a b => if L.contains a || L.contains b then none else some (Act.br i a b)
+      | .or a b => if (falseIn L a || falseIn L b) && !(trueIn L a || trueIn L b) then some (split i a b) else none
+      | _ => none) <|> nodes.findSome? fun i =>
+    if !live i then none else
+    let L := v.lab[i]!
+    L.findSome? fun
+      | .or a b => if trueIn L a || trueIn L b then none else some (split i a b)
       | _ => none
   -- 5. ≤: first choose, then merge
   let les := nodes.findSome? fun i =>
@@ -1481,9 +1522,10 @@ def Graph.verdict? (K : KB) (c : Concept) (g : Graph) : Option (KVerdict K c) :=
     else none
   else none
 
-def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
+/-- One search; `retry` answers if the search ends with a graph that gives no model -/
+def isSatWith (K : KB) (c : Concept) (fuel : Nat) (easy : Bool) (retry : Unit → KVerdict K c) : KVerdict K c :=
   let T := K.absorb
-  let X := FCtx.make K T c
+  let X := { FCtx.make K T c with easy }
   match h : runJump K T (findAct K T X) fuel (CG.init K T c) with
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
     runJump_sound hI (KB.absorb_sound hI) (findAct K T X) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
@@ -1501,8 +1543,13 @@ def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
           else (fin (t.toGraphUnroll chains)).verdict? K c
         match third with
         | some v => v
-        | none => .unknown "the model built by the reasoner failed the check (a reasoner bug, cyclic definitions, or only infinite models exist)"
+        | none => retry ()
   | .unknown => .unknown "out of fuel, or the reasoner proposed an invalid step"
+
+/-- The two orders of the disjuncts can lead to different graphs, so the second is a second chance -/
+def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
+  isSatWith K c fuel true fun _ => isSatWith K c fuel false fun _ =>
+    .unknown "the model built by the reasoner failed the check (a reasoner bug, cyclic definitions, or only infinite models exist)"
 
 def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) : KSubVerdict K c d :=
   match isSatI K (c ⊓ ∼d) fuel with

@@ -5,6 +5,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.18.0] - 2026-12-21
+
+A better search order for disjunctions.
+
+### Added
+- The proof step `brR`, a split that tries the right side first.
+
+### Changed
+- A disjunction that already follows from the label is not split again, also if the true part is
+  nested. Disjunctions with a false side go first.
+- If one side asks for new successors and the other does not, the other is tried first.
+- If the finished graph gives no model, a second search uses the plain order.
+
+### Results
+- DL'98: `bike2` and `bike4` now finish and match the reference, so 25 of 31 are validated (was 23).
+  Six time out.
+- OWL 2 at 15 seconds per test: Approved 341 of 350 (was 332), none unknown, zero wrong. No test
+  lost its answer.
+- OWL 1 WebOnt: 157 of 281 (was 155). Two more misc inputs have checked models. Stage 1 is unchanged.
+- Random tests: two of 24,000 cases changed, both from unknown to a checked model.
+
 ## [0.17.0] - 2026-12-21
 
 Dates, XML literals and the rest of the OWL 2 test syntax.
