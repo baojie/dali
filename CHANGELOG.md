@@ -5,6 +5,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.23.0] - 2026-12-21
+
+Disjunctions of recent conflicts go first.
+
+### Changed
+- After a conflict, the search remembers the disjunctions in its refutation and splits them before
+  the others.
+- After the first such conflict, ∃r.{o} is applied before open disjunctions. It leads to a node that
+  exists already.
+- The OWL front end drops trivial parts of axioms, such as ≥0 r and C ⊓ ⊤.
+
+### Results
+- `WebOnt-description-logic-501` takes 0.2 seconds instead of 4.2, 502 0.2 instead of 6.5, and 504 0.1
+  instead of 1.0. All passed OWL 2 tests together take 18 seconds instead of 34.
+- No suite outcome changed. The demo and the random-test counts are the same as in v0.22. Wine,
+  Galen and `WebOnt-description-logic-661` still time out.
+
 ## [0.22.0] - 2026-12-21
 
 Faster search steps. The answers do not change.

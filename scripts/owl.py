@@ -443,6 +443,22 @@ class Mapping:
         return out
 
 
+def simplify(c):
+    """Drop trivial parts of a concept, such as ≥0 r and ⊤ in a conjunction."""
+    if c[0] in ("and", "or"):
+        x, y = simplify(c[1]), simplify(c[2])
+        unit, zero = (TOP, BOT) if c[0] == "and" else (BOT, TOP)
+        if zero in (x, y):
+            return zero
+        return y if x == unit or x == y else x if y == unit else [c[0], x, y]
+    if c[0] == "min" and c[1] == 0:
+        return TOP
+    if c[0] in ("neg", "ex", "all"):
+        c = c[:-1] + [simplify(c[-1])]
+        return BOT if c == ["neg", TOP] else TOP if c in (["neg", BOT], ["all", c[1], TOP]) else c
+    return c[:3] + [simplify(c[3])] if c[0] in ("min", "max") and len(c) == 4 else c
+
+
 def unique(axioms):
     """The axioms without repetitions, in their order."""
     return list({json.dumps(x): x for x in axioms}.values())
@@ -464,6 +480,7 @@ def problem(premises, conclusions=None, owl2=False):
         axioms.append(["inv", r, "inverse " + r])
     axioms += builtins(axioms + goals)
     # Imports can repeat an axiom many times
-    axioms = unique(axioms)
+    axioms = [["sub", simplify(x[1]), simplify(x[2])] if x[0] == "sub" else x for x in axioms]
+    axioms = unique(x for x in axioms if x[0] != "sub" or (x[2] != TOP and x[1] != BOT))
     axioms, goals = datatypes.separate(axioms, goals, used_data(kb.data, axioms + goals))
     return {"premises": axioms, "conclusions": None if conclusions is None else goals}

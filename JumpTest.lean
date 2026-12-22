@@ -51,8 +51,8 @@ private def views : IO Unit := do
     let P := K.prep
     for c in [a, b, .and a o, .and b (.all "t" (.neg a)), .and a (.all "r" .bot), .and o (.all "t" (.neg b))] do
       let g := CG.init K P.T c
-      let plain := searchJumpWith {} K P.T (findStep K P.T (P.X.withRoles K.rbox c)) 1500 {} g [] []
-      let test := searchJumpWith {} K P.T (compared K P.T (P.X.withRoles K.rbox c)) 1500 ({}, true) g [] []
+      let plain := searchJumpWith {} K P.T (findStep K P.T (P.X.withRoles K.rbox c)) (fun s _ _ => s) 1500 {} g [] []
+      let test := searchJumpWith {} K P.T (compared K P.T (P.X.withRoles K.rbox c)) (fun s _ _ => s) 1500 ({}, true) g [] []
       require (match plain, test with
         | .unsat .., .unsat .. | .sat _, .sat _ | .unknown, .unknown => true
         | _, _ => false) s!"the updated view differs for {c}"
@@ -67,7 +67,7 @@ def main : IO Unit := do
     require (p.check kb tb graph) "rebuilt refutation did not check"
   | _ => throw (IO.userError "independent contradiction was missed")
   for options in [{ semantic := true : SearchOptions }, { cache := true : SearchOptions }] do
-    match searchJumpWith options kb tb (plain pick) 20 () graph [] [] with
+    match searchJumpWith options kb tb (plain pick) (fun s _ _ => s) 20 () graph [] [] with
     | .unsat p _ => require (p.check kb tb graph) "experimental refutation failed replay"
     | _ => throw (IO.userError "experimental search missed contradiction")
   let cacheGraph := { graph with neq := [(0, 0)] }
@@ -76,7 +76,7 @@ def main : IO Unit := do
     else if g.has 0 (.neg a) then .done else .choose 0 a
   -- Deliberately conservative metadata forces the cache path instead of a direct jump.
   let cacheLabels : Labels := [(.neq 0 0, [20])]
-  match searchJumpWith { cache := true } kb tb (plain cachePick) 20 () cacheGraph cacheLabels [] with
+  match searchJumpWith { cache := true } kb tb (plain cachePick) (fun s _ _ => s) 20 () cacheGraph cacheLabels [] with
   | .unsat p _ => require (p.check kb tb cacheGraph) "cached refutation did not check"
   | _ => throw (IO.userError "closed refutation was not reused on the right")
   require (match searchJump kb tb cachePick 20 cacheGraph cacheLabels [] with
@@ -91,8 +91,14 @@ def main : IO Unit := do
   require (!incomplete.check kb tb graph) "checker accepted one child for a split"
   require (match runJump kb tb (plain fun _ => .clash 0 a) () 20 graph with
     | .unknown => true | _ => false) "invalid action did not yield unknown"
+  -- Only the splits of a refutation are remembered, up to the limits (v0.23)
+  let two := Refutation.split (.br 0 a c) (.step (.add 0 a (.andL c)) 1 (.close (.clash 0 a)))
+    (.split (.brR 1 c a) (.close (.clash 0 a)) (.close (.clash 0 a)))
+  require (Refutation.splits 100 16 [two] [] == [(1, .or c a), (0, .or a c)]) "conflict disjunctions"
+  require ((Refutation.splits 100 1 [two] []).length == 1 && (Refutation.splits 1 16 [two] []).length ≤ 1)
+    "limits of the walk over a refutation"
   -- Late rebuilding keeps the skipped split until the root (v0.22)
-  match searchJumpWith { late := true } kb tb (plain pick) 20 () graph [] [] with
+  match searchJumpWith { late := true } kb tb (plain pick) (fun s _ _ => s) 20 () graph [] [] with
   | .unsat p _ => match p.rebuild kb tb graph with
     | some p => require (p.check kb tb graph) "late rebuilding gave an invalid proof"
     | none => throw (IO.userError "late rebuilding failed")

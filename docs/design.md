@@ -1184,3 +1184,19 @@ was made in, so one rebuild at the root does the same. The rebuilt proof is chec
 What is left in wine is the search itself: a conflict jumps back over hundreds of branches that
 have nothing to do with it, and they are all tried again. The next version should first
 split where the last conflict was.
+
+## Conflicts first (v0.23.0)
+
+Backjumping skips branches that do not matter for a conflict, but the search then tried the same
+unrelated disjunctions again before it came back to the ones that do. In a refutation only the
+splits that matter are left. `Refutation.splits` collects a few of them and `FState.note` puts them at
+the head of a list that the finder asks first, after disjunctions with a false side.
+
+In wine nearly all conflicts came from ∃madeFromGrape.{o} at a node with a ∀ that excludes o. The
+existential was applied last, after 1,000 disjunctions, although its successor is an existing node.
+Now it goes before the open disjunctions. This starts only after a conflict: in SWEET, where
+most goals need no search, applying all of them first made the whole test seven times slower.
+
+The average jump in wine fell from 800 branches to 160, but the search still does not end within a
+minute. Its conflicts repeat with other choices in between, which calls for learning: keeping the
+reason of a conflict as a new axiom for the nominal, checked like any other step.

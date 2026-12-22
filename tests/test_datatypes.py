@@ -1,4 +1,5 @@
 import json
+import owl
 import subprocess
 import sys
 import unittest
@@ -134,6 +135,17 @@ class Reasoning(unittest.TestCase):
             ("true", "SubDataPropertyOf(:p :q)", "SubDataPropertyOf(:p :q)"),
             ("false", "SubDataPropertyOf(:p :q)", "SubDataPropertyOf(:q :p)"),
         ])
+
+    def test_trivial_parts_are_dropped(self):
+        a, top, bot = ["atom", "A"], ["top"], ["bot"]
+        for c, expected in [
+            (["and", ["min", 0, "r"], a], a), (["or", bot, a], a), (["or", a, top], top),
+            (["and", a, bot], bot), (["neg", ["min", 0, "r", a]], bot), (["neg", bot], top),
+            (["all", "r", ["or", top, a]], top), (["ex", "r", ["and", top, a]], ["ex", "r", a]),
+            (["max", 0, "r", ["and", a, top]], ["max", 0, "r", a]), (["max", 0, "r"], ["max", 0, "r"]),
+            (["ex", "r", bot], ["ex", "r", bot]), (["nom", "a"], ["nom", "a"]),
+        ]:
+            self.assertEqual(owl.simplify(c), expected)
 
     def test_definitions_with_data(self):
         self.check([

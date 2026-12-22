@@ -954,12 +954,26 @@ structure SearchOptions where
   the caller must rebuild it at the root. Rebuilding at every skipped branch is quadratic -/
   late : Bool := false
 
+/-- The disjunctions (node, C ⊔ D) split in a refutation, at most `k` of them, from a walk over at
+most `n` steps (v0.23). After jumps these are the ones that matter for the conflict -/
+def Refutation.splits : Nat → Nat → List Refutation → List (Nat × Concept) → List (Nat × Concept)
+  | 0, _, _, acc => acc
+  | _, _, [], acc => acc
+  | n+1, k, p :: ps, acc =>
+    if acc.length ≥ k then acc else match p with
+    | .close _ => splits n k ps acc
+    | .step _ _ p => splits n k (p :: ps) acc
+    | .split a p q => splits n k (p :: q :: ps) <| match a with
+      | .br i c d | .brR i c d => (i, .or c d) :: acc
+      | _ => acc
+
 /-- Dependency-directed search. A jump is only a proposal: rebuilding must succeed, and
 `runJump` independently checks the complete resulting tree before reporting unsatisfiability.
 Branch identifiers decrease with fuel, so no ancestor shares an identifier with a descendant.
 Semantic branching uses a checked choose/split tree. The optional cache replays only a closed
 left-branch refutation on the right; open graphs and unknowns are never cached. -/
-def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find : σ → CG → Act × σ) :
+def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find : σ → CG → Act × σ)
+    (note : σ → CG → Refutation → σ := fun s _ _ => s) :
     Nat → σ → CG → Labels → Dependencies → JumpResult
   | 0, _, _, _, _ => .unknown
   | n+1, st, g, ls, active =>
@@ -967,14 +981,14 @@ def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find
     let ds := actionDeps K g ls a
     match exec K T g a with
     | .clash => .unsat (.close a) ds
-    | .one g' => match searchJumpWith options K T find n st g' (extendLabels ls g g' ds a) active with
+    | .one g' => match searchJumpWith options K T find note n st g' (extendLabels ls g g' ds a) active with
       | .unsat p deps => .unsat (.step a g.size p) deps
       | r => r
     | .two g1 g2 =>
       let branch := n+1
       let next := branch :: active
       let labels := (branch :: ds).eraseDups
-      match searchJumpWith options K T find n st g1 (extendLabels ls g g1 labels a) next with
+      match searchJumpWith options K T find note n st g1 (extendLabels ls g g1 labels a) next with
       | .unsat p dp =>
         let jump := if dp.contains branch then none else if options.late then some p else p.rebuild K T g
         match jump with
@@ -986,7 +1000,7 @@ def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find
           let cached := if options.cache then p.rebuild K T right else none
           let result := match cached with
             | some q => JumpResult.unsat q next
-            | none => searchJumpWith options K T find n st right (extendLabels ls g right labels a) next
+            | none => searchJumpWith options K T find note n (note st g p) right (extendLabels ls g right labels a) next
           match result with
           | .unsat q dq =>
             let jump := if dq.contains branch then none else if options.late then some q else q.rebuild K T g
@@ -1004,16 +1018,16 @@ def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find
     | .bad => .unknown
 
 def searchJump (K : KB) (T : TB) (find : CG → Act) (n : Nat) (g : CG) :=
-  searchJumpWith {} K T (fun (_ : Unit) g => (find g, ())) n () g
+  searchJumpWith {} K T (fun (_ : Unit) g => (find g, ())) (fun s _ _ => s) n () g
 
 /-- Verified boundary around the untrusted dependency-directed search. -/
 def runJump {σ : Type} (K : KB) (T : TB) (find : σ → CG → Act × σ) (st : σ) (fuel : Nat) (g : CG)
-    (late : Bool := false) : GRes :=
-  let eager := fun (_ : Unit) => match searchJumpWith {} K T find fuel st g [] [] with
+    (late : Bool := false) (note : σ → CG → Refutation → σ := fun s _ _ => s) : GRes :=
+  let eager := fun (_ : Unit) => match searchJumpWith {} K T find (fun s _ _ => s) fuel st g [] [] with
     | .unsat p _ => if p.check K T g then .unsat else .unknown
     | .sat g' => .sat g'
     | .unknown => .unknown
-  if late then match searchJumpWith { late } K T find fuel st g [] [] with
+  if late then match searchJumpWith { late } K T find note fuel st g [] [] with
     | .unsat p _ => match p.rebuild K T g with
       -- If the proof cannot be rebuilt, a jump went too far
       | some p => if p.check K T g then .unsat else eager ()
@@ -1023,9 +1037,10 @@ def runJump {σ : Type} (K : KB) (T : TB) (find : σ → CG → Act × σ) (st :
   else eager ()
 
 theorem runJump_sound {σ : Type} {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
-    (find : σ → CG → Act × σ) (st : σ) (n : Nat) (g : CG) (late : Bool) :
-    runJump K T find st n g late = .unsat → ¬ g.Inv I := by
-  have eager : (match searchJumpWith {} K T find n st g [] [] with
+    (find : σ → CG → Act × σ) (st : σ) (n : Nat) (g : CG) (late : Bool)
+    (note : σ → CG → Refutation → σ) :
+    runJump K T find st n g late note = .unsat → ¬ g.Inv I := by
+  have eager : (match searchJumpWith {} K T find (fun s _ _ => s) n st g [] [] with
       | .unsat p _ => if p.check K T g then GRes.unsat else .unknown
       | .sat g' => .sat g'
       | .unknown => .unknown) = .unsat → ¬ g.Inv I := by
@@ -1325,6 +1340,9 @@ structure FState where
   det : Array Bool := #[]
   split : Array Bool := #[]
   unit : Array Bool := #[]
+  link : Array Bool := #[]
+  /-- Disjunctions of recent conflicts, newest first (v0.23) -/
+  hot : List (Nat × Concept) := []
   deriving Inhabited
 
 /-- The nodes touched by the last action; `none` if it may have changed the whole graph -/
@@ -1357,9 +1375,9 @@ def FState.refresh (s : FState) (g : CG) (chains : Bool) : FState :=
   | none =>
     let no := Array.replicate g.size false
     let v := g.view chains
-    { size := g.size, view := v, facts := nf, edges := ne, pw := g.hasAtMost
+    { hot := s.hot, size := g.size, view := v, facts := nf, edges := ne, pw := g.hasAtMost
       hasData := g.facts.any isData, twice := g.nomTwice v
-      clash := no, data := no, det := no, split := no, unit := no }
+      clash := no, data := no, det := no, split := no, unit := no, link := no }
   | some l =>
     let fs := g.facts.take (nf - s.facts)
     let es := g.edges.take (ne - s.edges)
@@ -1385,12 +1403,13 @@ def FState.refresh (s : FState) (g : CG) (chains : Bool) : FState :=
     let grow := fun (q : Array Bool) => q ++ Array.replicate (g.size - q.size) false
     let reset := fun (q : Array Bool) (l : List Nat) => l.foldl (fun q i => q.setIfInBounds i false) q
     let near := dirty.flatMap fun i => i :: adj[i]!.map (·.2.2)
-    { size := g.size, view := v, facts := nf, edges := ne, pw
+    { hot := s.hot, size := g.size, view := v, facts := nf, edges := ne, pw
       hasData := s.hasData || fs.any isData
       twice := if s.twice || !moved.isEmpty || fs.any (·.2.isNom) then g.nomTwice v else false
       clash := reset (grow s.clash) near, data := reset (grow s.data) dirty
       det := reset (grow s.det) near, split := reset (grow s.split) dirty
-      unit := reset (grow s.unit) dirty }
+      unit := reset (grow s.unit) dirty
+      link := reset (grow s.link) near }
 
 /-- The first result of f on an unmarked live node; nodes without a result are marked -/
 def scan (memo : Bool) (live : Nat → Bool) (nodes : List Nat) (q : Array Bool) (f : Nat → Option Act) : Option Act × Array Bool :=
@@ -1403,6 +1422,11 @@ where
       match f i with
       | some a => (some a, q)
       | none => go l (q.setIfInBounds i true)
+
+/-- Remember the disjunctions of a conflict, to split them first from now on -/
+def FState.note (s : FState) (g : CG) (p : Refutation) : FState :=
+  let new := (Refutation.splits 4000 16 [p] []).filter (·.1 < g.size)
+  if new.isEmpty then s else { s with hot := (new ++ s.hot).eraseDups.take 48 }
 
 def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState :=
   let chains := !K.rbox.chains.isEmpty
@@ -1523,6 +1547,23 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
       | _ => none
   let s := { s with unit := q }
   if let some a := ors then done a s else
+  -- Then the disjunctions of recent conflicts
+  let ors := s.hot.findSome? fun (i, c) =>
+    if !live i || s.split[i]! then none else
+    let L := v.lab[i]!
+    match c with
+    | .or a b => if L.contains c && !(trueIn L a || trueIn L b) then some (split i a b) else none
+    | _ => none
+  if let some a := ors then done a s else
+  -- ∃r.{o} leads to the node of o, which exists already (v0.23). It makes no choice and the graph
+  -- does not grow, so it comes before the open disjunctions.
+  -- Only after a conflict: many questions need none of these steps
+  let (link, q) := if !X.memo || s.hot.isEmpty then (none, s.link) else scan true isLive nodes (q := s.link) fun i =>
+    v.lab[i]!.findSome? fun
+      | .ex r (.nom o) => if (nbrs i r).any (v.lab[·]!.contains (.nom o)) then none else some (Act.new i r (.nom o))
+      | _ => none
+  let s := { s with link := q }
+  if let some a := link then done a s else
   let (ors, q) := scan X.memo live nodes (q := s.split) fun i =>
     let L := v.lab[i]!
     L.findSome? fun
@@ -1755,9 +1796,9 @@ def KB.prep (K : KB) (memo : Bool := true) : Prep K :=
 def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool) (retry : Unit → KVerdict K c) : KVerdict K c :=
   let T := P.T
   let X := { P.X.withRoles K.rbox c with easy, memo }
-  match h : runJump K T (findStep K T X) {} fuel (CG.init K T c) memo with
+  match h : runJump K T (findStep K T X) {} fuel (CG.init K T c) memo FState.note with
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
-    runJump_sound hI (P.sound hI) (findStep K T X) {} _ _ _ h (CG.init_inv hI (P.sound hI) hc)
+    runJump_sound hI (P.sound hI) (findStep K T X) {} _ _ _ _ h (CG.init_inv hI (P.sound hI) hc)
   | .sat t =>
     let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
