@@ -3,6 +3,9 @@ open Dali
 
 /-! Adversarial checks of the certificate boundary and a nonchronological jump. -/
 
+/-- A finder without memory -/
+private def plain (find : CG → Act) : Unit → CG → Act × Unit := fun _ g => (find g, ())
+
 private def a : Concept := .atom "A"
 private def b : Concept := .atom "B"
 private def c : Concept := .atom "C"
@@ -35,7 +38,7 @@ def main : IO Unit := do
     require (p.check kb tb graph) "rebuilt refutation did not check"
   | _ => throw (IO.userError "independent contradiction was missed")
   for options in [{ semantic := true : SearchOptions }, { cache := true : SearchOptions }] do
-    match searchJumpWith options kb tb pick 20 graph [] [] with
+    match searchJumpWith options kb tb (plain pick) 20 () graph [] [] with
     | .unsat p _ => require (p.check kb tb graph) "experimental refutation failed replay"
     | _ => throw (IO.userError "experimental search missed contradiction")
   let cacheGraph := { graph with neq := [(0, 0)] }
@@ -44,7 +47,7 @@ def main : IO Unit := do
     else if g.has 0 (.neg a) then .done else .choose 0 a
   -- Deliberately conservative metadata forces the cache path instead of a direct jump.
   let cacheLabels : Labels := [(.neq 0 0, [20])]
-  match searchJumpWith { cache := true } kb tb cachePick 20 cacheGraph cacheLabels [] with
+  match searchJumpWith { cache := true } kb tb (plain cachePick) 20 () cacheGraph cacheLabels [] with
   | .unsat p _ => require (p.check kb tb cacheGraph) "cached refutation did not check"
   | _ => throw (IO.userError "closed refutation was not reused on the right")
   require (match searchJump kb tb cachePick 20 cacheGraph cacheLabels [] with
@@ -57,9 +60,9 @@ def main : IO Unit := do
   require (!forged.check kb tb graph) "checker accepted unrefuted alternatives"
   let incomplete := Refutation.step (.br 0 a b) 1 (.close (.clash 0 c))
   require (!incomplete.check kb tb graph) "checker accepted one child for a split"
-  require (match runJump kb tb (fun _ => .clash 0 a) 20 graph with
+  require (match runJump kb tb (plain fun _ => .clash 0 a) () 20 graph with
     | .unknown => true | _ => false) "invalid action did not yield unknown"
-  require (match runJump kb tb pick 0 graph with | .unknown => true | _ => false)
+  require (match runJump kb tb (plain pick) () 0 graph with | .unknown => true | _ => false)
     "zero fuel did not yield unknown"
   -- The right-first split needs its disjunction, and takes the right side first (v0.18)
   let orGraph : CG := { facts := [(0, .or a c)], edges := [], size := 1 }

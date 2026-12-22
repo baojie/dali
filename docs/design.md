@@ -1098,3 +1098,25 @@ folded into a model. In that case `isSatI` searches once more in the plain order
 random case went from an answer to unknown; two went from unknown to a checked model.
 
 `WebOnt-description-logic-631` went from 14 seconds to 0.03, and 634 from a timeout to 0.03.
+
+## A finder with memory (v0.19.0)
+
+Sampling `bike5` showed two thirds of the time in comparing concepts: at every step the finder
+scanned the labels of all nodes again, though a step usually touches one node.
+
+`FState` marks, for four scans (clashes, data clashes, non-branching rules, disjunctions), the
+nodes where the scan found nothing. After an action the marks are removed from the nodes it
+touched, from nodes that blocking added or removed, and for the first and third scan also from
+their neighbors. Merges and unknown actions remove all marks. Scans go through the nodes in the
+same order as before and skip only marked ones, so the finder returns the same action. The equal
+random counts, and equal numbers of tests on the DL'98 ontologies that finished before, confirm this.
+
+A wrong mark could only make the search miss a rule, which ends in a model that fails its check
+or a longer search. The proofs do not depend on it: refutations are checked by `Refutation.check`
+and models by `Graph.check`, as before.
+
+The kernel reduces array updates slowly, and the example theorems in `Dali/ABox.lean` and `Dali/Kin.lean` did not finish. They use `memo := false`.
+
+After this change no single function dominates. `embassi-3`, Galen, wine and the remaining OWL 2 timeouts need
+other work: views updated step by step, faster `neq` lookups for large cardinalities, and better
+handling of large enumerations.

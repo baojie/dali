@@ -27,22 +27,22 @@ def K : KB where
 
 /-- If one has a child whose parents are all noble, one is noble (∀ propagates to the parent node) -/
 theorem child_parents_noble : K.Sub (.ex hasChild (.all hasParent noble)) noble :=
-  (isSubI K _ _).sound (by decide)
+  (isSubI K _ _ (memo := false)).sound (by decide)
 
 /-- If one has a grandchild whose ancestors are all noble, one is noble (inverse role + role hierarchy
 + transitivity: ∀⁺ propagates two levels up) -/
 theorem grandchild_ancestors_noble :
     K.Sub (.ex hasChild (.ex hasChild (.all hasAncestor noble))) noble :=
-  (isSubI K _ _).sound (by decide)
+  (isSubI K _ _ (memo := false)).sound (by decide)
 
 /-- A child's child is a descendant: hasChild(x, y) → hasParent(y, x) → hasAncestor(y, x) →
 hasDescendant(x, y), then transitivity -/
 theorem grandchild_descendant : K.Sub (.ex hasChild (.ex hasChild person)) (.ex hasDescendant person) :=
-  (isSubI K _ _).sound (by decide)
+  (isSubI K _ _ (memo := false)).sound (by decide)
 
 /-- "Anyone with a noble child is noble" does not hold: counter-model checked -/
 theorem not_child_noble : ¬ K.Sub (.ex hasChild noble) noble :=
-  (isSubI K _ _).refute (by decide)
+  (isSubI K _ _ (memo := false)).refute (by decide)
 
 /-- The v0.2 reasoner ignores inverse roles and cannot prove the same question (the model check fails,
 so all it can say is unknown) -/
@@ -63,28 +63,28 @@ def KQ : KB where
 
 /-- A person cannot have three distinct parents -/
 theorem no_three_parents : KQ.Sub (person ⊓ .atLeast 3 hasParent .top) .bot :=
-  (isSubI KQ _ _).sound (by decide +kernel)
+  (isSubI KQ _ _ (memo := false)).sound (by decide +kernel)
 
 /-- With a male parent and a female parent, one has at least two parents (Male and Female are
 disjoint, so the two parents cannot be the same) -/
 theorem father_mother_two : KQ.Sub (.ex hasParent male ⊓ .ex hasParent female) (.atLeast 2 hasParent .top) :=
-  (isSubI KQ _ _).sound (by decide +kernel)
+  (isSubI KQ _ _ (memo := false)).sound (by decide +kernel)
 
 /-- With only one child, a male child and a noble child, that child is a male noble (the ≤ rule merges
 the two children) -/
 theorem only_child_merge :
     KQ.Sub (.atMost 1 hasChild .top ⊓ .ex hasChild male ⊓ .ex hasChild noble) (.ex hasChild (male ⊓ noble)) :=
-  (isSubI KQ _ _).sound (by decide +kernel)
+  (isSubI KQ _ _ (memo := false)).sound (by decide +kernel)
 
 /-- Only child: if a parent has only one child and that child is noble, nobody who is not noble can
 be that parent's child (inverse role + number restriction) -/
 theorem only_child_inverse :
     KQ.Sub (∼noble ⊓ .ex hasParent (.atMost 1 hasChild .top ⊓ .ex hasChild noble)) .bot :=
-  (isSubI KQ _ _).sound (by decide +kernel)
+  (isSubI KQ _ _ (memo := false)).sound (by decide +kernel)
 
 /-- "Two children means two daughters" does not hold: counter-model checked -/
 theorem not_two_daughters : ¬ KQ.Sub (.atLeast 2 hasChild person) (.atLeast 2 hasChild female) :=
-  (isSubI KQ _ _).refute (by decide +kernel)
+  (isSubI KQ _ _ (memo := false)).refute (by decide +kernel)
 
 def questionsQ : List (String × Concept × Concept) := [
   ("Is it impossible for a person to have three distinct parents? (asks whether this is unsatisfiable)",

@@ -5,6 +5,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.19.0] - 2026-12-21
+
+The rule finder remembers which nodes have nothing to do.
+
+### Changed
+- `searchJumpWith` and `runJump` pass a state from step to step. `runJump_sound` holds for every
+  finder and every state.
+- `findStep` skips nodes where the last scan found nothing, until the node, its edges or a
+  neighbor changes. It finds the same actions as before.
+- `isSatI` and `isSubI` take `memo := false` for proofs that run the reasoner in the kernel, where
+  the bookkeeping is slow. The example theorems use it.
+
+### Results
+- DL'98: `bike5` to `bike9` now finish and match the reference, so 30 of 31 are validated (was 25).
+  The target was 28. `embassi-3` times out. `bike4` takes 33 seconds instead of 238.
+- Pellet's SWEET modularity test passes: 1,619 goals.
+- All other suite outcomes, the demo and the 24,000 random-test counts are the same as in v0.18.
+
 ## [0.18.0] - 2026-12-21
 
 A better search order for disjunctions.

@@ -956,22 +956,22 @@ structure SearchOptions where
 Branch identifiers decrease with fuel, so no ancestor shares an identifier with a descendant.
 Semantic branching uses a checked choose/split tree. The optional cache replays only a closed
 left-branch refutation on the right; open graphs and unknowns are never cached. -/
-def searchJumpWith (options : SearchOptions) (K : KB) (T : TB) (find : CG → Act) :
-    Nat → CG → Labels → Dependencies → JumpResult
-  | 0, _, _, _ => .unknown
-  | n+1, g, ls, active =>
-    let a := find g
+def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find : σ → CG → Act × σ) :
+    Nat → σ → CG → Labels → Dependencies → JumpResult
+  | 0, _, _, _, _ => .unknown
+  | n+1, st, g, ls, active =>
+    let (a, st) := find st g
     let ds := actionDeps K g ls a
     match exec K T g a with
     | .clash => .unsat (.close a) ds
-    | .one g' => match searchJumpWith options K T find n g' (extendLabels ls g g' ds a) active with
+    | .one g' => match searchJumpWith options K T find n st g' (extendLabels ls g g' ds a) active with
       | .unsat p deps => .unsat (.step a g.size p) deps
       | r => r
     | .two g1 g2 =>
       let branch := n+1
       let next := branch :: active
       let labels := (branch :: ds).eraseDups
-      match searchJumpWith options K T find n g1 (extendLabels ls g g1 labels a) next with
+      match searchJumpWith options K T find n st g1 (extendLabels ls g g1 labels a) next with
       | .unsat p dp =>
         let jump := if dp.contains branch then none else p.rebuild K T g
         match jump with
@@ -983,7 +983,7 @@ def searchJumpWith (options : SearchOptions) (K : KB) (T : TB) (find : CG → Ac
           let cached := if options.cache then p.rebuild K T right else none
           let result := match cached with
             | some q => JumpResult.unsat q next
-            | none => searchJumpWith options K T find n right (extendLabels ls g right labels a) next
+            | none => searchJumpWith options K T find n st right (extendLabels ls g right labels a) next
           match result with
           | .unsat q dq =>
             let jump := if dq.contains branch then none else q.rebuild K T g
@@ -1000,19 +1000,21 @@ def searchJumpWith (options : SearchOptions) (K : KB) (T : TB) (find : CG → Ac
     | .done => .sat g
     | .bad => .unknown
 
-def searchJump := searchJumpWith {}
+def searchJump (K : KB) (T : TB) (find : CG → Act) (n : Nat) (g : CG) :=
+  searchJumpWith {} K T (fun (_ : Unit) g => (find g, ())) n () g
 
 /-- Verified boundary around the untrusted dependency-directed search. -/
-def runJump (K : KB) (T : TB) (find : CG → Act) (fuel : Nat) (g : CG) : GRes :=
-  match searchJump K T find fuel g [] [] with
+def runJump {σ : Type} (K : KB) (T : TB) (find : σ → CG → Act × σ) (st : σ) (fuel : Nat) (g : CG) : GRes :=
+  match searchJumpWith {} K T find fuel st g [] [] with
   | .unsat p _ => if p.check K T g then .unsat else .unknown
   | .sat g' => .sat g'
   | .unknown => .unknown
 
-theorem runJump_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
-    (find : CG → Act) (n : Nat) (g : CG) : runJump K T find n g = .unsat → ¬ g.Inv I := by
+theorem runJump_sound {σ : Type} {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
+    (find : σ → CG → Act × σ) (st : σ) (n : Nat) (g : CG) :
+    runJump K T find st n g = .unsat → ¬ g.Inv I := by
   unfold runJump
-  cases searchJump K T find n g [] [] with
+  cases searchJumpWith {} K T find n st g [] [] with
   | unsat p ds =>
     dsimp only
     split
@@ -1195,6 +1197,9 @@ structure FCtx where
   lz : List (Concept × List Concept)
   /-- Try the side of a disjunction that needs no new successors first (v0.18) -/
   easy : Bool := true
+  /-- Remember scans without a result (v0.19). Proofs that run the reasoner in the kernel turn this off:
+  the kernel reduces the bookkeeping slowly. The actions are the same. -/
+  memo : Bool := true
 
 def FCtx.make (K : KB) (T : TB) (c : Concept) : FCtx :=
   let R := K.rbox
@@ -1206,8 +1211,60 @@ def FCtx.make (K : KB) (T : TB) (c : Concept) : FCtx :=
     tall := transAll R
     lz := (T.trig.map (·.1)).eraseDups.map fun t => (t, T.lazy t) }
 
-def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
+/-- What the finder remembers between steps (v0.19). `clash`, `data`, `det` and `split` mark nodes
+where that scan found nothing. An entry stays valid until the node, its edges or a neighbor
+changes, so skipping marked nodes never changes the action found. -/
+structure FState where
+  last : Act := .done
+  size : Nat := 0
+  st : Array BSt := #[]
+  clash : Array Bool := #[]
+  data : Array Bool := #[]
+  det : Array Bool := #[]
+  split : Array Bool := #[]
+  deriving Inhabited
+
+/-- The nodes touched by the last action; `none` if it may have changed the whole graph -/
+def FState.touched (s : FState) (size : Nat) : Option (List Nat) :=
+  let new := (List.range (size - s.size)).map (s.size + ·)
+  match s.last with
+  | .add i _ _ | .br i _ _ | .brR i _ _ | .choose i _ => some [i]
+  | .selfEdge i _ | .new i _ _ | .ge i _ _ _ => some (i :: new)
+  | .chain i _ _ ys => some [i, CG.pathEnd i ys]
+  | _ => none
+
+/-- Forget the entries that the last action may have invalidated -/
+def FState.refresh (s : FState) (g : CG) (v : View) : FState :=
+  match s.touched g.size with
+  | none =>
+    let no := Array.replicate g.size false
+    { size := g.size, st := v.st, clash := no, data := no, det := no, split := no }
+  | some l =>
+    -- A node can also appear or disappear for the rules because blocking changed
+    let moved := (List.range g.size).filter fun i => (s.st[i]?.getD .gone == .gone) != (v.st[i]! == .gone)
+    let dirty := l ++ moved
+    let grow := fun (q : Array Bool) => q ++ Array.replicate (g.size - q.size) false
+    let reset := fun (q : Array Bool) (l : List Nat) => l.foldl (fun q i => q.setIfInBounds i false) q
+    let near := dirty.flatMap fun i => i :: v.adj[i]!.map (·.2.2)
+    { size := g.size, st := v.st, clash := reset (grow s.clash) near, data := reset (grow s.data) dirty
+      det := reset (grow s.det) near, split := reset (grow s.split) dirty }
+
+/-- The first result of f on an unmarked live node; nodes without a result are marked -/
+def scan (memo : Bool) (live : Nat → Bool) (nodes : List Nat) (q : Array Bool) (f : Nat → Option Act) : Option Act × Array Bool :=
+  if !memo then (nodes.findSome? fun i => if live i then f i else none, q) else go nodes q
+where
+  go : List Nat → Array Bool → Option Act × Array Bool
+    | [], q => (none, q)
+    | i :: l, q =>
+      if q[i]! || !live i then go l q else
+      match f i with
+      | some a => (some a, q)
+      | none => go l (q.setIfInBounds i true)
+
+def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState :=
   let v := g.view !K.rbox.chains.isEmpty
+  let s := if X.memo then s.refresh g v else s
+  let done := fun (a : Act) (s : FState) => (a, { s with last := a })
   let R := K.rbox
   let upF (_ : RBox) (r : Role) : List Role := match X.rt.lookup r with
     | some p => p.1
@@ -1223,9 +1280,8 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
     (v.adj[i]!.filterMap fun (d, r', y) =>
       if live y && (if d then upF R r' else upB R r').contains r then some y else none).eraseDups
   -- 1. Clashes
-  let clash := (g.neq.findSome? fun p => if p.1 == p.2 then some (Act.clashNeq p.1) else none) <|>
-    nodes.findSome? fun i =>
-    if !live i then none else
+  if let some a := g.neq.findSome? fun p => if p.1 == p.2 then some (Act.clashNeq p.1) else none then done a s else
+  let (clash, q) := scan X.memo live nodes (q := s.clash) fun i =>
     let L := v.lab[i]!
     if L.contains .bot then some (Act.clashBot i)
     else L.findSome? fun
@@ -1236,15 +1292,19 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
         let s := greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)
         if n < s.length then some (Act.clashLe i n r c s) else none
       | _ => none
-  let clash := clash <|> if R.disj.isEmpty then none else nodes.findSome? fun i =>
+  let s := { s with clash := q }
+  if let some a := clash then done a s else
+  let clash := if R.disj.isEmpty then none else nodes.findSome? fun i =>
     if !live i then none else R.disj.findSome? fun (r, s) =>
       let ys := nbrs i s
       ((nbrs i r).find? ys.contains).map fun j => Act.clashDisj i j r s
   let hasData := g.facts.any fun | (_, .data _) => true | _ => false
-  let clash := clash <|> if !hasData then none else nodes.findSome? fun i =>
-    if !live i then none else
+  if let some a := clash then done a s else
+  let (clash, q) := if !hasData then (none, s.data) else scan X.memo live nodes (q := s.data) fun i =>
     let ds := dataLits v.lab[i]!
     if !ds.isEmpty && refute ds then some (Act.clashData i ds) else none
+  let s := { s with data := q }
+  if let some a := clash then done a s else
   -- 2. Merge nodes carrying the same nominal
   let noms := nodes.findSome? fun i =>
     if !live i then none else
@@ -1258,8 +1318,8 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
           fun j => Act.valMerge i j x
       | _ => none
   -- 3. Non-branching rules
-  let det := nodes.findSome? fun i =>
-    if !live i then none else
+  if let some a := noms then done a s else
+  let (det, q) := scan X.memo live nodes (q := s.det) fun i =>
     let L := v.lab[i]!
     let loc := L.findSome? fun
       | .and a b =>
@@ -1294,6 +1354,8 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
         if (if d then upF R r' else upB R r').contains s && !L.contains e
         then some (Act.add i e (.dom y s)) else none
     loc <|> alls <|> doms
+  let s := { s with det := q }
+  if let some a := det then done a s else
   -- 3. Role chains (v0.13): add the implied edges. Transitive roles count as chains t ∘ t ⊑ t
   -- here, because their implied edges can be part of a longer path.
   let paths : List Role → Nat → List (List Nat) := fun rs => rs.foldr (fun r next i =>
@@ -1302,20 +1364,24 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
     (R.chains ++ X.tall.map fun t => ([t, t], t)).findSome? fun (rs, t) => nodes.findSome? fun i =>
       if !live i then none else (paths rs i).findSome? fun ys =>
         if (nbrs i t).contains (CG.pathEnd i ys) then none else some (Act.chain i rs t ys)
+  if let some a := chs then done a s else
   -- Try the side without new successors first
   let split := fun i a b => if X.easy && a.generates && !b.generates then Act.brR i a b else Act.br i a b
   -- 4. ⊔: first the disjunctions with a false side (v0.18), which leave no real choice
   let ors := (nodes.findSome? fun i =>
-    if !live i then none else
+    if (X.memo && s.split[i]!) || !live i then none else
     let L := v.lab[i]!
     L.findSome? fun
       | .or a b => if (falseIn L a || falseIn L b) && !(trueIn L a || trueIn L b) then some (split i a b) else none
-      | _ => none) <|> nodes.findSome? fun i =>
-    if !live i then none else
+      | _ => none)
+  if let some a := ors then done a s else
+  let (ors, q) := scan X.memo live nodes (q := s.split) fun i =>
     let L := v.lab[i]!
     L.findSome? fun
       | .or a b => if trueIn L a || trueIn L b then none else some (split i a b)
       | _ => none
+  let s := { s with split := q }
+  if let some a := ors then done a s else
   -- 5. ≤: first choose, then merge
   let les := nodes.findSome? fun i =>
     if !live i then none else
@@ -1340,8 +1406,11 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
         if n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)).length then none
         else some (Act.ge i n r c)
       | _ => none
-  (clash <|> noms <|> det <|> chs <|> ors <|> nodes.findSome? (nnStep g v nbrs) <|>
-    (if hasData then dataStep K g v nbrs nodes else none) <|> les <|> exs).getD .done
+  done ((nodes.findSome? (nnStep g v nbrs) <|>
+    (if hasData then dataStep K g v nbrs nodes else none) <|> les <|> exs).getD .done) s
+
+/-- One step without memory -/
+def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act := (findStep K T { X with memo := false } {} g).1
 
 /-! ## Unraveling the finished graph into a model graph -/
 
@@ -1523,12 +1592,12 @@ def Graph.verdict? (K : KB) (c : Concept) (g : Graph) : Option (KVerdict K c) :=
   else none
 
 /-- One search; `retry` answers if the search ends with a graph that gives no model -/
-def isSatWith (K : KB) (c : Concept) (fuel : Nat) (easy : Bool) (retry : Unit → KVerdict K c) : KVerdict K c :=
+def isSatWith (K : KB) (c : Concept) (fuel : Nat) (memo easy : Bool) (retry : Unit → KVerdict K c) : KVerdict K c :=
   let T := K.absorb
-  let X := { FCtx.make K T c with easy }
-  match h : runJump K T (findAct K T X) fuel (CG.init K T c) with
+  let X := { FCtx.make K T c with easy, memo }
+  match h : runJump K T (findStep K T X) {} fuel (CG.init K T c) with
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
-    runJump_sound hI (KB.absorb_sound hI) (findAct K T X) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
+    runJump_sound hI (KB.absorb_sound hI) (findStep K T X) {} _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
   | .sat t =>
     let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
@@ -1547,12 +1616,12 @@ def isSatWith (K : KB) (c : Concept) (fuel : Nat) (easy : Bool) (retry : Unit �
   | .unknown => .unknown "out of fuel, or the reasoner proposed an invalid step"
 
 /-- The two orders of the disjuncts can lead to different graphs, so the second is a second chance -/
-def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
-  isSatWith K c fuel true fun _ => isSatWith K c fuel false fun _ =>
+def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) : KVerdict K c :=
+  isSatWith K c fuel memo true fun _ => isSatWith K c fuel memo false fun _ =>
     .unknown "the model built by the reasoner failed the check (a reasoner bug, cyclic definitions, or only infinite models exist)"
 
-def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) : KSubVerdict K c d :=
-  match isSatI K (c ⊓ ∼d) fuel with
+def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) : KSubVerdict K c d :=
+  match isSatI K (c ⊓ ∼d) fuel memo with
   | .unsat h => .yes ((KB.sub_iff K c d).2 h)
   | .sat g root h => .no g root fun hs => (KB.sub_iff K c d).1 hs h
   | .unknown why => .unknown why

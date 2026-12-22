@@ -52,35 +52,35 @@ def A2' : KB :=
 
 /-- Alan is among Bob's parents (inverse role: Alan hasChild Bob) -/
 theorem bob_parent_alan : A1.Sub (.nom "Bob") (.ex hasParent (.nom "Alan")) :=
-  (isSubI A1 _ _).sound (by decide +kernel)
+  (isSubI A1 _ _ (memo := false)).sound (by decide +kernel)
 
 /-- Alan is a parent (Bob is a person, and every parent of a person is a Parent) -/
 theorem alan_parent : A1.Sub (.nom "Alan") parent :=
-  (isSubI A1 _ _).sound (by decide +kernel)
+  (isSubI A1 _ _ (memo := false)).sound (by decide +kernel)
 
 /-- Alan has only one child and Carl is also his child, so Carl is Bob and hence noble -/
 theorem carl_noble : A1.Sub (.nom "Carl") noble :=
-  (isSubI A1 _ _).sound (by decide +kernel)
+  (isSubI A1 _ _ (memo := false)).sound (by decide +kernel)
 
 /-- Alan is not necessarily noble: counter-model checked -/
 theorem alan_not_noble : ¬ A1.Sub (.nom "Alan") noble :=
-  (isSubI A1 _ _).refute (by decide +kernel)
+  (isSubI A1 _ _ (memo := false)).refute (by decide +kernel)
 
 /-- Dan's two parents Ed and Fred are both male and not the same person; a person has at most two
 parents, so all of Dan's parents are male -/
 theorem dan_parents_male : A2.Sub (.nom "Dan") (.all hasParent male) :=
-  (isSubI A2 _ _).sound (by decide +kernel)
+  (isSubI A2 _ _ (memo := false)).sound (by decide +kernel)
 
 /-- Without Ed ≠ Fred this no longer holds: in the counter-model the two are the same element -/
 theorem dan_needs_distinct : ¬ A2'.Sub (.nom "Dan") (.all hasParent male) :=
-  (isSubI A2' _ _).refute (by decide +kernel)
+  (isSubI A2' _ _ (memo := false)).refute (by decide +kernel)
 
 /-- The knowledge base is consistent: it has a model, checked -/
-theorem consistent : A2.Sat .top := (isSatI A2 .top).witness (by decide +kernel)
+theorem consistent : A2.Sat .top := (isSatI A2 .top (memo := false)).witness (by decide +kernel)
 
 /-- Adding "Ed is female" makes it inconsistent -/
 theorem inconsistent : ¬ (A2.inst "Ed" female).Sat .top :=
-  (isSatI (A2.inst "Ed" female) .top).sound (by decide +kernel)
+  (isSatI (A2.inst "Ed" female) .top (memo := false)).sound (by decide +kernel)
 
 def questions : List (KB × String × Concept × Concept) := [
   (A1, "Is Alan among Bob's parents?", .nom "Bob", .ex hasParent (.nom "Alan")),
