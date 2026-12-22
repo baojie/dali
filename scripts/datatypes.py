@@ -2,10 +2,12 @@
 
 A data range is a concept over the atoms of Dali/Data.lean. Data values are elements of the
 domain like individuals, so a KB that uses them also needs axioms that keep the two apart."""
+from datetime import date
 from fractions import Fraction
 import math
 import re
 import struct
+import xml.etree.ElementTree as ET
 
 from rdfxml import OWL, RDF, RDFS, XSD, Unsupported
 
@@ -46,6 +48,34 @@ def rank(sort, x):
     return -(n - sign) - 1 if n & sign else n
 
 
+def instant(text):
+    """xsd:dateTime as (seconds, time zone in minutes or None). Without a zone, UTC is assumed."""
+    m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d(?:\.\d+)?)(Z|[+-]\d\d:\d\d)?", text, re.ASCII)
+    if not m:
+        raise ValueError(text)
+    hour, minute, second = int(m[4]), int(m[5]), Fraction(m[6])
+    if minute > 59 or second >= 60 or hour > 24 or hour == 24 and (minute or second):
+        raise ValueError(text)
+    zone = None
+    if m[7]:
+        h, mm = (0, 0) if m[7] == "Z" else (int(m[7][1:3]), int(m[7][4:]))
+        if mm > 59 or h * 60 + mm > 840:
+            raise ValueError(text)
+        zone = (h * 60 + mm) * (-1 if m[7][0] == "-" else 1)
+    day = date(int(m[1]), int(m[2]), int(m[3])).toordinal()
+    return day * 86400 + hour * 3600 + (minute - (zone or 0)) * 60 + second, zone
+
+
+def xml_value(text):
+    """XML literals are equal if their canonical forms are. The form is encoded as one number,
+    so that XML literals are an unordered infinite sort of their own."""
+    try:
+        form = ET.canonicalize("<r>" + text + "</r>")
+    except ET.ParseError:
+        raise Unsupported("ill-typed literal rdf:XMLLiteral") from None
+    return ["disc", "XMLLiteral", int.from_bytes(form.encode(), "big")]
+
+
 def literal(text, datatype="", lang=""):
     """The value of a literal, as JSON for the Lean worker."""
     name = short(datatype)
@@ -58,6 +88,8 @@ def literal(text, datatype="", lang=""):
         if not sep:
             raise ill
         return ["text", body, tag.lower()]
+    if name == "rdf:XMLLiteral":
+        return xml_value(text)
     text = text.strip()
     if kind in INTEGERS:
         lo, hi = INTEGERS[kind]
@@ -74,6 +106,14 @@ def literal(text, datatype="", lang=""):
         a, b = text.split("/")
         q = Fraction(int(a), int(b))
         return ["num", q.numerator, q.denominator]
+    if name in ("xsd:dateTime", "xsd:dateTimeStamp"):
+        try:
+            q, zone = instant(text)
+        except ValueError:
+            raise ill from None
+        if zone is None and name == "xsd:dateTimeStamp":
+            raise ill
+        return ["time", q.numerator, q.denominator, zone]
     if kind == "boolean" and text in ("true", "false", "0", "1"):
         return ["disc", "boolean", int(text in ("true", "1"))]
     if kind in FLOATS:
@@ -108,7 +148,7 @@ def datatype(iri):
     name = short(iri)
     kind = name.removeprefix("xsd:")
     simple = {"rdfs:Literal": "any", "xsd:string": "plain", "rdf:PlainLiteral": "text",
-              "xsd:decimal": "dec", "owl:rational": "num"}
+              "xsd:decimal": "dec", "owl:rational": "num", "xsd:dateTime": "time"}
     if name in simple:
         return ["data", simple[name]]
     if name.startswith("xsd:") and kind in INTEGERS:
@@ -118,6 +158,10 @@ def datatype(iri):
                     + ([] if hi is None else [bound("le", False, Fraction(hi))]))
     if name == "owl:real":  # irrational numbers have no literals, so only their number matters
         return ["or", ["data", "num"], ["data", "sort", "irrational"]]
+    if name == "xsd:dateTimeStamp":
+        return ["and", ["data", "time"], ["data", "zoned"]]
+    if name == "rdf:XMLLiteral":
+        return ["data", "sort", "XMLLiteral"]
     if name == "xsd:boolean":
         return fold("and", [["data", "sort", kind], ["data", "dge", kind, 0], ["data", "dle", kind, 1]])
     if name.startswith("xsd:") and kind in FLOATS:
@@ -127,12 +171,63 @@ def datatype(iri):
     raise Unsupported("datatype " + name)
 
 
+def strings(pattern):
+    """The strings matching an xsd:pattern without repetition or character classes."""
+    tokens = list(pattern)
+
+    def choice():
+        out = sequence()
+        while tokens and tokens[0] == "|":
+            tokens.pop(0)
+            out |= sequence()
+        return out
+
+    def sequence():
+        out = {""}
+        while tokens and tokens[0] not in "|)":
+            c = tokens.pop(0)
+            if c == "(":
+                part = choice()
+                if not tokens or tokens.pop(0) != ")":
+                    raise Unsupported("facet xsd:pattern")
+            elif c.isalnum() or c in " _-,:;@/":
+                part = {c}
+            else:
+                raise Unsupported("facet xsd:pattern")
+            if tokens and tokens[0] == "?":
+                tokens.pop(0)
+                part = part | {""}
+            out = {a + b for a in out for b in part}
+            if len(out) > 256:
+                raise Unsupported("facet xsd:pattern")
+        return out
+
+    out = choice()
+    if tokens:
+        raise Unsupported("facet xsd:pattern")
+    return sorted(out)
+
+
+def time_bound(op, strict, v):
+    """Compare instants. If only one side has a time zone, the order must hold for every zone the
+    other could have, up to 14 hours either way."""
+    q, zone = Fraction(v[1], v[2]), v[3]
+    far = q + (1 if op == "ge" else -1) * 14 * 3600
+    same, other = (["data", "t" + op, strict, x.numerator, x.denominator] for x in (q, far))
+    zoned = ["data", "zoned"]
+    mine, theirs = (zoned, ["neg", zoned]) if zone is not None else (["neg", zoned], zoned)
+    return ["or", ["and", mine, same], ["and", theirs, other]]
+
+
 def restriction(base, facets):
     """A datatype with facets, given as (facet IRI, literal value) pairs."""
     kind = short(base).removeprefix("xsd:")
     out = [datatype(base)]
     for facet, v in facets:
         name = short(facet).removeprefix("xsd:")
+        if name == "pattern" and kind == "string" and v[0] == "text":
+            out.append(fold("or", [value(["text", s, ""]) for s in strings(v[1])]))
+            continue
         if name not in FACETS:
             raise Unsupported("facet " + short(facet))
         op, strict = ("ge" if name.startswith("min") else "le"), name.endswith("Exclusive")
@@ -142,6 +237,8 @@ def restriction(base, facets):
                 k = (0 if strict else -1) if op == "ge" else (-1 if strict else 0)
             k += strict * (1 if op == "ge" else -1)
             out.append(["data", "d" + op, kind, k])
+        elif kind in ("dateTime", "dateTimeStamp") and v[0] == "time":
+            out.append(time_bound(op, strict, v))
         elif (kind in INTEGERS or kind in ("decimal", "owl:rational")) and v[0] == "num":
             out.append(bound(op, strict, Fraction(v[1], v[2])))
         else:

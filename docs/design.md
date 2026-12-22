@@ -561,7 +561,8 @@ backjumping.
 The order in which the standard test suites are taken on, and what each needs, is in
 [`2026-12-19-test-suite-plan.md`](2026-12-19-test-suite-plan.md).
 
-1. **The rest of SROIQ (OWL 2 DL)**: dates, XML literals and string patterns.
+1. **The rest of SROIQ (OWL 2 DL)**: owl:topDataProperty, user-defined datatypes and the remaining
+   datatypes and facets.
 2. **Faster model checking**: compute extensions bottom up in `Graph.holds` and use adjacency lists in
    `roleB`; both need new proofs.
 3. **An OWL parser**: read OWL functional syntax, so that the reasoner can run the W3C OWL 2
@@ -1055,3 +1056,26 @@ model we get another by shrinking N to the named individuals. A data value is on
 domain, so ∃d.∃d⁻ expresses a shared value. The number of inclusions is quadratic in the number of
 names. Anonymous individuals are not named, and names that occur only in the conclusion count, since
 they belong to the vocabulary of the task. The reader rejects keys in conclusions.
+
+## Stage 5, part 6 (v0.17.0) — dates, XML literals and the rest of the test syntax
+
+**Dates with times.** A value is an instant, a rational number of seconds, with a time zone or
+without one. The same instant in two zones is two values that compare as equal, as in OWL. New
+ranges are all times, times with a zone, and bounds on the instant. If only one side of a
+comparison has a zone, the other could lie up to 14 hours either way, so the bound moves by 14
+hours. `refute` treats times like other numbers, and checks all zones when a single instant is
+left.
+
+A zone has a type of its own. With `Option Int` the compiler no longer borrowed the arguments
+when it compared concepts, which made unrelated inputs about 35% slower.
+
+**XML literals** are equal if their canonical forms are. The form is encoded as one integer in a
+sort without an order. **String patterns** without repetition or character classes denote finite
+sets of strings and are expanded, up to 256 strings; other patterns are unsupported.
+
+**OWL 2 reading.** In OWL 2 annotations and axioms about annotation properties have no
+semantics, so the OWL 2 runner ignores them, also in conclusions. The OWL 1 runners still reject
+annotations in conclusions, because OWL 1 gives them a meaning. A class expression outside any axiom asserts
+nothing, but it must be readable. An anonymous individual in a conclusion that nothing else
+mentions says that some object belongs to a class, expressed with the top property. Imported
+documents may import other documents of the test collection.

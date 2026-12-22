@@ -56,7 +56,8 @@ private def atoms : List DAtom :=
   [.any, .num, .dec, .int, .le false 0, .le true 1, .le false half, .ge false 0, .ge true 0, .ge true half,
    .ge false 1, .sort "boolean", .dle "boolean" 1, .dge "boolean" 0, .dge "boolean" 1, .text, .plain,
    .value (n 0), .value (n 1), .value (.num half), .value (.disc "boolean" 1), .value (.text "a" ""),
-   .value (.text "a" "en")]
+   .value (.text "a" "en"), .time, .zoned, .tle false 0, .tle true 1, .tge false 0, .tge true 0, .tge false 1,
+   .value (.time 0 .none), .value (.time 0 (.offset 60))]
 
 /-- Every set must be refuted or have a value; the proofs promise only that it is never both -/
 private def literals (cases : Nat) (g : StdGen) : IO StdGen := do

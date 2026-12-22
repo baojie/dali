@@ -15,7 +15,7 @@ STRUCT = {RDF + "first", RDF + "rest", OWL + "onProperty", OWL + "onClass",
           OWL + "distinctMembers", OWL + "members", OWL + "sourceIndividual",
           OWL + "assertionProperty", OWL + "targetIndividual",
           OWL + "targetValue", OWL + "onDataRange", OWL + "onDatatype", OWL + "withRestrictions",
-          OWL + "datatypeComplementOf"} | {XSD + f for f in datatypes.FACETS}
+          OWL + "datatypeComplementOf"} | {XSD + f for f in datatypes.FACETS + ("pattern",)}
 REIFIED = [OWL + x for x in ("annotatedSource", "annotatedProperty", "annotatedTarget")]
 UNIVERSAL, EMPTY = OWL + "topObjectProperty", OWL + "bottomObjectProperty"
 EMPTY_DATA = OWL + "bottomDataProperty"
@@ -111,8 +111,14 @@ def builtins(axioms):
 
 
 class Mapping:
-    def __init__(self, graph, annotations, conclusion):
+    def __init__(self, graph, annotations, conclusion, owl2=False):
         self.conclusion = conclusion
+        self.declarations = DECL | ({RDFS + "Class"} if owl2 else set())
+        if owl2:
+            # In OWL 2 annotations and axioms about annotation properties have no semantics.
+            graph = [(s, p, o) for s, p, o in graph if not (
+                p in METADATA or p in annotations or
+                s in annotations and p in (RDFS + "domain", RDFS + "range", RDFS + "subPropertyOf"))]
         self.index = defaultdict(lambda: defaultdict(list))
         self.graph = []
         self.incoming = Counter()
@@ -271,19 +277,31 @@ class Mapping:
             return ["and", lo, hi]
         return lo if p in (OWL + "minCardinality", OWL + "minQualifiedCardinality") else hi
 
-    def target(self, obj, path=()):
+    def anonymous_roots(self):
+        """Anonymous individuals of a conclusion that nothing else mentions."""
+        for x in list(self.index):
+            if not blank(x) or self.incoming[x]:
+                continue
+            types = [o for o in self.index[x][TYPE] if o not in self.declarations]
+            facts = [p for p in self.index[x] if not p.startswith((RDF, RDFS, OWL, XSD))]
+            special = any(o.startswith((RDF, RDFS, OWL)) and o not in self.classes
+                          and o not in (OWL + "Thing", OWL + "Nothing") for o in types)
+            if (types or facts) and not special and not (BOOL | FACETS).intersection(self.index[x]):
+                yield x
+
+    def target(self, obj, path=(), root=False):
         # An unshared tree of existential variables in a conclusion is a concept.
         if isinstance(obj, Literal):
             return self.value(obj)
         if not self.conclusion or not blank(obj):
             return self.nominal(obj)
-        if obj in path or self.incoming[obj] != 1:
+        if obj in path or self.incoming[obj] != (0 if root else 1):
             raise Unsupported("shared or cyclic anonymous conclusion individual")
         terms = []
         for p, values in self.index[obj].items():
             for o in values:
                 self.used.add((obj, p, o))
-                if p == TYPE and o not in DECL:
+                if p == TYPE and o not in self.declarations:
                     terms.append(self.concept(o))
                 elif not p.startswith((RDF, RDFS, OWL)):
                     terms.append(["ex", p, self.target(o, path + (obj,))])
@@ -308,7 +326,7 @@ class Mapping:
                     self.used.add((s, p, o))
                 continue
             if p == TYPE:
-                if o in DECL:
+                if o in self.declarations:
                     continue
                 if o == OWL + "AllDifferent":
                     fields = {OWL + "distinctMembers", OWL + "members"} & set(self.index[s])
@@ -406,19 +424,29 @@ class Mapping:
                 sub(self.nominal(s), ["ex", p, self.target(o)])
             self.used.add((s, p, o))
 
+        if self.conclusion:
+            for x in self.anonymous_roots():
+                c = self.target(x, root=True)
+                if c != TOP:  # there is always some object
+                    sub(TOP, ["ex", UNIVERSAL, c])
+        if self.declarations != DECL:
+            # A class expression outside any axiom asserts nothing, but it must be readable.
+            for x in list(self.index):
+                if blank(x) and not self.incoming[x] and (BOOL | FACETS).intersection(self.index[x]):
+                    self.concept(x)
         for s, p, o in self.graph:
-            if (s, p, o) not in self.used and not (p == TYPE and o in DECL):
+            if (s, p, o) not in self.used and not (p == TYPE and o in self.declarations):
                 if p in STRUCT | BOOL | FACETS:
                     raise Unsupported("standalone expression or list " + p)
                 raise Unsupported("unmapped assertion " + p)
         return out
 
 
-def problem(premises, conclusions=None):
+def problem(premises, conclusions=None, owl2=False):
     annotations = {s for s, p, o in premises + (conclusions or [])
                    if p == TYPE and o == OWL + "AnnotationProperty"}
-    kb = Mapping(premises, annotations, False)
-    query = Mapping(conclusions or [], annotations, True)
+    kb = Mapping(premises, annotations, False, owl2)
+    query = Mapping(conclusions or [], annotations, True, owl2)
     # Property types may be declared in either document.
     kb.data = query.data = kb.data | query.data
     if kb.data & (kb.roles | query.roles):

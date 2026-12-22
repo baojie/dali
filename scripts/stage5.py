@@ -33,10 +33,13 @@ def tasks(root):
     if len(cases) != 489:
         raise ValueError("unexpected OWL 2 corpus size")
     index = {e.get(q(RDF, "about")): e for e in root if e.find(q(TEST, "importedOntologyIRI")) is not None}
+    # Imported documents can import others, which only their own test cases mention.
+    shared = {refs(e, q(TEST, "importedOntologyIRI"))[0]: e.findtext(q(TEST, "rdfXmlInputOntology"))
+              for e in index.values()}
     for t in cases:
         if "DL" not in tags(t, q(TEST, "species")) or "DIRECT" not in tags(t, q(TEST, "semantics")):
             continue
-        imports = {}
+        imports = shared.copy()
         for link in refs(t, q(TEST, "importedOntology")):
             e = index[link]
             iri, = refs(e, q(TEST, "importedOntologyIRI"))
@@ -91,7 +94,7 @@ def problem(t, kind, imports):
     missing = sorted(p for p in SPECIAL if OWL + p in terms)
     if missing:
         raise Unsupported(",".join(missing))
-    return owl.problem(kb, goal)
+    return owl.problem(kb, goal, owl2=True)
 
 
 def functional_problem(t, kind):

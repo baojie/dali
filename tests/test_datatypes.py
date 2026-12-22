@@ -31,6 +31,26 @@ class Literals(unittest.TestCase):
         self.assertEqual(datatypes.literal("a@EN", RDF + "PlainLiteral"), lit("a", "", "en"))
         self.assertEqual(lit("a", "string"), lit("a", ""))
 
+    def test_times(self):
+        lit = lambda s: datatypes.literal(s, XSD + "dateTime")
+        a, b = lit("2000-01-01T12:00:00Z"), lit("2000-01-01T13:00:00+01:00")
+        self.assertEqual(a[:3], b[:3])
+        self.assertNotEqual(a, b)
+        self.assertEqual(lit("1999-12-31T24:00:00"), lit("2000-01-01T00:00:00.000"))
+
+    def test_xml(self):
+        lit = lambda s: datatypes.literal(s, RDF + "XMLLiteral")
+        self.assertEqual(lit('<b x="1" y="2"/>'), lit("<b y='2' x='1'></b>"))
+        self.assertNotEqual(lit("<b/>"), lit("<b> </b>"))
+        with self.assertRaises(Unsupported):
+            lit("<b>")
+
+    def test_patterns(self):
+        self.assertEqual(datatypes.strings("a(b|cd?)"), ["ab", "ac", "acd"])
+        for text in ["a*", "[ab]", "a.b", "(a", "a)", "a{2}", r"\d"]:
+            with self.subTest(text=text), self.assertRaises(Unsupported):
+                datatypes.strings(text)
+
     def test_float_order(self):
         xs = ["-INF", "-1.5e3", "-1e-45", "-0", "0", "1e-45", "1", "1.5", "INF"]
         ranks = [datatypes.literal(x, XSD + "float")[2] for x in xs]
@@ -39,11 +59,13 @@ class Literals(unittest.TestCase):
 
     def test_rejected(self):
         for text, kind in [("300", "byte"), ("-1", "unsignedInt"), ("1.5", "int"), ("yes", "boolean"),
-                           ("abc", "decimal"), ("2000-01-01", "date")]:
+                           ("abc", "decimal"), ("2000-01-01", "date"),
+                           ("2001-02-29T00:00:00Z", "dateTime"), ("2000-01-01T00:00:00", "dateTimeStamp"),
+                           ("2000-01-01T00:00:00+15:00", "dateTime")]:
             with self.subTest(text=text), self.assertRaises(Unsupported):
                 datatypes.literal(text, XSD + kind)
         with self.assertRaises(Unsupported):
-            datatypes.datatype(XSD + "dateTime")
+            datatypes.datatype(XSD + "duration")
         with self.assertRaises(Unsupported):
             datatypes.restriction(OWL + "real", [(XSD + "minInclusive", ["num", 1, 1])])
         for text, kind in [("1.5", "decimal"), ("-1", "integer"), ("1", "float"), ("true", "boolean")]:
@@ -51,7 +73,7 @@ class Literals(unittest.TestCase):
                 datatypes.cardinality(text, XSD + kind)
         self.assertEqual(datatypes.cardinality("3.0", XSD + "decimal"), 3)
         with self.assertRaises(Unsupported):
-            datatypes.restriction(XSD + "string", [(XSD + "pattern", ["text", "a", ""])])
+            datatypes.restriction(XSD + "string", [(XSD + "pattern", ["text", "a*", ""])])
 
 
 class Reasoning(unittest.TestCase):
@@ -75,6 +97,22 @@ class Reasoning(unittest.TestCase):
             ("true", some("DataComplementOf(xsd:integer)")),
             ("true", some("DataIntersectionOf(owl:real DataComplementOf(owl:rational))")),
             ("false", some('DataIntersectionOf(owl:real DataOneOf("-INF"^^xsd:float))')),
+        ])
+
+    def test_time_ranges(self):
+        def some(*facets):
+            pairs = " ".join(f'xsd:{f} "{t}"^^xsd:dateTime' for f, t in facets)
+            return f"ClassAssertion(DataSomeValuesFrom(:p DatatypeRestriction(xsd:dateTime {pairs})) :a)"
+        noon, one = "2000-01-01T12:00:00Z", "2000-01-01T13:00:00Z"
+        exact = [("minInclusive", noon), ("maxInclusive", noon)]
+        self.check([
+            ("true", some(("minExclusive", noon), ("maxExclusive", one))),
+            ("false", some(("minInclusive", one), ("maxInclusive", noon))),
+            ("false", some(("minExclusive", noon), ("maxInclusive", noon))),
+            ("true", some(*exact)),
+            # Every such value has a time zone: without one the order is not determined.
+            ("false", some(*exact) + "DataPropertyRange(:p DataComplementOf(xsd:dateTimeStamp))"),
+            ("true", some(*exact).replace("SomeValuesFrom(", "MinCardinality(3 ")),
         ])
 
     def test_counting(self):

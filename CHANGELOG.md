@@ -5,6 +5,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.17.0] - 2026-12-21
+
+Dates, XML literals and the rest of the OWL 2 test syntax.
+
+### Added
+- `xsd:dateTime` and `xsd:dateTimeStamp` with order facets and time zones; `noTime` in the proved
+  range check.
+- `rdf:XMLLiteral`, compared by canonical form, and `xsd:pattern` for finite sets of strings.
+- For OWL 2 tests: annotations have no semantics, standalone class expressions assert nothing, and
+  imported documents may import others.
+- Anonymous individuals in conclusions that no other individual refers to.
+
+### Changed
+- `candidates` produces values only as needed.
+
+### Results
+- OWL 2 at 15 seconds per test: Approved 332 of 350 (was 320), Proposed 9 of 9 (was 5), zero
+  wrong, and no unsupported Approved or Extracredit task is left.
+- `WebOnt-description-logic-631` took 14.9 seconds in v0.16 and now exceeds the 15-second limit.
+  Its search is the same; both versions need about 14.4 seconds on another machine.
+- Demo output, 24,000 random-test counts, Stage 1 and DL'98 are unchanged. In the OWL 1 suites,
+  WebOnt miscellaneous-010 is now read but times out.
+
 ## [0.16.0] - 2026-12-21
 
 Keys (`HasKey`) in premises, in both OWL readers.

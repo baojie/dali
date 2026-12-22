@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.16.0 (SROIQ with data values and keys). Migrated from
+> Status: pre-release, v0.17.0 (OWL 2 DL without topDataProperty and some datatypes). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -67,17 +67,17 @@ lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s test
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Stage 5 results so far (v0.16.0, 15 seconds per test)
+Stage 5 results so far (v0.17.0, 15 seconds per test)
 
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
-| Approved (350) | 320 | 0 | 1 | 14 | 15 |
+| Approved (350) | 332 | 0 | 1 | 17 | 0 |
 | Extracredit (31) | 8 | 0 | 8 | 15 | 0 |
-| Proposed (9) | 5 | 0 | 0 | 0 | 4 |
+| Proposed (9) | 9 | 0 | 0 | 0 | 0 |
 | No status (21) | 19 | 0 | 0 | 0 | 2 |
 
-Rows are reasoning tasks; one test case can contribute several. The 15 unsupported
-Approved tasks need dates, XML literals, annotation entailments or missing imports. 69 tasks passed through both the RDF/XML and the
+Rows are reasoning tasks; one test case can contribute several. The two unsupported
+tasks use an undeclared datatype and a nested element that the RDF/XML reader rejects. 69 tasks passed through both the RDF/XML and the
 functional-syntax reader.
 
 Stage 4 results (v0.11.0)
@@ -99,19 +99,19 @@ inputs, three timeouts and 39 unscored ones (38 models and one checked inconsist
 the modularity test for koala passes. See `data/stage4-results/` for
 per-input reports after running `scripts/stage4.sh`.
 
-Stage 3 results (v0.15.0, 120 seconds per test)
+Stage 3 results (v0.17.0, 120 seconds per test)
 
 | Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Liebig (31) | 29 | 0 | 0 | 2 | 0 |
-| WebOnt reasoning (281) | 155 | 0 | 6 | 7 | 113 |
+| WebOnt reasoning (281) | 155 | 0 | 6 | 8 | 112 |
 | WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
 | Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
 
 The runner checks consistency and positive and negative entailment for OWL 1 DL without
 annotation entailments. A counterexample identifies one failed axiom and its witness in a checked model.
 Proofs cover the KB as translated. The RDF/XML reader and OWL mapping are unverified.
-Each supported input round-trips through the printer. Of the 113 unsupported WebOnt
+Each supported input round-trips through the printer. Of the 112 unsupported WebOnt
 reasoning tests, 82 require OWL Full; the others mostly involve metadata semantics or
 datatypes without support. Six large cardinalities exceed the worker's expansion budget.
 See [the design notes](docs/design.md) for the individual timeouts and limitations.
@@ -182,6 +182,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.14 | SROIQ | Self, reflexive, irreflexive, asymmetric and disjoint roles, top and bottom roles |
 | 0.15 | SROIQ(D) | numbers, strings, booleans and floats; data ranges, facets and data property axioms |
 | 0.16 | SROIQ(D) + keys | keys for named individuals, translated to concept inclusions |
+| 0.17 | SROIQ(D) + keys | dates with times, XML literals, finite string patterns; the rest of the OWL 2 test syntax |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
@@ -189,7 +190,8 @@ See `docs/design.md`.
 
 ## Roadmap
 
-- SROIQ (OWL 2 DL): the datatypes still missing (dates, XML literals, string patterns).
+- OWL 2 DL: owl:topDataProperty, user-defined datatypes, general string patterns and lengths,
+  binary data and URIs.
 - Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: finer dependency tracking,
   semantic branching and reuse of closed refutations.
 - Standard test suites: the W3C OWL 2 conformance tests and the rest of the Pellet test data.

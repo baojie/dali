@@ -168,6 +168,18 @@ class Reader(unittest.TestCase):
             owl.problem([("A", OWL + "oneOf", "_:b"), ("_:b", RDF + "first", "a"),
                          ("_:b", RDF + "rest", "_:b")])
 
+    def test_owl2_reading(self):
+        note = [("ap", TYPE, OWL + "AnnotationProperty"), ("a", "ap", "b")]
+        self.assertEqual(owl.problem([], note, owl2=True)["conclusions"], [])
+        with self.assertRaisesRegex(Unsupported, "annotation"):
+            owl.problem([], note)
+        loose = [("_:x", TYPE, OWL + "Class"), ("_:x", OWL + "complementOf", "C")]
+        self.assertEqual(owl.problem(loose, owl2=True)["premises"], [])
+        with self.assertRaisesRegex(Unsupported, "standalone"):
+            owl.problem(loose)
+        with self.assertRaises(Unsupported):
+            owl.problem(loose + [("_:x", OWL + "unionOf", RDF + "nil")], owl2=True)
+
     def test_levels(self):
         case = stage3.Case("x", "ConsistencyTest", ["Full"], {"inputDocument": [], "conclusionDocument": []}, False)
         with self.assertRaisesRegex(Unsupported, "Full"):
@@ -189,6 +201,14 @@ class Certificates(unittest.TestCase):
             with self.subTest(goal=goal):
                 self.check([goal], [goal], "true proof")
                 self.check([], [goal], "false countermodel")
+
+    def test_anonymous_conclusions(self):
+        some = [("_:x", TYPE, "C"), ("_:x", "r", "b")]
+        self.check([], [("_:x", TYPE, OWL + "Thing")], "true proof")
+        self.check([("a", TYPE, "C"), ("a", "r", "b")], some, "true proof")
+        self.check([("a", TYPE, "C"), ("c", "r", "b")], some, "false countermodel")
+        with self.assertRaisesRegex(Unsupported, "shared"):
+            owl.problem([], [("a", "r", "_:x"), ("b", "r", "_:x")])
 
     def test_conjunction(self):
         ab = ("A", RDFS + "subClassOf", "B")
