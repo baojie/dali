@@ -34,10 +34,21 @@ class Functional(unittest.TestCase):
             ["chain", ["urn:test:q", "inverse urn:test:r"], "urn:test:p"],
             ["inv", "urn:test:r", "inverse urn:test:r"]])
 
+    def test_role_axioms(self):
+        task = functional.problem(PREFIX + """Ontology(ReflexiveObjectProperty(:r)
+          DisjointObjectProperties(:r :s) AsymmetricObjectProperty(:s)
+          SubClassOf(ObjectHasSelf(:r) ObjectMaxCardinality(2 :r :C))
+          DisjointUnion(:C :A :B))""")
+        r, s = "urn:test:r", "urn:test:s"
+        self.assertEqual(task["premises"][:4], [
+            ["sub", ["top"], ["self", r]], ["disj", r, s], ["disj", s, "inverse " + s],
+            ["sub", ["self", r], ["max", 2, r, ["atom", "urn:test:C"]]]])
+        self.assertEqual(len(task["premises"]), 8)
+
     def test_no_silent_omissions(self):
         for doc in ("Ontology(Declaration(DataProperty(:r)))",
                     "Ontology(SubObjectPropertyOf(ObjectPropertyChain(:a) :c))",
-                    "Ontology(ClassAssertion(ObjectHasSelf(:r) :a))",
+                    "Ontology(HasKey(:A (:r) ()))",
                     "Ontology(Import(<urn:x>))", "Ontology(SubClassOf(:A :B)",
                     "Ontology(Unknown(:x))", "Ontology() other"):
             with self.subTest(doc=doc), self.assertRaises(Unsupported):

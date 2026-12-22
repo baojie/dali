@@ -39,6 +39,7 @@ def sem (I : Interp) : Concept → I.Δ → Prop
   -- every list of distinct r-successors belonging to C has at most n elements
   | atMost n r c, x => ∀ l : List I.Δ, l.Nodup → (∀ y ∈ l, I.role r x y ∧ c.sem I y) → l.length ≤ n
   | nom a, x => I.nm a x
+  | self r, x => I.role r x x
 
 end Concept
 
@@ -83,6 +84,8 @@ def nnfP : Bool → Concept → Concept
   | false, .atMost n r c => .atLeast (n+1) r (nnfP true c)
   | true, .nom a => .nom a
   | false, .nom a => .neg (.nom a)
+  | true, .self r => .self r
+  | false, .self r => .neg (.self r)
 
 def nnf (c : Concept) : Concept := nnfP true c
 
@@ -121,6 +124,7 @@ theorem nnfP_sem (I : Interp) (c : Concept) :
           exact Classical.byContradiction fun hl => h ⟨l, hn, by omega, hs⟩
     · simp only [nnfP, sem, pol, ih', ite_true]
   | nom a => intro b x; cases b <;> simp [nnfP, sem, pol]
+  | self r => intro b x; cases b <;> simp [nnfP, sem, pol]
   | atMost n r c ih =>
     intro b x
     have ih' : ∀ y, (nnfP true c).sem I y ↔ c.sem I y := fun y => by simpa [pol] using ih true y

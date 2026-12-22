@@ -5,6 +5,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.14.0] - 2026-12-21
+
+Self restrictions and the remaining role axioms of SROIQ.
+
+### Added
+- `Concept.self` (∃r.Self) and `RBox.disj` (disjoint roles), in the semantics, both model
+  checkers and `run_sound`. Reflexive and irreflexive roles are GCIs over Self. An
+  asymmetric role is disjoint from its inverse. `Entail.Goal.disj` checks conclusions.
+- A third unraveling, `CG.toGraphUnroll`, for KBs with Self or disjoint roles: it builds
+  cycles of at least three nodes, which asymmetric roles need.
+- In both OWL readers: Self, reflexive, irreflexive, asymmetric and disjoint properties,
+  qualified cardinalities, disjoint unions and `owl:members`. In RDF/XML also negative object
+  property assertions and annotated axioms.
+- The top and bottom object properties, defined by axioms where they are used.
+- `daliroletest`: fixed cases, forged steps and three random comparisons.
+
+### Results
+- OWL 2 at 15 seconds per test: Approved 226 of 350 (was 208), no status 16 of 21 (was 15),
+  zero wrong. No task lost its answer. 47 tasks (was 14) passed through both readers.
+- Four more misc inputs have checked models; none has a reference answer.
+- Demo output, 24,000 random-test counts and the Stage 1 and 3 outcomes are unchanged.
+- DL'98 is unchanged: 21 exact, two documented errata, eight timeouts.
+
 ## [0.13.0] - 2026-12-21
 
 Complex role inclusions (role chains), the R of SROIQ.

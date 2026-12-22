@@ -64,6 +64,7 @@ def holds (R : RBox) (g : Graph) : Concept → Nat → Bool
   | .atLeast n r c, i => n ≤ ((List.finRange g.n).filter fun j => g.roleB R r i j.val && holds R g c j.val).length
   | .atMost n r c, i => ((List.finRange g.n).filter fun j => g.roleB R r i j.val && holds R g c j.val).length ≤ n
   | .nom a, i => i == g.nomOf a
+  | .self r, i => g.roleB R r i i
 
 /-- Model checking is correct: the computed truth value is the truth value under Tarskian semantics -/
 theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
@@ -96,6 +97,7 @@ theorem holds_iff (R : RBox) (g : Graph) (c : Concept) :
       · exact .inr ((ih ⟨j, hj⟩).2 (h ⟨j, hj⟩ hr))
       · exact .inl (by simpa using hr)
   | nom a => intro i; simp [holds, sem, interp]
+  | self r => intro i; simp [holds, sem, interp]
   | atLeast n r c ih =>
     intro i
     simp only [holds, sem, decide_eq_true_eq]
@@ -150,6 +152,9 @@ def chainFrom (g : Graph) (rel : Nat → Role → Nat → Bool) (x : Nat) (t : R
 def checkChains (R : RBox) (g : Graph) (rel : Nat → Role → Nat → Bool) : Bool :=
   R.chains.all fun p => g.nodes.all fun i => chainFrom g rel i p.2 p.1 i
 
+def checkDisj (R : RBox) (g : Graph) (rel : Nat → Role → Nat → Bool) : Bool :=
+  R.disj.all fun p => g.nodes.all fun i => g.nodes.all fun j => !(rel i p.1 j && rel i p.2 j)
+
 theorem chainFrom_sound (R : RBox) (g : Graph) (x : Fin g.n) (t : Role) : ∀ rs (i : Fin g.n),
     chainFrom g (fun i s j => g.roleB R s i j) x.val t rs i.val = true →
     ∀ y, KB.Path (interp R g).role rs i y → (interp R g).role t x y := by
@@ -171,7 +176,8 @@ def checkNoms (g : Graph) : Bool := 0 < g.n && g.noms.all (·.2 < g.n)
 def referenceCheck (K : KB) (g : Graph) : Bool :=
   checkDefs K.rbox g K.defs && checkGCIs K.rbox g K.gcis &&
   checkIncl K.rbox g && checkTrans K.rbox g && checkInv K.rbox g &&
-  checkChains K.rbox g (fun i s j => g.roleB K.rbox s i j) && checkNoms g
+  checkChains K.rbox g (fun i s j => g.roleB K.rbox s i j) &&
+  checkDisj K.rbox g (fun i s j => g.roleB K.rbox s i j) && checkNoms g
 
 /-! ### Indexed checking
 
@@ -230,6 +236,7 @@ def extensionB (g : Graph) (adj : Nat → Role → Nat → Bool) : Concept → T
   | .bot => table g.n fun _ => false
   | .atom a => table g.n fun i => (g.lab i).contains a
   | .nom a => table g.n fun i => i == g.nomOf a
+  | .self r => table g.n fun i => adj i r i
   | .neg c =>
     let v := extensionB g adj c
     table g.n fun i => !v.get i
@@ -275,7 +282,7 @@ def indexedCheck (K : KB) (g : Graph) : Bool :=
   (K.rbox.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
     !adj i t j || g.nodes.all fun k => !adj j t k || adj i t k) &&
   (K.rbox.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
-    adj i p.1 j == adj j p.2 i) && checkChains K.rbox g adj && checkNoms g
+    adj i p.1 j == adj j p.2 i) && checkChains K.rbox g adj && checkDisj K.rbox g adj && checkNoms g
 
 private theorem swapAll (l : List α) (r : List β) (f : α → β → Bool) :
     (l.all fun x => r.all (f x)) = (r.all fun y => l.all fun x => f x y) := by
@@ -308,10 +315,10 @@ theorem nomOf_lt {g : Graph} (h : checkNoms g = true) (a : String) : g.nomOf a <
 
 theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (interp K.rbox g) := by
   simp only [check_eq, referenceCheck, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩, hc⟩, hn⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩, hc⟩, hx⟩, hn⟩ := h
   simp only [checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, nodes, List.all_eq_true,
     List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hd hg hi ht hv
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · intro p hp x
     have := hd x.val x.isLt p hp
     have h1 := holds_iff K.rbox g (.atom p.1) x
@@ -339,6 +346,11 @@ theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (inte
   · intro p hp x
     simp only [checkChains, nodes, List.all_eq_true, List.mem_range] at hc
     exact chainFrom_sound K.rbox g x p.2 p.1 x (hc p hp x.val x.isLt)
+  · intro p hp x y h1 h2
+    simp only [checkDisj, nodes, List.all_eq_true, List.mem_range] at hx
+    have := hx p hp x.val x.isLt y.val y.isLt
+    simp only [interp] at h1 h2
+    simp [h1, h2] at this
   · intro a
     refine ⟨⟨g.nomOf a, nomOf_lt hn a⟩, rfl, fun y hy => Fin.ext hy⟩
 

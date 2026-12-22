@@ -17,12 +17,7 @@ EXPECTED = {"ConsistencyTest": "true", "InconsistencyTest": "false",
             "PositiveEntailmentTest": "true", "NegativeEntailmentTest": "false"}
 GOALS = {"PositiveEntailmentTest": "ConclusionOntology",
          "NegativeEntailmentTest": "NonConclusionOntology"}
-SPECIAL = {"hasKey", "hasSelf", "IrreflexiveProperty",
-           "ReflexiveProperty", "AsymmetricProperty", "propertyDisjointWith",
-           "AllDisjointProperties", "NegativePropertyAssertion", "disjointUnionOf",
-           "AllDisjointClasses", "minQualifiedCardinality", "maxQualifiedCardinality",
-           "qualifiedCardinality", "topObjectProperty", "bottomObjectProperty",
-           "topDataProperty", "bottomDataProperty", "DatatypeProperty"}
+SPECIAL = {"hasKey", "topDataProperty", "bottomDataProperty", "DatatypeProperty"}
 
 
 def refs(node, field):

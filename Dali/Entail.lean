@@ -15,6 +15,7 @@ inductive Goal where
   | reverse (r s : Role)
   | trans (r : Role)
   | chain (rs : List Role) (t : Role)
+  | disj (r s : Role)
   deriving Repr
 
 def Goal.holds (I : Interp) : Goal → Prop
@@ -23,6 +24,7 @@ def Goal.holds (I : Interp) : Goal → Prop
   | .reverse r s => ∀ x y, I.role r x y → I.role s y x
   | .trans r => ∀ x y z, I.role r x y → I.role r y z → I.role r x z
   | .chain rs t => ∀ x y, KB.Path I.role rs x y → I.role t x y
+  | .disj r s => ∀ x y, I.role r x y → ¬ I.role s x y
 
 def Entails (K : KB) (gs : List Goal) : Prop :=
   ∀ I, K.Models I → ∀ g ∈ gs, g.holds I
@@ -49,6 +51,7 @@ def violation (a : String) : Goal → Concept
   | .reverse r s => .nom a ⊓ .ex r (∼(.ex s (.nom a)))
   | .trans r => .ex r (.ex r (.nom a)) ⊓ ∼(.ex r (.nom a))
   | .chain rs t => exPath rs (.nom a) ⊓ ∼(.ex t (.nom a))
+  | .disj r s => .ex r (.nom a) ⊓ .ex s (.nom a)
 
 theorem refute {K : KB} {g : Goal} {a : String}
     (h : K.Sat (violation a g)) : ¬ ∀ I, K.Models I → g.holds I := by
@@ -65,6 +68,10 @@ theorem refute {K : KB} {g : Goal} {a : String}
     exact f ⟨z, hh x y z r s, n⟩
   · obtain ⟨⟨y, p, n⟩, f⟩ := hx
     exact f ⟨y, hh x y p, n⟩
+  · obtain ⟨⟨y, r, n⟩, z, s, m⟩ := hx
+    obtain ⟨u, _, hu⟩ := hi.2.2.2 a
+    rw [hu y n] at r; rw [hu z m] at s
+    exact hh x u r s
 
 private def nameAt (I : Interp) (a : String) (y : I.Δ) : Interp :=
   { I with nm := fun b x => if b = a then x = y else I.nm b x }
@@ -129,6 +136,11 @@ theorem sound {K : KB} {a : String} {g : Goal} (ha : a ∉ K.nomsWith .top)
     apply h
     refine ⟨_, rename hi ha y, x, (exPath_sem _ _ _ _).2 ⟨y, hp, ?_⟩, ?_⟩ <;>
       simp [sem, nameAt, f]
+  | disj r s =>
+    intro x y hr hs
+    apply h
+    refine ⟨_, rename hi ha y, x, ?_⟩
+    simp [violation, sem, nameAt, hr, hs]
 
 /-- The negative certificate identifies both the failed conjunct and its witness. -/
 structure Counterexample (K : KB) (gs : List Goal) where

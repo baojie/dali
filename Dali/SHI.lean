@@ -224,6 +224,12 @@ or record them as distinct) -/
   /-- ys is an rs-path from x, and rs ⊑ t is a role chain, or rs = [t, t] with t transitive:
 add the edge from x to the end of the path (v0.13) -/
   | chain (x : Nat) (rs : List Role) (t : Role) (ys : List Nat)
+  /-- ∃r.Self is on i: add the edge from i to itself (v0.14) -/
+  | selfEdge (i : Nat) (r : Role)
+  /-- ¬∃r.Self is on i, and i is its own r-neighbor (v0.14) -/
+  | clashSelf (i : Nat) (r : Role)
+  /-- j is both an r- and an s-neighbor of i, and r and s are disjoint (v0.14) -/
+  | clashDisj (i j : Nat) (r s : Role)
   /-- ⊥ is on i -/
   | clashBot (i : Nat)
   /-- Both C and ¬C are on i -/
@@ -260,6 +266,13 @@ def exec (K : KB) (T : TB) (g : CG) : Act → Out
     if x < g.size ∧ CG.pathEnd x ys < g.size ∧ g.path K.rbox x rs ys = true ∧
       (K.rbox.chains.contains (rs, t) || (rs == [t, t] && (transAll K.rbox).contains t)) = true
     then .one (g.addEdge x t (CG.pathEnd x ys)) else .bad
+  | .selfEdge i r =>
+    if i < g.size ∧ g.has i (.self r) = true then .one (g.addEdge i r i) else .bad
+  | .clashSelf i r =>
+    if g.has i (∼(.self r)) = true ∧ g.nbr K.rbox i r i = true then .clash else .bad
+  | .clashDisj i j r s =>
+    if K.rbox.disj.contains (r, s) = true ∧ g.nbr K.rbox i r j = true ∧ g.nbr K.rbox i s j = true
+    then .clash else .bad
   | .clashBot i => if g.has i .bot = true then .clash else .bad
   | .clash i c => if g.has i c = true ∧ g.has i (∼c) = true then .clash else .bad
   | .clashNeq i => if g.neq.contains (i, i) = true then .clash else .bad
@@ -588,10 +601,24 @@ theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g
       refine addEdge_inv hx hy hw hr ?_
       simp only [Bool.or_eq_true, Bool.and_eq_true, List.contains_iff_mem, beq_iff_eq] at ht
       rcases ht with ht | ⟨rfl, ht⟩
-      · exact hI.2.2.1.2.2.2 _ ht _ _ hp
+      · exact hI.2.2.1.2.2.2.1 _ ht _ _ hp
       · obtain ⟨y, h1, z, h2, h3⟩ := hp
         cases h3
         exact transAll_sound hI.2.2.1 ht _ _ _ h1 h2
+    · trivial
+  | selfEdge i r =>
+    simp only [exec]; split
+    · rename_i h; exact addEdge_inv h.1 h.1 hw hr (hf h.2)
+    · trivial
+  | clashSelf i r =>
+    simp only [exec]; split
+    · rename_i h; exact hf h.1 (nbr_sound hI hr h.2)
+    · trivial
+  | clashDisj i j r s =>
+    simp only [exec]; split
+    · rename_i h
+      exact hI.2.2.1.2.2.2.2 _ (List.contains_iff_mem.1 h.1) _ _
+        (nbr_sound hI hr h.2.1) (nbr_sound hI hr h.2.2)
     · trivial
   | clashBot i =>
     simp only [exec]; split
@@ -721,6 +748,9 @@ def Act.rename (f : Nat → Nat) : Act → Act
   | .merge a b => .merge (f a) (f b)
   | .nomMerge a b o => .nomMerge (f a) (f b) o
   | .chain x rs t ys => .chain (f x) rs t (ys.map f)
+  | .selfEdge i r => .selfEdge (f i) r
+  | .clashSelf i r => .clashSelf (f i) r
+  | .clashDisj i j r s => .clashDisj (f i) (f j) r s
   | .clashBot i => .clashBot (f i)
   | .clash i c => .clash (f i) c
   | .clashNeq i => .clashNeq (f i)
@@ -801,6 +831,9 @@ def actionDeps (K : KB) (g : CG) (ls : Labels) : Act → Dependencies
   | .nomMerge a b o => (labelOf ls a (.nom o) ++ labelOf ls b (.nom o)).eraseDups
   | .chain x rs _ ys => ((x :: ys).zip (rs.zip ys)).flatMap (fun (i, r, j) =>
       neighborDeps K g ls i r j) |>.eraseDups
+  | .selfEdge i r => labelOf ls i (.self r)
+  | .clashSelf i r => (labelOf ls i (∼(.self r)) ++ neighborDeps K g ls i r i).eraseDups
+  | .clashDisj i j r s => (neighborDeps K g ls i r j ++ neighborDeps K g ls i s j).eraseDups
   | .clashBot i => labelOf ls i .bot
   | .clash i c => (labelOf ls i c ++ labelOf ls i (∼c)).eraseDups
   | .clashNeq i => neqLabel ls i i
@@ -1037,6 +1070,7 @@ def Concept.roles : Concept → List Role
   | .top | .bot | .atom _ | .nom _ => []
   | .neg c => c.roles
   | .and c d | .or c d => c.roles ++ d.roles
+  | .self r => [r]
   | .ex r c | .all r c | .atLeast _ r c | .atMost _ r c => r :: c.roles
 
 /-- Tables computed once per knowledge base for the rule finder (v0.7): role closures, the
@@ -1050,7 +1084,7 @@ structure FCtx where
 def FCtx.make (K : KB) (T : TB) (c : Concept) : FCtx :=
   let R := K.rbox
   let roles := (c.roles ++ R.incl.flatMap (fun p => [p.1, p.2]) ++ R.trans ++
-    R.chains.flatMap (fun p => p.2 :: p.1) ++
+    R.chains.flatMap (fun p => p.2 :: p.1) ++ R.disj.flatMap (fun p => [p.1, p.2]) ++
     R.inv.flatMap (fun p => [p.1, p.2]) ++ T.dom.map (·.1) ++
     T.trig.flatMap (fun p => p.2.roles) ++ T.gci.flatMap Concept.roles).eraseDups
   { rt := roles.map fun r => (r, upF R r, upB R r)
@@ -1080,11 +1114,17 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
     let L := v.lab[i]!
     if L.contains .bot then some (Act.clashBot i)
     else L.findSome? fun
-      | .neg a => if L.contains a then some (Act.clash i a) else none
+      | .neg a => if L.contains a then some (Act.clash i a) else match a with
+        | .self r => if (nbrs i r).contains i then some (Act.clashSelf i r) else none
+        | _ => none
       | .atMost n r c =>
         let s := greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)
         if n < s.length then some (Act.clashLe i n r c s) else none
       | _ => none
+  let clash := clash <|> if R.disj.isEmpty then none else nodes.findSome? fun i =>
+    if !live i then none else R.disj.findSome? fun (r, s) =>
+      let ys := nbrs i s
+      ((nbrs i r).find? ys.contains).map fun j => Act.clashDisj i j r s
   -- 2. Merge nodes carrying the same nominal
   let noms := nodes.findSome? fun i =>
     if !live i then none else
@@ -1100,6 +1140,10 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
       | .and a b =>
         if !L.contains a then some (Act.add i a (.andL b))
         else if !L.contains b then some (Act.add i b (.andR a)) else none
+      | .self r => if (nbrs i r).contains i then
+          ((X.lz.lookup (.self r)).getD []).findSome? fun e =>
+            if L.contains e then none else some (Act.add i e (.lazy (.self r)))
+        else some (Act.selfEdge i r)
       | c => ((X.lz.lookup c).getD []).findSome? fun e =>
           if L.contains e then none else some (Act.add i e (.lazy c))
     let alls := v.adj[i]!.findSome? fun (d, r, j) =>
@@ -1213,7 +1257,8 @@ def CG.toGraphCopy (g : CG) (chains : Bool := false) : Graph :=
     | .blocked w =>
       let pw := v.par[w]!
       g.edges.filterMap fun (p, r, j) =>
-        if p == w && some j != pw then match idx[y]!, idx[src j]! with
+        if p == w && j == w then (idx[y]!).map fun a => (a, r, a)
+        else if p == w && some j != pw then match idx[y]!, idx[src j]! with
           | some a, some b => some (a, r, b) | _, _ => none
         else if j == w && some p != pw && p != w then match idx[p]!, idx[y]! with
           | some a, some b => some (a, r, b) | _, _ => none
@@ -1221,6 +1266,45 @@ def CG.toGraphCopy (g : CG) (chains : Bool := false) : Graph :=
     | _ => []
   { labels := (keep.map fun i => posAtoms v.lab[i]!).toArray,
     edges := (base ++ copies).eraseDups.reverse, noms := g.nomMap v idx }
+
+def Concept.usesSelf : Concept → Bool
+  | .self _ => true
+  | .neg c | .ex _ c | .all _ c | .atLeast _ _ c | .atMost _ _ c => c.usesSelf
+  | .and c d | .or c d => c.usesSelf || d.usesSelf
+  | _ => false
+
+/-- Which copy of its blocker each blocked node is folded into: the q-th node blocked by the same w
+gets q+1. Also returns the number of copies needed. -/
+def View.ranks (v : View) (n : Nat) : Array Nat × Nat :=
+  let ws := (List.range n).foldl (fun (a : Array Nat × Array Nat) j => match v.st[j]! with
+    | .blocked w => (a.1.set! j (a.2[w]! + 1), a.2.set! w (a.2[w]! + 1))
+    | _ => a) (Array.replicate n 0, Array.replicate n 0)
+  (ws.1, ws.1.foldl max 0 + 2)
+
+/-- A third unraveling (v0.14): take several copies of the live part and lead each blocked node into
+a *later* copy of its blocker, cyclically. Cycles then have at least three nodes, as asymmetric roles
+require, and siblings blocked by the same node stay distinct. Nodes with a nominal exist once. -/
+def CG.toGraphUnroll (g : CG) (chains : Bool := false) : Graph :=
+  let v := g.view chains
+  let (rank, m) := v.ranks g.size
+  let live := (List.range g.size).filter fun i => v.st[i]! == .live
+  if live.length * m > 300 then g.toGraph chains else
+  let single (i : Nat) := g.roots.contains i || v.lab[i]!.any Concept.isNom
+  let keep := (List.range m).flatMap fun c =>
+    live.filterMap fun i => if single i && c != 0 then none else some (i, c)
+  let at' (i c : Nat) : Option Nat := keep.idxOf? (i, if single i then 0 else c % m)
+  let target (j c : Nat) : Option Nat := match v.st[j]! with
+    | .live => at' j c
+    | .blocked w => at' w (c + rank[j]!)
+    | .gone => none
+  let edges := (List.range m).flatMap fun c => g.edges.filterMap fun (p, r, j) =>
+    match target p c, target j c with
+    | some a, some b => some (a, r, b)
+    | _, _ => none
+  { labels := (keep.map fun (i, _) => posAtoms v.lab[i]!).toArray
+    edges := edges.eraseDups.reverse
+    noms := keep.zipIdx.flatMap fun ((i, _), k) =>
+      v.lab[i]!.filterMap fun | .nom o => some (o, k) | _ => none }
 
 /-! ## Public interface -/
 
@@ -1262,6 +1346,16 @@ theorem CG.init_inv {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sou
       exact (Classical.choose_spec (hN _)).1
     · exact TB.gci_sound hT _ e he
 
+/-- Accept a candidate graph if it is a model of K with c at node 0 -/
+def Graph.verdict? (K : KB) (c : Concept) (g : Graph) : Option (KVerdict K c) :=
+  if hr : 0 < g.n then
+    if hc : (g.holds K.rbox c 0 && Graph.check K g) = true then
+      some (.sat g 0 (by
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨_, Graph.check_sound K g hc.2, ⟨0, hr⟩, (Graph.holds_iff _ _ c ⟨0, hr⟩).1 hc.1⟩))
+    else none
+  else none
+
 def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
   let T := K.absorb
   let X := FCtx.make K T c
@@ -1269,16 +1363,20 @@ def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
     runJump_sound hI (KB.absorb_sound hI) (findAct K T X) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
   | .sat t =>
-    let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1) (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0)
-    let g1 := fin (t.toGraph !K.rbox.chains.isEmpty)
-    let g := if (0 < g1.n && g1.holds K.rbox c 0 && Graph.check K g1) then g1 else fin (t.toGraphCopy !K.rbox.chains.isEmpty)
-    if hr : 0 < g.n then
-      if hc : (g.holds K.rbox c 0 && Graph.check K g) = true then
-        .sat g 0 (by
-          simp only [Bool.and_eq_true] at hc
-          exact ⟨_, Graph.check_sound K g hc.2, ⟨0, hr⟩, (Graph.holds_iff _ _ c ⟨0, hr⟩).1 hc.1⟩)
-      else .unknown "the model built by the reasoner failed the check (a reasoner bug, cyclic definitions, or only infinite models exist)"
-    else .unknown "the model built by the reasoner has no root node (a reasoner bug)"
+    let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1)
+      (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0)
+    let chains := !K.rbox.chains.isEmpty
+    match (fin (t.toGraph chains)).verdict? K c with
+    | some v => v
+    | none => match (fin (t.toGraphCopy chains)).verdict? K c with
+      | some v => v
+      | none =>
+        -- Large and slow to check, and useful only for the v0.14 role axioms
+        let third := if K.rbox.disj.isEmpty && !t.facts.any (·.2.usesSelf) then none
+          else (fin (t.toGraphUnroll chains)).verdict? K c
+        match third with
+        | some v => v
+        | none => .unknown "the model built by the reasoner failed the check (a reasoner bug, cyclic definitions, or only infinite models exist)"
   | .unknown => .unknown "out of fuel, or the reasoner proposed an invalid step"
 
 def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) : KSubVerdict K c d :=

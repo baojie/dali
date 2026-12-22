@@ -88,6 +88,74 @@ class Reader(unittest.TestCase):
             with self.assertRaises(Unsupported):
                 owl.problem(graph(*roles))
 
+    def test_role_axioms(self):
+        r = BASE + "#r"
+        for name, axiom in [
+            ("ReflexiveProperty", ["sub", ["top"], ["self", r]]),
+            ("IrreflexiveProperty", ["sub", ["top"], ["neg", ["self", r]]]),
+            ("AsymmetricProperty", ["disj", r, "inverse " + r])]:
+            triples = graph(f'<owl:{name} rdf:ID="r"/>')
+            self.assertEqual(owl.problem(triples)["premises"][0], axiom)
+        triples = graph("""
+          <owl:AllDisjointProperties><owl:members rdf:parseType="Collection">
+            <rdf:Description rdf:about="#r"/><rdf:Description rdf:about="#s"/>
+            <rdf:Description rdf:about="#t"/></owl:members></owl:AllDisjointProperties>""")
+        self.assertEqual(len(owl.problem(triples)["premises"]), 3)
+
+    def test_owl2_classes(self):
+        r, c = BASE + "#r", ["atom", BASE + "#C"]
+        def restriction(body):
+            return graph(f"""<owl:Class rdf:ID="A"><rdfs:subClassOf><owl:Restriction>
+              <owl:onProperty rdf:resource="#r"/>{body}
+              </owl:Restriction></rdfs:subClassOf></owl:Class>""")
+        def right(body):
+            return owl.problem(restriction(body))["premises"][0][2]
+        self.assertEqual(right("<owl:hasSelf>true</owl:hasSelf>"), ["self", r])
+        card = "<owl:{0}>2</owl:{0}><owl:onClass rdf:resource='#C'/>"
+        self.assertEqual(right(card.format("maxQualifiedCardinality")), ["max", 2, r, c])
+        self.assertEqual(right(card.format("qualifiedCardinality")),
+                         ["and", ["min", 2, r, c], ["max", 2, r, c]])
+        for body in ("<owl:hasSelf>false</owl:hasSelf>",
+                     "<owl:maxQualifiedCardinality>2</owl:maxQualifiedCardinality>",
+                     "<owl:maxCardinality>2</owl:maxCardinality><owl:onClass rdf:resource='#C'/>"):
+            with self.subTest(body=body), self.assertRaises(Unsupported):
+                owl.problem(restriction(body))
+        union = graph("""<owl:Class rdf:ID="A"><owl:disjointUnionOf rdf:parseType="Collection">
+          <owl:Class rdf:ID="B"/><owl:Class rdf:ID="C"/></owl:disjointUnionOf></owl:Class>""")
+        self.assertEqual(len(owl.problem(union)["premises"]), 3)
+
+    def test_negative_assertion(self):
+        body = """<owl:NegativePropertyAssertion>
+          <owl:sourceIndividual rdf:resource="#a"/><owl:assertionProperty rdf:resource="#r"/>
+          {}</owl:NegativePropertyAssertion>"""
+        ok = graph(body.format('<owl:targetIndividual rdf:resource="#b"/>'))
+        self.assertEqual(owl.problem(ok)["premises"], [["sub", ["nom", BASE + "#a"],
+            ["neg", ["ex", BASE + "#r", ["nom", BASE + "#b"]]]]])
+        with self.assertRaises(Unsupported):
+            owl.problem(graph(body.format("<owl:targetValue>1</owl:targetValue>")))
+
+    def test_annotated_axiom(self):
+        body = """<owl:Class rdf:ID="A">{}</owl:Class><owl:Axiom>
+          <owl:annotatedSource rdf:resource="#A"/><owl:annotatedTarget rdf:resource="#B"/>
+          <owl:annotatedProperty rdf:resource="{}subClassOf"/><rdfs:comment>x</rdfs:comment>
+          </owl:Axiom>"""
+        main = '<rdfs:subClassOf rdf:resource="#B"/>'
+        self.assertEqual(len(owl.problem(graph(body.format(main, RDFS)))["premises"]), 1)
+        with self.assertRaises(Unsupported):  # the main triple is missing
+            owl.problem(graph(body.format("", RDFS)))
+
+    def test_top_and_bottom_property(self):
+        def answer(c):
+            task = {"premises": [["sub", ["nom", "urn:a"], c]]}
+            task["premises"] += owl.builtins(task["premises"])
+            task["conclusions"] = None
+            return subprocess.run([".lake/build/bin/daliowl"], input=json.dumps(task) + "\n",
+                                  text=True, capture_output=True, check=True, timeout=10).stdout.strip()
+        top, bottom = OWL + "topObjectProperty", OWL + "bottomObjectProperty"
+        self.assertEqual(answer(["neg", ["ex", top, ["nom", "urn:b"]]]), "false\tproof")
+        self.assertEqual(answer(["ex", bottom, ["top"]]), "false\tproof")
+        self.assertEqual(answer(["ex", top, ["neg", ["nom", "urn:a"]]]), "true\tmodel")
+
     def test_unsupported(self):
         for source in ['<owl:DatatypeProperty rdf:ID="p"/>',
                        '<owl:Class rdf:ID="C"><owl:hasKey rdf:resource="#x"/></owl:Class>',

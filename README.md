@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.13.0 (SHOIQ with role chains). Migrated from
+> Status: pre-release, v0.14.0 (SROIQ without keys and datatypes). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -61,21 +61,22 @@ scripts/stage4.sh   # modularity and misc, using the same Pellet download
 scripts/fetch-owl2.sh && scripts/stage5.sh  # W3C OWL 2 tests (Direct Semantics, species DL)
 lake exe dalinntest # NN rule regressions
 lake exe dalichaintest # role chains
+lake exe daliroletest # Self and role axioms
 lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s tests  # no data download needed
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Stage 5 results so far (v0.13.0, 15 seconds per test)
+Stage 5 results so far (v0.14.0, 15 seconds per test)
 
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
-| Approved (350) | 208 | 0 | 1 | 7 | 134 |
+| Approved (350) | 226 | 0 | 1 | 7 | 116 |
 | Extracredit (31) | 6 | 0 | 6 | 4 | 15 |
 | Proposed (9) | 3 | 0 | 0 | 0 | 6 |
-| No status (21) | 15 | 0 | 0 | 0 | 6 |
+| No status (21) | 16 | 0 | 0 | 0 | 5 |
 
 Rows are reasoning tasks; one test case can contribute several. Datatypes account for
-most unsupported tasks. Fourteen tasks passed through both the RDF/XML and the
+most unsupported tasks. 47 tasks passed through both the RDF/XML and the
 functional-syntax reader.
 
 Stage 4 results (v0.11.0)
@@ -92,8 +93,8 @@ The runner retains raw results in `data/dl98/results/`. The target remains 28.
 
 miniTambis passed all 133 goals. Galen timed out. Seven modularity inputs require
 datatype support and will be retested in Stage 5. The 17 unscored misc inputs have
-checked models but no independent expected result. With role chains (v0.13), five more
-misc inputs have checked models, so 47 are unsupported and 22 unscored. See `data/stage4-results/` for
+checked models but no independent expected result. Versions 0.13 and 0.14 added checked
+models for nine more misc inputs, so 43 are unsupported and 26 unscored. See `data/stage4-results/` for
 per-input reports after running `scripts/stage4.sh`.
 
 Stage 3 results (v0.10.0, 120 seconds per test)
@@ -154,7 +155,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
 | `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` and `runJump_sound` for any rule finder |
 | `Dali/Family.lean`, `Ancestry.lean`, `Kin.lean`, `ABox.lean` | example ontologies and theorems |
-| `Main.lean`, `Test.lean`, `JumpTest.lean`, `NNTest.lean`, `ChainTest.lean`, `Bench.lean` | demo, randomized tests, backjump/certificate, NN and role chain regressions, DL'98 benchmark |
+| `Main.lean`, `Test.lean`, `JumpTest.lean`, `NNTest.lean`, `ChainTest.lean`, `RoleTest.lean`, `Bench.lean` | demo, randomized tests, backjump/certificate, NN, role chain and role axiom regressions, DL'98 benchmark |
 | `docs/design.md` | design notes for every version, test results, limitations |
 
 ## Expressivity
@@ -174,6 +175,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.11 | SHOIQ | indexed model checking, certificate reuse, told subsumers and checked model merging |
 | 0.12 | SHOIQ | NN rule; W3C OWL 2 test runner and functional-syntax reader |
 | 0.13 | SHOIQ + chains | role chains r₁ ∘ … ∘ rₙ ⊑ t in the KB, conclusions and OWL readers |
+| 0.14 | SROIQ | Self, reflexive, irreflexive, asymmetric and disjoint roles, top and bottom roles |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
@@ -181,7 +183,7 @@ See `docs/design.md`.
 
 ## Roadmap
 
-- SROIQ (OWL 2 DL): self restrictions, datatypes.
+- SROIQ (OWL 2 DL): keys, datatypes.
 - Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: finer dependency tracking,
   semantic branching and reuse of closed refutations.
 - Standard test suites: the W3C OWL 2 conformance tests and the rest of the Pellet test data.

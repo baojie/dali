@@ -11,6 +11,7 @@ private partial def concept (j : Json) : Except String Concept := do
   | [.str "bot"] => return .bot
   | [.str "atom", .str n] => return .atom n
   | [.str "nom", .str n] => return .nom n
+  | [.str "self", .str r] => return .self r
   | [.str "neg", c] => return .neg (← concept c)
   | [.str "and", c, d] => return .and (← concept c) (← concept d)
   | [.str "or", c, d] => return .or (← concept c) (← concept d)
@@ -18,6 +19,8 @@ private partial def concept (j : Json) : Except String Concept := do
   | [.str "all", .str r, c] => return .all r (← concept c)
   | [.str "min", n, .str r] => return .atLeast (← n.getNat?) r .top
   | [.str "max", n, .str r] => return .atMost (← n.getNat?) r .top
+  | [.str "min", n, .str r, c] => return .atLeast (← n.getNat?) r (← concept c)
+  | [.str "max", n, .str r, c] => return .atMost (← n.getNat?) r (← concept c)
   | _ => throw "invalid concept"
 
 private def roles (j : Json) : Except String (List Role) := do
@@ -34,6 +37,7 @@ private def premises (j : Json) : Except String KB := do
     | [.str "trans", .str r] => k := { k with rbox := { b with trans := r :: b.trans } }
     | [.str "chain", rs, .str t] =>
       k := { k with rbox := { b with chains := (← roles rs, t) :: b.chains } }
+    | [.str "disj", .str r, .str s] => k := { k with rbox := { b with disj := (r,s) :: b.disj } }
     | _ => throw "invalid premise"
   return k
 
@@ -47,6 +51,7 @@ private def goals (j : Json) : Except String (List Entail.Goal) := do
       gs := Entail.Goal.reverse r s :: Entail.Goal.reverse s r :: gs
     | [.str "trans", .str r] => gs := Entail.Goal.trans r :: gs
     | [.str "chain", rs, .str t] => gs := Entail.Goal.chain (← roles rs) t :: gs
+    | [.str "disj", .str r, .str s] => gs := Entail.Goal.disj r s :: gs
     | _ => throw "invalid goal"
   return gs.reverse
 

@@ -561,8 +561,7 @@ backjumping.
 The order in which the standard test suites are taken on, and what each needs, is in
 [`2026-12-19-test-suite-plan.md`](2026-12-19-test-suite-plan.md).
 
-1. **The rest of SROIQ (OWL 2 DL)**: the SROIQ-specific role axioms Self, Irreflexive and Disjoint
-   roles.
+1. **The rest of SROIQ (OWL 2 DL)**: keys, then datatypes.
 2. **Faster model checking**: compute extensions bottom up in `Graph.holds` and use adjacency lists in
    `roleB`; both need new proofs.
 3. **An OWL parser**: read OWL functional syntax, so that the reasoner can run the W3C OWL 2
@@ -955,6 +954,45 @@ restrictions. We do not check either. Certificates remain valid, but such inputs
 **Tests.** `dalichaintest` compares Trans(r) with r ∘ r ⊑ r, and a chain of three roles with
 two chains through a new role. Each random KB contains an axiom that forces an infinite path. Over
 3,000 cases there was no disagreement. All eleven newly supported OWL 2 tasks passed.
+
+### Regression checks
+
+The demo, all 24,000 random counts and the Stage 1 and 3 outcomes are unchanged. DL'98 is
+unchanged for all 31 ontologies. The audited theorems use only the standard axioms.
+
+## Stage 5, part 3 (v0.14.0) — Self and role axioms
+
+Only two notions are new to the kernel. `Concept.self r` holds of x when r(x, x).
+`RBox.disj` lists pairs of roles that never relate the same pair of elements. The rest
+reduces to them:
+
+| Axiom | Encoding |
+|---|---|
+| Reflexive(r) | ⊤ ⊑ ∃r.Self |
+| Irreflexive(r) | ⊤ ⊑ ¬∃r.Self |
+| Asymmetric(r) | r and r⁻ are disjoint |
+| Top property u | u symmetric and transitive, ⊤ ⊑ ∃u.{o} for a name o that no IRI can equal |
+| Bottom property b | ⊤ ⊑ ∀b.⊥ |
+
+The top property needs no extra semantics: u(x, o) and u(y, o) give u(o, y) by symmetry and
+u(x, y) by transitivity. Conversely, any model of the other axioms can interpret u as the full
+relation and o as any element.
+
+The engine gets three actions: `selfEdge` adds a loop where ∃r.Self holds, `clashSelf` closes a
+node with ¬∃r.Self and a loop, and `clashDisj` closes a graph where two disjoint roles join the
+same nodes.
+
+**Unraveling.** Folding a blocked node into its blocker can produce a cycle of one or two nodes,
+which irreflexive and asymmetric roles forbid. `toGraphUnroll` makes m ≥ 3 copies of the live
+nodes and leads each blocked node into a later copy, cyclically; siblings blocked by the same
+node go to different copies. The model check decides whether the result is accepted. On the
+random SHOIQ group it accepted no further case and made that group four times slower,
+so it runs only for KBs with Self or disjoint roles, and never above 300 nodes.
+
+**Tests.** `daliroletest` compares Reflexive(r) with the empty chain, both orders of a
+disjointness axiom, and Asymmetric(r) with and without irreflexivity. 2,700 cases gave no
+disagreement. The unknowns (up to 2% in the asymmetric group) occur in KBs that combine an
+endless path with ≤1 restrictions.
 
 ### Regression checks
 

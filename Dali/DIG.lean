@@ -125,6 +125,7 @@ partial def printConcept : Concept → Node
   | .atLeast n r c => el "atleast" [printRole r, printConcept c] [("num",toString n)]
   | .atMost n r c => el "atmost" [printRole r, printConcept c] [("num",toString n)]
   | .nom a => el "unsupported-nominal" [] [("name",a)]
+  | .self r => el "unsupported-self" [printRole r]
 
 /-- Printer for documents produced by `read` (which have no definitions or nominals). -/
 def print (d : Document) : String × String :=

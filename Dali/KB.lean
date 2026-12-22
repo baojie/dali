@@ -35,6 +35,9 @@ structure RBox where
   inv : List (Role × Role) := []
   /-- Role chains (v0.13): each ([r₁, …, rₙ], t) stands for r₁ ∘ … ∘ rₙ ⊑ t -/
   chains : List (List Role × Role) := []
+  /-- Disjoint roles (v0.14): no pair is related by both r and s. Asymmetry of r is
+  disjointness from an inverse of r. -/
+  disj : List (Role × Role) := []
   deriving Repr, Inhabited
 
 structure KB where
@@ -62,7 +65,8 @@ def ModelsRBox (I : Interp) (R : RBox) : Prop :=
   (∀ p ∈ R.incl, ∀ x y, I.role p.1 x y → I.role p.2 x y) ∧
   (∀ t ∈ R.trans, ∀ x y z, I.role t x y → I.role t y z → I.role t x z) ∧
   (∀ p ∈ R.inv, ∀ x y, I.role p.1 x y ↔ I.role p.2 y x) ∧
-  (∀ p ∈ R.chains, ∀ x y, Path I.role p.1 x y → I.role p.2 x y)
+  (∀ p ∈ R.chains, ∀ x y, Path I.role p.1 x y → I.role p.2 x y) ∧
+  (∀ p ∈ R.disj, ∀ x y, I.role p.1 x y → ¬ I.role p.2 x y)
 
 /-- Each nominal denotes exactly one element (v0.5) -/
 def NomOK (I : Interp) : Prop := ∀ a, ∃ x, I.nm a x ∧ ∀ y, I.nm a y → y = x

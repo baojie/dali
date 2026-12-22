@@ -2,7 +2,7 @@
 from itertools import combinations
 import re
 
-from owl import TOP, BOT, fold
+from owl import TOP, BOT, builtins, fold
 from rdfxml import OWL, RDF, RDFS, XSD, Unsupported
 
 TOKEN = re.compile(r'\s+|#[^\n]*|<[^<>\s]*>|"(?:[^"\\]|\\.)*"|[()=]|[^()<>"=\s]+')
@@ -71,8 +71,8 @@ def translate(src, inverses):
             if not sep or p + ":" not in prefix:
                 raise Unsupported("functional syntax name " + x)
             s = prefix[p + ":"] + name
-        if not s or s in {OWL + "topObjectProperty", OWL + "bottomObjectProperty"}:
-            raise Unsupported("built-in or empty IRI")
+        if not s:
+            raise Unsupported("empty IRI")
         return s
 
     def role(x):
@@ -100,11 +100,14 @@ def translate(src, inverses):
                 return fold("or" if x[0] == "ObjectUnionOf" else "and", list(map(concept, xs)))
             case ("ObjectHasValue", [r, a]):
                 return ["ex", role(r), nom(a)]
+            case ("ObjectHasSelf", [r]):
+                return ["self", role(r)]
             case ("ObjectSomeValuesFrom" | "ObjectAllValuesFrom", [r, c]):
                 return ["ex" if x[0] == "ObjectSomeValuesFrom" else "all", role(r), concept(c)]
             case ("ObjectMinCardinality" | "ObjectMaxCardinality" | "ObjectExactCardinality",
-                  [str(n), r]) if n.isdecimal():
-                lo, hi = ["min", int(n), role(r)], ["max", int(n), role(r)]
+                  [str(n), r, *qualifier]) if n.isdecimal() and len(qualifier) < 2:
+                filler = list(map(concept, qualifier))
+                lo, hi = ["min", int(n), role(r)] + filler, ["max", int(n), role(r)] + filler
                 return {"ObjectMinCardinality": lo, "ObjectMaxCardinality": hi,
                         "ObjectExactCardinality": ["and", lo, hi]}[x[0]]
             case _:
@@ -159,6 +162,24 @@ def translate(src, inverses):
                 if len(rs) < 2:
                     raise Unsupported("role chain of length below two")
                 result.append(["chain", list(map(role, rs)), role(s)])
+            case "DisjointUnion", [c, *cs] if len(cs) > 1:
+                whole, parts = concept(c), list(map(concept, cs))
+                sub(whole, fold("or", parts))
+                sub(fold("or", parts), whole)
+                for a, b in combinations(parts, 2):
+                    sub(a, ["neg", b])
+            case "EquivalentObjectProperties" | "DisjointObjectProperties", rs if len(rs) > 1:
+                for r, s in combinations(map(role, rs), 2):
+                    if op == "DisjointObjectProperties":
+                        result.append(["disj", r, s])
+                    else:
+                        result.extend([["incl", r, s], ["incl", s, r]])
+            case "ReflexiveObjectProperty", [r]:
+                sub(TOP, ["self", role(r)])
+            case "IrreflexiveObjectProperty", [r]:
+                sub(TOP, ["neg", ["self", role(r)]])
+            case "AsymmetricObjectProperty", [r]:
+                result.append(["disj", role(r), role(("ObjectInverseOf", [r]))])
             case "SubObjectPropertyOf", [r, s]:
                 result.append(["incl", role(r), role(s)])
             case "FunctionalObjectProperty", [r]:
@@ -175,6 +196,7 @@ def normalize(premises, conclusions=None):
     kb = translate(premises, inverses)
     goals = None if conclusions is None else translate(conclusions, inverses)
     kb.extend(["inv", r, "inverse " + r] for r in sorted(inverses))
+    kb.extend(builtins(kb + (goals or [])))
     return {"premises": kb, "conclusions": goals}
 
 def problem(premises, conclusions=None):

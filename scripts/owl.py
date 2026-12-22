@@ -8,8 +8,14 @@ TOP = ["top"]
 BOT = ["bot"]
 BOOL = {OWL + x for x in ("intersectionOf", "unionOf", "complementOf", "oneOf")}
 FACETS = {OWL + x for x in ("someValuesFrom", "allValuesFrom", "hasValue",
-                            "minCardinality", "maxCardinality", "cardinality")}
-STRUCT = {RDF + "first", RDF + "rest", OWL + "onProperty", OWL + "distinctMembers"}
+                            "minCardinality", "maxCardinality", "cardinality", "hasSelf",
+                            "minQualifiedCardinality", "maxQualifiedCardinality",
+                            "qualifiedCardinality")}
+STRUCT = {RDF + "first", RDF + "rest", OWL + "onProperty", OWL + "onClass",
+          OWL + "distinctMembers", OWL + "members", OWL + "sourceIndividual",
+          OWL + "assertionProperty", OWL + "targetIndividual"}
+REIFIED = [OWL + x for x in ("annotatedSource", "annotatedProperty", "annotatedTarget")]
+UNIVERSAL, EMPTY = OWL + "topObjectProperty", OWL + "bottomObjectProperty"
 METADATA = {RDFS + x for x in ("comment", "label", "seeAlso", "isDefinedBy")} | {
     OWL + x for x in ("versionInfo", "priorVersion", "backwardCompatibleWith", "incompatibleWith")}
 DECL = {OWL + x for x in ("Ontology", "Class", "ObjectProperty", "Restriction",
@@ -37,6 +43,27 @@ def fold(op, cs):
     return acc
 
 
+def builtins(axioms):
+    """Define owl:topObjectProperty and owl:bottomObjectProperty where they are used.
+
+    The top property is symmetric and transitive and relates everything to one anonymous
+    element, so it relates every pair. The anchor's name contains spaces and cannot be an IRI."""
+    names, todo = set(), list(axioms)
+    while todo:
+        x = todo.pop()
+        if isinstance(x, list):
+            todo.extend(x)
+        elif isinstance(x, str):
+            names.add(x.removeprefix("inverse "))
+    out = []
+    if UNIVERSAL in names:
+        out += [["trans", UNIVERSAL], ["inv", UNIVERSAL, UNIVERSAL],
+                ["sub", TOP, ["ex", UNIVERSAL, ["nom", "anchor of the top property"]]]]
+    if EMPTY in names:
+        out.append(["sub", TOP, ["all", EMPTY, BOT]])
+    return out
+
+
 class Mapping:
     def __init__(self, graph, annotations, conclusion):
         self.conclusion = conclusion
@@ -59,8 +86,22 @@ class Mapping:
             if p.startswith("http://www.w3.org/2003/11/swrl"):
                 raise Unsupported("SWRL")
             self.graph.append((s, p, o))
+        self.drop_annotated()
+        for s, p, o in self.graph:
             self.index[s][p].append(o)
             self.incoming[o] += 1
+
+    def drop_annotated(self):
+        """An annotated axiom repeats its main triple. Its annotations are already gone."""
+        nodes = {s for s, p, o in self.graph if p == TYPE and o == OWL + "Axiom"}
+        triples = set(self.graph)
+        for node in nodes:
+            parts = {p: o for s, p, o in self.graph if s == node and p != TYPE}
+            size = sum(s == node for s, _, _ in self.graph)
+            if (size != 4 or set(parts) != set(REIFIED)
+                    or tuple(parts[p] for p in REIFIED) not in triples):
+                raise Unsupported("annotated axiom")
+        self.graph = [t for t in self.graph if t[0] not in nodes]
 
     def one(self, s, p):
         vals = self.index[s][p]
@@ -119,6 +160,10 @@ class Mapping:
             return fold("and" if p == OWL + "intersectionOf" else "or",
                         [self.concept(a, path) for a in self.items(o)])
         r = self.role(self.one(x, OWL + "onProperty"))
+        if p == OWL + "hasSelf":
+            if not isinstance(o, Literal) or o.text.strip() not in ("true", "1"):
+                raise Unsupported("hasSelf value")
+            return ["self", r]
         if p == OWL + "hasValue":
             return ["ex", r, self.nominal(o)]
         if p in (OWL + "someValuesFrom", OWL + "allValuesFrom"):
@@ -129,9 +174,12 @@ class Mapping:
             raise Unsupported("cardinality datatype " + o.datatype)
         n = int(o.text)
         lo, hi = ["min", n, r], ["max", n, r]
-        if p == OWL + "cardinality":
+        if "ualifiedCardinality" in p:
+            c = self.concept(self.one(x, OWL + "onClass"), path)
+            lo, hi = lo + [c], hi + [c]
+        if p in (OWL + "cardinality", OWL + "qualifiedCardinality"):
             return ["and", lo, hi]
-        return lo if p == OWL + "minCardinality" else hi
+        return lo if p in (OWL + "minCardinality", OWL + "minQualifiedCardinality") else hi
 
     def target(self, obj, path=()):
         # An unshared tree of existential variables in a conclusion is a concept.
@@ -171,9 +219,30 @@ class Mapping:
                 if o in DECL:
                     continue
                 if o == OWL + "AllDifferent":
-                    members = self.items(self.one(s, OWL + "distinctMembers"))
+                    fields = {OWL + "distinctMembers", OWL + "members"} & set(self.index[s])
+                    if len(fields) != 1:
+                        raise Unsupported("members of owl:AllDifferent")
+                    members = self.items(self.one(s, fields.pop()))
                     for a, b in combinations(members, 2):
                         sub(self.nominal(a), ["neg", self.nominal(b)])
+                elif o in (OWL + "AllDisjointClasses", OWL + "AllDisjointProperties"):
+                    members = self.items(self.one(s, OWL + "members"))
+                    for a, b in combinations(members, 2):
+                        if o == OWL + "AllDisjointClasses":
+                            sub(self.concept(a), ["neg", self.concept(b)])
+                        else:
+                            out.append(["disj", self.role(a), self.role(b)])
+                elif o == OWL + "NegativePropertyAssertion":
+                    a, r, b = (self.one(s, OWL + f) for f in (
+                        "sourceIndividual", "assertionProperty", "targetIndividual"))
+                    sub(self.nominal(a), ["neg", ["ex", self.role(r), self.nominal(b)]])
+                elif o == OWL + "ReflexiveProperty":
+                    sub(TOP, ["self", self.role(s)])
+                elif o == OWL + "IrreflexiveProperty":
+                    sub(TOP, ["neg", ["self", self.role(s)]])
+                elif o == OWL + "AsymmetricProperty":
+                    self.inverses.add(named(s))
+                    out.append(["disj", s, "inverse " + s])
                 elif o == OWL + "TransitiveProperty":
                     out.append(["trans", named(s)])
                 elif o == OWL + "SymmetricProperty":
@@ -200,6 +269,13 @@ class Mapping:
                 out.append(["incl", named(s), named(o)])
                 if p == OWL + "equivalentProperty":
                     out.append(["incl", o, s])
+            elif p == OWL + "disjointUnionOf":
+                members = [self.concept(c) for c in self.items(o)]
+                equiv(self.concept(s), fold("or", members))
+                for a, b in combinations(members, 2):
+                    sub(a, ["neg", b])
+            elif p == OWL + "propertyDisjointWith":
+                out.append(["disj", self.role(s), self.role(o)])
             elif p == OWL + "propertyChainAxiom":
                 rs = [self.role(r) for r in self.items(o)]
                 if len(rs) < 2:
@@ -242,4 +318,5 @@ def problem(premises, conclusions=None):
     # Fresh inverse roles are definitional extensions, including for query-only roles.
     for r in sorted(kb.inverses | query.inverses):
         axioms.append(["inv", r, "inverse " + r])
+    axioms += builtins(axioms + goals)
     return {"premises": axioms, "conclusions": None if conclusions is None else goals}

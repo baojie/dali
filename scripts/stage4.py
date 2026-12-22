@@ -30,8 +30,7 @@ def load(path, files):
         raise Unsupported("input format " + path.suffix)
     uri = path.resolve().as_uri()
     graph = closure([uri], files)
-    reserved = {OWL + r for r in ("topObjectProperty", "bottomObjectProperty",
-                                   "topDataProperty", "bottomDataProperty")}
+    reserved = {OWL + r for r in ("topDataProperty", "bottomDataProperty")}
     for triple in graph:
         for term in triple:
             if term in reserved:
