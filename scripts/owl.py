@@ -85,6 +85,16 @@ class Mapping:
             raise Unsupported("anonymous individual in conclusion")
         return ["nom", x]
 
+    def role(self, x):
+        """A named property or an anonymous owl:inverseOf expression."""
+        if not blank(x):
+            return named(x)
+        if set(self.index[x]) - {TYPE} != {OWL + "inverseOf"}:
+            raise Unsupported("anonymous property")
+        r = named(self.one(x, OWL + "inverseOf"))
+        self.inverses.add(r)
+        return "inverse " + r
+
     def concept(self, x, path=()):
         if x in (OWL + "Thing", OWL + "Nothing"):
             return TOP if x == OWL + "Thing" else BOT
@@ -108,7 +118,7 @@ class Mapping:
         if p in BOOL:
             return fold("and" if p == OWL + "intersectionOf" else "or",
                         [self.concept(a, path) for a in self.items(o)])
-        r = named(self.one(x, OWL + "onProperty"))
+        r = self.role(self.one(x, OWL + "onProperty"))
         if p == OWL + "hasValue":
             return ["ex", r, self.nominal(o)]
         if p in (OWL + "someValuesFrom", OWL + "allValuesFrom"):
@@ -190,6 +200,13 @@ class Mapping:
                 out.append(["incl", named(s), named(o)])
                 if p == OWL + "equivalentProperty":
                     out.append(["incl", o, s])
+            elif p == OWL + "propertyChainAxiom":
+                rs = [self.role(r) for r in self.items(o)]
+                if len(rs) < 2:
+                    raise Unsupported("role chain of length below two")
+                out.append(["chain", rs, self.role(s)])
+            elif p == OWL + "inverseOf" and blank(s):
+                continue  # a property expression; it must be used by some axiom
             elif p == OWL + "inverseOf":
                 out.append(["inv", named(s), named(o)])
             elif p == RDFS + "domain":

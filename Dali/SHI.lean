@@ -107,6 +107,20 @@ def Inv (I : Interp) (g : CG) : Prop := g.WF ∧ ∃ π, g.Real I π
 
 def add (g : CG) (i : Nat) (c : Concept) : CG := { g with facts := (i, c) :: g.facts }
 
+/-- r(i, j) follows from the facts, edges and role box (v0.13) -/
+def addEdge (g : CG) (i : Nat) (r : Role) (j : Nat) : CG := { g with edges := (i, r, j) :: g.edges }
+
+/-- ys are the successive nodes of an rs-path that starts at x -/
+def path (R : RBox) (g : CG) (x : Nat) : List Role → List Nat → Bool
+  | [], [] => true
+  | r :: rs, y :: ys => g.nbr R x r y && path R g y rs ys
+  | _, _ => false
+
+/-- Where a path starting at x ends -/
+def pathEnd (x : Nat) : List Nat → Nat
+  | [] => x
+  | y :: ys => pathEnd y ys
+
 def addNeq (g : CG) (a b : Nat) : CG := { g with neq := (a, b) :: g.neq }
 
 /-- ∃r.C creates a new r-successor whose label is C plus the internalized GCIs -/
@@ -207,6 +221,9 @@ or record them as distinct) -/
   | merge (a b : Nat)
   /-- Both a and b have {o} in their labels: they are the same element, so merge directly (v0.5) -/
   | nomMerge (a b : Nat) (o : String)
+  /-- ys is an rs-path from x, and rs ⊑ t is a role chain, or rs = [t, t] with t transitive:
+add the edge from x to the end of the path (v0.13) -/
+  | chain (x : Nat) (rs : List Role) (t : Role) (ys : List Nat)
   /-- ⊥ is on i -/
   | clashBot (i : Nat)
   /-- Both C and ¬C are on i -/
@@ -239,6 +256,10 @@ def exec (K : KB) (T : TB) (g : CG) : Act → Out
   | .nomMerge a b o =>
     if a < g.size ∧ b < g.size ∧ g.has a (.nom o) = true ∧ g.has b (.nom o) = true
     then .one (g.mergeInto a b) else .bad
+  | .chain x rs t ys =>
+    if x < g.size ∧ CG.pathEnd x ys < g.size ∧ g.path K.rbox x rs ys = true ∧
+      (K.rbox.chains.contains (rs, t) || (rs == [t, t] && (transAll K.rbox).contains t)) = true
+    then .one (g.addEdge x t (CG.pathEnd x ys)) else .bad
   | .clashBot i => if g.has i .bot = true then .clash else .bad
   | .clash i c => if g.has i c = true ∧ g.has i (∼c) = true then .clash else .bad
   | .clashNeq i => if g.neq.contains (i, i) = true then .clash else .bad
@@ -354,6 +375,28 @@ theorem addNeq_inv {g : CG} {a b} (ha : a < g.size) (hb : b < g.size) (hg : g.WF
     rcases hp with rfl | hp
     · exact hne
     · exact hr.2.2 p hp
+
+theorem addEdge_inv {g : CG} {i r j} (hi : i < g.size) (hj : j < g.size) (hg : g.WF)
+    {π : Nat → I.Δ} (hr : g.Real I π) (h : I.role r (π i) (π j)) : (g.addEdge i r j).Inv I := by
+  refine ⟨⟨hg.1, ?_, hg.2.2⟩, π, hr.1, ?_, hr.2.2⟩ <;> intro e he <;>
+    simp only [CG.addEdge, List.mem_cons] at he <;> rcases he with rfl | he
+  · exact ⟨hi, hj⟩
+  · exact hg.2.1 e he
+  · exact h
+  · exact hr.2.1 e he
+
+theorem path_sound (hI : K.Models I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I π) :
+    ∀ rs x ys, g.path K.rbox x rs ys = true → KB.Path I.role rs (π x) (π (CG.pathEnd x ys)) := by
+  intro rs
+  induction rs with
+  | nil => intro x ys h; cases ys <;> simp_all [CG.path, CG.pathEnd, KB.Path]
+  | cons r rs ih =>
+    intro x ys h
+    cases ys with
+    | nil => simp [CG.path] at h
+    | cons y ys =>
+      simp only [CG.path, Bool.and_eq_true] at h
+      exact ⟨π y, nbr_sound hI hg h.1, ih y ys h.2⟩
 
 theorem newNode_inv (hT : T.Sound I) {g : CG} {i r c} (hi : i < g.size) (hg : g.WF)
     {π : Nat → I.Δ} (hr : g.Real I π) (hex : (Concept.ex r c).sem I (π i)) :
@@ -537,6 +580,19 @@ theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g
       obtain ⟨x, _, hu⟩ := hI.2.2.2 o
       exact merge_inv ha hb hw hr ((hu _ (hf h1)).trans (hu _ (hf h2)).symm)
     · trivial
+  | chain x rs t ys =>
+    simp only [exec]; split
+    · rename_i h
+      obtain ⟨hx, hy, hp, ht⟩ := h
+      have hp := path_sound hI hr rs x ys hp
+      refine addEdge_inv hx hy hw hr ?_
+      simp only [Bool.or_eq_true, Bool.and_eq_true, List.contains_iff_mem, beq_iff_eq] at ht
+      rcases ht with ht | ⟨rfl, ht⟩
+      · exact hI.2.2.1.2.2.2 _ ht _ _ hp
+      · obtain ⟨y, h1, z, h2, h3⟩ := hp
+        cases h3
+        exact transAll_sound hI.2.2.1 ht _ _ _ h1 h2
+    · trivial
   | clashBot i =>
     simp only [exec]; split
     · rename_i h; exact hf h
@@ -664,6 +720,7 @@ def Act.rename (f : Nat → Nat) : Act → Act
   | .choose i c => .choose (f i) c
   | .merge a b => .merge (f a) (f b)
   | .nomMerge a b o => .nomMerge (f a) (f b) o
+  | .chain x rs t ys => .chain (f x) rs t (ys.map f)
   | .clashBot i => .clashBot (f i)
   | .clash i c => .clash (f i) c
   | .clashNeq i => .clashNeq (f i)
@@ -742,6 +799,8 @@ def actionDeps (K : KB) (g : CG) (ls : Labels) : Act → Dependencies
   | .choose i _ => getLabel ls (.node i)
   | .merge a b => (getLabel ls (.node a) ++ getLabel ls (.node b)).eraseDups
   | .nomMerge a b o => (labelOf ls a (.nom o) ++ labelOf ls b (.nom o)).eraseDups
+  | .chain x rs _ ys => ((x :: ys).zip (rs.zip ys)).flatMap (fun (i, r, j) =>
+      neighborDeps K g ls i r j) |>.eraseDups
   | .clashBot i => labelOf ls i .bot
   | .clash i c => (labelOf ls i c ++ labelOf ls i (∼c)).eraseDups
   | .clashNeq i => neqLabel ls i i
@@ -893,32 +952,47 @@ def View.sig (adj : Array (List (Bool × Role × Nat))) (x y : Nat) : List (Bool
 
 /-- Search upward from p for an ancestor that blocks j. If `pw` is true, use pairwise blocking
 (when ≤ is present); otherwise use equality blocking -/
-def findBlocker (roots : List Nat) (pw : Bool) (lab : Array (List Concept)) (par : Array (Option Nat))
+def findBlocker (links : Nat → List (Bool × Role × Role × Concept)) (roots : List Nat) (pw : Bool) (lab : Array (List Concept)) (par : Array (Option Nat))
     (adj : Array (List (Bool × Role × Nat))) (j p : Nat) : Nat → Nat → Option Nat
   | 0, _ => none
   | n+1, w =>
     let ok := !roots.contains w && !(lab[w]!.any Concept.isNom) && setEq lab[w]! lab[j]! &&
+      setEq (links w) (links j) &&
       (!pw || match par[w]! with
         | some x' => setEq lab[x']! lab[p]! && setEq (View.sig adj x' w) (View.sig adj p j)
         | none => false)
     if ok then some w
     else match par[w]! with
-      | some q => findBlocker roots pw lab par adj j p n q
+      | some q => findBlocker links roots pw lab par adj j p n q
       | none => none
 
-def CG.view (g : CG) : View :=
+/-- With role chains, an edge can join a node to a distant one, so a ∀ there also constrains what
+lies below the node. Collect these: (direction, role, s, C) for each edge to a node u that is not
+below j and has ∀s.C. Blocking compares them (v0.13); search code only. -/
+def View.links (lab : Array (List Concept)) (par : Array (Option Nat))
+    (adj : Array (List (Bool × Role × Nat))) (j : Nat) : List (Bool × Role × Role × Concept) :=
+  let rec below : Nat → Nat → Bool
+    | 0, _ => false
+    | n+1, u => u == j || match par[u]! with
+      | some p => below n p
+      | none => false
+  (adj[j]!.flatMap fun (d, r, u) => if below (par.size + 1) u then [] else
+    lab[u]!.filterMap fun | .all s c => some (d, r, s, c) | _ => none).eraseDups
+
+def CG.view (g : CG) (chains : Bool := false) : View :=
   let lab := g.facts.foldl (fun a f => a.modify f.1 (f.2 :: ·)) (Array.replicate g.size [])
   let par := g.tree.foldl (fun a e => a.set! e.2 (some e.1)) (Array.replicate g.size none)
   let adj := g.edges.foldl (fun a e => (a.modify e.1 ((true, e.2.1, e.2.2) :: ·)).modify e.2.2
     ((false, e.2.1, e.1) :: ·)) (Array.replicate g.size [])
   let pw := g.facts.any fun f => match f.2 with | .atMost .. => true | _ => false
+  let links := fun j => if chains then View.links lab par adj j else []
   -- Nodes are numbered in creation order, so a parent always comes first
   let st := (List.range g.size).foldl (fun st j =>
     st.push <| if g.dead.contains j then .gone else if g.roots.contains j then .live else match par[j]! with
       | none => .live
       | some p => match st[p]! with
         | .live => if lab[j]!.any Concept.isNom then .live else
-          match findBlocker g.roots pw lab par adj j p (j + 1) p with
+          match findBlocker links g.roots pw lab par adj j p (j + 1) p with
           | some w => .blocked w
           | none => .live
         | _ => .gone) #[]
@@ -976,6 +1050,7 @@ structure FCtx where
 def FCtx.make (K : KB) (T : TB) (c : Concept) : FCtx :=
   let R := K.rbox
   let roles := (c.roles ++ R.incl.flatMap (fun p => [p.1, p.2]) ++ R.trans ++
+    R.chains.flatMap (fun p => p.2 :: p.1) ++
     R.inv.flatMap (fun p => [p.1, p.2]) ++ T.dom.map (·.1) ++
     T.trig.flatMap (fun p => p.2.roles) ++ T.gci.flatMap Concept.roles).eraseDups
   { rt := roles.map fun r => (r, upF R r, upB R r)
@@ -983,7 +1058,7 @@ def FCtx.make (K : KB) (T : TB) (c : Concept) : FCtx :=
     lz := (T.trig.map (·.1)).eraseDups.map fun t => (t, T.lazy t) }
 
 def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
-  let v := g.view
+  let v := g.view !K.rbox.chains.isEmpty
   let R := K.rbox
   let upF (_ : RBox) (r : Role) : List Role := match X.rt.lookup r with
     | some p => p.1
@@ -1050,14 +1125,22 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
         if (if d then upF R r' else upB R r').contains s && !L.contains e
         then some (Act.add i e (.dom y s)) else none
     loc <|> alls <|> doms
-  -- 3. ⊔
+  -- 3. Role chains (v0.13): add the implied edges. Transitive roles count as chains t ∘ t ⊑ t
+  -- here, because their implied edges can be part of a longer path.
+  let paths : List Role → Nat → List (List Nat) := fun rs => rs.foldr (fun r next i =>
+    (nbrs i r).flatMap fun y => (next y).map (y :: ·)) (fun _ => [[]])
+  let chs := if R.chains.isEmpty then none else
+    (R.chains ++ X.tall.map fun t => ([t, t], t)).findSome? fun (rs, t) => nodes.findSome? fun i =>
+      if !live i then none else (paths rs i).findSome? fun ys =>
+        if (nbrs i t).contains (CG.pathEnd i ys) then none else some (Act.chain i rs t ys)
+  -- 4. ⊔
   let ors := nodes.findSome? fun i =>
     if !live i then none else
     let L := v.lab[i]!
     L.findSome? fun
       | .or a b => if L.contains a || L.contains b then none else some (Act.br i a b)
       | _ => none
-  -- 4. ≤: first choose, then merge
+  -- 5. ≤: first choose, then merge
   let les := nodes.findSome? fun i =>
     if !live i then none else
     v.lab[i]!.findSome? fun
@@ -1072,7 +1155,7 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
              if a < b && !g.isNeq a b then some (Act.merge a b) else none
          else none)
       | _ => none
-  -- 5. ∃ and ≥: only on unblocked nodes; do not create successors if suitable neighbors already exist
+  -- 6. ∃ and ≥: only on unblocked nodes; do not create successors if suitable neighbors already exist
   let exs := nodes.findSome? fun i =>
     if !isLive i then none else
     v.lab[i]!.findSome? fun
@@ -1081,7 +1164,7 @@ def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act :=
         if n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)).length then none
         else some (Act.ge i n r c)
       | _ => none
-  (clash <|> noms <|> det <|> ors <|> nodes.findSome? (nnStep g v nbrs) <|> les <|> exs).getD .done
+  (clash <|> noms <|> det <|> chs <|> ors <|> nodes.findSome? (nnStep g v nbrs) <|> les <|> exs).getD .done
 
 /-! ## Unraveling the finished graph into a model graph -/
 
@@ -1092,8 +1175,8 @@ def CG.nomMap (g : CG) (v : View) (idx : Array (Option Nat)) : List (String × N
       | some k => v.lab[i]!.filterMap fun | .nom o => some (o, k) | _ => none
       | none => []
 
-def CG.toGraph (g : CG) : Graph :=
-  let v := g.view
+def CG.toGraph (g : CG) (chains : Bool := false) : Graph :=
+  let v := g.view chains
   let keep := (List.range g.size).filter fun i => v.st[i]! == .live
   let idx : Array (Option Nat) := keep.zipIdx.foldl (fun a (i, k) => a.set! i (some k))
     (Array.replicate g.size none)
@@ -1115,8 +1198,8 @@ between w and its parent). When several successors created by the ≥ rule are b
 ancestor, the first unraveling folds them into one and the count falls short; this one keeps the
 count, but w's successors gain extra predecessors, so a ≤ over an inverse role may fail instead.
 Both are checked with `Graph.check`, and whichever passes is used. -/
-def CG.toGraphCopy (g : CG) : Graph :=
-  let v := g.view
+def CG.toGraphCopy (g : CG) (chains : Bool := false) : Graph :=
+  let v := g.view chains
   let keep := (List.range g.size).filter fun i => v.st[i]! != .gone
   let idx : Array (Option Nat) := keep.zipIdx.foldl (fun a (i, k) => a.set! i (some k))
     (Array.replicate g.size none)
@@ -1186,9 +1269,9 @@ def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) : KVerdict K c :=
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
     runJump_sound hI (KB.absorb_sound hI) (findAct K T X) _ _ h (CG.init_inv hI (KB.absorb_sound hI) hc)
   | .sat t =>
-    let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1) (transClose K.rbox (g0.n + 1) g0)
-    let g1 := fin t.toGraph
-    let g := if (0 < g1.n && g1.holds K.rbox c 0 && Graph.check K g1) then g1 else fin t.toGraphCopy
+    let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1) (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0)
+    let g1 := fin (t.toGraph !K.rbox.chains.isEmpty)
+    let g := if (0 < g1.n && g1.holds K.rbox c 0 && Graph.check K g1) then g1 else fin (t.toGraphCopy !K.rbox.chains.isEmpty)
     if hr : 0 < g.n then
       if hc : (g.holds K.rbox c 0 && Graph.check K g) = true then
         .sat g 0 (by

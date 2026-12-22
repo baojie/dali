@@ -73,6 +73,21 @@ class Reader(unittest.TestCase):
             with self.assertRaisesRegex(Unsupported, "unresolved"):
                 stage3.closure([BASE + "#missing"], files)
 
+    def test_chain(self):
+        def graph(*roles):
+            out = [("urn:p", OWL + "propertyChainAxiom", "_:l0"),
+                   ("_:i", OWL + "inverseOf", "urn:r")]
+            for k, r in enumerate(roles):
+                rest = f"_:l{k + 1}" if k + 1 < len(roles) else RDF + "nil"
+                out += [(f"_:l{k}", RDF + "first", r), (f"_:l{k}", RDF + "rest", rest)]
+            return out
+        self.assertEqual(owl.problem(graph("urn:q", "_:i"))["premises"], [
+            ["chain", ["urn:q", "inverse urn:r"], "urn:p"], ["inv", "urn:r", "inverse urn:r"]])
+        # A chain of one role, and an inverse expression that no axiom uses
+        for roles in (["_:i"], ["urn:q", "urn:q"]):
+            with self.assertRaises(Unsupported):
+                owl.problem(graph(*roles))
+
     def test_unsupported(self):
         for source in ['<owl:DatatypeProperty rdf:ID="p"/>',
                        '<owl:Class rdf:ID="C"><owl:hasKey rdf:resource="#x"/></owl:Class>',

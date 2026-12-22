@@ -561,8 +561,7 @@ backjumping.
 The order in which the standard test suites are taken on, and what each needs, is in
 [`2026-12-19-test-suite-plan.md`](2026-12-19-test-suite-plan.md).
 
-1. **The rest of SROIQ (OWL 2 DL)**: complex role inclusions R (r∘s ⊑ t, which require
-   expanding ∀ with automata); and the SROIQ-specific role axioms Self, Irreflexive and Disjoint
+1. **The rest of SROIQ (OWL 2 DL)**: the SROIQ-specific role axioms Self, Irreflexive and Disjoint
    roles.
 2. **Faster model checking**: compute extensions bottom up in `Graph.holds` and use adjacency lists in
    `roleB`; both need new proofs.
@@ -925,3 +924,39 @@ The demo and all 24,000 random counts are unchanged, as are the Stage 1, 3 and 4
 row by row. The 20 audited theorems use only the standard axioms.
 DL'98 is unchanged for all 31 ontologies
 (21 exact, two documented errata, eight timeouts at 300 seconds).
+
+## Stage 5, part 2 (v0.13.0) — role chains
+
+A chain r₁ ∘ … ∘ rₙ ⊑ t says that every r₁…rₙ path from x to y gives t(x, y).
+
+**Edges instead of automata.** SROIQ reasoners usually compile the chains into automata and
+expand ∀t.C through their states. Those states need names of their own, and a proof that
+adding them preserves the KB's consequences. We add the implied *edge* instead: `Act.chain` names the
+path, `exec` checks each step and the axiom, and `addEdge_inv` and `path_sound` are the
+only new parts of the soundness proof. All other rules then see an ordinary edge. When the KB has
+chains, a transitive role t counts as t ∘ t ⊑ t, because its implied edges may lie on a
+longer path. KBs without chains take the old route, so their behavior is unchanged.
+
+**Blocking.** An implied edge can reach a distant node, whose ∀ then constrains the
+descendants of its endpoint. Comparing the labels of a node, its parent and the edge between them
+misses that. `View.links` collects (direction, role, ∀s.C) for the edges to all nodes that are not
+descendants, and a blocker must have the same set. In 1,500 random cases with a chain of three
+roles this lowered the unknowns from 9 to 2. Partial progress along a chain of three
+or more roles is not recorded, so a bad fold is still possible; the model check
+rejects it and the answer is "unknown".
+
+**Models.** `transStep` also closes the candidate model under the chains, and
+`Graph.check` checks them for every node (`chainFrom_sound`), in both the direct and the
+indexed checker.
+
+**Not checked.** OWL 2 DL requires regular chains and simple roles in number
+restrictions. We do not check either. Certificates remain valid, but such inputs may run out of fuel.
+
+**Tests.** `dalichaintest` compares Trans(r) with r ∘ r ⊑ r, and a chain of three roles with
+two chains through a new role. Each random KB contains an axiom that forces an infinite path. Over
+3,000 cases there was no disagreement. All eleven newly supported OWL 2 tasks passed.
+
+### Regression checks
+
+The demo, all 24,000 random counts and the Stage 1 and 3 outcomes are unchanged. DL'98 is
+unchanged for all 31 ontologies. The audited theorems use only the standard axioms.

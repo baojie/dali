@@ -141,13 +141,37 @@ def checkInv (R : RBox) (g : Graph) : Bool :=
   R.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
     g.roleB R p.1 i j == g.roleB R p.2 j i
 
+/-- Every rs-path that starts at i ends at a node related to x by t. `rel` is the edge relation. -/
+def chainFrom (g : Graph) (rel : Nat → Role → Nat → Bool) (x : Nat) (t : Role) :
+    List Role → Nat → Bool
+  | [], i => rel x t i
+  | r :: rs, i => g.nodes.all fun k => !rel i r k || chainFrom g rel x t rs k
+
+def checkChains (R : RBox) (g : Graph) (rel : Nat → Role → Nat → Bool) : Bool :=
+  R.chains.all fun p => g.nodes.all fun i => chainFrom g rel i p.2 p.1 i
+
+theorem chainFrom_sound (R : RBox) (g : Graph) (x : Fin g.n) (t : Role) : ∀ rs (i : Fin g.n),
+    chainFrom g (fun i s j => g.roleB R s i j) x.val t rs i.val = true →
+    ∀ y, KB.Path (interp R g).role rs i y → (interp R g).role t x y := by
+  intro rs
+  induction rs with
+  | nil => intro i h y hy; cases hy; exact h
+  | cons r rs ih =>
+    rintro i h y ⟨z, hz, hy⟩
+    simp only [chainFrom, nodes, List.all_eq_true, List.mem_range, Bool.or_eq_true,
+      Bool.not_eq_true'] at h
+    rcases h z.val z.isLt with h | h
+    · exact absurd hz (by simp [interp, h])
+    · exact ih z h y hy
+
 /-- The node denoted by every nominal lies in the graph -/
 def checkNoms (g : Graph) : Bool := 0 < g.n && g.noms.all (·.2 < g.n)
 
 /-- Graph g is a model of KB K -/
 def referenceCheck (K : KB) (g : Graph) : Bool :=
   checkDefs K.rbox g K.defs && checkGCIs K.rbox g K.gcis &&
-  checkIncl K.rbox g && checkTrans K.rbox g && checkInv K.rbox g && checkNoms g
+  checkIncl K.rbox g && checkTrans K.rbox g && checkInv K.rbox g &&
+  checkChains K.rbox g (fun i s j => g.roleB K.rbox s i j) && checkNoms g
 
 /-! ### Indexed checking
 
@@ -251,7 +275,7 @@ def indexedCheck (K : KB) (g : Graph) : Bool :=
   (K.rbox.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
     !adj i t j || g.nodes.all fun k => !adj j t k || adj i t k) &&
   (K.rbox.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
-    adj i p.1 j == adj j p.2 i) && checkNoms g
+    adj i p.1 j == adj j p.2 i) && checkChains K.rbox g adj && checkNoms g
 
 private theorem swapAll (l : List α) (r : List β) (f : α → β → Bool) :
     (l.all fun x => r.all (f x)) = (r.all fun y => l.all fun x => f x y) := by
@@ -284,10 +308,10 @@ theorem nomOf_lt {g : Graph} (h : checkNoms g = true) (a : String) : g.nomOf a <
 
 theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (interp K.rbox g) := by
   simp only [check_eq, referenceCheck, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩, hn⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨hd, hg⟩, hi⟩, ht⟩, hv⟩, hc⟩, hn⟩ := h
   simp only [checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, nodes, List.all_eq_true,
     List.mem_range, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hd hg hi ht hv
-  refine ⟨?_, ?_, ⟨?_, ?_, ?_⟩, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_, ?_, ?_⟩, ?_⟩
   · intro p hp x
     have := hd x.val x.isLt p hp
     have h1 := holds_iff K.rbox g (.atom p.1) x
@@ -312,6 +336,9 @@ theorem check_sound (K : KB) (g : Graph) (h : check K g = true) : K.Models (inte
     have := hv p hp x.val x.isLt y.val y.isLt
     simp only [interp]
     rw [this]
+  · intro p hp x
+    simp only [checkChains, nodes, List.all_eq_true, List.mem_range] at hc
+    exact chainFrom_sound K.rbox g x p.2 p.1 x (hc p hp x.val x.isLt)
   · intro a
     refine ⟨⟨g.nomOf a, nomOf_lt hn a⟩, rfl, fun y hy => Fin.ext hy⟩
 

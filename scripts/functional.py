@@ -155,6 +155,10 @@ def translate(src, inverses):
                 result.append(["inv", role(r), role(r)])
             case "InverseObjectProperties", [r, s]:
                 result.append(["inv", role(r), role(s)])
+            case "SubObjectPropertyOf", [("ObjectPropertyChain", rs), s]:
+                if len(rs) < 2:
+                    raise Unsupported("role chain of length below two")
+                result.append(["chain", list(map(role, rs)), role(s)])
             case "SubObjectPropertyOf", [r, s]:
                 result.append(["incl", role(r), role(s)])
             case "FunctionalObjectProperty", [r]:

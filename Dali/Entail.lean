@@ -14,6 +14,7 @@ inductive Goal where
   | incl (r s : Role)
   | reverse (r s : Role)
   | trans (r : Role)
+  | chain (rs : List Role) (t : Role)
   deriving Repr
 
 def Goal.holds (I : Interp) : Goal → Prop
@@ -21,9 +22,25 @@ def Goal.holds (I : Interp) : Goal → Prop
   | .incl r s => ∀ x y, I.role r x y → I.role s x y
   | .reverse r s => ∀ x y, I.role r x y → I.role s y x
   | .trans r => ∀ x y z, I.role r x y → I.role r y z → I.role r x z
+  | .chain rs t => ∀ x y, KB.Path I.role rs x y → I.role t x y
 
 def Entails (K : KB) (gs : List Goal) : Prop :=
   ∀ I, K.Models I → ∀ g ∈ gs, g.holds I
+
+/-- ∃r₁.….∃rₙ.C -/
+def exPath : List Role → Concept → Concept
+  | [], c => c
+  | r :: rs, c => .ex r (exPath rs c)
+
+theorem exPath_sem (I : Interp) (c : Concept) : ∀ rs x,
+    (exPath rs c).sem I x ↔ ∃ y, KB.Path I.role rs x y ∧ c.sem I y := by
+  intro rs
+  induction rs with
+  | nil => intro x; simp [exPath, KB.Path]
+  | cons r rs ih =>
+    intro x
+    simp only [exPath, sem, ih, KB.Path]
+    exact ⟨fun ⟨z, hz, y, hy, hc⟩ => ⟨y, ⟨z, hz, hy⟩, hc⟩, fun ⟨y, ⟨z, hz, hy⟩, hc⟩ => ⟨z, hz, y, hy, hc⟩⟩
 
 /-- Name one endpoint of a missing edge. No unique name assumption. -/
 def violation (a : String) : Goal → Concept
@@ -31,13 +48,14 @@ def violation (a : String) : Goal → Concept
   | .incl r s => .ex r (.nom a) ⊓ ∼(.ex s (.nom a))
   | .reverse r s => .nom a ⊓ .ex r (∼(.ex s (.nom a)))
   | .trans r => .ex r (.ex r (.nom a)) ⊓ ∼(.ex r (.nom a))
+  | .chain rs t => exPath rs (.nom a) ⊓ ∼(.ex t (.nom a))
 
 theorem refute {K : KB} {g : Goal} {a : String}
     (h : K.Sat (violation a g)) : ¬ ∀ I, K.Models I → g.holds I := by
   rintro hh
   obtain ⟨I, hi, x, hx⟩ := h
   specialize hh I hi
-  cases g <;> simp only [violation, Goal.holds, sem] at hx hh
+  cases g <;> simp only [violation, Goal.holds, sem, exPath_sem] at hx hh
   · exact hx.2 (hh x hx.1)
   · obtain ⟨⟨y, r, n⟩, f⟩ := hx
     exact f ⟨y, hh x y r, n⟩
@@ -45,6 +63,8 @@ theorem refute {K : KB} {g : Goal} {a : String}
     exact f ⟨x, hh x y r, n⟩
   · obtain ⟨⟨y, r, z, s, n⟩, f⟩ := hx
     exact f ⟨z, hh x y z r s, n⟩
+  · obtain ⟨⟨y, p, n⟩, f⟩ := hx
+    exact f ⟨y, hh x y p, n⟩
 
 private def nameAt (I : Interp) (a : String) (y : I.Δ) : Interp :=
   { I with nm := fun b x => if b = a then x = y else I.nm b x }
@@ -102,6 +122,13 @@ theorem sound {K : KB} {a : String} {g : Goal} (ha : a ∉ K.nomsWith .top)
     refine ⟨_, rename hi ha z, x, ?_⟩
     simp [violation, sem, nameAt, f]
     exact ⟨y, rxy, ryz⟩
+  | chain rs t =>
+    intro x y hp
+    apply Classical.byContradiction
+    intro f
+    apply h
+    refine ⟨_, rename hi ha y, x, (exPath_sem _ _ _ _).2 ⟨y, hp, ?_⟩, ?_⟩ <;>
+      simp [sem, nameAt, f]
 
 /-- The negative certificate identifies both the failed conjunct and its witness. -/
 structure Counterexample (K : KB) (gs : List Goal) where

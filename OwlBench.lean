@@ -20,6 +20,9 @@ private partial def concept (j : Json) : Except String Concept := do
   | [.str "max", n, .str r] => return .atMost (← n.getNat?) r .top
   | _ => throw "invalid concept"
 
+private def roles (j : Json) : Except String (List Role) := do
+  (← j.getArr?).toList.mapM (·.getStr?)
+
 private def premises (j : Json) : Except String KB := do
   let mut k : KB := {}
   for ax in ← j.getArr? do
@@ -29,6 +32,8 @@ private def premises (j : Json) : Except String KB := do
     | [.str "incl", .str r, .str s] => k := { k with rbox := { b with incl := (r,s) :: b.incl } }
     | [.str "inv", .str r, .str s] => k := { k with rbox := { b with inv := (r,s) :: b.inv } }
     | [.str "trans", .str r] => k := { k with rbox := { b with trans := r :: b.trans } }
+    | [.str "chain", rs, .str t] =>
+      k := { k with rbox := { b with chains := (← roles rs, t) :: b.chains } }
     | _ => throw "invalid premise"
   return k
 
@@ -41,6 +46,7 @@ private def goals (j : Json) : Except String (List Entail.Goal) := do
     | [.str "inv", .str r, .str s] =>
       gs := Entail.Goal.reverse r s :: Entail.Goal.reverse s r :: gs
     | [.str "trans", .str r] => gs := Entail.Goal.trans r :: gs
+    | [.str "chain", rs, .str t] => gs := Entail.Goal.chain (← roles rs) t :: gs
     | _ => throw "invalid goal"
   return gs.reverse
 

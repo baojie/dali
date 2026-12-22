@@ -5,6 +5,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.13.0] - 2026-12-21
+
+Complex role inclusions (role chains), the R of SROIQ.
+
+### Added
+- `RBox.chains`: r₁ ∘ … ∘ rₙ ⊑ t, checked in every model by `Graph.check`. The new action
+  `Act.chain` adds the implied edge after checking the path; `run_sound` covers it.
+- Entailment of chains (`Entail.Goal.chain`) with proofs and checked countermodels.
+- `owl:propertyChainAxiom`, `ObjectPropertyChain` and anonymous `owl:inverseOf`
+  expressions in chains and restrictions.
+- `dalichaintest`: fixed cases, forged steps and two random comparisons between
+  equivalent sets of axioms.
+
+### Results
+- OWL 2 at 15 seconds per test: Approved 208 of 350 (was 200), Proposed 3 of 9 (was 2),
+  no status 15 of 21 (was 13), zero wrong. No task lost its answer.
+- Five misc inputs that need chains now have checked models; none has a reference answer.
+- Demo output, 24,000 random-test counts and the Stage 1 and 3 outcomes are unchanged.
+- DL'98 is unchanged: 21 exact, two documented errata, eight timeouts.
+
+### Limitations
+- Regularity and simple roles are not checked. Soundness does not depend on either.
+- Some satisfiable inputs with chains of three or more roles are answered "unknown".
+
 ## [0.12.0] - 2026-12-21
 
 Stage 5 begins: the NN rule and the W3C OWL 2 test harness.

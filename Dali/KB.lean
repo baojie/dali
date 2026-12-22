@@ -13,7 +13,7 @@ parts:
 
 ALC extended with general TBoxes, role hierarchies and transitive roles is the description logic
 **SH**; adding inverse roles gives **SHI**. What is still missing on the way to SROIQ is number
-restrictions (Q), nominals (O) and complex role inclusions (R).
+restrictions (Q, v0.4), nominals (O, v0.5) and complex role inclusions (R, v0.13).
 
 Inverse roles do not change the concept syntax: as with OWL's `InverseObjectProperties`, one
 declares two role names to be inverses of each other, e.g. `hasChild` and `hasParent`. One can
@@ -33,6 +33,8 @@ structure RBox where
   incl : List (Role × Role) := []
   trans : List Role := []
   inv : List (Role × Role) := []
+  /-- Role chains (v0.13): each ([r₁, …, rₙ], t) stands for r₁ ∘ … ∘ rₙ ⊑ t -/
+  chains : List (List Role × Role) := []
   deriving Repr, Inhabited
 
 structure KB where
@@ -51,10 +53,16 @@ def ModelsDefs (I : Interp) (defs : List (String × Concept)) : Prop :=
 def ModelsGCIs (I : Interp) (gcis : List (Concept × Concept)) : Prop :=
   ∀ p ∈ gcis, ∀ x, p.1.sem I x → p.2.sem I x
 
+/-- The composition of a list of roles -/
+def Path {α : Type} (ρ : Role → α → α → Prop) : List Role → α → α → Prop
+  | [], x, y => x = y
+  | r :: rs, x, y => ∃ z, ρ r x z ∧ Path ρ rs z y
+
 def ModelsRBox (I : Interp) (R : RBox) : Prop :=
   (∀ p ∈ R.incl, ∀ x y, I.role p.1 x y → I.role p.2 x y) ∧
   (∀ t ∈ R.trans, ∀ x y z, I.role t x y → I.role t y z → I.role t x z) ∧
-  (∀ p ∈ R.inv, ∀ x y, I.role p.1 x y ↔ I.role p.2 y x)
+  (∀ p ∈ R.inv, ∀ x y, I.role p.1 x y ↔ I.role p.2 y x) ∧
+  (∀ p ∈ R.chains, ∀ x y, Path I.role p.1 x y → I.role p.2 x y)
 
 /-- Each nominal denotes exactly one element (v0.5) -/
 def NomOK (I : Interp) : Prop := ∀ a, ∃ x, I.nm a x ∧ ∀ y, I.nm a y → y = x
@@ -198,13 +206,13 @@ theorem roleStep_ok {I : Interp} {R : RBox} (hR : KB.ModelsRBox I R) {r : Role}
     rcases hs with (hs | hs) | hs
     · exact hf s hs
     · exact incl_up hR.1 hf s hs
-    · exact invF_flip hR.2.2 hb s hs
+    · exact invF_flip hR.2.2.1 hb s hs
   · intro s hs
     simp only [roleStep, List.mem_eraseDups, List.mem_append] at hs
     rcases hs with (hs | hs) | hs
     · exact hb s hs
     · exact incl_up hR.1 hb s hs
-    · exact invF_flip hR.2.2 hf s hs
+    · exact invF_flip hR.2.2.1 hf s hs
 
 theorem roleClo_ok {I : Interp} {R : RBox} (hR : KB.ModelsRBox I R) {r : Role} :
     ∀ n p, RoleOK I r p → RoleOK I r (roleClo R n p) := by
@@ -237,10 +245,10 @@ theorem transAll_sound {I : Interp} {R : RBox} (hR : KB.ModelsRBox I R) {t : Rol
   rcases h with (h | ⟨p, ⟨hp, ht⟩, rfl⟩) | ⟨p, ⟨hp, ht⟩, rfl⟩
   · exact hR.2.1 t h
   · intro x y z hxy hyz
-    have hv := hR.2.2 p hp
+    have hv := hR.2.2.1 p hp
     exact (hv z x).1 (hR.2.1 _ ht _ _ _ ((hv z y).2 hyz) ((hv y x).2 hxy))
   · intro x y z hxy hyz
-    have hv := hR.2.2 p hp
+    have hv := hR.2.2.1 p hp
     exact (hv x z).2 (hR.2.1 _ ht _ _ _ ((hv y z).1 hyz) ((hv x y).1 hxy))
 
 end Dali

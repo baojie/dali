@@ -17,7 +17,7 @@ EXPECTED = {"ConsistencyTest": "true", "InconsistencyTest": "false",
             "PositiveEntailmentTest": "true", "NegativeEntailmentTest": "false"}
 GOALS = {"PositiveEntailmentTest": "ConclusionOntology",
          "NegativeEntailmentTest": "NonConclusionOntology"}
-SPECIAL = {"propertyChainAxiom", "hasKey", "hasSelf", "IrreflexiveProperty",
+SPECIAL = {"hasKey", "hasSelf", "IrreflexiveProperty",
            "ReflexiveProperty", "AsymmetricProperty", "propertyDisjointWith",
            "AllDisjointProperties", "NegativePropertyAssertion", "disjointUnionOf",
            "AllDisjointClasses", "minQualifiedCardinality", "maxQualifiedCardinality",

@@ -303,13 +303,20 @@ def build : Nat → Tree → List Nat → Graph → Option (Nat × Graph)
       | t => (build n t (id :: path) g).map fun (q : Nat × Graph) => { q.2 with edges := (id, r, q.1) :: q.2.edges }
     ).map (id, ·)
 
-/-- Completing edges for transitive roles: if t is transitive and i —t→ j —t→ k, add an edge i —t→ k -/
+/-- The nodes at the end of an rs-path from i -/
+def Graph.ends (R : RBox) (g : Graph) : List Role → Nat → List Nat
+  | [], i => [i]
+  | r :: rs, i => ((List.range g.n).filter (g.roleB R r i ·)).flatMap (Graph.ends R g rs) |>.eraseDups
+
+/-- Completing edges for transitive roles and role chains (v0.13): if t is transitive and i —t→ j —t→ k, add an edge i —t→ k -/
 def transStep (R : RBox) (g : Graph) : Graph :=
   let N := List.range g.n
   let new := R.trans.flatMap fun t => N.flatMap fun i => N.flatMap fun j =>
     if g.roleB R t i j then
       N.filterMap fun k => if g.roleB R t j k && !g.roleB R t i k then some (i, t, k) else none
     else []
+  let new := new ++ R.chains.flatMap fun (rs, t) => N.flatMap fun i =>
+    (g.ends R rs i).filterMap fun k => if g.roleB R t i k then none else some (i, t, k)
   { g with edges := new.eraseDups ++ g.edges }
 
 def transClose (R : RBox) : Nat → Graph → Graph

@@ -27,9 +27,16 @@ class Functional(unittest.TestCase):
         self.assertEqual(len(task["premises"]), 3)
         self.assertTrue(all(p[2][0] == "neg" for p in task["premises"]))
 
+    def test_chain(self):
+        task = functional.problem(PREFIX + """Ontology(SubObjectPropertyOf(
+          Annotation(:note "x") ObjectPropertyChain(:q ObjectInverseOf(:r)) :p))""")
+        self.assertEqual(task["premises"], [
+            ["chain", ["urn:test:q", "inverse urn:test:r"], "urn:test:p"],
+            ["inv", "urn:test:r", "inverse urn:test:r"]])
+
     def test_no_silent_omissions(self):
         for doc in ("Ontology(Declaration(DataProperty(:r)))",
-                    "Ontology(SubObjectPropertyOf(ObjectPropertyChain(:a :b) :c))",
+                    "Ontology(SubObjectPropertyOf(ObjectPropertyChain(:a) :c))",
                     "Ontology(ClassAssertion(ObjectHasSelf(:r) :a))",
                     "Ontology(Import(<urn:x>))", "Ontology(SubClassOf(:A :B)",
                     "Ontology(Unknown(:x))", "Ontology() other"):
