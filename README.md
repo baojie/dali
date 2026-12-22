@@ -73,7 +73,7 @@ Stage 5 results so far (v0.20.0, 15 seconds per test)
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Approved (350) | 347 | 0 | 0 | 3 | 0 |
-| Extracredit (31) | 8 | 0 | 8 | 15 | 0 |
+| Extracredit (31) | 13 | 0 | 8 | 10 | 0 |
 | Proposed (9) | 9 | 0 | 0 | 0 | 0 |
 | No status (21) | 19 | 0 | 0 | 0 | 2 |
 
