@@ -1,6 +1,7 @@
 """Map OWL RDF graphs to the normalized Lean input."""
 from collections import Counter, defaultdict
 from itertools import combinations
+import json
 import datatypes
 from rdfxml import RDF, RDFS, OWL, TYPE, XSD, Literal, Unsupported
 
@@ -442,6 +443,11 @@ class Mapping:
         return out
 
 
+def unique(axioms):
+    """The axioms without repetitions, in their order."""
+    return list({json.dumps(x): x for x in axioms}.values())
+
+
 def problem(premises, conclusions=None, owl2=False):
     annotations = {s for s, p, o in premises + (conclusions or [])
                    if p == TYPE and o == OWL + "AnnotationProperty"}
@@ -457,5 +463,7 @@ def problem(premises, conclusions=None, owl2=False):
     for r in sorted(kb.inverses | query.inverses):
         axioms.append(["inv", r, "inverse " + r])
     axioms += builtins(axioms + goals)
+    # Imports can repeat an axiom many times
+    axioms = unique(axioms)
     axioms, goals = datatypes.separate(axioms, goals, used_data(kb.data, axioms + goals))
     return {"premises": axioms, "conclusions": None if conclusions is None else goals}

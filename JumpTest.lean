@@ -3,6 +3,14 @@ open Dali
 
 /-! Adversarial checks of the certificate boundary and a nonchronological jump. -/
 
+/-- `findStep` with a comparison of its view with one built from scratch (v0.22) -/
+private def compared (K : KB) (T : TB) (X : FCtx) (s : FState × Bool) (g : CG) : Act × (FState × Bool) :=
+  let (a, st) := findStep K T X s.1 g
+  let v := g.view !K.rbox.chains.isEmpty
+  let ok := st.view == v && st.pw == g.hasAtMost && st.twice == g.nomTwice v
+  -- A wrong view stops the search, so the test sees an unknown
+  (if ok && s.2 then a else .clash g.size .bot, st, ok && s.2)
+
 /-- A finder without memory -/
 private def plain (find : CG → Act) : Unit → CG → Act × Unit := fun _ g => (find g, ())
 
@@ -29,6 +37,27 @@ private def nodes : Refutation → Nat
 
 private def require (ok : Bool) (msg : String) : IO Unit :=
   unless ok do throw (IO.userError msg)
+
+/-- The view stays right through new nodes, blocking, merges, role edges and backtracking -/
+private def views : IO Unit := do
+  let a := Concept.atom "A"
+  let b := Concept.atom "B"
+  let o := Concept.nom "o"
+  let K : KB := {
+    rbox := { inv := [("r", "s")], trans := ["t"], incl := [("r", "t")] }
+    gcis := [(a, .or (.ex "r" a) (.ex "r" b)), (b, .atLeast 2 "r" .top), (b, .ex "s" (.or a o)),
+      (.top, .atMost 3 "r" .top), (o, .or (.self "r") (.all "t" b))] }
+  for K in [K, { K with rbox := { K.rbox with chains := [(["r", "r"], "u")] } }] do
+    let P := K.prep
+    for c in [a, b, .and a o, .and b (.all "t" (.neg a)), .and a (.all "r" .bot), .and o (.all "t" (.neg b))] do
+      let g := CG.init K P.T c
+      let plain := searchJumpWith {} K P.T (findStep K P.T (P.X.withRoles K.rbox c)) 1500 {} g [] []
+      let test := searchJumpWith {} K P.T (compared K P.T (P.X.withRoles K.rbox c)) 1500 ({}, true) g [] []
+      require (match plain, test with
+        | .unsat .., .unsat .. | .sat _, .sat _ | .unknown, .unknown => true
+        | _, _ => false) s!"the updated view differs for {c}"
+      if c matches .atom "A" then
+        require (match test with | .unknown => false | _ => true) "view test ran out of fuel"
 
 def main : IO Unit := do
   match searchJump kb tb pick 20 graph [] [] with
@@ -62,6 +91,14 @@ def main : IO Unit := do
   require (!incomplete.check kb tb graph) "checker accepted one child for a split"
   require (match runJump kb tb (plain fun _ => .clash 0 a) () 20 graph with
     | .unknown => true | _ => false) "invalid action did not yield unknown"
+  -- Late rebuilding keeps the skipped split until the root (v0.22)
+  match searchJumpWith { late := true } kb tb (plain pick) 20 () graph [] [] with
+  | .unsat p _ => match p.rebuild kb tb graph with
+    | some p => require (p.check kb tb graph) "late rebuilding gave an invalid proof"
+    | none => throw (IO.userError "late rebuilding failed")
+  | _ => throw (IO.userError "late rebuilding lost the refutation")
+  require (match runJump kb tb (plain pick) () 20 graph true with | .unsat => true | _ => false)
+    "late rebuilding did not reach the checker"
   require (match runJump kb tb (plain pick) () 0 graph with | .unknown => true | _ => false)
     "zero fuel did not yield unknown"
   -- The right-first split needs its disjunction, and takes the right side first (v0.18)
@@ -101,4 +138,5 @@ def main : IO Unit := do
   let parents := (hierarchy.parents idxA).map (hierarchy.names[·]!)
   require (parents.length == 2 && parents.contains "B" && parents.contains "C")
     "classification omitted names found only in parent/child lists"
+  views
   IO.println "Backjump tests: independent split removed; forged certificates rejected; fuel and invalid actions checked."

@@ -5,6 +5,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.22.0] - 2026-12-21
+
+Faster search steps. The answers do not change.
+
+### Changed
+- The rule finder updates its view of the graph instead of rebuilding it. Only merges rebuild it.
+- After a jump over irrelevant branches the proof is rebuilt once, at the root, instead of at every
+  skipped branch. If that fails, the search runs again in the old way.
+- Nodes without a disjunction that has a false side are remembered between steps.
+- The OWL front end drops repeated axioms. Wine with its imports has 2,027 axioms, not 34,855.
+
+### Added
+- `dalijumptest` compares the updated view with a new one at every step, and checks late rebuilding.
+
+### Results
+- All suite outcomes, the demo and the random-test counts are the same as in v0.21.
+- DL'98 takes 401 seconds in total instead of 624. Wine, Galen and `WebOnt-description-logic-661`
+  still time out.
+
 ## [0.21.0] - 2026-12-21
 
 Indexes for large knowledge bases.

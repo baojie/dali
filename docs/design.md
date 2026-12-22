@@ -1157,7 +1157,7 @@ used to scan all axioms at each step. `TB.tab` holds them in buckets by a hash o
 in the kernel leave the index empty and scan the list, as before.
 
 **Different individuals.** The wine ontology with its imports has 33,662 inclusions
-{a} ⊑ ¬{b} between 53 individuals (832 different pairs). Copying them into labels took one step each and made
+{a} ⊑ ¬{b} between 53 individuals (832 different pairs). Copying them into labels made
 every label long. They matter only when a node carries both a and b, so the finder keeps the pairs in
 a table and adds ¬{b} at that moment, which gives the clash. Disjunctions of nominals also ask the
 table, so an excluded side still counts as false. Below 500 pairs the copies are cheaper.
@@ -1167,3 +1167,20 @@ cost more than the scan it replaced.
 
 Left: in wine, Galen and `WebOnt-description-logic-661` the view of the graph is rebuilt from all
 facts at each step. It should be updated instead.
+
+## Cheaper steps (v0.22.0)
+
+**The view.** Labels, neighbors, parents and blocking were computed from all facts and edges at each
+step. Every action except a merge only puts new facts and edges in front of the lists, so
+`FState.refresh` appends those to the old view. Blocking of a node depends on its ancestors, so it
+is computed again only below the nodes touched. With role chains, or when the first ≤ appears, it is
+computed again everywhere. `dalijumptest` compares the result with `CG.view` at every step.
+
+**Late rebuilding.** When a branch turns out not to matter, its split is dropped from the proof,
+and the proof must be rebuilt because node numbers and justifications can change. This happened at every
+skipped branch; in wine a jump skips about 800. Each step of a proof already records the numbering it
+was made in, so one rebuild at the root does the same. The rebuilt proof is checked in full, as before.
+
+What is left in wine is the search itself: a conflict jumps back over hundreds of branches that
+have nothing to do with it, and they are all tried again. The next version should first
+split where the last conflict was.
