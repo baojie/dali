@@ -22,6 +22,9 @@ LIEBIG = "http://www.informatik.uni-ulm.de/ki/Liebig/reasoner-eval/"
 EXPECTED = {"ConsistencyTest": "true", "InconsistencyTest": "false",
             "PositiveEntailmentTest": "true", "NegativeEntailmentTest": "false",
             "ImportEntailmentTest": "true"}
+# Tests whose expected entailment does not hold (tests/known-errata.md). The premises must still have a
+# checked model in which this role is empty; otherwise the result counts as it is.
+ERRATA = {"miscellaneous/Manifest010": WEB + "miscellaneous/consistent002#hasDrink"}
 
 
 class Case(NamedTuple):
@@ -125,6 +128,20 @@ def prepare(case, files):
     return task
 
 
+def without(task, role):
+    """The consistency of the premises together with: no element has a successor by this role."""
+    return {"premises": task["premises"] + [["sub", ["ex", role, ["top"]], ["bot"]]], "conclusions": None}
+
+
+def confirmed(task, role, timeout):
+    try:
+        result = subprocess.run([".lake/build/bin/daliowl"], input=json.dumps(without(task, role)) + "\n",
+                                text=True, capture_output=True, timeout=timeout, check=True)
+    except subprocess.TimeoutExpired:
+        return False
+    return result.stdout.strip().split("\t")[:2] == ["true", "model"]
+
+
 def run(case, files, timeout):
     start = time.monotonic()
     name, kind, levels = case.name, case.kind, case.levels
@@ -149,6 +166,8 @@ def run(case, files, timeout):
         answer, reason = "unsupported", str(e)
     elapsed = round((time.monotonic() - start) * 1000)
     status = answer if answer not in ("true", "false") else "pass" if expected == answer else "wrong"
+    if status in ("wrong", "timeout") and name in ERRATA and confirmed(task, ERRATA[name], timeout):
+        status, reason = "erratum", "the premises have a checked model without " + ERRATA[name]
     return status, (f"{name}\t{kind}\tlevel={','.join(levels)}\texpected={expected}\tanswer={answer}"
                     f"\tms={elapsed}\tcertificate={cert}\t{status}\t{reason}")
 
@@ -185,7 +204,7 @@ def main():
             print("Unreferenced OWL files:", ", ".join(sorted(
                 f.name for f in root.glob("*.owl") if f not in used)), flush=True)
         for label, group in groups(root, cases):
-            counts = Counter(dict.fromkeys(["pass", "wrong", "unknown", "timeout", "unsupported"], 0))
+            counts = Counter(dict.fromkeys(["pass", "wrong", "unknown", "timeout", "unsupported", "erratum"], 0))
             with (output / (label + ".tsv")).open("w") as log, ThreadPoolExecutor(args.jobs) as pool:
                 for status, line in pool.map(lambda c: run(c, files, args.timeout), group):
                     counts[status] += 1

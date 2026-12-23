@@ -36,3 +36,20 @@ and building the benchmark. The separate `ERRATUM` line requires positive
 `isSubI` proofs in both directions for each pair with ACTION and a second
 comparison of every row with all occurrences of the three names expanded to
 their equivalence class. The original tree and raw result stay intact.
+
+## WebOnt: miscellaneous/Manifest010
+
+This OWL 1 test imports the wine and food ontologies and expects three conclusions
+of the form "some x has the drink PageMillWineryCabernetSauvignon and the food
+Halibut". The ontologies do not entail them under the direct semantics:
+
+- hasDrink occurs only in restrictions on classes of courses.
+- No individual is asserted to belong to one of these classes, and no other axiom
+  requires an instance of them.
+- So all courses can be missing, and then nothing has a drink.
+
+The reasoner answers "false" with a checked countermodel. To confirm this without the
+encoding of the conclusions, `scripts/stage3.py` adds the axiom "nothing has a
+hasDrink successor" to the premises and requires a checked model. Only then the result
+is reported as `erratum`, never as `pass`. The OWL 2 test cases contain the other
+tests on these ontologies, 001, 002 and 011, but not this one.

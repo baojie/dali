@@ -45,6 +45,19 @@ def Concept.key : Concept → UInt64
   | .nom a => a.hash + 2
   | _ => 0
 
+/-- Facts, edges and inequalities that cannot hold together (v0.24): what a closed branch really used.
+Nodes are numbered as in the completion graph where the conflict was found -/
+structure NoGood where
+  facts : List (Nat × Concept) := []
+  edges : List (Nat × Role × Nat) := []
+  neq : List (Nat × Nat) := []
+  deriving Inhabited
+
+/-- π puts all of it into the interpretation I -/
+def NoGood.Real (I : Interp) (G : NoGood) (π : Nat → I.Δ) : Prop :=
+  (∀ f ∈ G.facts, f.2.sem I (π f.1)) ∧ (∀ e ∈ G.edges, I.role e.2.1 (π e.1) (π e.2.2)) ∧
+  (∀ p ∈ G.neq, π p.1 ≠ π p.2)
+
 /-- An absorbed TBox, used by the completion-graph tableau instead of `KB.lazy` and `KB.tconc` -/
 structure TB where
   /-- (t, e): whenever t (an atom, a negated atom or a nominal) is in a label, add e -/
@@ -55,6 +68,8 @@ structure TB where
   gci : List Concept := []
   /-- `trig` in buckets by `Concept.key` (v0.21), or empty -/
   tab : Array (List (Concept × Concept)) := #[]
+  /-- Learned from conflicts (v0.24); an entry whose proof failed is `none` -/
+  known : Array (Option NoGood) := #[]
   deriving Inhabited
 
 namespace TB
@@ -64,7 +79,8 @@ def Sound (I : Interp) (T : TB) : Prop :=
   (∀ p ∈ T.trig, ∀ x, p.1.sem I x → p.2.sem I x) ∧
   (∀ p ∈ T.dom, ∀ x y, I.role p.1 x y → p.2.sem I x) ∧
   (∀ c ∈ T.gci, ∀ x, c.sem I x) ∧
-  (∀ i : Nat, ∀ p ∈ (T.tab[i]?.getD [] : List (Concept × Concept)), ∀ x : I.Δ, p.1.sem I x → p.2.sem I x)
+  (∀ i : Nat, ∀ p ∈ (T.tab[i]?.getD [] : List (Concept × Concept)), ∀ x : I.Δ, p.1.sem I x → p.2.sem I x) ∧
+  (∀ (k : Nat) (G : NoGood), T.known[k]? = some (some G) → ∀ π : Nat → I.Δ, ¬ G.Real I π)
 
 /-- The entries that can have the trigger c -/
 def bucket (T : TB) (c : Concept) : List (Concept × Concept) :=
@@ -82,7 +98,7 @@ theorem lazy_sound {I : Interp} {T : TB} (hT : T.Sound I) {x : I.Δ} {c : Concep
   simp only [bucket] at hp
   split at hp
   · exact hT.1 p hp x hc
-  · exact hT.2.2.2 _ p hp x hc
+  · exact hT.2.2.2.1 _ p hp x hc
 
 theorem domOf_sound {I : Interp} {T : TB} (hT : T.Sound I) {x y : I.Δ} {r : Role}
     (hr : I.role r x y) : ∀ e ∈ T.domOf r, e.sem I x := by
@@ -122,7 +138,7 @@ theorem mem_buckets {n : Nat} {p : Concept × Concept} :
 def index (T : TB) : TB := { T with tab := buckets (T.trig.length + 1) T.trig }
 
 theorem index_sound {I : Interp} {T : TB} (hT : T.Sound I) : T.index.Sound I :=
-  ⟨hT.1, hT.2.1, hT.2.2.1, fun _ p hp => hT.1 p (mem_buckets hp)⟩
+  ⟨hT.1, hT.2.1, hT.2.2.1, fun _ p hp => hT.1 p (mem_buckets hp), hT.2.2.2.2⟩
 
 end TB
 

@@ -1200,3 +1200,65 @@ most goals need no search, applying all of them first made the whole test seven 
 The average jump in wine fell from 800 branches to 160, but the search still does not end within a
 minute. Its conflicts repeat with other choices in between, which calls for learning: keeping the
 reason of a conflict as a new axiom for the nominal, checked like any other step.
+
+## Learning from conflicts (v0.24.0)
+
+**Analysis.** `searchLearn` walks back from a closed branch and keeps the set of facts, edges and
+inequalities that its refutation used. A step that made none of them is dropped. If a split made none
+of them, the second branch is not needed. This replaces the dependency labels: it is more precise and
+costs little while the search moves forward. Steps can now be missing in front of a step that makes
+nodes, so a `grow` step first leaves their numbers unused, and no node is ever renumbered.
+
+**Learned conflicts.** What was used is a small graph, a `NoGood`. The search files it by the hash of
+its parts and closes every later graph that contains it with the step `known k`. The refutation that
+led to it is kept once, and later refutations refer to its number. At the end `TB.learn` replays the
+refutations in order, each on its own small graph. `TB.Sound` says that no interpretation realizes a
+learned conflict, and `TB.learn_sound` proves that this survives each addition. A conflict whose
+replay fails becomes `none`, and then every step that refers to it is rejected.
+
+A step `known k` can move the nodes: if π realizes the graph, then i ↦ π(to i) would realize the
+conflict. The search uses this for conflicts about one node, which hold at every node, like a new
+concept inclusion.
+
+**What the traces showed.** Learning alone did not solve wine. Its conflicts were few and small, but
+each was found about 1,000 steps after the choice that caused it. The other changes find conflicts
+earlier or avoid work that has nothing to do with the question:
+
+- {∃r.C, ∀r.¬C} was a conflict only after the successor existed. `clash` now accepts C with the
+  negation normal form of ¬C.
+- An absorbed domain axiom ∃r.⊤ ⊑ D waited for the successor, in 661 about 4,500 steps. `Why.domE`
+  needs only ∃r.C or ≥n r.C in the label.
+- At a node with ≤1 r, one side of a merge closes at once, so it is not a choice and goes first.
+- ≥5 r.C with ≤3 r.C waited for the five successors. `clashNum` compares the numbers.
+- A conflict from ≤n listed every inequality in both directions. Most were then too large to be kept.
+- Wine has 175 goals and 206 individuals, and every goal expanded all individuals. Now they sleep
+  (`FState.awake`) until an edge joins them to node 0. The finder answers `done` only after it woke
+  all of them, so a model still covers the whole ABox.
+
+**Blocking without inverse roles.** Nothing travels from a node to its predecessor then. Any
+earlier node whose label contains the label of j blocks j (`Blocking.sub`). Siblings block each other
+this way; in 661 most of the graph was siblings with nearly the same label. `FState.refresh` updates
+the blockers step by step, and `dalijumptest` compares them with a computation from scratch.
+
+The blocker can have a larger label. If the blocked node is kept as a copy of it (`toGraphCopy`),
+the copy gets only the successors that its own label asks for. The first attempt copied all edges, and
+the extra ones brought in domain axioms that the copy did not satisfy. The model checker rejected those
+models, so 11 of the DL'98 hierarchies had undecided entries until this was fixed.
+
+**Numbers.** `mkLeast` and `mkMost` write ≥1 r.C as ∃r.C and ≤0 r.C as ∀r.¬C, proved in
+`nnfP_sem`. ≤0 no longer turns on pairwise blocking. The random test "∃/∀ vs. ≥1/≤0" now mainly
+checks this translation, because both sides reach the tableau in the same form.
+
+**Regression counts.** The older random counts are the same as in v0.23, with one exception:
+`dalidefinetest 300 20` has 11 unknowns with inclusions instead of 10. In that case the steps come in
+another order and the model has 111 nodes instead of 49. It is found with fuel 6,000, but not with the
+3,000 of the test.
+
+**A test with a wrong expectation.** The WebOnt test `miscellaneous/Manifest010` had always timed out.
+Its answer is now "false" with a checked countermodel, but the test expects an entailment. A second
+model, of the premises with an empty hasDrink role, confirms the answer without the encoding of the
+conclusions. See `tests/known-errata.md`.
+
+**Still open.** `WebOnt-description-logic-662` to 664 repeat conflicts between ∃R.C and ∀R.¬D, where
+C and D exclude each other only by further axioms. `I5.8-003` to 005 need 128 different data values.
+Cardinalities above 255 are answered with unknown.

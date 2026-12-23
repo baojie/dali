@@ -14,7 +14,9 @@ def main : IO Unit := do
   let find := findAct k t (FCtx.make k t)
   let .choose 0 (.atLeast 1 "s" _) := find g | throw (IO.userError "no lower cut")
   let .two l z := exec k t g (find g) | throw (IO.userError "invalid cut")
-  expect (match find z with | .clashLe .. => true | _ => false) "zero branch did not close"
+  -- ≤0 s.C is written as ∀s.¬C (v0.24): the predecessor gets ¬C, which closes the branch
+  let .one z' := exec k t z (find z) | throw (IO.userError "zero branch: no propagation")
+  expect (match find z' with | .clash 1 _ => true | _ => false) "zero branch did not close"
   let .choose 0 (.atMost 1 "s" _) := find l | throw (IO.userError "no upper cut")
   let .two one two := exec k t l (find l) | throw (IO.userError "invalid upper cut")
   for (b, n) in [(one, 1), (two, 2)] do

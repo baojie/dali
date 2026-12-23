@@ -15,7 +15,7 @@ def main (args : List String) : IO Unit := do
   let t ← IO.monoMsNow
   let result := if mode == "old" then run K T find defaultFuel g else
     match searchJumpWith { semantic := mode == "semantic", cache := mode == "cache" }
-        K T find defaultFuel g [] [] with
+        K T (fun (_ : Unit) g => (find g, ())) defaultFuel () g [] [] with
     | .unsat p _ => if p.check K T g then GRes.unsat else .unknown
     | .sat g' => .sat g'
     | .unknown => .unknown

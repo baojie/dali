@@ -239,3 +239,21 @@ def main : IO Unit := do
   IO.println s!"Random SHOIQ (SHIQ KB plus b : E), 3000 random concepts with nominals, ≥n, ≤n (depth 3):"
   IO.println s!"  satisfiable (all models passed the check) {sat}, unsatisfiable (with proof) {unsat}, out of fuel {unknownFuel}, model failed the check {unknownCheck}; largest model {maxNodes} nodes"
   out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush
+  -- 9. Without inverse roles any earlier node can block (v0.24). An inverse of an unused role brings
+  -- the older blocking back and must not change the verdict
+  t ← IO.monoMsNow
+  sat := 0; unsat := 0; disagree := 0; unk := 0; let mut unk' := 0
+  for _ in [0:3000] do
+    let (K, g1) := randKBQ g
+    let (c, g2) := randConceptO 3 g1
+    let (e, g3) := randConceptN 4 1 g2
+    g := g3
+    let K := K.inst "b" e
+    let v (inv : List (Role × Role)) := verdict (isSatI { K with rbox := { K.rbox with inv } } c 20000)
+    match v [], v [("unused", "unused⁻")] with
+    | some x, some y => if x != y then disagree := disagree + 1 else if x then sat := sat + 1 else unsat := unsat + 1
+    | x, y => if x.isNone then unk := unk + 1
+              if y.isNone then unk' := unk' + 1
+  IO.println s!"Blocking by any node vs. by ancestors, 3000 random SHOQ KBs: both satisfiable {sat}, both unsatisfiable {unsat}, disagree {disagree}, unknown {unk}/{unk'}"
+  if disagree != 0 then throw (IO.userError "blocking changed a verdict")
+  out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush

@@ -181,6 +181,9 @@ inductive Why where
   | lazy (a : Concept)
   /-- y is an r-neighbor of i, and C was absorbed into the domain of r (v0.6) -/
   | dom (y : Nat) (r : Role)
+  /-- E = ∃r.D or ≥n r.D is on i, so i has an r-neighbor, and C was absorbed into the domain of s,
+  where r(x, y) → s(x, y) (v0.24). This does not wait for the neighbor -/
+  | domE (e : Concept) (s : Role)
   /-- Edge j —r→ i, ∀s.C is on j, and r(x, y) → s(x, y) -/
   | allF (j : Nat) (r s : Role)
   /-- Edge i —r→ j, ∀s.C is on j, and r(x, y) → s(y, x) (inverse role: propagate to the predecessor) -/
@@ -193,11 +196,20 @@ transitive role), and t ⊑* s -/
   | transB (j : Nat) (r t s : Role) (d : Concept)
   deriving Repr
 
+/-- A role with a neighbor at every node that has the concept -/
+def Concept.asks : Concept → Option Role
+  | .ex r _ => some r
+  | .atLeast (_+1) r _ => some r
+  | _ => none
+
 def Why.ok (K : KB) (T : TB) (g : CG) (i : Nat) (c : Concept) : Why → Bool
   | .andL d => g.has i (c ⊓ d)
   | .andR d => g.has i (d ⊓ c)
   | .lazy a => g.has i a && (T.lazy a).contains c
   | .dom y r => g.nbr K.rbox i r y && (T.domOf r).contains c
+  | .domE e s => g.has i e && (T.domOf s).contains c && match e.asks with
+    | some r => (upF K.rbox r).contains s
+    | none => false
   | .allF j r s => g.hasE j r i && g.has j (.all s c) && (upF K.rbox r).contains s
   | .allB j r s => g.hasE i r j && g.has j (.all s c) && (upB K.rbox r).contains s
   | .transF j r t s d => c == .all t d && g.hasE j r i && g.has j (.all s d) &&
@@ -238,12 +250,18 @@ add the edge from x to the end of the path (v0.13) -/
   | valMerge (a b : Nat) (v : Value)
   /-- ⊥ is on i -/
   | clashBot (i : Nat)
-  /-- Both C and ¬C are on i -/
+  /-- Both C and ¬C are on i, or C and the negation normal form of ¬C (v0.24) -/
   | clash (i : Nat) (c : Concept)
   /-- i is recorded as distinct from itself -/
   | clashNeq (i : Nat)
   /-- ≤n r.C is on i, and ys are more than n pairwise-distinct r-neighbors of i that belong to C -/
   | clashLe (i n : Nat) (r : Role) (c : Concept) (ys : List Nat)
+  /-- Everything in the learned conflict k is in the graph, with its nodes moved by `to` (v0.24) -/
+  | known (k : Nat) (to : List (Nat × Nat))
+  /-- Leave node numbers up to n unused, where a refutation has dropped the steps that made them (v0.24) -/
+  | grow (n : Nat)
+  /-- ≥m r.C and ≤n r.C are on i, and n < m (v0.24) -/
+  | clashNum (i m n : Nat) (r : Role) (c : Concept)
   /-- No rule is applicable -/
   | done
   deriving Repr
@@ -258,6 +276,15 @@ inductive Out where
   | done
   /-- The proposed justification does not hold -/
   | bad
+
+/-- The node that i moves to. Unlisted nodes stay -/
+def moved (to : List (Nat × Nat)) (i : Nat) : Nat := (to.lookup i).getD i
+
+/-- Does the graph contain all of a learned conflict, with its nodes moved? -/
+def CG.covers (g : CG) (G : NoGood) (to : List (Nat × Nat)) : Bool :=
+  G.facts.all (fun f => g.has (moved to f.1) f.2) &&
+  G.edges.all (fun e => g.hasE (moved to e.1) e.2.1 (moved to e.2.2)) &&
+  G.neq.all fun p => g.neq.contains (moved to p.1, moved to p.2)
 
 /-- Check and execute one step -/
 def exec (K : KB) (T : TB) (g : CG) : Act → Out
@@ -290,12 +317,18 @@ def exec (K : KB) (T : TB) (g : CG) : Act → Out
     if a < g.size ∧ b < g.size ∧ g.has a (.data (.value v)) = true ∧ g.has b (.data (.value v)) = true
     then .one (g.mergeInto a b) else .bad
   | .clashBot i => if g.has i .bot = true then .clash else .bad
-  | .clash i c => if g.has i c = true ∧ g.has i (∼c) = true then .clash else .bad
+  | .clash i c => if g.has i c = true ∧ (g.has i (∼c) || g.has i (nnf (∼c))) = true then .clash else .bad
   | .clashNeq i => if g.neq.contains (i, i) = true then .clash else .bad
   | .clashLe i n r c ys =>
     if g.has i (.atMost n r c) = true ∧ n < ys.length ∧
       ys.all (fun y => g.has y c && g.nbr K.rbox i r y) = true ∧ g.pairNeq ys = true
     then .clash else .bad
+  | .known k to => match T.known[k]? with
+    | some (some G) => if g.covers G to = true then .clash else .bad
+    | _ => .bad
+  | .clashNum i m n r c =>
+    if g.has i (.atLeast m r c) = true ∧ g.has i (.atMost n r c) = true ∧ n < m then .clash else .bad
+  | .grow n => if g.size ≤ n then .one { g with size := n } else .bad
   | .done => .done
 
 /-- Still realizable after one step: a clash is impossible, a single result preserves the
@@ -326,6 +359,19 @@ theorem nbr_sound (hI : K.Models I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I 
   · have := hg.2.1 e he; rw [h1, h2] at this; exact upF_sound hI.2.2.1 h3 _ _ this
   · have := hg.2.1 e he; rw [h1, h2] at this; exact upB_sound hI.2.2.1 h3 _ _ this
 
+theorem asks_sound {e : Concept} {r : Role} {x : I.Δ} (h : e.asks = some r) (hx : e.sem I x) :
+    ∃ y, I.role r x y := by
+  match e, h with
+  | .ex r _, h =>
+    simp only [Concept.asks, Option.some.injEq] at h; subst h
+    obtain ⟨y, hr, _⟩ := hx; exact ⟨y, hr⟩
+  | .atLeast (n+1) r _, h =>
+    simp only [Concept.asks, Option.some.injEq] at h; subst h
+    obtain ⟨l, _, hl, hs⟩ := hx
+    cases l with
+    | nil => simp at hl
+    | cons y l => exact ⟨y, (hs y (by simp)).1⟩
+
 theorem why_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} {π : Nat → I.Δ} (hg : g.Real I π)
     {i : Nat} {c : Concept} (w : Why) (h : w.ok K T g i c = true) : c.sem I (π i) := by
   have hf := fun {k e} (h : g.has k e = true) => hg.1 _ (CG.has_mem h)
@@ -339,6 +385,14 @@ theorem why_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} {π : Nat → I.Δ
   | dom y r =>
     simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem] at h
     exact TB.domOf_sound hT (nbr_sound hI hg h.1) c h.2
+  | domE e s =>
+    simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem] at h
+    obtain ⟨⟨h1, h2⟩, h3⟩ := h
+    split at h3
+    · rename_i r hr
+      obtain ⟨y, hy⟩ := asks_sound hr (hf h1)
+      exact TB.domOf_sound hT (upF_sound hI.2.2.1 (List.contains_iff_mem.1 h3) _ _ hy) c h2
+    · simp at h3
   | allF j r s =>
     simp only [Why.ok, Bool.and_eq_true, List.contains_iff_mem] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
@@ -685,7 +739,10 @@ theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g
     · trivial
   | clash i c =>
     simp only [exec]; split
-    · rename_i h; exact hf h.2 (hf h.1)
+    · rename_i h
+      rcases Bool.or_eq_true_iff.1 h.2 with h' | h'
+      · exact hf h' (hf h.1)
+      · exact (nnf_sem I _ _).1 (hf h') (hf h.1)
     · trivial
   | clashNeq i =>
     simp only [exec]; split
@@ -702,6 +759,29 @@ theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g
         exact ⟨nbr_sound hI hr (hall y hy).2, hf (hall y hy).1⟩)
       rw [List.length_map] at this
       omega
+    · trivial
+  | known k to =>
+    simp only [exec]; split
+    · split
+      · rename_i G hk h
+        simp only [CG.covers, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem, CG.has, CG.hasE] at h
+        exact hT.2.2.2.2 k G hk (fun i => π (moved to i)) ⟨fun f hf => hr.1 _ (h.1.1 f hf),
+          fun e he => hr.2.1 _ (h.1.2 e he), fun p hp => hr.2.2 _ (h.2 p hp)⟩
+      · trivial
+    · trivial
+  | clashNum i m n r c =>
+    simp only [exec]; split
+    · rename_i h
+      obtain ⟨l, hn, hl, hs⟩ := hf h.1
+      have := hf h.2.1 l hn hs
+      omega
+    · trivial
+  | grow n =>
+    simp only [exec]; split
+    · rename_i h
+      exact ⟨⟨fun f hf => Nat.lt_of_lt_of_le (hw.1 f hf) h,
+        fun e he => ⟨Nat.lt_of_lt_of_le (hw.2.1 e he).1 h, Nat.lt_of_lt_of_le (hw.2.1 e he).2 h⟩,
+        fun p hp => ⟨Nat.lt_of_lt_of_le (hw.2.2 p hp).1 h, Nat.lt_of_lt_of_le (hw.2.2 p hp).2 h⟩⟩, π, hr⟩
     · trivial
   | done => trivial
 
@@ -817,6 +897,9 @@ def Act.rename (f : Nat → Nat) : Act → Act
   | .clash i c => .clash (f i) c
   | .clashNeq i => .clashNeq (f i)
   | .clashLe i n r c ys => .clashLe (f i) n r c (ys.map f)
+  | .known k to => .known k (to.map fun p => (p.1, f p.2))
+  | .clashNum i m n r c => .clashNum (f i) m n r c
+  | .grow n => .grow n
   | .done => .done
 
 /-- Rebuild after dropping a branch. Allocation hints allow surviving new nodes to be
@@ -876,11 +959,12 @@ def neighborDeps (K : KB) (g : CG) (ls : Labels) (i : Nat) (r : Role) (j : Nat) 
   | some e => edgeLabel ls e.1 e.2.1 e.2.2
   | none => []
 
-def actionDeps (K : KB) (g : CG) (ls : Labels) : Act → Dependencies
+def actionDeps (K : KB) (T : TB) (g : CG) (ls : Labels) : Act → Dependencies
   | .add i c (.andL d) => labelOf ls i (c ⊓ d)
   | .add i c (.andR d) => labelOf ls i (d ⊓ c)
   | .add i _ (.lazy a) => labelOf ls i a
   | .add i _ (.dom j r) => neighborDeps K g ls i r j
+  | .add i _ (.domE e _) => labelOf ls i e
   | .add i c (.allF j r s) => (labelOf ls j (.all s c) ++ edgeLabel ls j r i).eraseDups
   | .add i c (.allB j r s) => (labelOf ls j (.all s c) ++ edgeLabel ls i r j).eraseDups
   | .add i _ (.transF j r _ s d) => (labelOf ls j (.all s d) ++ edgeLabel ls j r i).eraseDups
@@ -899,12 +983,19 @@ def actionDeps (K : KB) (g : CG) (ls : Labels) : Act → Dependencies
   | .clashData i ds => (ds.flatMap fun l => labelOf ls i (DLit.concept l)).eraseDups
   | .valMerge a b v => (labelOf ls a (.data (.value v)) ++ labelOf ls b (.data (.value v))).eraseDups
   | .clashBot i => labelOf ls i .bot
-  | .clash i c => (labelOf ls i c ++ labelOf ls i (∼c)).eraseDups
+  | .clash i c => (labelOf ls i c ++ labelOf ls i (if g.has i (∼c) then ∼c else nnf (∼c))).eraseDups
   | .clashNeq i => neqLabel ls i i
   | .clashLe i n r c ys =>
     (labelOf ls i (.atMost n r c) ++ ys.flatMap (fun y =>
       labelOf ls y c ++ neighborDeps K g ls i r y) ++
       ys.flatMap (fun y => ys.filter (· != y) |>.flatMap (neqLabel ls y))).eraseDups
+  | .known k to => match T.known[k]? with
+    | some (some G) => (G.facts.flatMap (fun f => labelOf ls (moved to f.1) f.2) ++
+        G.edges.flatMap (fun e => edgeLabel ls (moved to e.1) e.2.1 (moved to e.2.2)) ++
+        G.neq.flatMap (fun p => neqLabel ls (moved to p.1) (moved to p.2))).eraseDups
+    | _ => []
+  | .clashNum i m n r c => (labelOf ls i (.atLeast m r c) ++ labelOf ls i (.atMost n r c)).eraseDups
+  | .grow _ => []
   | .done => []
 
 /-- Copy premise labels through a merge, including equality dependencies. All other
@@ -950,20 +1041,18 @@ inductive JumpResult where
 structure SearchOptions where
   semantic : Bool := false
   cache : Bool := false
-  /-- On a jump, keep the proof as it is (v0.22). It then holds only below the skipped branches, and
-  the caller must rebuild it at the root. Rebuilding at every skipped branch is quadratic -/
-  late : Bool := false
 
 /-- The disjunctions (node, C ⊔ D) split in a refutation, at most `k` of them, from a walk over at
 most `n` steps (v0.23). After jumps these are the ones that matter for the conflict -/
-def Refutation.splits : Nat → Nat → List Refutation → List (Nat × Concept) → List (Nat × Concept)
+def Refutation.splits (known : Nat → List Refutation) : Nat → Nat → List Refutation → List (Nat × Concept) → List (Nat × Concept)
   | 0, _, _, acc => acc
   | _, _, [], acc => acc
   | n+1, k, p :: ps, acc =>
     if acc.length ≥ k then acc else match p with
-    | .close _ => splits n k ps acc
-    | .step _ _ p => splits n k (p :: ps) acc
-    | .split a p q => splits n k (p :: q :: ps) <| match a with
+    | .close (.known i _) => splits known n k (known i ++ ps) acc
+    | .close _ => splits known n k ps acc
+    | .step _ _ p => splits known n k (p :: ps) acc
+    | .split a p q => splits known n k (p :: q :: ps) <| match a with
       | .br i c d | .brR i c d => (i, .or c d) :: acc
       | _ => acc
 
@@ -972,25 +1061,24 @@ def Refutation.splits : Nat → Nat → List Refutation → List (Nat × Concept
 Branch identifiers decrease with fuel, so no ancestor shares an identifier with a descendant.
 Semantic branching uses a checked choose/split tree. The optional cache replays only a closed
 left-branch refutation on the right; open graphs and unknowns are never cached. -/
-def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find : σ → CG → Act × σ)
-    (note : σ → CG → Refutation → σ := fun s _ _ => s) :
+def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find : σ → CG → Act × σ) :
     Nat → σ → CG → Labels → Dependencies → JumpResult
   | 0, _, _, _, _ => .unknown
   | n+1, st, g, ls, active =>
     let (a, st) := find st g
-    let ds := actionDeps K g ls a
+    let ds := actionDeps K T g ls a
     match exec K T g a with
     | .clash => .unsat (.close a) ds
-    | .one g' => match searchJumpWith options K T find note n st g' (extendLabels ls g g' ds a) active with
+    | .one g' => match searchJumpWith options K T find n st g' (extendLabels ls g g' ds a) active with
       | .unsat p deps => .unsat (.step a g.size p) deps
       | r => r
     | .two g1 g2 =>
       let branch := n+1
       let next := branch :: active
       let labels := (branch :: ds).eraseDups
-      match searchJumpWith options K T find note n st g1 (extendLabels ls g g1 labels a) next with
+      match searchJumpWith options K T find n st g1 (extendLabels ls g g1 labels a) next with
       | .unsat p dp =>
-        let jump := if dp.contains branch then none else if options.late then some p else p.rebuild K T g
+        let jump := if dp.contains branch then none else p.rebuild K T g
         match jump with
         | some p' => .unsat p' dp
         | none =>
@@ -1000,10 +1088,10 @@ def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find
           let cached := if options.cache then p.rebuild K T right else none
           let result := match cached with
             | some q => JumpResult.unsat q next
-            | none => searchJumpWith options K T find note n (note st g p) right (extendLabels ls g right labels a) next
+            | none => searchJumpWith options K T find n st right (extendLabels ls g right labels a) next
           match result with
           | .unsat q dq =>
-            let jump := if dq.contains branch then none else if options.late then some q else q.rebuild K T g
+            let jump := if dq.contains branch then none else q.rebuild K T g
             match jump with
             | some q' => .unsat q' dq
             | none =>
@@ -1018,50 +1106,303 @@ def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find
     | .bad => .unknown
 
 def searchJump (K : KB) (T : TB) (find : CG → Act) (n : Nat) (g : CG) :=
-  searchJumpWith {} K T (fun (_ : Unit) g => (find g, ())) (fun s _ _ => s) n () g
+  searchJumpWith {} K T (fun (_ : Unit) g => (find g, ())) n () g
 
 /-- Verified boundary around the untrusted dependency-directed search. -/
-def runJump {σ : Type} (K : KB) (T : TB) (find : σ → CG → Act × σ) (st : σ) (fuel : Nat) (g : CG)
-    (late : Bool := false) (note : σ → CG → Refutation → σ := fun s _ _ => s) : GRes :=
-  let eager := fun (_ : Unit) => match searchJumpWith {} K T find (fun s _ _ => s) fuel st g [] [] with
-    | .unsat p _ => if p.check K T g then .unsat else .unknown
-    | .sat g' => .sat g'
-    | .unknown => .unknown
-  if late then match searchJumpWith { late } K T find note fuel st g [] [] with
-    | .unsat p _ => match p.rebuild K T g with
-      -- If the proof cannot be rebuilt, a jump went too far
-      | some p => if p.check K T g then .unsat else eager ()
-      | none => eager ()
-    | .sat g' => .sat g'
-    | .unknown => .unknown
-  else eager ()
+def runJump {σ : Type} (K : KB) (T : TB) (find : σ → CG → Act × σ) (st : σ) (fuel : Nat) (g : CG) : GRes :=
+  match searchJumpWith {} K T find fuel st g [] [] with
+  | .unsat p _ => if p.check K T g then .unsat else .unknown
+  | .sat g' => .sat g'
+  | .unknown => .unknown
 
 theorem runJump_sound {σ : Type} {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
-    (find : σ → CG → Act × σ) (st : σ) (n : Nat) (g : CG) (late : Bool)
-    (note : σ → CG → Refutation → σ) :
-    runJump K T find st n g late note = .unsat → ¬ g.Inv I := by
-  have eager : (match searchJumpWith {} K T find (fun s _ _ => s) n st g [] [] with
-      | .unsat p _ => if p.check K T g then GRes.unsat else .unknown
-      | .sat g' => .sat g'
-      | .unknown => .unknown) = .unsat → ¬ g.Inv I := by
-    split
-    · split
-      · intro _; exact Refutation.check_sound hI hT _ g ‹_›
-      · simp
-    · simp
-    · simp
+    (find : σ → CG → Act × σ) (st : σ) (n : Nat) (g : CG) :
+    runJump K T find st n g = .unsat → ¬ g.Inv I := by
   unfold runJump
-  dsimp only
   split
   · split
+    · intro _; exact Refutation.check_sound hI hT _ g ‹_›
+    · simp
+  · simp
+  · simp
+
+/-! ## Learning from conflicts (v0.24)
+
+A closed branch is analyzed backwards: which facts, edges and inequalities of the graph did its
+refutation use? A step that made nothing of this is dropped from the refutation. A split whose new
+fact was not used needs no second branch. What was used is remembered as a `NoGood`, and every later
+graph that contains it closes at once. None of the analysis is trusted: each `NoGood` is a small graph
+whose refutation is replayed (`TB.learn`) before the final refutation may refer to it. -/
+
+namespace NoGood
+
+def graph (G : NoGood) (size : Nat) : CG := { facts := G.facts, edges := G.edges, neq := G.neq, size }
+
+def wf (G : NoGood) (size : Nat) : Bool :=
+  G.facts.all (·.1 < size) && G.edges.all (fun e => e.1 < size && e.2.2 < size) &&
+  G.neq.all fun p => p.1 < size && p.2 < size
+
+end NoGood
+
+/-- Replay the refutation of a conflict -/
+def NoGood.proved (K : KB) (T : TB) (G : NoGood) (size : Nat) (p : Refutation) : Bool :=
+  G.wf size && p.check K T (G.graph size)
+
+theorem NoGood.proved_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
+    {G : NoGood} {size : Nat} {p : Refutation} (h : G.proved K T size p = true) (π : Nat → I.Δ) : ¬ G.Real I π := by
+  intro hr
+  rw [proved, Bool.and_eq_true] at h
+  obtain ⟨hw, hp⟩ := h
+  refine Refutation.check_sound hI hT _ _ hp ⟨?_, π, hr⟩
+  simpa [NoGood.wf, CG.WF, NoGood.graph, and_assoc] using hw
+
+/-- Add a conflict after replaying its refutation. A conflict that fails keeps its number, so that
+the numbers of the others stay right -/
+def TB.learn (K : KB) (T : TB) (G : NoGood) (size : Nat) (p : Refutation) : TB :=
+  { T with known := T.known.push (if G.proved K T size p then some G else none) }
+
+theorem TB.learn_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
+    (G : NoGood) (size : Nat) (p : Refutation) : (T.learn K G size p).Sound I := by
+  refine ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2.1, fun k G' hk π => ?_⟩
+  simp only [learn, Array.getElem?_push] at hk
+  split at hk
+  · split at hk
+    · rename_i h
+      simp only [Option.some.injEq] at hk
+      exact hk ▸ NoGood.proved_sound hI hT h π
+    · simp at hk
+  · exact hT.2.2.2.2 k G' hk π
+
+theorem TB.learnAll_sound {K : KB} {I : Interp} (hI : K.Models I) (l : List (NoGood × Nat × Refutation)) :
+    ∀ {T : TB}, T.Sound I → (l.foldl (fun T e => T.learn K e.1 e.2.1 e.2.2) T).Sound I := by
+  induction l with
+  | nil => intro T hT; exact hT
+  | cons e l ih => intro T hT; exact ih (TB.learn_sound hI hT _ _ _)
+
+/-- A hash that looks a few levels into the concept -/
+def Concept.deep : Nat → Concept → UInt64
+  | 0, _ => 7
+  | _, .atom a => mixHash 1 a.hash
+  | _, .nom a => mixHash 2 a.hash
+  | n+1, .neg c => mixHash 3 (c.deep n)
+  | n+1, .and c d => mixHash (mixHash 4 (c.deep n)) (d.deep n)
+  | n+1, .or c d => mixHash (mixHash 5 (c.deep n)) (d.deep n)
+  | n+1, .ex r c => mixHash (mixHash 6 r.hash) (c.deep n)
+  | n+1, .all r c => mixHash (mixHash 8 r.hash) (c.deep n)
+  | n+1, .atLeast k r c => mixHash (mixHash (mixHash 9 k.toUInt64) r.hash) (c.deep n)
+  | n+1, .atMost k r c => mixHash (mixHash (mixHash 10 k.toUInt64) r.hash) (c.deep n)
+  | _, .self r => mixHash 11 r.hash
+  | _, _ => 12
+
+def LabelKey.hash : LabelKey → UInt64
+  | .fact i c => mixHash i.toUInt64 (c.deep 4)
+  | .edge i r j => mixHash (mixHash i.toUInt64 j.toUInt64) r.hash
+  | .node i => i.toUInt64
+  | .neq i j => mixHash (mixHash i.toUInt64 j.toUInt64) 13
+
+def LabelKey.inGraph (g : CG) : LabelKey → Bool
+  | .fact i c => g.has i c
+  | .edge i r j => g.hasE i r j
+  | .node i => i < g.size
+  | .neq i j => g.neq.contains (i, j)
+
+def NoGood.keys (G : NoGood) (to : List (Nat × Nat) := []) : List LabelKey :=
+  G.facts.map (fun f => .fact (moved to f.1) f.2) ++
+  G.edges.map (fun e => .edge (moved to e.1) e.2.1 (moved to e.2.2)) ++
+  G.neq.map fun p => .neq (moved to p.1) (moved to p.2)
+
+/-- The only node of a conflict -/
+def NoGood.single (G : NoGood) : Option Nat := match G.facts with
+  | [] => none
+  | f :: l => if G.edges.isEmpty && G.neq.isEmpty && l.all (·.1 == f.1) then some f.1 else none
+
+def NoGood.ofKeys (l : List LabelKey) : NoGood where
+  facts := l.filterMap fun | .fact i c => some (i, c) | _ => none
+  edges := l.filterMap fun | .edge i r j => some (i, r, j) | _ => none
+  neq := l.filterMap fun | .neq i j => some (i, j) | _ => none
+
+/-- The edge that makes j an r-neighbor of i -/
+def neighborNeeds (K : KB) (g : CG) (i : Nat) (r : Role) (j : Nat) : List LabelKey :=
+  match g.edges.find? (fun e =>
+    (e.1 == i && e.2.2 == j && (upF K.rbox e.2.1).contains r) ||
+    (e.1 == j && e.2.2 == i && (upB K.rbox e.2.1).contains r)) with
+  | some e => [.edge e.1 e.2.1 e.2.2]
+  | none => []
+
+/-- What a step uses -/
+def Act.needs (K : KB) (T : TB) (g : CG) : Act → List LabelKey
+  | .add i c (.andL d) => [.fact i (c ⊓ d)]
+  | .add i c (.andR d) => [.fact i (d ⊓ c)]
+  | .add i _ (.lazy a) => [.fact i a]
+  | .add i _ (.dom j r) => neighborNeeds K g i r j
+  | .add i _ (.domE e _) => [.fact i e]
+  | .add i c (.allF j r s) => [.fact j (.all s c), .edge j r i]
+  | .add i c (.allB j r s) => [.fact j (.all s c), .edge i r j]
+  | .add i _ (.transF j r _ s d) => [.fact j (.all s d), .edge j r i]
+  | .add i _ (.transB j r _ s d) => [.fact j (.all s d), .edge i r j]
+  | .new i r c => [.fact i (.ex r c)]
+  | .ge i n r c => [.fact i (.atLeast n r c)]
+  | .br i c d | .brR i c d => [.fact i (c ⊔ d)]
+  | .choose i _ => [.node i]
+  | .merge a b => [.node a, .node b]
+  | .nomMerge a b o => [.fact a (.nom o), .fact b (.nom o)]
+  | .chain x rs _ ys => ((x :: ys).zip (rs.zip ys)).flatMap fun (i, r, j) => neighborNeeds K g i r j
+  | .selfEdge i r => [.fact i (.self r)]
+  | .clashSelf i r => .fact i (∼(.self r)) :: neighborNeeds K g i r i
+  | .clashDisj i j r s => neighborNeeds K g i r j ++ neighborNeeds K g i s j
+  | .clashData i ds => ds.map fun l => .fact i (DLit.concept l)
+  | .valMerge a b v => [.fact a (.data (.value v)), .fact b (.data (.value v))]
+  | .clashBot i => [.fact i .bot]
+  | .clash i c => [.fact i c, .fact i (if g.has i (∼c) then ∼c else nnf (∼c))]
+  | .clashNeq i => [.neq i i]
+  | .clashLe i n r c ys =>
+    .fact i (.atMost n r c) :: ys.flatMap (fun y => .fact y c :: neighborNeeds K g i r y) ++
+      ys.flatMap fun y => ys.filterMap fun z => if y < z then
+        some (if g.neq.contains (y, z) then .neq y z else .neq z y) else none
+  | .known k to => match T.known[k]? with
+    | some (some G) => G.keys to
+    | _ => []
+  | .clashNum i m n r c => [.fact i (.atLeast m r c), .fact i (.atMost n r c)]
+  | .grow _ => []
+  | .done => []
+
+/-- What the step from g to g' put into the graph -/
+def CG.delta (g g' : CG) : Act → List LabelKey
+  -- Most steps add one fact; counting a long list for them is slow
+  | .add .. | .br .. | .brR .. | .choose .. => (g'.facts.take 1).map fun f => .fact f.1 f.2
+  | _ =>
+  (g'.facts.take (g'.facts.length - g.facts.length)).map (fun f => .fact f.1 f.2) ++
+  (g'.edges.take (g'.edges.length - g.edges.length)).map (fun e => .edge e.1 e.2.1 e.2.2) ++
+  (g'.neq.take (g'.neq.length - g.neq.length)).map (fun p => .neq p.1 p.2) ++
+  (List.range' g.size (g'.size - g.size)).map .node
+
+/-- `l` is used after the step a, which made `new`. What is used before it? `none`: nothing that the
+step made is used -/
+def usedBefore (K : KB) (T : TB) (g : CG) (a : Act) (new l : List LabelKey) : Option (List LabelKey) :=
+  let (made, old) := l.partition fun k => new.contains k && !k.inGraph g
+  if made.isEmpty then none else
+  let merged := match a with
+    | .merge a b | .nomMerge a b _ | .valMerge a b _ => some (a, b)
+    | _ => none
+  let copied := match merged with
+    | none => []
+    | some (a, b) => made.filterMap fun
+      | .fact _ c => some (.fact b c)
+      | .edge i r j => (g.edges.find? fun e => e.2.1 == r && CG.ren b a e.1 == i && CG.ren b a e.2.2 == j).map
+          fun e => .edge e.1 e.2.1 e.2.2
+      | .neq i j => (g.neq.find? fun p => CG.ren b a p.1 == i && CG.ren b a p.2 == j).map fun p => .neq p.1 p.2
+      | .node _ => none
+  some (union (union (a.needs K T g) copied) old)
+where
+  union (l old : List LabelKey) : List LabelKey := l.foldl (fun q k => if q.contains k then q else k :: q) old
+
+/-- The conflicts learned so far, with their refutations and an index -/
+structure Learned where
+  T : TB
+  proofs : Array (NoGood × Nat × Refutation) := #[]
+  /-- Buckets of conflicts by the hash of each part -/
+  tab : Array (List (LabelKey × Nat)) := #[]
+
+/-- A learned conflict that the graph contains, given what is new in the graph. A conflict about one
+node holds at every node, and is filed under node 0 -/
+def Learned.hit (L : Learned) (g : CG) (new : List LabelKey) : Option Act :=
+  if L.tab.isEmpty then none else new.findSome? fun
+    | .node _ => none
+    | .fact i c => look (.fact i c) i <|> look (.fact 0 c) i
+    | k => look k 0
+where
+  look (k : LabelKey) (i : Nat) : Option Act :=
+    L.tab[slot k.hash L.tab.size]!.findSome? fun (k', n) =>
+      if k' == k then match L.T.known[n]! with
+        | some G =>
+          let to := match G.single with | some j => if i == j then [] else [(j, i)] | none => []
+          if g.covers G to then some (.known n to) else none
+        | none => none
+      else none
+
+/-- Remember what a refutation used, and return a refutation that refers to it -/
+def Learned.add (L : Learned) (size : Nat) (p : Refutation) (used : List LabelKey) : Refutation × Learned :=
+  if (p matches .close _) || used.length > 40 then (p, L) else
+  let G := NoGood.ofKeys used
+  let n := L.proofs.size
+  let tab := if L.tab.isEmpty then Array.replicate 8192 [] else L.tab
+  let keys := if G.single.isSome then G.facts.map (fun f => .fact 0 f.2) else G.keys
+  (.close (.known n []),
+    { T := { L.T with known := L.T.known.push (some G) }, proofs := L.proofs.push (G, size, p)
+      tab := keys.foldl (fun q k => q.modify (slot k.hash q.size) ((k, n) :: ·)) tab })
+
+inductive LearnResult where
+  | unsat (p : Refutation) (used : List LabelKey)
+  | sat (g : CG)
+  | unknown
+
+/-- Search with learning. `new` is what the last step put into the graph -/
+def searchLearn {σ : Type} (K : KB) (find : σ → CG → Act × σ) (note : σ → CG → List (Nat × Concept) → σ) :
+    Nat → σ → CG → List LabelKey → Learned → LearnResult × Learned
+  | 0, _, _, _, L => (.unknown, L)
+  | n+1, st, g, new, L =>
+    match L.hit g new with
+    | some a => (.unsat (.close a) (a.needs K L.T g), L)
+    | none =>
+    let (a, st) := find st g
+    match exec K L.T g a with
+    | .clash => (.unsat (.close a) (a.needs K L.T g), L)
+    | .one g' =>
+      let new := g.delta g' a
+      match searchLearn K find note n st g' new L with
+      | (.unsat p used, L) => (match usedBefore K L.T g a new used with
+        | none => .unsat p used
+        | some before =>
+          let p := Refutation.step a g.size p
+          -- Keep the node numbers, although the steps that made some of them can be gone
+          .unsat (if g'.size > g.size then .step (.grow g.size) g.size p else p) before, L)
+      | r => r
+    | .two g1 g2 =>
+      let new := g.delta g1 a
+      match searchLearn K find note n st g1 new L with
+      | (.unsat p used, L) => match usedBefore K L.T g a new used with
+        | none => (.unsat p used, L)
+        | some before =>
+          let hot := Refutation.splits (fun k => (L.proofs[k]?.map (·.2.2)).toList) 4000 16 [p] []
+          let (p, L) := L.add g1.size p used
+          let new := g.delta g2 a
+          match searchLearn K find note n (note st g hot) g2 new L with
+          | (.unsat q used, L) => match usedBefore K L.T g a new used with
+            | none => (.unsat q used, L)
+            | some before' =>
+              let used := usedBefore.union before before'
+              let (p, L) := L.add g.size (.split a p q) used
+              (.unsat p used, L)
+          | r => r
+      | r => r
+    | .done => (.sat g, L)
+    | .bad => (.unknown, L)
+
+/-- Verified boundary around the search with learning -/
+def runLearn {σ : Type} (K : KB) (T : TB) (find : σ → CG → Act × σ) (st : σ) (fuel : Nat) (g : CG)
+    (learn : Bool) (note : σ → CG → List (Nat × Concept) → σ) : GRes :=
+  if !learn then runJump K T find st fuel g else
+  match searchLearn K find note fuel st g [] { T } with
+  | (.unsat p _, L) =>
+    let T' := L.proofs.toList.foldl (fun T e => T.learn K e.1 e.2.1 e.2.2) T
+    if p.check K T' g then .unsat else runJump K T find st fuel g
+  | (.sat g', _) => .sat g'
+  | (.unknown, _) => .unknown
+
+theorem runLearn_sound {σ : Type} {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
+    (find : σ → CG → Act × σ) (st : σ) (n : Nat) (g : CG) (learn : Bool)
+    (note : σ → CG → List (Nat × Concept) → σ) :
+    runLearn K T find st n g learn note = .unsat → ¬ g.Inv I := by
+  unfold runLearn
+  dsimp only
+  split
+  · exact runJump_sound hI hT _ _ _ _
+  · split
     · split
-      · split
-        · intro _; exact Refutation.check_sound hI hT _ g ‹_›
-        · exact eager
-      · exact eager
+      · intro _; exact Refutation.check_sound hI (TB.learnAll_sound hI _ hT) _ g ‹_›
+      · exact runJump_sound hI hT _ _ _ _
     · simp
     · simp
-  · exact eager
 
 /-! ## Rule finder (no proof needed) -/
 
@@ -1089,6 +1430,18 @@ def setEq {α} [BEq α] (a b : List α) : Bool := a.all (b.contains ·) && b.all
 /-- The edges between x and y (with direction) -/
 def View.sig (adj : Array (List (Bool × Role × Nat))) (x y : Nat) : List (Bool × Role) :=
   (adj[x]!.filter (·.2.2 == y)).map fun e => (e.1, e.2.1)
+
+/-- What blocking depends on -/
+structure Blocking where
+  /-- There are role chains -/
+  chains : Bool := false
+  /-- There are no inverse roles and no chains (v0.24). Nothing travels upward then, so a node is
+  blocked as soon as any earlier node, ancestor or not, has all of its label -/
+  sub : Bool := false
+  deriving Inhabited
+
+def KB.blocking (K : KB) : Blocking :=
+  { chains := !K.rbox.chains.isEmpty, sub := K.rbox.inv.isEmpty && K.rbox.chains.isEmpty }
 
 /-- Search upward from p for an ancestor that blocks j. If `pw` is true, use pairwise blocking
 (when ≤ is present); otherwise use equality blocking -/
@@ -1121,26 +1474,33 @@ def View.links (lab : Array (List Concept)) (par : Array (Option Nat))
 
 def CG.hasAtMost (g : CG) : Bool := g.facts.any fun f => match f.2 with | .atMost .. => true | _ => false
 
+/-- Can w block j when there are no inverse roles? -/
+def blocks (lab : Array (List Concept)) (st : Array BSt) (w j : Nat) : Bool :=
+  st[w]! == .live && lab[j]!.all lab[w]!.contains
+
 /-- Append the state of node j to the states of the nodes before it. Nodes are numbered in creation
 order, so a parent always comes first -/
 def CG.status (g : CG) (lab : Array (List Concept)) (par : Array (Option Nat))
-    (adj : Array (List (Bool × Role × Nat))) (chains pw : Bool) (st : Array BSt) (j : Nat) : Array BSt :=
-  let links := fun j => if chains then View.links lab par adj j else []
+    (adj : Array (List (Bool × Role × Nat))) (m : Blocking) (pw : Bool) (st : Array BSt) (j : Nat) : Array BSt :=
+  let links := fun j => if m.chains then View.links lab par adj j else []
   st.push <| if g.dead.contains j then .gone else if g.roots.contains j then .live else match par[j]! with
     | none => .live
     | some p => match st[p]! with
       | .live => if lab[j]!.any Concept.isNom then .live else
-        match findBlocker links g.roots pw lab par adj j p (j + 1) p with
+        if m.sub then match (List.range j).find? (blocks lab st · j) with
+          | some w => .blocked w
+          | none => .live
+        else match findBlocker links g.roots pw lab par adj j p (j + 1) p with
         | some w => .blocked w
         | none => .live
       | _ => .gone
 
-def CG.view (g : CG) (chains : Bool := false) : View :=
+def CG.view (g : CG) (m : Blocking := {}) : View :=
   let lab := g.facts.foldl (fun a f => a.modify f.1 (f.2 :: ·)) (Array.replicate g.size [])
   let par := g.tree.foldl (fun a e => a.set! e.2 (some e.1)) (Array.replicate g.size none)
   let adj := g.edges.foldl (fun a e => (a.modify e.1 ((true, e.2.1, e.2.2) :: ·)).modify e.2.2
     ((false, e.2.1, e.1) :: ·)) (Array.replicate g.size [])
-  { lab, par, adj, st := (List.range g.size).foldl (CG.status g lab par adj chains g.hasAtMost) #[] }
+  { lab, par, adj, st := (List.range g.size).foldl (CG.status g lab par adj m g.hasAtMost) #[] }
 
 /-- Greedily pick a set of pairwise-distinct nodes; start once from each node and keep the largest -/
 def greedyNeq (g : CG) (ys : List Nat) : List Nat :=
@@ -1223,6 +1583,8 @@ def Concept.generates : Concept → Bool
 def trueIn (L : List Concept) : Concept → Bool
   | .or a b => trueIn L a || trueIn L b || L.contains (.or a b)
   | .and a b => (trueIn L a && trueIn L b) || L.contains (.and a b)
+  | .atLeast n r c => L.any fun | .atLeast m r' c' => n ≤ m && r' == r && c' == c | _ => false
+  | .atMost n r c => L.any fun | .atMost m r' c' => m ≤ n && r' == r && c' == c | _ => false
   | c => L.contains c
 
 /-- ¬c follows from the label L by propositional rules alone -/
@@ -1231,6 +1593,10 @@ def falseIn (ex : Concept → Bool) (L : List Concept) : Concept → Bool
   | .and a b => falseIn ex L a || falseIn ex L b
   | .neg c => L.contains c
   | .bot => true
+  | .atLeast n r c => (n == 1 && L.contains (nnf (∼(.atLeast 1 r c)))) ||
+    L.any fun | .atMost m r' c' => m < n && r' == r && c' == c | _ => false
+  | .atMost n r c => (n == 0 && L.contains (nnf (∼(.atMost 0 r c)))) ||
+    L.any fun | .atLeast m r' c' => n < m && r' == r && c' == c | _ => false
   | c => ex c || L.contains (nnf (∼c))
 
 /-- Tables computed once per knowledge base for the rule finder (v0.7): role closures, the
@@ -1241,6 +1607,8 @@ structure FCtx where
   tall : List Role
   /-- `rt` in buckets by the hash of the role (v0.21), or empty -/
   rtab : Array (List (Role × List Role × List Role)) := #[]
+  /-- What ∃r.C at a node adds through domains: (r, (s, e)) (v0.24), in buckets by the hash of r -/
+  dtab : Array (List (Role × Role × Concept)) := #[]
   lz : List (Concept × List Concept)
   /-- `lz` in buckets by `Concept.key` (v0.20). Empty for proofs in the kernel -/
   tab : Array (List (Concept × List Concept)) := #[]
@@ -1279,6 +1647,9 @@ def FCtx.make (K : KB) (T : TB) (fast : Bool := false) : FCtx :=
     rtab := if !fast then #[] else
       rt.foldl (fun q e => q.modify (slot e.1.hash q.size) (e :: ·)) (Array.replicate (rt.length + 1) [])
     tall := transAll R
+    dtab := if !fast || T.dom.isEmpty then #[] else
+      (rt.flatMap fun (r, up, _) => (T.dom.filter fun p => up.contains p.1).map (r, ·)).foldl
+        (fun q e => q.modify (slot e.1.hash q.size) (e :: ·)) (Array.replicate (rt.length + 1) [])
     tab := if fast then bucket (if few then T.trig else T.trig.filter (apart? · |>.isNone)) else #[]
     apart := if few then #[] else
       pairs.foldl (fun q p => q.modify (slot (pairKey p.1 p.2) q.size) (p :: ·)) (Array.replicate (pairs.length + 1) [])
@@ -1341,6 +1712,10 @@ structure FState where
   split : Array Bool := #[]
   unit : Array Bool := #[]
   link : Array Bool := #[]
+  func : Array Bool := #[]
+  /-- The nodes that take part (v0.24). The nodes of the nominals sleep until an edge joins them to the
+  tested concept, or until nothing else is left to do -/
+  awake : Array Bool := #[]
   /-- Disjunctions of recent conflicts, newest first (v0.23) -/
   hot : List (Nat × Concept) := []
   deriving Inhabited
@@ -1367,17 +1742,24 @@ def CG.nomTwice (g : CG) (v : View) : Bool :=
     (q.1.modify k ((o, i) :: ·), q.1[k]!.any fun p => p.1 == o && p.2 != i)) (Array.replicate n [], false)).2
 
 /-- Bring the view and the marks up to date with the graph -/
-def FState.refresh (s : FState) (g : CG) (chains : Bool) : FState :=
-  let nf := g.facts.length
-  let ne := g.edges.length
+def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
+  -- Counting the facts of a large graph at every step is slow
+  let (nf, ne) := match s.last with
+    | .add .. | .br .. | .brR .. | .choose .. => (s.facts + 1, s.edges)
+    | _ => (g.facts.length, g.edges.length)
   let isData := fun (f : Nat × Concept) => match f.2 with | .data _ => true | _ => false
   match s.touched g.size with
   | none =>
     let no := Array.replicate g.size false
-    let v := g.view chains
-    { hot := s.hot, size := g.size, view := v, facts := nf, edges := ne, pw := g.hasAtMost
+    let v := g.view m
+    let awake := if s.size == 0 then no.setIfInBounds 0 true else
+      let q := s.awake ++ Array.replicate (g.size - s.awake.size) true
+      match s.last with
+      | .merge a b | .nomMerge a b _ | .valMerge a b _ => if q[a]! || q[b]! then q.setIfInBounds a true else q
+      | _ => q
+    { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw := g.hasAtMost
       hasData := g.facts.any isData, twice := g.nomTwice v
-      clash := no, data := no, det := no, split := no, unit := no, link := no }
+      clash := no, data := no, det := no, split := no, unit := no, link := no, func := no }
   | some l =>
     let fs := g.facts.take (nf - s.facts)
     let es := g.edges.take (ne - s.edges)
@@ -1391,11 +1773,24 @@ def FState.refresh (s : FState) (g : CG) (chains : Bool) : FState :=
     let pw := s.pw || fs.any fun f => match f.2 with | .atMost .. => true | _ => false
     -- Blocking of a node depends on the node, its ancestors and the edges between them. With role
     -- chains, or when pairwise blocking starts, it can change anywhere
-    let all := chains || pw != s.pw
+    let all := m.chains || pw != s.pw
     let below := (List.range g.size).foldl (fun (a : Array Bool) j =>
       a.push (l.contains j || match par[j]! with | some p => a[p]! | none => false)) #[]
-    let st := (List.range g.size).foldl (fun st j =>
-      if all || j ≥ s.size || below[j]! then g.status lab par adj chains pw st j else st.push old.st[j]!) #[]
+    let st := (List.range g.size).foldl (fun (st, ch) j =>
+      let full := fun (_ : Unit) => (g.status lab par adj m pw st j)[j]!
+      let t := if all || j ≥ s.size || below[j]! then full () else
+        if !m.sub then old.st[j]! else
+        -- Without inverse roles any earlier node can block j. Only the nodes in `ch`, which changed, can
+        -- block it since this step, and the old blocker can have stopped to
+        let first := fun k => (ch.filter (· < k)).foldl (fun q w =>
+          if q.all (w < ·) && blocks lab st w j then some w else q) none
+        let up := match par[j]! with | some p => st[p]! == .live | none => true
+        if !up then .gone else match old.st[j]! with
+        | .live => if g.roots.contains j || par[j]!.isNone || lab[j]!.any Concept.isNom then .live else
+          (first j).elim .live .blocked
+        | .blocked w => if st[w]! == .live then .blocked ((first w).getD w) else full ()
+        | .gone => full ()
+      (st.push t, if j ≥ s.size || l.contains j || old.st[j]! != t then j :: ch else ch)) (#[], []) |>.1
     let v : View := { lab, par, adj, st }
     -- A node can also appear or disappear for the rules because blocking changed
     let moved := (List.range g.size).filter fun i => (old.st[i]?.getD .gone == .gone) != (st[i]! == .gone)
@@ -1403,13 +1798,15 @@ def FState.refresh (s : FState) (g : CG) (chains : Bool) : FState :=
     let grow := fun (q : Array Bool) => q ++ Array.replicate (g.size - q.size) false
     let reset := fun (q : Array Bool) (l : List Nat) => l.foldl (fun q i => q.setIfInBounds i false) q
     let near := dirty.flatMap fun i => i :: adj[i]!.map (·.2.2)
-    { hot := s.hot, size := g.size, view := v, facts := nf, edges := ne, pw
+    let awake := es.foldr (fun e q => if q[e.1]! || q[e.2.2]! then (q.setIfInBounds e.1 true).setIfInBounds e.2.2 true else q)
+      (s.awake ++ Array.replicate more true)
+    { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw
       hasData := s.hasData || fs.any isData
       twice := if s.twice || !moved.isEmpty || fs.any (·.2.isNom) then g.nomTwice v else false
       clash := reset (grow s.clash) near, data := reset (grow s.data) dirty
       det := reset (grow s.det) near, split := reset (grow s.split) dirty
       unit := reset (grow s.unit) dirty
-      link := reset (grow s.link) near }
+      link := reset (grow s.link) near, func := reset (grow s.func) near }
 
 /-- The first result of f on an unmarked live node; nodes without a result are marked -/
 def scan (memo : Bool) (live : Nat → Bool) (nodes : List Nat) (q : Array Bool) (f : Nat → Option Act) : Option Act × Array Bool :=
@@ -1424,14 +1821,15 @@ where
       | none => go l (q.setIfInBounds i true)
 
 /-- Remember the disjunctions of a conflict, to split them first from now on -/
-def FState.note (s : FState) (g : CG) (p : Refutation) : FState :=
-  let new := (Refutation.splits 4000 16 [p] []).filter (·.1 < g.size)
+def FState.note (s : FState) (g : CG) (l : List (Nat × Concept)) : FState :=
+  let new := l.filter (·.1 < g.size)
   if new.isEmpty then s else { s with hot := (new ++ s.hot).eraseDups.take 48 }
 
-def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState :=
-  let chains := !K.rbox.chains.isEmpty
-  let s := if X.memo then s.refresh g chains else s
-  let v := if X.memo then s.view else g.view chains
+/-- The next step among the awake nodes -/
+def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState :=
+  let m := K.blocking
+  let s := if X.memo then s.refresh g m else s
+  let v := if X.memo then s.view else g.view m
   let done := fun (a : Act) (s : FState) => (a, { s with last := a })
   let R := K.rbox
   let upF (_ : RBox) (r : Role) : List Role := match X.role r with
@@ -1440,7 +1838,8 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
   let upB (_ : RBox) (r : Role) : List Role := match X.role r with
     | some p => p.2
     | none => Dali.upB R r
-  let nodes := List.range g.size
+  let all := List.range g.size
+  let nodes := if X.memo then all.filter (s.awake[·]!) else all
   let live (i : Nat) : Bool := v.st[i]! != .gone
   let isLive (i : Nat) : Bool := v.st[i]! == .live
   -- r-neighbors of i (those not discarded)
@@ -1461,7 +1860,14 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
         | _ => none
       | .atMost n r c =>
         let s := greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)
-        if n < s.length then some (Act.clashLe i n r c s) else none
+        if n < s.length then some (Act.clashLe i n r c s)
+        else L.findSome? fun
+          | .atLeast m r' c' => if n < m && r' == r && c' == c then some (Act.clashNum i m n r c) else none
+          | _ => none
+      -- ∀r.¬C and ∃r.C exclude each other, even before the successor exists (v0.24)
+      | .all r c => (L.find? fun
+          | .ex r' d => r' == r && (if c matches .neg _ then c == .neg d else c == nnf (∼d))
+          | _ => false).map (Act.clash i)
       | _ => none
   let s := { s with clash := q }
   if let some a := clash then done a s else
@@ -1481,8 +1887,8 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
   let noms := if !twice then none else nodes.findSome? fun i =>
     if !live i then none else
     v.lab[i]!.findSome? fun
-      | .nom o => (nodes.filter fun j => i < j && live j).findSome? fun j =>
-          if v.lab[j]!.contains (.nom o) then some (Act.nomMerge i j o) else none
+      | .nom o => (all.filter fun j => i != j && live j).findSome? fun j =>
+          if v.lab[j]!.contains (.nom o) then some (Act.nomMerge (min i j) (max i j) o) else none
       | _ => none
   let noms := noms <|> if !hasData then none else nodes.findSome? fun i =>
     if !live i then none else v.lab[i]!.findSome? fun
@@ -1493,6 +1899,9 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
   if let some a := noms then done a s else
   let (det, q) := scan X.memo live nodes (q := s.det) fun i =>
     let L := v.lab[i]!
+    let asked := fun r e => if X.dtab.isEmpty || !X.memo then none else
+      X.dtab[slot r.hash X.dtab.size]!.findSome? fun (r', s, d) =>
+        if r' == r && !L.contains d then some (Act.add i d (.domE e s)) else none
     let loc := L.findSome? fun
       | .and a b =>
         if !L.contains a then some (Act.add i a (.andL b))
@@ -1501,6 +1910,8 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
           (X.lazy (.self r)).findSome? fun e =>
             if L.contains e then none else some (Act.add i e (.lazy (.self r)))
         else some (Act.selfEdge i r)
+      | .ex r c => asked r (.ex r c)
+      | .atLeast (n+1) r c => asked r (.atLeast (n+1) r c)
       | c => (X.lazy c).findSome? fun e =>
           if L.contains e then none else some (Act.add i e (.lazy c))
     let alls := v.adj[i]!.findSome? fun (d, r, j) =>
@@ -1537,6 +1948,17 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
       if !live i then none else (paths rs i).findSome? fun ys =>
         if (nbrs i t).contains (CG.pathEnd i ys) then none else some (Act.chain i rs t ys)
   if let some a := chs then done a s else
+  -- Two r-neighbors in C at a node with ≤1 r.C are the same element: the other branch closes at once,
+  -- so this does not wait for the disjunctions (v0.24)
+  let (func, q) := if X.memo && !s.pw then (none, s.func) else scan X.memo live nodes (q := s.func) fun i =>
+    v.lab[i]!.findSome? fun
+      | .atMost 1 r c =>
+        match (nbrs i r).filter fun y => v.lab[y]!.contains c with
+        | a :: b :: _ => if g.isNeq a b then none else some (Act.merge (min a b) (max a b))
+        | _ => none
+      | _ => none
+  let s := { s with func := q }
+  if let some a := func then done a s else
   -- Try the side without new successors first
   let split := fun i a b => if X.easy && a.generates && !b.generates then Act.brR i a b else Act.br i a b
   -- 4. ⊔: first the disjunctions with a false side (v0.18), which leave no real choice
@@ -1598,6 +2020,13 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
   done ((nodes.findSome? (nnStep g v nbrs) <|>
     (if hasData then dataStep K g v nbrs nodes else none) <|> les <|> exs).getD .done) s
 
+/-- The next step. When the awake nodes are done, all the others wake up -/
+def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState :=
+  let (a, s) := findAwake K T X s g
+  if X.memo && (a matches .done) && s.awake.contains false then
+    findAwake K T X { s with awake := s.awake.map fun _ => true } g
+  else (a, s)
+
 /-- One step without memory -/
 def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act := (findStep K T { X with memo := false } {} g).1
 
@@ -1639,8 +2068,8 @@ def Graph.joinVals (g : Graph) : Graph :=
     noms := g.noms.map fun (a, i) => (a, idx[i]!)
     vals := (g.vals.filter fun p => rep p.1 == p.1).map fun (i, v) => (idx[i]!, v) }
 
-def CG.toGraph (g : CG) (chains : Bool := false) : Graph :=
-  let v := g.view chains
+def CG.toGraph (g : CG) (m : Blocking := {}) : Graph :=
+  let v := g.view m
   let keep := (List.range g.size).filter fun i => v.st[i]! == .live
   let idx : Array (Option Nat) := keep.zipIdx.foldl (fun a (i, k) => a.set! i (some k))
     (Array.replicate g.size none)
@@ -1663,8 +2092,8 @@ between w and its parent). When several successors created by the ≥ rule are b
 ancestor, the first unraveling folds them into one and the count falls short; this one keeps the
 count, but w's successors gain extra predecessors, so a ≤ over an inverse role may fail instead.
 Both are checked with `Graph.check`, and whichever passes is used. -/
-def CG.toGraphCopy (g : CG) (chains : Bool := false) : Graph :=
-  let v := g.view chains
+def CG.toGraphCopy (R : RBox) (g : CG) (m : Blocking := {}) : Graph :=
+  let v := g.view m
   let keep := (List.range g.size).filter fun i => v.st[i]! != .gone
   let idx : Array (Option Nat) := keep.zipIdx.foldl (fun a (i, k) => a.set! i (some k))
     (Array.replicate g.size none)
@@ -1676,6 +2105,18 @@ def CG.toGraphCopy (g : CG) (chains : Bool := false) : Graph :=
   -- Blocked node y: copy the edges of its blocker w (except the one to w's parent)
   let copies := keep.flatMap fun y => match v.st[y]! with
     | .blocked w =>
+      -- The label of w can be larger (v0.24). Copy only the successors that y asks for: others could
+      -- bring in domain axioms
+      if m.sub then
+        let own := g.edges.filterMap fun (p, r, j) => if p == y && j == y then (idx[y]!).map fun a => (a, r, a) else none
+        let out := g.edges.filter (·.1 == w)
+        own ++ v.lab[y]!.flatMap fun
+          | .ex s c | .atLeast _ s c => out.filterMap fun (_, r, j) =>
+            if (upF R r).contains s && (c == .top || v.lab[j]!.contains c) then match idx[y]!, idx[j]! with
+              | some a, some b => some (a, s, b) | _, _ => none
+            else none
+          | _ => []
+      else
       let pw := v.par[w]!
       g.edges.filterMap fun (p, r, j) =>
         if p == w && j == w then (idx[y]!).map fun a => (a, r, a)
@@ -1706,11 +2147,11 @@ def View.ranks (v : View) (n : Nat) : Array Nat × Nat :=
 /-- A third unraveling (v0.14): take several copies of the live part and lead each blocked node into
 a *later* copy of its blocker, cyclically. Cycles then have at least three nodes, as asymmetric roles
 require, and siblings blocked by the same node stay distinct. Nodes with a nominal exist once. -/
-def CG.toGraphUnroll (g : CG) (chains : Bool := false) : Graph :=
-  let v := g.view chains
+def CG.toGraphUnroll (g : CG) (b : Blocking := {}) : Graph :=
+  let v := g.view b
   let (rank, m) := v.ranks g.size
   let live := (List.range g.size).filter fun i => v.st[i]! == .live
-  if live.length * m > 300 then g.toGraph chains else
+  if live.length * m > 300 then g.toGraph b else
   let single (i : Nat) := g.roots.contains i || v.lab[i]!.any Concept.isNom
   let keep := (List.range m).flatMap fun c =>
     live.filterMap fun i => if single i && c != 0 then none else some (i, c)
@@ -1796,21 +2237,21 @@ def KB.prep (K : KB) (memo : Bool := true) : Prep K :=
 def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool) (retry : Unit → KVerdict K c) : KVerdict K c :=
   let T := P.T
   let X := { P.X.withRoles K.rbox c with easy, memo }
-  match h : runJump K T (findStep K T X) {} fuel (CG.init K T c) memo FState.note with
+  match h : runLearn K T (findStep K T X) {} fuel (CG.init K T c) memo FState.note with
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
-    runJump_sound hI (P.sound hI) (findStep K T X) {} _ _ _ _ h (CG.init_inv hI (P.sound hI) hc)
+    runLearn_sound hI (P.sound hI) (findStep K T X) {} _ _ _ _ h (CG.init_inv hI (P.sound hI) hc)
   | .sat t =>
     let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
-    let chains := !K.rbox.chains.isEmpty
-    match (fin (t.toGraph chains)).verdict? K c with
+    let m := K.blocking
+    match (fin (t.toGraph m)).verdict? K c with
     | some v => v
-    | none => match (fin (t.toGraphCopy chains)).verdict? K c with
+    | none => match (fin (t.toGraphCopy K.rbox m)).verdict? K c with
       | some v => v
       | none =>
         -- Large and slow to check, and useful only for the v0.14 role axioms
         let third := if K.rbox.disj.isEmpty && !t.facts.any (·.2.usesSelf) then none
-          else (fin (t.toGraphUnroll chains)).verdict? K c
+          else (fin (t.toGraphUnroll m)).verdict? K c
         match third with
         | some v => v
         | none => retry ()

@@ -314,9 +314,14 @@ def Graph.ends (R : RBox) (g : Graph) : List Role → Nat → List Nat
 /-- Completing edges for transitive roles and role chains (v0.13): if t is transitive and i —t→ j —t→ k, add an edge i —t→ k -/
 def transStep (R : RBox) (g : Graph) : Graph :=
   let N := List.range g.n
+  -- The table must be a value: a function that contains it would build it again at each call
+  let rows := if g.n < 30 then none else some (Graph.adjacency R g)
+  let rel := fun i t j => match rows with
+    | some rows => Graph.related rows i t j
+    | none => g.roleB R t i j
   let new := R.trans.flatMap fun t => N.flatMap fun i => N.flatMap fun j =>
-    if g.roleB R t i j then
-      N.filterMap fun k => if g.roleB R t j k && !g.roleB R t i k then some (i, t, k) else none
+    if rel i t j then
+      N.filterMap fun k => if rel j t k && !rel i t k then some (i, t, k) else none
     else []
   let new := new ++ R.chains.flatMap fun (rs, t) => N.flatMap fun i =>
     (g.ends R rs i).filterMap fun k => if g.roleB R t i k then none else some (i, t, k)
@@ -333,9 +338,14 @@ def fixDefs (R : RBox) (defs : List (String × Concept)) : Nat → Graph → Gra
   | 0, g => g
   | n+1, g =>
     let isDef (a : String) := defs.any (·.1 == a)
+    -- On a large graph each definition is evaluated once for all nodes (v0.24)
+    let vals : List (String × (Nat → Bool)) :=
+      if g.n * defs.length < 1000 then defs.map fun p => (p.1, g.holds R p.2) else
+        let rows := Graph.adjacency R g
+        let adj := Graph.related rows
+        defs.map fun p => let t := Graph.extensionB g adj p.2; (p.1, t.get)
     let labels := (List.range g.n).map fun i =>
-      (g.lab i).filter (!isDef ·) ++
-        (defs.filter fun p => g.holds R p.2 i).map (·.1) |>.eraseDups
+      (g.lab i).filter (!isDef ·) ++ (vals.filter fun p => p.2 i).map (·.1) |>.eraseDups
     if labels.toArray == g.labels then g else fixDefs R defs n { g with labels := labels.toArray }
 
 /-! ## Public interface -/

@@ -5,6 +5,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.24.0] - 2026-12-22
+
+Learning from conflicts. All 350 reasoning tasks of the approved OWL 2 tests pass.
+
+### Added
+- The search finds out which facts a conflict really used, remembers them, and closes every later
+  branch that contains them. A conflict about a single node holds at every node. Learned conflicts
+  are not trusted: each has a refutation, which is checked before the final one may refer to it.
+- New checked steps: use a learned conflict, leave node numbers unused, apply a domain axiom because
+  of ∃r.C before the successor exists, and close a node with ≥m r.C and ≤n r.C for n < m.
+- `dalitest` compares the new blocking with the old one on random KBs without inverse roles.
+  `dalijumptest` checks learned conflicts, true and forged.
+
+### Changed
+- ∃r.C and ∀r.¬C at one node are a conflict at once.
+- ≥1 r.C becomes ∃r.C and ≤0 r.C becomes ∀r.¬C in the negation normal form.
+- Two r-neighbors of a node with ≤1 r are merged before any disjunction is split.
+- The nodes of individuals sleep until an edge joins them to the tested concept, or until nothing
+  else is left to do.
+- Without inverse roles and role chains, any earlier node with a larger label blocks a node.
+- Large models are completed with the edge index of the model checker.
+- The dependency labels and the late rebuilding of v0.22 are gone from the main search. The older
+  search remains for proofs in the kernel and as a fallback.
+
+### Results
+- OWL 2 Approved: 350 of 350, from 347. New are `WebOnt-miscellaneous-001` and 002 (about 11 seconds)
+  and `WebOnt-description-logic-661` (2 seconds). Extracredit: 15 of 31, from 14.
+- Liebig: 31 of 31, from 29. The two new ones take 1.0 and 0.3 seconds. Modularity: Galen takes 8
+  seconds and wine 3, so all five supported inputs pass.
+- WebOnt OWL 1: 162 pass. `miscellaneous/Manifest010`, a timeout before, now gets a checked
+  countermodel although the test expects an entailment. The expectation is wrong, see
+  `tests/known-errata.md`; `scripts/stage3.py` confirms this at each run and reports `erratum`.
+- DL'98: still 31 of 31, in 235 seconds instead of 399.
+- The demo is the same as in v0.23, and so are the random-test counts, except for one more unknown in
+  `dalidefinetest 300 20`, which has a small fuel limit (see the design notes).
+
 ## [0.23.0] - 2026-12-21
 
 Disjunctions of recent conflicts go first.
