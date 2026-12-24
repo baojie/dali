@@ -47,10 +47,33 @@ class Literals(unittest.TestCase):
             lit("<b>")
 
     def test_patterns(self):
-        self.assertEqual(datatypes.strings("a(b|cd?)"), ["ab", "ac", "acd"])
-        for text in ["a*", "[ab]", "a.b", "(a", "a)", "a{2}", r"\d"]:
+        import xsdregex as rx
+        for pattern, yes, no in [
+                ("a(b|cd?)", ["ab", "ac", "acd"], ["a", "acdd"]),
+                ("[a-z]{2,3}(-[A-Z0-9]+)?", ["ab", "abc-X1"], ["abcd", "a-", "ab-"]),
+                (r"\i\c*", ["x1", "_a.b"], ["1x", ""]),
+                (r"[\p{L}-[a-z]]+", ["ABC", "Ωé"], ["aB"]),
+                (r"[^abc]\d", ["d1", "z٣"], ["a1", "dd"]),
+                ("a-b^c", ["a-b^c"], ["ab"])]:
+            tree = rx.parse(pattern)
+            for s in yes + no:
+                with self.subTest(pattern=pattern, s=s):
+                    self.assertEqual(rx.matches(tree, s), s in yes)
+        for text in ["(a", "a)", "a{2,1}", "[a", r"\q", "a**"]:
             with self.subTest(text=text), self.assertRaises(Unsupported):
-                datatypes.strings(text)
+                rx.parse(text)
+
+    def test_string_types(self):
+        lit = datatypes.literal
+        self.assertEqual(lit("  a \t b ", XSD + "token"), ["text", "a b", ""])
+        self.assertEqual(lit("a\tb", XSD + "normalizedString"), ["text", "a b", ""])
+        self.assertEqual(lit("en-US", XSD + "language"), ["text", "en-US", ""])
+        for text, dt in [("1a", "NCName"), ("a:b", "NCName"), ("a b", "NMTOKEN"), ("toolongtag", "language")]:
+            with self.subTest(text=text), self.assertRaises(Unsupported):
+                lit(text, XSD + dt)
+        self.assertEqual(lit("0FB7", XSD + "hexBinary"), lit("D7c=", XSD + "base64Binary")[:1] + ["hexBinary", 257 + 0x0FB7])
+        with self.assertRaises(Unsupported):
+            lit("0FB", XSD + "hexBinary")
 
     def test_float_order(self):
         xs = ["-INF", "-1.5e3", "-1e-45", "-0", "0", "1e-45", "1", "1.5", "INF"]
@@ -73,8 +96,8 @@ class Literals(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(Unsupported):
                 datatypes.cardinality(text, XSD + kind)
         self.assertEqual(datatypes.cardinality("3.0", XSD + "decimal"), 3)
-        with self.assertRaises(Unsupported):
-            datatypes.restriction(XSD + "string", [(XSD + "pattern", ["text", "a*", ""])])
+        with self.assertRaises(Unsupported):  # langRange applies to rdf:PlainLiteral only
+            datatypes.restriction(XSD + "string", [(RDF + "langRange", ["text", "en", ""])])
 
 
 class Reasoning(unittest.TestCase):
@@ -100,6 +123,38 @@ class Reasoning(unittest.TestCase):
             ("false", some('DataIntersectionOf(owl:real DataOneOf("-INF"^^xsd:float))')),
         ])
 
+    def test_text_ranges(self):
+        some = "ClassAssertion(DataSomeValuesFrom(:p {}) :a)".format
+        r = 'DatatypeRestriction(xsd:string xsd:{} "{}"^^xsd:{})'.format
+        self.check([
+            ("true", some(r("pattern", "[a-c]{2}x", "string"))),
+            ("false", some(f'DataIntersectionOf({r("pattern", "a+", "string")} {r("pattern", "b+", "string")})')),
+            ("false", some(f'DataIntersectionOf({r("length", 3, "int")} {r("pattern", "a{1,2}", "string")})')),
+            ("true", some(f'DataIntersectionOf({r("minLength", 2, "int")} {r("maxLength", 2, "int")})')),
+            ("false", some("DataIntersectionOf(xsd:NCName DataComplementOf(xsd:Name))")),
+            ("true", some("DataIntersectionOf(xsd:Name DataComplementOf(xsd:NCName))")),
+            ("false", some('DataIntersectionOf(xsd:token DataOneOf(" a"))')),
+            ("true", some('DataIntersectionOf(xsd:token DataOneOf("a b"))')),
+            ("false", some('DatatypeRestriction(rdf:PlainLiteral rdf:langRange "en") ')
+             + 'DataPropertyRange(:p xsd:string)'),
+            ("true", some('DataIntersectionOf(DatatypeRestriction(rdf:PlainLiteral rdf:langRange "en") '
+                          'DataOneOf("x"@en-GB))')),
+            ("false", some('DataIntersectionOf(DatatypeRestriction(rdf:PlainLiteral rdf:langRange "en") '
+                           'DataOneOf("x"@eng))')),
+            ("false", some("DataIntersectionOf(xsd:hexBinary xsd:base64Binary)")),
+            ("true", "ClassAssertion(DataMinCardinality(3 :p "
+             'DatatypeRestriction(xsd:hexBinary xsd:maxLength "1"^^xsd:int)) :a)'),
+            ("false", "ClassAssertion(DataMinCardinality(2 :p "
+             'DatatypeRestriction(xsd:hexBinary xsd:maxLength "0"^^xsd:int)) :a)'),
+            ("true", some("DataIntersectionOf(xsd:anyURI DataComplementOf(xsd:hexBinary))")),
+        ])
+        self.check([  # a definition in the premises, used in the conclusion
+            ("true", 'DatatypeDefinition(:D DatatypeRestriction(xsd:integer xsd:minInclusive "5"^^xsd:int)) '
+             'DataPropertyAssertion(:p :a "7"^^xsd:int)', "ClassAssertion(DataSomeValuesFrom(:p :D) :a)"),
+            ("false", 'DatatypeDefinition(:D DatatypeRestriction(xsd:integer xsd:minInclusive "5"^^xsd:int)) '
+             'DataPropertyAssertion(:p :a "3"^^xsd:int)', "ClassAssertion(DataSomeValuesFrom(:p :D) :a)"),
+        ])
+
     def test_time_ranges(self):
         def some(*facets):
             pairs = " ".join(f'xsd:{f} "{t}"^^xsd:dateTime' for f, t in facets)
@@ -122,6 +177,11 @@ class Reasoning(unittest.TestCase):
             ("false", "ClassAssertion(DataMinCardinality(3 :p xsd:boolean) :a)"),
             ("false", 'ClassAssertion(DataMinCardinality(3 :p DataOneOf("1"^^xsd:int "1.0"^^xsd:decimal "b")) :a)'),
             ("true", "ClassAssertion(DataMinCardinality(5 :p xsd:byte) :a)"),
+            # Counting without successors (v0.26), also above the 255 successors the search makes
+            ("false", "ClassAssertion(DataMinCardinality(257 :p xsd:unsignedByte) :a)"),
+            ("false", "DataPropertyRange(:p xsd:boolean) ClassAssertion(DataMinCardinality(3 :p rdfs:Literal) :a)"),
+            ("false", 'ClassAssertion(DataMinCardinality(20 :p DatatypeRestriction(xsd:integer '
+             'xsd:minInclusive "1"^^xsd:int xsd:maxInclusive "19"^^xsd:int)) :a)'),
             ("false", 'FunctionalDataProperty(:p) DataPropertyAssertion(:p :a "1") DataPropertyAssertion(:p :a "2")'),
             ("true", 'FunctionalDataProperty(:p) DataPropertyAssertion(:p :a "1"^^xsd:int) DataPropertyAssertion(:p :a "1.0"^^xsd:decimal)'),
         ])

@@ -157,6 +157,15 @@ class Mapping:
                       and not p.startswith((RDF, RDFS, OWL, XSD))}
         if self.data & self.roles:
             raise Unsupported("property with both object and data values")
+        # Datatype definitions (OWL 2 DL requires them to be acyclic); the conclusions use those of
+        # the premises
+        self.defs = {}
+        for s, p, o in self.graph:
+            if p == OWL + "equivalentClass" and s in self.datatypes and not blank(s):
+                if s in self.defs or conclusion:
+                    raise Unsupported("datatype definition")
+                self.defs[s] = o
+                self.used.add((s, p, o))
 
     def drop_annotated(self):
         """An annotated axiom repeats its main triple. Its annotations are already gone."""
@@ -223,10 +232,10 @@ class Mapping:
     def data_range(self, x, path=()):
         if isinstance(x, Literal):
             raise Unsupported("literal as data range")
-        if not blank(x):
-            return datatypes.datatype(x)
         if x in path:
             raise Unsupported("cyclic data range")
+        if not blank(x):
+            return self.data_range(self.defs[x], path + (x,)) if x in self.defs else datatypes.datatype(x)
         path += (x,)
         ops = set(self.index[x]) - {TYPE}
         if ops == {OWL + "onDatatype", OWL + "withRestrictions"}:
@@ -237,7 +246,23 @@ class Mapping:
                 if not isinstance(v, Literal):
                     raise Unsupported("facet value")
                 facets.append((facet, datatypes.literal(v.text, v.datatype, v.lang)))
-            return datatypes.restriction(self.one(x, OWL + "onDatatype"), facets)
+            base = self.one(x, OWL + "onDatatype")
+            if not blank(base) and base not in self.defs:
+                return datatypes.restriction(base, facets)
+            # Not OWL 2 DL, but common: a restriction of a restriction. The facets apply to the
+            # built-in datatype at the root.
+            root, seen = base, set(path)
+            while blank(root) or root in self.defs:
+                if root in seen:
+                    raise Unsupported("cyclic data range")
+                seen.add(root)
+                if not blank(root):
+                    root = self.defs[root]
+                elif set(self.index[root]) - {TYPE} == {OWL + "onDatatype", OWL + "withRestrictions"}:
+                    root = self.index[root][OWL + "onDatatype"][0]
+                else:
+                    raise Unsupported("restriction of a data range")
+            return datatypes.restriction(root, facets, self.data_range(base, path))
         if len(ops) != 1:
             raise Unsupported("data range constructor")
         op = ops.pop()
@@ -337,6 +362,8 @@ class Mapping:
             sub(d, c)
 
         for s, p, o in self.graph:
+            if p == OWL + "equivalentClass" and s in self.defs:
+                continue
             if p in STRUCT or p in BOOL | FACETS:
                 if not blank(s) and p in BOOL | FACETS:
                     equiv(self.concept(s), self.expression(s, p, o, ()))
@@ -454,11 +481,11 @@ class Mapping:
                 c = self.target(x, root=True)
                 if c != TOP:  # there is always some object
                     sub(TOP, ["ex", UNIVERSAL, c])
-        if self.declarations != DECL:
-            # A class expression outside any axiom asserts nothing, but it must be readable.
-            for x in list(self.index):
-                if blank(x) and not self.incoming[x] and (BOOL | FACETS).intersection(self.index[x]):
-                    self.concept(x)
+        # A class expression outside any axiom asserts nothing, but it must be readable. In OWL 1
+        # it is EquivalentClasses(C) with one class (WebOnt I5.26-010), true in every model.
+        for x in list(self.index):
+            if blank(x) and not self.incoming[x] and (BOOL | FACETS).intersection(self.index[x]):
+                self.concept(x)
         for s, p, o in self.graph:
             if (s, p, o) not in self.used and not (p == TYPE and o in self.declarations):
                 if p in STRUCT | BOOL | FACETS:
@@ -505,6 +532,7 @@ def problem(premises, conclusions=None, owl2=False, headers=None):
     query = Mapping(conclusions or [], annotations, True, owl2)
     # Property types may be declared in either document.
     kb.data = query.data = kb.data | query.data
+    query.defs = kb.defs
     if kb.data & (kb.roles | query.roles):
         raise Unsupported("property with both object and data values")
     axioms, goals = kb.axioms(), query.axioms()

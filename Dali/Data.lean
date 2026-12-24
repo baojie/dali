@@ -1,3 +1,5 @@
+import Dali.Regex
+
 /-!
 # Data values and data ranges (v0.15)
 
@@ -52,6 +54,11 @@ inductive DAtom where
   /-- Instants ≤ q, or < q if strict -/
   | tle (strict : Bool) (q : Rat)
   | tge (strict : Bool) (q : Rat)
+  /-- Texts whose characters match a regular expression, or whose language tag does if onLang:
+  patterns, lengths, the string datatypes and language ranges (v0.26). The expression is kept in the
+  notation of `Re.parse`: a field of type `Re` made the comparison of concepts, the hottest function of
+  the engine, half again as slow. -/
+  | pat (onLang : Bool) (src : String)
   deriving DecidableEq, Repr, Inhabited
 
 namespace DAtom
@@ -77,6 +84,8 @@ def mem : DAtom → Value → Bool
   | .zoned, .time _ (.offset _) => true
   | .tle s b, .time q _ => decide (q ≤ b) && !(s && q == b)
   | .tge s b, .time q _ => decide (b ≤ q) && !(s && q == b)
+  | .pat false r, .text s _ => (Re.ofSrc r).accepts s
+  | .pat true r, .text _ l => (Re.ofSrc r).accepts l
   | _, _ => false
 
 def toStr : DAtom → String
@@ -94,6 +103,7 @@ def toStr : DAtom → String
   | .value (.time q z) => s!"time {q}" ++ (match z with | .none => "" | .offset m => s!" zone {m}")
   | .value (.disc s k) => s!"{s}#{k}"
   | .value (.text s l) => s.quote ++ (if l == "" then "" else "@" ++ l)
+  | .pat l r => (if l then "language " else "pattern ") ++ r
 
 end DAtom
 
@@ -116,7 +126,7 @@ def onNum : DAtom → Option Bool
 
 def onText : DAtom → Option Bool
   | .any | .text => some true
-  | .plain | .value (.text ..) => none
+  | .plain | .value (.text ..) | .pat .. => none
   | _ => some false
 
 /-- The truth value of an atom if it is the same for all elements of sort s -/
@@ -248,7 +258,79 @@ def noNum (ls : List DLit) : Bool :=
     decide (hi < lo) || (hi == lo && !holdsAll ls (.num lo)) ||
     (ls.contains (true, .int) && noneIn ls (fun z => .num z) lo.ceil hi.floor)
 
-def noText (ls : List DLit) : Bool := constFalse onText ls
+/-- One expression for the patterns on the characters (onLang false) or on the language tag of a
+text. Other literals are left out, which only weakens it. -/
+def textStep (onLang plain : Bool) (acc : Re) : DLit → Re
+  | (true, .pat o r) => if o == onLang then .both acc (Re.ofSrc r) else acc
+  | (false, .pat o r) => if o == onLang then .both acc (.not (Re.ofSrc r)) else acc
+  | (true, .plain) => if onLang then .both acc .eps else acc
+  -- Without a language tag, a text other than s0 has other characters
+  | (false, .value (.text s0 l0)) => if !onLang && plain && l0 == "" then .both acc (.not (Re.word s0.toList)) else acc
+  | _ => acc
+
+def textRe (onLang : Bool) (ls : List DLit) : Re := ls.foldl (textStep onLang (ls.contains (true, .plain))) (.not .none)
+
+theorem pat_mem {o : Bool} {r : String} {s l : String} :
+    (DAtom.pat o r).mem (.text s l) = (Re.ofSrc r).accepts (if o then l else s) := by
+  cases o <;> rfl
+
+theorem textStep_sound (onLang plain : Bool) {acc : Re} {x : DLit} {s l : String}
+    (hp : plain = true → l = "")
+    (hm : x.2.mem (.text s l) = x.1) (hacc : acc.accepts (if onLang then l else s) = true) :
+    (textStep onLang plain acc x).accepts (if onLang then l else s) = true := by
+  unfold textStep
+  split
+  · split
+    · rename_i o r h
+      simp only [beq_iff_eq] at h; subst h
+      simp only [Re.accepts, Re.run_both] at hacc ⊢
+      rw [hacc]; simp only at hm; rw [pat_mem] at hm; exact hm
+    · exact hacc
+  · split
+    · rename_i o r h
+      simp only [beq_iff_eq] at h; subst h
+      simp only [Re.accepts, Re.run_both, Re.run_not] at hacc ⊢
+      rw [hacc]; simp only at hm; rw [pat_mem] at hm; simp [Re.accepts] at hm; simp [hm]
+    · exact hacc
+  · cases onLang
+    · exact hacc
+    · simp only [DAtom.mem, beq_iff_eq] at hm; subst hm
+      simp only [Re.accepts, Re.run_both, ite_true] at hacc ⊢
+      rw [hacc]; rfl
+  · split
+    · rename_i s0 l0 h
+      simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at h
+      obtain ⟨⟨ho, hpl⟩, hl0⟩ := h
+      subst ho; subst hl0
+      have hl := hp hpl; subst hl
+      simp only [Bool.false_eq_true, ite_false, Re.accepts, Re.run_both, Re.run_not] at hacc ⊢
+      rw [hacc]
+      simp only [DAtom.mem, beq_eq_false_iff_ne, ne_eq, Value.text.injEq, and_true] at hm
+      cases hw : (Re.run (Re.word s0.toList) s.toList).nullable with
+      | false => rfl
+      | true => exact absurd (String.toList_injective (Re.word_run _ _ hw)).symm hm
+    · exact hacc
+  · exact hacc
+
+theorem textRe_sound (onLang : Bool) {ls : List DLit} {s l : String} (h : holdsAll ls (.text s l) = true) :
+    (textRe onLang ls).accepts (if onLang then l else s) = true := by
+  have hp : ls.contains (true, .plain) = true → l = "" := fun hc => by
+    have := holdsAll_mem h (List.contains_iff_mem.1 hc)
+    simpa [DAtom.mem] using this
+  have key : ∀ (ls' : List DLit) (acc : Re), (∀ x ∈ ls', x ∈ ls) →
+      acc.accepts (if onLang then l else s) = true →
+      (ls'.foldl (textStep onLang (ls.contains (true, .plain))) acc).accepts (if onLang then l else s) = true := by
+    intro ls'
+    induction ls' with
+    | nil => intro acc _ h; exact h
+    | cons x xs ih =>
+      intro acc hsub hacc
+      exact ih _ (fun y hy => hsub y (List.mem_cons_of_mem _ hy))
+        (textStep_sound onLang _ hp (holdsAll_mem h (hsub x List.mem_cons_self)) hacc)
+  exact key ls _ (fun _ h => h) (by simp only [Re.accepts, Re.run_not, Re.run_none]; rfl)
+
+def noText (ls : List DLit) : Bool :=
+  constFalse onText ls || (textRe false ls).isEmpty || (textRe true ls).isEmpty
 
 /-- The truth value of an atom if it is the same for all times -/
 def onTime : DAtom → Option Bool
@@ -269,7 +351,7 @@ def noZone (ls : List DLit) (q : Rat) : Bool :=
   (ls.contains (false, .zoned) || (List.range 1681).all fun i => !holdsAll ls (.time q (.offset (i - 840))))
 
 def noTime (ls : List DLit) : Bool :=
-  constFalse onTime ls || (timeLo ls).any fun lo => (timeHi ls).any fun hi =>
+  constFalse onTime ls || (ls.contains (false, .time) && ls.contains (false, .zoned)) || (timeLo ls).any fun lo => (timeHi ls).any fun hi =>
     decide (hi < lo) || (hi == lo && (constFalse (onInstant lo) ls || noZone ls lo))
 
 /-- The sorts named by a positive literal; a discrete value must belong to each of them -/
@@ -323,11 +405,21 @@ theorem noNum_sound {ls : List DLit} (h : noNum ls = true) (q : Rat) : holdsAll 
       rw [← he, hh] at this; exact this
 
 theorem noText_sound {ls : List DLit} (h : noText ls = true) (s l : String) :
-    holdsAll ls (.text s l) = false :=
-  constFalse_sound (by
-    intro a b hab
-    cases a <;> simp_all [onText, DAtom.mem]
-    split at hab <;> simp_all) h
+    holdsAll ls (.text s l) = false := by
+  cases hh : holdsAll ls (.text s l) with
+  | false => rfl
+  | true =>
+    simp only [noText, Bool.or_eq_true] at h
+    rcases h with (h | h) | h
+    · have := constFalse_sound (v := .text s l) (by
+        intro a b hab
+        cases a <;> simp_all [onText, DAtom.mem]
+        split at hab <;> simp_all) h
+      rw [hh] at this; exact this
+    · have := textRe_sound false hh
+      rw [Re.isEmpty_sound h] at this; exact this.symm
+    · have := textRe_sound true hh
+      rw [Re.isEmpty_sound h] at this; exact this.symm
 
 theorem onTime_sound (q : Rat) (z) (a : DAtom) (b) (hab : onTime a = some b) : a.mem (.time q z) = b := by
   cases a <;> simp_all [onTime, DAtom.mem]
@@ -361,10 +453,18 @@ theorem noTime_sound {ls : List DLit} (h : noTime ls = true) (q : Rat) (z) :
   cases hh : holdsAll ls (.time q z) with
   | false => rfl
   | true =>
-    simp only [noTime, Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-    rcases h with h | ⟨lo, hlo, hi, hhi, h | ⟨rfl, h⟩⟩
+    simp only [noTime, Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq, beq_iff_eq,
+      List.contains_iff_mem] at h
+    rcases h with (h | ⟨ht, hz⟩) | ⟨lo, hlo, hi, hhi, h | ⟨rfl, h⟩⟩
     · have := constFalse_sound (onTime_sound q z) h
       rw [hh] at this; exact this
+    · -- every time is in `time` or `zoned`
+      have e1 := holdsAll_mem hh ht
+      have e2 := holdsAll_mem hh hz
+      cases z with
+      | none => simp [DAtom.mem] at e1
+      | offset m =>
+        simp only [DAtom.mem] at e2; exact absurd e2 (by simp)
     · have := Rat.le_trans (timeLo_sound hh _ hlo) (timeHi_sound hh _ hhi)
       exact absurd h (Rat.not_lt.2 this)
     · have he := Rat.le_antisymm (timeLo_sound hh _ hlo) (timeHi_sound hh _ hhi)
@@ -437,6 +537,132 @@ theorem refute_sound {ls : List DLit} (h : refute ls = true) (v : Value) : holds
       | disc s k => rw [Refute.noDisc_sound h3] at hh; exact hh.symm
       | time q z => rw [Refute.noTime_sound h4] at hh; exact hh.symm
 
+namespace Refute
+
+/-- The integers from lo to hi, if there are at most `limit` + 1 of them -/
+def span (lo hi : Int) : Option (List Int) :=
+  if hi - lo ≤ limit then some ((List.range (hi - lo + 1).toNat).map fun (i : Nat) => lo + (i : Int)) else none
+
+theorem span_mem {lo hi z : Int} {zs} (h : span lo hi = some zs) (h1 : lo ≤ z) (h2 : z ≤ hi) : z ∈ zs := by
+  unfold span at h
+  split at h
+  · cases h
+    exact List.mem_map.2 ⟨(z - lo).toNat, List.mem_range.2 (by omega), by omega⟩
+  · cases h
+
+/-- The element of a :: l that wins every comparison f against the one kept so far -/
+def pick {α : Type} (f : α → α → Bool) (a : α) (l : List α) : α := l.foldl (fun m x => if f m x then x else m) a
+
+theorem pick_mem {α : Type} (f : α → α → Bool) : ∀ (a : α) (l : List α), pick f a l ∈ a :: l
+  | a, [] => List.mem_cons_self
+  | a, x :: xs => by
+    unfold pick
+    rw [List.foldl_cons]
+    have := pick_mem f (if f a x then x else a) xs
+    unfold pick at this
+    by_cases hf : f a x = true
+    · simp only [hf, ite_true] at this ⊢
+      rcases List.mem_cons.1 this with h | h
+      · rw [h]; exact List.mem_cons_of_mem _ List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h)
+    · simp only [hf, Bool.false_eq_true, ite_false] at this ⊢
+      rcases List.mem_cons.1 this with h | h
+      · rw [h]; exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h)
+
+/-- All numbers that satisfy the literals, if they are few: integers between the tightest bounds -/
+def numVals (ls : List DLit) : Option (List Value) :=
+  if noNum ls then some [] else
+  if ls.contains (true, .int) then
+    match numLo ls, numHi ls with
+    | lo :: los, hi :: his =>
+      (span (pick (fun m x => decide (m < x)) lo los).ceil (pick (fun m x => decide (x < m)) hi his).floor).map
+        (·.map fun (z : Int) => .num (z : Rat))
+    | _, _ => none
+  else none
+
+/-- All discrete values that satisfy the literals, if they are few: elements of a sort between two bounds -/
+def discVals (ls : List DLit) : Option (List Value) :=
+  if noDisc ls then some [] else
+  match sorts ls with
+  | s :: _ => match discLo s ls, discHi s ls with
+    | lo :: los, hi :: his =>
+      (span (pick (fun m x => decide (m < x)) lo los) (pick (fun m x => decide (x < m)) hi his)).map (·.map (.disc s))
+    | _, _ => none
+  | [] => none
+
+theorem numVals_mem {ls : List DLit} {vs q} (h : numVals ls = some vs) (hh : holdsAll ls (.num q) = true) :
+    Value.num q ∈ vs := by
+  unfold numVals at h
+  split at h
+  · rename_i hn; rw [noNum_sound hn] at hh; cases hh
+  · split at h
+    · rename_i hint
+      split at h
+      · rename_i lo los hi his hlo hhi
+        obtain ⟨zs, hz, rfl⟩ := Option.map_eq_some_iff.1 h
+        have h1 := holdsAll_mem hh (List.contains_iff_mem.1 hint)
+        simp only [DAtom.mem, beq_iff_eq] at h1
+        have he := eq_intCast h1
+        have hl := numLo_sound hh _ (by rw [hlo]; exact pick_mem (fun m x => decide (m < x)) lo los)
+        have hu := numHi_sound hh _ (by rw [hhi]; exact pick_mem (fun m x => decide (x < m)) hi his)
+        rw [he] at hl hu
+        rw [he]
+        exact List.mem_map.2 ⟨_, span_mem hz (Rat.ceil_le_iff.2 hl) (Rat.le_floor_iff.2 hu), rfl⟩
+      · cases h
+    · cases h
+
+theorem discVals_mem {ls : List DLit} {vs s k} (h : discVals ls = some vs)
+    (hh : holdsAll ls (.disc s k) = true) : Value.disc s k ∈ vs := by
+  unfold discVals at h
+  split at h
+  · rename_i hn; rw [noDisc_sound hn] at hh; cases hh
+  · split at h
+    · rename_i t _ hs
+      have hts : t = s := by
+        have ht : t ∈ sorts ls := by rw [hs]; exact List.mem_cons_self
+        simp only [sorts, List.mem_filterMap] at ht
+        obtain ⟨⟨p, a⟩, hl, he⟩ := ht
+        have hm := holdsAll_mem hh hl
+        split at he <;> simp_all [DAtom.mem]
+      subst hts
+      split at h
+      · rename_i lo los hi his hlo hhi
+        obtain ⟨zs, hz, rfl⟩ := Option.map_eq_some_iff.1 h
+        have hl := discLo_sound hh _ (by rw [hlo]; exact pick_mem (fun m x => decide (m < x)) lo los)
+        have hu := discHi_sound hh _ (by rw [hhi]; exact pick_mem (fun m x => decide (x < m)) hi his)
+        exact List.mem_map.2 ⟨_, span_mem hz hl hu, rfl⟩
+      · cases h
+    · cases h
+
+end Refute
+
+/-- All values that satisfy the literals, if there are few: for counting (v0.26) -/
+def allValues (ls : List DLit) : Option (List Value) :=
+  if Refute.noText ls && Refute.noTime ls then
+    match Refute.numVals ls, Refute.discVals ls with
+    | some a, some b => some ((a ++ b).filter (holdsAll ls))
+    | _, _ => none
+  else none
+
+theorem allValues_mem {ls : List DLit} {vs} (h : allValues ls = some vs) {v : Value}
+    (hh : holdsAll ls v = true) : v ∈ vs := by
+  unfold allValues at h
+  split at h
+  · rename_i hk
+    simp only [Bool.and_eq_true] at hk
+    split at h
+    · rename_i a b ha hb
+      cases h
+      refine List.mem_filter.2 ⟨?_, hh⟩
+      cases v with
+      | num q => exact List.mem_append_left _ (Refute.numVals_mem ha hh)
+      | disc s k => exact List.mem_append_right _ (Refute.discVals_mem hb hh)
+      | text s l => rw [Refute.noText_sound hk.1] at hh; cases hh
+      | time q z => rw [Refute.noTime_sound hk.2] at hh; cases hh
+    · cases h
+  · cases h
+
 /-- Up to n values that satisfy the literals, for building models. Unproved: a value it misses can
 only lead to "unknown", and the model checker tests the values it returns. If it returns fewer than
 n values, the range is usually finite and these are all. -/
@@ -466,7 +692,19 @@ def candidates (ls : List DLit) (n : Nat) : List Value :=
     let (l, h) := (best (fun a b => decide (b < a)) (Refute.discLo s ls),
       best (fun a b => decide (a < b)) (Refute.discHi s ls))
     (fromTo l h).map (Value.disc s)
-  let texts := fun (_ : Unit) => (List.range m).flatMap fun i => [Value.text s!"v{i}" "", Value.text s!"v{i}" "en"]
+  -- Texts for patterns come from their intersection; negative patterns are left to the filter below
+  let pats (l : Bool) : List Re := ls.filterMap fun
+    | (true, .pat l' r) => if l == l' then some (Re.ofSrc r) else none
+    | _ => none
+  let meet (l : Bool) : Option Re := (pats l).foldl (fun acc r => some (match acc with | some q => Re.mkBoth q r | none => r)) none
+  let texts := fun (_ : Unit) =>
+    let strs := match meet false with
+      | some r => r.samples (m + ls.length)
+      | none => (List.range m).map fun i => s!"v{i}"
+    let langs := match meet true with
+      | some r => r.samples (m + ls.length)
+      | none => ["", "en", "zz"]
+    strs.flatMap fun s => langs.map (Value.text s)
   let lo' := best (fun a b => decide (b < a)) (Refute.timeLo ls)
   let hi' := best (fun a b => decide (a < b)) (Refute.timeHi ls)
   let a := lo'.getD ((hi'.getD 1) - 1)

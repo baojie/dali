@@ -1332,3 +1332,68 @@ skipped before; now only the two that assume an unsupported datatype are. Modula
 Misc: `ticket539.ofn` (checked inconsistency), `float_intervals.ttl` and `jena-datatypes.owl` (checked
 models) are now read. The Lean code is unchanged, so are the random counts, the demo and the axiom
 audits.
+
+## The rest of the OWL 2 datatype map (v0.26.0)
+
+**Patterns in Lean.** `Dali/Regex.lean` has regular expressions over code points: classes of
+code point ranges, sequence, choice, intersection, bounded repetition and (inside the checker only)
+complement. A text matches when the Brzozowski derivative by each character ends in a nullable
+expression, and that is the definition of matching (`Re.accepts`), so there is nothing else to trust.
+The atom `pat onLang src` holds for a text whose characters, or language tag, match the expression
+`src`. `src` is kept in a small prefix notation and parsed when needed: with a field of type `Re`,
+`DAtom` made the comparison of concepts, the hottest function of the engine, 45% slower on wine.
+
+**Refutation.** `refute` now puts all patterns on the characters of a value into one expression,
+with the negative ones complemented, and the same for the language tag (`textRe`). `Re.isEmpty`
+shows that such an expression matches nothing by finding a list of expressions that contains it,
+has no nullable member and is closed under derivatives. Closure has to hold for every character,
+but the derivative of an expression depends on the character only through the ranges in it, so one
+character per piece of the partition they make is enough (`rep_exists`, `deriv_congr`,
+`closed_sound`). A text that `plain` keeps untagged and a negative literal excludes is put into the
+character expression as well. Without `plain` a negative text value stays out of the expression,
+since it excludes a pair of characters and tag; such sets can end in "unknown".
+
+**Models.** `candidates` takes strings from a breadth-first walk over the derivatives of the
+positive patterns (`Re.samples`, unproved), and tags from those of the language patterns. The
+model checker tests them like any other value.
+
+**Readers.** `scripts/xsdregex.py` translates XSD regular expressions (escapes, Unicode categories
+from Python's tables, a few named blocks, class subtraction) into the same expressions, and
+matches with the same derivatives to check literals. `scripts/datatypes.py` then has:
+
+- the string types normalizedString, token, language, Name, NCName and NMTOKEN as `plain` with the
+  pattern of their value space; their literals are whitespace-normalized and checked;
+- xsd:length, minLength and maxLength on strings as patterns, xsd:pattern, and rdf:langRange
+  (basic filtering, RFC 4647) as a pattern on the lower-case tag;
+- xsd:hexBinary and xsd:base64Binary as two sorts of octet sequences, numbered by length and then in
+  order, so their length facets are bounds; xsd:anyURI as a third sort;
+- datatype definitions, in both readers (`DatatypeDefinition`, and `owl:equivalentClass` between a
+  datatype and a data range). OWL 2 DL requires them to be acyclic; the readers substitute them. A
+  restriction of a restriction, not OWL 2 DL but common, applies the facets to the built-in at its root.
+
+**Counting without successors.** ≥n p.D asks for n distinct values. Before, the search made n
+successors and looked for values for them; 20 values for 19 integers already took minutes.
+`clashFew` closes a node with ≥n r.C and ∀r.D₁, …, ∀r.Dₖ when C and the Dᵢ are data literals that
+fewer than n values satisfy. `allValues` lists all values of a set of literals when they are
+integers or elements of a sort between two bounds, keeping those that satisfy all the literals (so
+∀p.¬{5} counts too, as in WebOnt I5.8-004); `allValues_mem` proves the list complete, and the
+proof of `clashFew` is the pigeonhole principle over the injective `val` of `ValOK`. Since no
+successors are needed, a KB with a cardinality above 255 is now searched once without expanding
+large numbers (`geMax` 16); if that does not refute it, the answer is still "unknown".
+`greedyNeq` keeps the inequalities in a hash set and stops once it has enough nodes: with ≥127 it
+had been the whole run time. The kernel cannot reduce hash sets, so the search without memo tables,
+which kernel proofs run, still looks the inequalities up in the list. The set is built outside that
+branch: built inside it, the compiled code rebuilt it for every lookup.
+
+**Standalone expressions.** An OWL 1 document may contain a class expression outside any axiom.
+Its abstract syntax is EquivalentClasses(C) with one class, which every interpretation satisfies
+(WebOnt I5.26-010, I5.5-005). The reader now reads it and asserts nothing in OWL 1 too, as it already
+did for OWL 2.
+
+**Found on the way.** `refute` did not see that a time can be neither in `time` nor `zoned`
+(seed 3 of `dalidatatest`). `numVals` took the first bounds instead of the tightest ones.
+
+**Not done.** owl:topDataProperty relates every individual to every data value, and a model of Dali
+has only the data values it needs. Quantifiers over it are statements about whole data ranges,
+which need their own proofs; it stays unsupported. So do datatypes outside the OWL 2 datatype map,
+such as xsd:duration and XSD files.

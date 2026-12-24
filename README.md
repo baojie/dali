@@ -2,8 +2,8 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.25.0 (OWL 2 DL without topDataProperty and some datatypes; all five OWL 2
-> syntaxes). Migrated from
+> Status: pre-release, v0.26.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
+> OWL 2 syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -71,43 +71,43 @@ lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s test
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Stage 5 results so far (v0.25.0, 15 seconds per test, from RDF/XML)
+Stage 5 results so far (v0.26.0, 15 seconds per test, from RDF/XML)
 
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Approved (350) | 350 | 0 | 0 | 0 | 0 |
-| Extracredit (31) | 15 | 0 | 8 | 8 | 0 |
+| Extracredit (31) | 21 | 0 | 7 | 3 | 0 |
 | Proposed (9) | 9 | 0 | 0 | 0 | 0 |
-| No status (21) | 20 | 0 | 0 | 0 | 1 |
+| No status (21) | 21 | 0 | 0 | 0 | 0 |
 
-Rows are reasoning tasks; one test case can contribute several. The two unsupported
-task uses a nested element that the RDF/XML reader rejects. 71 tasks passed through both the RDF/XML and the
+Rows are reasoning tasks; one test case can contribute several. 71 tasks passed through both the RDF/XML and the
 functional-syntax reader. From the OWL API's Turtle, OWL/XML, Manchester and functional syntax the
-results are the same, with no wrong answer (see `docs/design.md`, v0.25.0).
+results are the same, with no wrong answer, except for tasks the OWL API fails to convert (see
+`docs/design.md`, v0.25.0).
 
-Stage 4 results (v0.25.0)
+Stage 4 results (v0.26.0)
 
 | Suite | Validated | Wrong | Unknown | Timeout | Unsupported | Unscored |
 |---|---:|---:|---:|---:|---:|---:|
 | DL'98 (300 s per ontology) | 31 | 0 | 0 | 0 | 0 | 0 |
-| Modularity (60 s per worker call) | 5 | 0 | 0 | 0 | 4 | 0 |
-| Misc (60 s per worker call) | 6 | 0 | 0 | 1 | 24 | 44 |
+| Modularity (60 s per worker call) | 6 | 0 | 0 | 0 | 3 | 0 |
+| Misc (60 s per worker call) | 6 | 0 | 0 | 1 | 21 | 47 |
 
 Of 31 DL'98 hierarchies, 29 match exactly. Two more match after checking the
 [documented equivalences](tests/known-errata.md) and comparing every row again.
 The runner retains raw results in `data/dl98/results/`. The target was 28.
 
-The modularity tests for miniTambis, koala, SWEET, Galen and wine passed. The 44
-unscored misc inputs (42 checked models and two checked inconsistencies) have no independent
+The modularity tests for miniTambis, koala, SWEET, Galen, wine and MechanicalEngineering passed. The 47
+unscored misc inputs (45 checked models and two checked inconsistencies) have no independent
 expected result. See `data/stage4-results/` for
 per-input reports after running `scripts/stage4.sh`.
 
-Stage 3 results (v0.25.0, 120 seconds per test)
+Stage 3 results (v0.26.0, 120 seconds per test)
 
 | Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Liebig (31) | 31 | 0 | 0 | 0 | 0 |
-| WebOnt reasoning (281) | 175 | 0* | 8 | 3 | 94 |
+| WebOnt reasoning (281) | 181 | 0* | 7 | 0 | 92 |
 | WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
 | Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
 
@@ -117,10 +117,11 @@ gives a checked countermodel. See the [errata](tests/known-errata.md).
 The runner checks consistency and positive and negative entailment for OWL 1 DL without
 annotation entailments. A counterexample identifies one failed axiom and its witness in a checked model.
 Proofs cover the KB as translated. The RDF/XML reader and OWL mapping are unverified.
-Each supported input round-trips through the printer. Of the 94 unsupported WebOnt
-reasoning tests, 82 require OWL Full; the others mostly involve metadata semantics or
-datatypes without support. Six large cardinalities exceed the worker's expansion budget, and three
-tests with 128 data values time out.
+Each supported input round-trips through the printer. Of the 92 unsupported WebOnt
+reasoning tests, 82 require OWL Full; the others involve annotation entailments, rdfs:Class
+and user-defined XSD datatypes. Seven tests with large cardinalities are still unknown (the expansion
+budget). The three Extracredit timeouts are the consistency checks of WebOnt description-logic 662 to 664;
+wine (miscellaneous 001 and 002) takes 13 to 17 seconds and can time out on a loaded machine.
 See [the design notes](docs/design.md) for the individual timeouts and limitations.
 
 Stage 2 results (v0.9.0, 300 seconds per ontology):
@@ -150,7 +151,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | File | Contents |
 |---|---|
 | `Dali/Syntax.lean`, `Dali/Semantics.lean` | concepts, Tarski semantics, negation normal form |
-| `Dali/Data.lean` | data values, data ranges and the proved check for contradictory ranges |
+| `Dali/Data.lean` | data values, data ranges (patterns included) and the proved check for contradictory ranges |
 | `Dali/Tableau.lean`, `Dali/TBox.lean` | v0.1 ALC tableau, definitorial TBox unfolding |
 | `Dali/KB.lean` | knowledge bases: GCIs, role box (inclusions, transitivity, inverses), ABox as nominal GCIs |
 | `Dali/Graph.lean` | finite models and the proved model checker `Graph.check_sound` |
@@ -162,6 +163,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `scripts/stage4.py`, `scripts/dl98.py` | modularity, misc and hierarchy comparison runners |
 | `scripts/stage5.py`, `scripts/functional.py` | OWL 2 test runner, functional-syntax reader |
 | `scripts/datatypes.py` | literals, data ranges and the axioms that separate objects from data values |
+| `scripts/xsdregex.py`, `Dali/Regex.lean` | XSD regular expressions; matching and emptiness with proofs in Lean |
 | `scripts/stage3.py`, `OwlBench.lean` | OWL 1 manifest runner and Lean worker |
 | `Dali/KRSS.lean`, `Dali/Classify.lean` | v0.7 KRSS reader; certified classification |
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
@@ -199,6 +201,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.23 | SROIQ(D) + keys | optimization: disjunctions of recent conflicts first |
 | 0.24 | SROIQ(D) + keys | optimization: checked learning from conflicts, blocking by any node without inverse roles |
 | 0.25 | SROIQ(D) + keys | Turtle, N-Triples, OWL/XML and Manchester syntax |
+| 0.26 | SROIQ(D) + keys | the rest of the OWL 2 datatype map: string types, patterns, lengths, language ranges, binary data, URIs, datatype definitions; counting data values with proofs |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
@@ -206,8 +209,8 @@ See `docs/design.md`.
 
 ## Roadmap
 
-- OWL 2 DL: owl:topDataProperty, user-defined datatypes, general string patterns and lengths,
-  binary data and URIs.
+- OWL 2 DL: owl:topDataProperty and facets on owl:real (no test of the W3C suite uses either).
+- Large cardinalities: arithmetic on number restrictions instead of successors (WebOnt 903 to 910).
 - Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: finer dependency tracking,
   semantic branching and reuse of closed refutations.
 - Standard test suites: the W3C OWL 2 conformance tests and the rest of the Pellet test data.

@@ -33,6 +33,9 @@ private def range (l : List Json) : Except String DAtom := do
   | [.str "le", b, n, d] => return .le (← b.getBool?) (mkRat (← n.getInt?) (← d.getNat?))
   | [.str "ge", b, n, d] => return .ge (← b.getBool?) (mkRat (← n.getInt?) (← d.getNat?))
   | [.str "value", v] => return .value (← value v)
+  | [.str "pat", l, .str r] => match Re.parse r with
+    | some _ => return .pat (← l.getBool?) r
+    | none => throw s!"invalid pattern {r}"
   | _ => throw "invalid data range"
 
 private partial def concept (j : Json) : Except String Concept := do
@@ -103,6 +106,9 @@ private def solve (src : String) : Except String String := do
     | .sub c d => withinBudget c && withinBudget d
     | _ => true
   if !boundedGoals || !k.gcis.all (fun (c, d) => withinBudget c && withinBudget d) then
+    -- Counting can still refute it (v0.26): search once without expanding large numbers
+    if q == .null then
+      if let .unsat _ := isSatI k .top (geMax := 16) then return "false\tproof"
     return "unknown\tnone\tcardinality exceeds expansion budget (255)"
   let run := fun (k : KB) =>
     if q == .null then

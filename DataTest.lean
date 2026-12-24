@@ -38,6 +38,12 @@ private def fixed : IO Unit := do
   expect (bad (.clashData 1 [(true, .value (n 1))])) "consistent literals accepted"
   expect (bad (.clashData 1 [(true, .value (n 1)), (false, .int)])) "missing literal accepted"
   expect (bad (.valMerge 1 2 (n 1))) "different values merged"
+  -- Counting (v0.26): three booleans do not exist, two do
+  let bools := Concept.and (.data (.sort "boolean")) (.and (.data (.dge "boolean" 0)) (.data (.dle "boolean" 1)))
+  let h : CG := { facts := [(0, .atLeast 3 "p" bools), (0, .atLeast 2 "q" bools)], edges := [], size := 1 }
+  expect (match exec {} {} h (.clashFew 0 3 "p" bools []) with | .clash => true | _ => false) "three booleans"
+  expect (match exec {} {} h (.clashFew 0 2 "q" bools []) with | .bad => true | _ => false) "two booleans refuted"
+  expect (match exec {} {} h (.clashFew 0 3 "p" .top [bools]) with | .bad => true | _ => false) "∀ missing"
   -- Model checker, direct (two nodes) and indexed (nine)
   for k in [2, 9] do
     let m : Graph := { labels := Array.replicate k [], edges := [], vals := [(1, n 1)] }
@@ -79,6 +85,38 @@ private def literals (cases : Nat) (g : StdGen) : IO StdGen := do
     | false, [] => throw (IO.userError s!"undecided literals: {repr ls}")
   IO.println s!"Literal sets, {cases} cases: with a value {yes}, refuted {no}"
   return g
+
+private def lit (s : String) : Re := s.toList.foldr (fun c r => Re.mkSeq (.cls [(c.toNat, c.toNat)]) r) .eps
+private def ab : Re := .cls [(97, 98)]
+
+/-- Texts with patterns (v0.26): the same promise as `literals`, on atoms of their own -/
+private def patterns (cases : Nat) (g : StdGen) : IO Unit := do
+  let atoms : List DAtom := [.text, .plain, .value (.text "a" ""), .value (.text "ab" "en"),
+    .pat false (Re.encode <| .rep (lit "a") 1 none), .pat false (Re.encode <| .alt (lit "b") (lit "ab")), .pat false (Re.encode <| .rep ab 0 (some 1)),
+    .pat false (Re.encode <| .rep ab 2 (some 2)), .pat false (Re.encode <| .seq (.rep ab 0 none) (lit "b")), .pat true (Re.encode <| lit "en"),
+    .pat true (Re.encode <| .seq (lit "en") (.rep (.cls [(45, 45)]) 0 (some 1))), .pat true (Re.encode <| .rep ab 1 none), .int]
+  let mut g := g
+  let mut (yes, no) := (0, 0)
+  for _ in [0:cases] do
+    let (k, g1) := randNat g 1 5
+    g := g1
+    let mut ls := []
+    for _ in [0:k] do
+      let (a, g1) := pick atoms g
+      let (b, g2) := pick [true, true, false] g1
+      g := g2
+      -- A negative text value is not compared with the patterns: when they fix both the
+      -- characters and the language tag, the answer can be unknown
+      ls := (b || a matches .value _, a) :: ls
+    match refute ls, candidates ls 1 with
+    | true, [] => no := no + 1
+    | false, _ :: _ => yes := yes + 1
+    | true, _ => throw (IO.userError s!"refuted literals have a value: {repr ls}")
+    | false, [] => throw (IO.userError s!"undecided literals: {repr ls}")
+  IO.println s!"Pattern sets, {cases} cases: with a value {yes}, refuted {no}"
+  -- The kernel can check a refutation
+  expect (refute [(true, .pat false (Re.encode <| .rep (lit "a") 1 none)), (true, .pat false (Re.encode <| .rep ab 2 (some 2))),
+    (false, .pat false (Re.encode <| .rep (lit "a") 2 (some 2)))]) "a+ and two letters, not aa"
 
 /-- A random data range over 0, 1, 2, and the values that belong to it -/
 private def range (g : StdGen) : Concept × List Nat × StdGen :=
@@ -146,3 +184,5 @@ def main (args : List String) : IO Unit := do
   let g ← compare "Data values vs. individuals" cases g {}
   let g ← compare "Data values vs. individuals, p ⊑ q" cases g { incl := [("p", "q")] }
   let _ ← compare "Data values vs. individuals, p and q disjoint" cases g { disj := [("p", "q")] }
+  -- A generator of its own, so the counts above stay comparable with earlier versions
+  patterns (10 * cases) (mkStdGen ((args[1]?.bind String.toNat?).getD 15 + 1))

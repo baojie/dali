@@ -5,6 +5,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.26.0] - 2026-12-24
+
+The rest of the OWL 2 datatype map, and counting data values without making successors.
+
+### Added
+- `Dali/Regex.lean`: regular expressions over code points, matched by derivatives. `Re.isEmpty`
+  proves that an expression matches nothing (`isEmpty_sound`).
+- Data atom `pat`: a pattern on the characters or on the language tag of a text. `refute` decides
+  sets of patterns with `Re.isEmpty`; `candidates` finds strings for them.
+- `clashFew`: ≥n r.C with data literals that fewer than n values satisfy is a clash, proved by the
+  pigeonhole principle (`allValues_mem`). KBs with cardinalities above 255 are searched once for
+  such a clash instead of being answered "unknown" at once.
+- `scripts/xsdregex.py`: XSD regular expressions, Unicode categories included.
+- Datatypes xsd:normalizedString, token, language, Name, NCName, NMTOKEN, hexBinary, base64Binary
+  and anyURI; facets xsd:length, minLength, maxLength, pattern and rdf:langRange; datatype definitions
+  in both readers.
+
+### Changed
+- `greedyNeq` uses a hash set of the inequalities and stops early.
+- `refute` sees that a time outside `time` and `zoned` does not exist, and `allValues` uses the
+  tightest bounds.
+
+- OWL 1 documents may contain a class expression outside any axiom (it asserts nothing).
+
+### Results
+- WebOnt reasoning: 181 pass (175 in v0.25.0), 0 wrong, no timeout. New: I5.8-001, 003, 004 and 005
+  (counting data values), I5.26-010 and I5.5-005 (standalone expressions). Compared with v0.24.0, 20 tests moved
+  from unsupported to decided, none in the other direction.
+- W3C OWL 2 from RDF/XML: Approved 350/350, Extracredit 21 (15), no status 21/21 (20), Proposed 9/9.
+- Stage 4, compared with v0.24.0 (the v0.25.0 README kept the v0.24.0 rows): modularity 6 (5),
+  MechanicalEngineering being read since the annotated-axiom fix of v0.25.0; misc 21 unsupported (27),
+  six files now decided: five in Turtle, datatypeDefinition.ttl among them, and ticket539.ofn.
+  DL'98 unchanged.
+- Random tests: the old counts are unchanged. New lines: "Pattern sets, 3000 cases: with a value
+  1487, refuted 1513" and the fixed `clashFew` cases.
+
 ## [0.25.0] - 2026-12-24
 
 All OWL 2 syntaxes: Turtle, N-Triples, OWL/XML and Manchester syntax, next to RDF/XML and functional

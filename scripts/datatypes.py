@@ -2,6 +2,8 @@
 
 A data range is a concept over the atoms of Dali/Data.lean. Data values are elements of the
 domain like individuals, so a KB that uses them also needs axioms that keep the two apart."""
+import base64
+import binascii
 from datetime import date
 from fractions import Fraction
 import math
@@ -10,6 +12,7 @@ import struct
 import xml.etree.ElementTree as ET
 
 from rdfxml import OWL, RDF, RDFS, XSD, Unsupported
+import xsdregex as rx
 
 TOP = ["top"]
 ANY = ["data", "any"]
@@ -21,6 +24,22 @@ for _name, _bits in (("byte", 8), ("short", 16), ("int", 32), ("long", 64)):
     INTEGERS["unsigned" + _name.capitalize()] = (0, 2 ** _bits - 1)
 FLOATS = {"float": (">f", ">I", 0x7F800000), "double": (">d", ">Q", 0x7FF0000000000000)}
 FACETS = ("minInclusive", "maxInclusive", "minExclusive", "maxExclusive")
+LENGTHS = ("length", "minLength", "maxLength")
+# The string datatypes of OWL 2: their value spaces as patterns, and their whiteSpace facets
+_NOSPACE = ("cls", rx.minus(rx.XMLCHAR, rx.SPACE))
+STRINGS = {
+    "string": (rx.any_char(), None),
+    "normalizedString": (("rep", ("cls", rx.minus(rx.XMLCHAR, [(9, 10), (13, 13)])), 0, None), "replace"),
+    "token": (("rep", ("seq", [("rep", _NOSPACE, 1, None),
+                               ("rep", ("seq", [rx.literal(" "), ("rep", _NOSPACE, 1, None)]), 0, None)]),
+               0, 1), "collapse"),
+    "language": (rx.parse("[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*"), "collapse"),
+    "NMTOKEN": (rx.parse("\\c+"), "collapse"),
+    "Name": (rx.parse("\\i\\c*"), "collapse"),
+    "NCName": (rx.parse("[\\i-[:]][\\c-[:]]*"), "collapse"),
+}
+# Binary values and URIs: a sort each, of disjoint value spaces (OWL 2 datatype map, section 4.5-4.6)
+BINARY = ("hexBinary", "base64Binary")
 
 
 def fold(op, cs):
@@ -90,7 +109,26 @@ def literal(text, datatype="", lang=""):
         return ["text", body, tag.lower()]
     if name == "rdf:XMLLiteral":
         return xml_value(text)
+    if name.startswith("xsd:") and kind in STRINGS:
+        tree, mode = STRINGS[kind]
+        text = white(text, mode)
+        if not rx.matches(tree, text):
+            raise ill
+        return ["text", text, ""]
     text = text.strip()
+    if name.startswith("xsd:") and kind in BINARY:
+        try:
+            if kind == "hexBinary":
+                if not re.fullmatch("([0-9a-fA-F]{2})*", text):
+                    raise ill
+                data = bytes.fromhex(text)
+            else:
+                data = base64.b64decode(text.replace(" ", ""), validate=True)
+        except binascii.Error:
+            raise ill from None
+        return ["disc", kind, code(data)]
+    if name == "xsd:anyURI":
+        return ["disc", kind, code(re.sub(r"[\t\n\r ]+", " ", text).strip(" ").encode())]
     if kind in INTEGERS:
         lo, hi = INTEGERS[kind]
         if not re.fullmatch(r"[+-]?[0-9]+", text):
@@ -140,6 +178,35 @@ def value(v):
     return ["data", "value", v]
 
 
+def pat(tree, on_lang=False):
+    return ["data", "pat", on_lang, rx.encode(tree)]
+
+
+def octets(n):
+    """The code of the first sequence of n octets: sequences are numbered by length, then in order"""
+    return (256 ** n - 1) // 255
+
+
+def code(data):
+    return octets(len(data)) + int.from_bytes(data, "big")
+
+
+def white(text, mode):
+    if mode == "replace":
+        return re.sub(r"[\t\n\r]", " ", text)
+    if mode == "collapse":
+        return re.sub(r"[\t\n\r ]+", " ", text).strip(" ")
+    return text
+
+
+def lang_range(text):
+    """Basic filtering (RFC 4647, section 3.3.1) on the lower-case tags of the values"""
+    if text == "*":
+        return ("rep", ("cls", rx.XMLCHAR), 1, None)
+    return ("seq", [rx.literal(text.lower()),
+                    ("rep", ("seq", [rx.literal("-"), rx.any_char()]), 0, 1)])
+
+
 def bound(op, strict, q):
     return ["data", op, strict, q.numerator, q.denominator]
 
@@ -162,6 +229,10 @@ def datatype(iri):
         return ["and", ["data", "time"], ["data", "zoned"]]
     if name == "rdf:XMLLiteral":
         return ["data", "sort", "XMLLiteral"]
+    if name.startswith("xsd:") and kind in STRINGS:
+        return ["and", ["data", "plain"], pat(STRINGS[kind][0])]
+    if name.startswith("xsd:") and (kind in BINARY or kind == "anyURI"):
+        return ["and", ["data", "sort", kind], ["data", "dge", kind, 0]]
     if name == "xsd:boolean":
         return fold("and", [["data", "sort", kind], ["data", "dge", kind, 0], ["data", "dle", kind, 1]])
     if name.startswith("xsd:") and kind in FLOATS:
@@ -169,43 +240,6 @@ def datatype(iri):
         return ["or", fold("and", [["data", "sort", kind], ["data", "dge", kind, -top - 1],
                                    ["data", "dle", kind, top]]), value(["disc", kind + " NaN", 0])]
     raise Unsupported("datatype " + name)
-
-
-def strings(pattern):
-    """The strings matching an xsd:pattern without repetition or character classes."""
-    tokens = list(pattern)
-
-    def choice():
-        out = sequence()
-        while tokens and tokens[0] == "|":
-            tokens.pop(0)
-            out |= sequence()
-        return out
-
-    def sequence():
-        out = {""}
-        while tokens and tokens[0] not in "|)":
-            c = tokens.pop(0)
-            if c == "(":
-                part = choice()
-                if not tokens or tokens.pop(0) != ")":
-                    raise Unsupported("facet xsd:pattern")
-            elif c.isalnum() or c in " _-,:;@/":
-                part = {c}
-            else:
-                raise Unsupported("facet xsd:pattern")
-            if tokens and tokens[0] == "?":
-                tokens.pop(0)
-                part = part | {""}
-            out = {a + b for a in out for b in part}
-            if len(out) > 256:
-                raise Unsupported("facet xsd:pattern")
-        return out
-
-    out = choice()
-    if tokens:
-        raise Unsupported("facet xsd:pattern")
-    return sorted(out)
 
 
 def time_bound(op, strict, v):
@@ -219,14 +253,31 @@ def time_bound(op, strict, v):
     return ["or", ["and", mine, same], ["and", theirs, other]]
 
 
-def restriction(base, facets):
-    """A datatype with facets, given as (facet IRI, literal value) pairs."""
+def restriction(base, facets, base_range=None):
+    """A datatype with facets, given as (facet IRI, literal value) pairs. BASE names the built-in
+    datatype the facets apply to; BASE_RANGE, if given, is the data range to restrict, a restriction
+    of BASE itself."""
     kind = short(base).removeprefix("xsd:")
-    out = [datatype(base)]
+    text = short(base) == "rdf:PlainLiteral" or short(base).startswith("xsd:") and kind in STRINGS
+    out = [base_range or datatype(base)]
     for facet, v in facets:
         name = short(facet).removeprefix("xsd:")
-        if name == "pattern" and kind == "string" and v[0] == "text":
-            out.append(fold("or", [value(["text", s, ""]) for s in strings(v[1])]))
+        whole = v[0] == "num" and v[2] == 1 and v[1] >= 0
+        if name in LENGTHS and whole and (text or kind in BINARY):
+            n = v[1]
+            lo, hi = {"length": (n, n), "minLength": (n, None), "maxLength": (0, n)}[name]
+            if text:
+                out.append(pat(rx.any_char(lo, hi)))
+            else:
+                out.append(["data", "dge", kind, octets(lo)])
+                if hi is not None:
+                    out.append(["data", "dle", kind, octets(hi + 1) - 1])
+            continue
+        if name == "pattern" and text and v[0] == "text" and v[2] == "":
+            out.append(pat(rx.parse(v[1])))
+            continue
+        if name == "rdf:langRange" and short(base) == "rdf:PlainLiteral" and v[0] == "text" and v[2] == "":
+            out.append(pat(lang_range(v[1]), True))
             continue
         if name not in FACETS:
             raise Unsupported("facet " + short(facet))

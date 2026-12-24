@@ -161,6 +161,15 @@ class Reader(unittest.TestCase):
         self.assertEqual(answer(["ex", bottom, ["top"]]), "false\tproof")
         self.assertEqual(answer(["ex", top, ["neg", ["nom", "urn:a"]]]), "true\tmodel")
 
+    def test_standalone_expression(self):
+        # EquivalentClasses(C) with one class: true, in OWL 1 and in OWL 2, premise or conclusion
+        lone = graph('<owl:Restriction><owl:onProperty rdf:resource="#p"/><owl:minCardinality '
+                     'rdf:datatype="http://www.w3.org/2001/XMLSchema#int">1</owl:minCardinality>'
+                     '</owl:Restriction><owl:ObjectProperty rdf:ID="p"/>')
+        for owl2 in (False, True):
+            task = owl.problem(lone, lone, owl2=owl2)
+            self.assertEqual(task["conclusions"], [])
+
     def test_unsupported(self):
         # An ontology header in a conclusion claims, in OWL 1, that the premises have one too;
         # in OWL 2 it claims nothing.
@@ -185,8 +194,7 @@ class Reader(unittest.TestCase):
             owl.problem([], note)
         loose = [("_:x", TYPE, OWL + "Class"), ("_:x", OWL + "complementOf", "C")]
         self.assertEqual(owl.problem(loose, owl2=True)["premises"], [])
-        with self.assertRaisesRegex(Unsupported, "standalone"):
-            owl.problem(loose)
+        self.assertEqual(owl.problem(loose)["premises"], [])  # also in OWL 1 (v0.26)
         with self.assertRaises(Unsupported):
             owl.problem(loose + [("_:x", OWL + "unionOf", RDF + "nil")], owl2=True)
 

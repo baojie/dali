@@ -83,9 +83,12 @@ def write(parsed):
     return "\n".join(declarations + [render(("Ontology", entries))])
 
 
-def translate(src, inverses, objects, data, keys=None):
+def translate(src, inverses, objects, data, keys=None, defs=None):
+    """DEFS collects the datatype definitions of the premises (OWL 2 DL requires them to be
+    acyclic), and the conclusions use them."""
     prefix, entries = parse(src)
     result = []
+    defs = {} if defs is None else defs
 
     def iri(x):
         if not isinstance(x, str):
@@ -123,9 +126,14 @@ def translate(src, inverses, objects, data, keys=None):
         text = re.sub(r"\\(.)", r"\1", m[1], flags=re.S)
         return datatypes.literal(text, iri(m[3]) if m[3] else "", m[2] or "")
 
-    def data_range(x):
+    def data_range(x, path=()):
         if isinstance(x, str):
-            return datatypes.datatype(iri(x))
+            name = iri(x)
+            if name in defs:
+                if name in path:
+                    raise Unsupported("cyclic datatype definition")
+                return data_range(defs[name], path + (name,))
+            return datatypes.datatype(name)
         match x:
             case ("DataComplementOf", [c]):
                 return datatypes.complement(data_range(c))
@@ -189,11 +197,21 @@ def translate(src, inverses, objects, data, keys=None):
     if keys is None:
         entries = roll_up(entries, sub, role, concept, data_role, literal, nom)
     for entry in entries:
+        if isinstance(entry, tuple) and entry[0] == "DatatypeDefinition":
+            if keys is None:
+                raise Unsupported("datatype definition in conclusion")
+            args = [x for x in entry[1] if not (isinstance(x, tuple) and x[0] == "Annotation")]
+            if len(args) != 2 or iri(args[0]) in defs:
+                raise Unsupported("datatype definition")
+            defs[iri(args[0])] = args[1]
+    for entry in entries:
         if not isinstance(entry, tuple):
             raise Unsupported("unexpected token in ontology")
         op, args = entry
         args = [x for x in args if not (isinstance(x, tuple) and x[0] == "Annotation")]
         match op, args:
+            case "DatatypeDefinition", _:
+                continue
             case "Declaration", [(name, [_])] if name in (
                     "Class", "ObjectProperty", "NamedIndividual", "AnnotationProperty", "DataProperty", "Datatype"):
                 continue
@@ -378,9 +396,9 @@ def merge(documents, imports):
 
 def normalize(premises, conclusions=None):
     inverses, objects, data = set(), set(), {EMPTY_DATA}
-    keys = []
-    kb = translate(premises, inverses, objects, data, keys)
-    goals = None if conclusions is None else translate(conclusions, inverses, objects, data)
+    keys, defs = [], {}
+    kb = translate(premises, inverses, objects, data, keys, defs)
+    goals = None if conclusions is None else translate(conclusions, inverses, objects, data, None, defs)
     kb.extend(expand_keys(keys, kb + (goals or []), inverses))
     if objects & data:
         raise Unsupported("property with both object and data values")

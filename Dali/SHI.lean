@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import Dali.Absorb
 
 /-!
@@ -262,12 +263,37 @@ add the edge from x to the end of the path (v0.13) -/
   | grow (n : Nat)
   /-- ≥m r.C and ≤n r.C are on i, and n < m (v0.24) -/
   | clashNum (i m n : Nat) (r : Role) (c : Concept)
+  /-- ≥n r.C and ∀r.D for each D in ds are on i, these are data literals, and fewer than n values
+  satisfy them (v0.26) -/
+  | clashFew (i n : Nat) (r : Role) (c : Concept) (ds : List Concept)
   /-- No rule is applicable -/
   | done
   deriving Repr
 
 /-- The concept a data literal stands for -/
 def DLit.concept (l : DLit) : Concept := if l.1 then .data l.2 else ∼(.data l.2)
+
+/-- The data literals of a conjunction of them (v0.26) -/
+def Concept.dlits : Concept → Option (List DLit)
+  | .data a => some [(true, a)]
+  | .neg (.data a) => some [(false, a)]
+  | .and c d => match c.dlits, d.dlits with
+    | some a, some b => some (a ++ b)
+    | _, _ => none
+  | .top => some []
+  | _ => none
+
+def dlitsAll : List Concept → Option (List DLit)
+  | [] => some []
+  | c :: cs => match c.dlits, dlitsAll cs with
+    | some a, some b => some (a ++ b)
+    | _, _ => none
+
+/-- The literals of ≥n r.C with ∀r.D for each D in ds, if fewer than n values satisfy them -/
+def fewValues (n : Nat) (c : Concept) (ds : List Concept) : Bool :=
+  match dlitsAll (c :: ds) with
+  | some ls => ls.any (·.1) && (match allValues ls with | some vs => decide (vs.length < n) | none => false)
+  | none => false
 
 inductive Out where
   | clash
@@ -328,6 +354,9 @@ def exec (K : KB) (T : TB) (g : CG) : Act → Out
     | _ => .bad
   | .clashNum i m n r c =>
     if g.has i (.atLeast m r c) = true ∧ g.has i (.atMost n r c) = true ∧ n < m then .clash else .bad
+  | .clashFew i n r c ds =>
+    if g.has i (.atLeast n r c) = true ∧ ds.all (fun d => g.has i (.all r d)) = true ∧ fewValues n c ds = true
+    then .clash else .bad
   | .grow n => if g.size ≤ n then .one { g with size := n } else .bad
   | .done => .done
 
@@ -618,6 +647,78 @@ theorem merge_inv {g : CG} {a b} (ha : a < g.size) (_hb : b < g.size) (hg : g.WF
       rw [hren, hren]; exact hr.2.2 p' hp'
     · exact hr.2.2 p hp
 
+theorem dlits_sem {I : Interp} {x : I.Δ} : ∀ {c : Concept} {ls : List DLit}, c.dlits = some ls → c.sem I x →
+    ∀ l ∈ ls, (DLit.concept l).sem I x
+  | .data a, ls, h, hc, l, hl => by
+    cases h; simp only [List.mem_singleton] at hl; subst hl; simpa [DLit.concept] using hc
+  | .neg (.data a), ls, h, hc, l, hl => by
+    cases h; simp only [List.mem_singleton] at hl; subst hl; simpa [DLit.concept] using hc
+  | .and c d, ls, h, hc, l, hl => by
+    simp only [Concept.dlits] at h
+    split at h
+    · rename_i a b ha hb
+      cases h
+      rcases List.mem_append.1 hl with hl | hl
+      · exact dlits_sem ha hc.1 l hl
+      · exact dlits_sem hb hc.2 l hl
+    · cases h
+  | .top, ls, h, _, l, hl => by cases h; cases hl
+
+theorem dlitsAll_sem {I : Interp} {x : I.Δ} : ∀ {cs : List Concept} {ls : List DLit}, dlitsAll cs = some ls →
+    (∀ c ∈ cs, c.sem I x) → ∀ l ∈ ls, (DLit.concept l).sem I x
+  | [], ls, h, _, l, hl => by cases h; cases hl
+  | c :: cs, ls, h, hc, l, hl => by
+    simp only [dlitsAll] at h
+    split at h
+    · rename_i a b ha hb
+      cases h
+      rcases List.mem_append.1 hl with hl | hl
+      · exact dlits_sem ha (hc c List.mem_cons_self) l hl
+      · exact dlitsAll_sem hb (fun c' h' => hc c' (List.mem_cons_of_mem _ h')) l hl
+    · cases h
+
+theorem nodup_map_on {α β : Type} {f : α → β} : ∀ {l : List α},
+    (∀ x ∈ l, ∀ y ∈ l, f x = f y → x = y) → l.Nodup → (l.map f).Nodup
+  | [], _, _ => List.nodup_nil
+  | a :: l, h, hn => by
+    rw [List.nodup_cons] at hn
+    rw [List.map_cons, List.nodup_cons]
+    refine ⟨fun hm => ?_, nodup_map_on (fun x hx y hy => h x (List.mem_cons_of_mem _ hx) y
+      (List.mem_cons_of_mem _ hy)) hn.2⟩
+    obtain ⟨b, hb, he⟩ := List.mem_map.1 hm
+    exact hn.1 (h b (List.mem_cons_of_mem _ hb) a List.mem_cons_self he ▸ hb)
+
+theorem nodup_length_le {α : Type} [DecidableEq α] : ∀ {l m : List α}, l.Nodup → (∀ x ∈ l, x ∈ m) →
+    l.length ≤ m.length
+  | [], _, _, _ => Nat.zero_le _
+  | a :: l, m, hn, h => by
+    rw [List.nodup_cons] at hn
+    have ha := h a List.mem_cons_self
+    have := nodup_length_le (m := m.erase a) hn.2 fun x hx =>
+      (List.mem_erase_of_ne (fun e : x = a => hn.1 (by rw [← e]; exact hx))).2 (h x (List.mem_cons_of_mem _ hx))
+    rw [List.length_erase_of_mem ha] at this
+    have : 0 < m.length := List.length_pos_of_mem ha
+    simp only [List.length_cons]; omega
+
+/-- Literals that hold at x, one of them positive, give x a value that satisfies all of them -/
+theorem holds_of_sem {I : Interp} {x : I.Δ} {ls : List DLit} (hall : ∀ l ∈ ls, (DLit.concept l).sem I x)
+    (hpos : ls.any (·.1) = true) : ∃ v, I.val x = some v ∧ holdsAll ls v = true := by
+  obtain ⟨⟨b, a⟩, hl, hb⟩ := List.any_eq_true.1 hpos
+  simp only at hb; subst hb
+  obtain ⟨v, hv, _⟩ := (by simpa [DLit.concept] using hall _ hl : (Concept.data a).sem I x)
+  refine ⟨v, hv, List.all_eq_true.2 ?_⟩
+  rintro ⟨b, a'⟩ hl'
+  have hs := hall _ hl'
+  cases b
+  · simp only [DLit.concept, Bool.false_eq_true, ite_false, sem] at hs
+    cases hm : a'.mem v with
+    | false => rfl
+    | true => exact absurd ⟨v, hv, hm⟩ hs
+  · simp only [DLit.concept, ite_true, sem] at hs
+    obtain ⟨w, hw, hm⟩ := hs
+    rw [hv] at hw; cases hw
+    simp [hm]
+
 theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g.Inv I) :
     (exec K T g a).Good I := by
   obtain ⟨hw, π, hr⟩ := hg
@@ -776,6 +877,48 @@ theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g
       have := hf h.2.1 l hn hs
       omega
     · trivial
+  | clashFew i n r c ds =>
+    simp only [exec]; split
+    · rename_i h
+      obtain ⟨hge, hds, hfew⟩ := h
+      simp only [List.all_eq_true] at hds
+      obtain ⟨l, hnd, hn, hs⟩ := hf hge
+      unfold fewValues at hfew
+      split at hfew
+      · rename_i ls hls
+        simp only [Bool.and_eq_true] at hfew
+        obtain ⟨hpos, hvs⟩ := hfew
+        split at hvs
+        · rename_i vs hall
+          have hlt : vs.length < n := of_decide_eq_true hvs
+          -- every element of l has a value that satisfies the literals
+          have hval : ∀ y ∈ l, ∃ v, I.val y = some v ∧ holdsAll ls v = true := fun y hy =>
+            holds_of_sem (dlitsAll_sem hls (by
+              intro d hd
+              rcases List.mem_cons.1 hd with rfl | hd
+              · exact (hs y hy).2
+              · exact hf (hds d hd) y (hs y hy).1)) hpos
+          let f := fun (y : I.Δ) => (I.val y).getD default
+          have hnd' : (l.map f).Nodup := by
+            refine nodup_map_on ?_ hnd
+            intro x hx y hy hxy
+            obtain ⟨vx, hx', _⟩ := hval x hx
+            obtain ⟨vy, hy', _⟩ := hval y hy
+            simp only [f, hx', hy', Option.getD_some] at hxy
+            subst hxy
+            exact hI.2.2.2.2 x y vx hx' hy'
+          have hsub : ∀ w ∈ l.map f, w ∈ vs := by
+            intro w hw
+            obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hw
+            obtain ⟨v, hv, hh⟩ := hval y hy
+            simp only [f, hv, Option.getD_some]
+            exact allValues_mem hall hh
+          have := nodup_length_le hnd' hsub
+          rw [List.length_map] at this
+          omega
+        · cases hvs
+      · cases hfew
+    · trivial
   | grow n =>
     simp only [exec]; split
     · rename_i h
@@ -899,6 +1042,7 @@ def Act.rename (f : Nat → Nat) : Act → Act
   | .clashLe i n r c ys => .clashLe (f i) n r c (ys.map f)
   | .known k to => .known k (to.map fun p => (p.1, f p.2))
   | .clashNum i m n r c => .clashNum (f i) m n r c
+  | .clashFew i n r c ds => .clashFew (f i) n r c ds
   | .grow n => .grow n
   | .done => .done
 
@@ -995,6 +1139,7 @@ def actionDeps (K : KB) (T : TB) (g : CG) (ls : Labels) : Act → Dependencies
         G.neq.flatMap (fun p => neqLabel ls (moved to p.1) (moved to p.2))).eraseDups
     | _ => []
   | .clashNum i m n r c => (labelOf ls i (.atLeast m r c) ++ labelOf ls i (.atMost n r c)).eraseDups
+  | .clashFew i n r c ds => (labelOf ls i (.atLeast n r c) ++ ds.flatMap fun d => labelOf ls i (.all r d)).eraseDups
   | .grow _ => []
   | .done => []
 
@@ -1263,6 +1408,7 @@ def Act.needs (K : KB) (T : TB) (g : CG) : Act → List LabelKey
     | some (some G) => G.keys to
     | _ => []
   | .clashNum i m n r c => [.fact i (.atLeast m r c), .fact i (.atMost n r c)]
+  | .clashFew i n r c ds => .fact i (.atLeast n r c) :: ds.map fun d => .fact i (.all r d)
   | .grow _ => []
   | .done => []
 
@@ -1502,10 +1648,18 @@ def CG.view (g : CG) (m : Blocking := {}) : View :=
     ((false, e.2.1, e.1) :: ·)) (Array.replicate g.size [])
   { lab, par, adj, st := (List.range g.size).foldl (CG.status g lab par adj m g.hasAtMost) #[] }
 
-/-- Greedily pick a set of pairwise-distinct nodes; start once from each node and keep the largest -/
-def greedyNeq (g : CG) (ys : List Nat) : List Nat :=
-  let one (l : List Nat) := l.foldl (fun s y => if s.all (g.isNeq y ·) then s ++ [y] else s) []
-  ys.foldl (fun best y => let s := one (y :: ys.erase y); if best.length < s.length then s else best) []
+/-- Greedily pick a set of pairwise-distinct nodes; start once from each node and keep the largest,
+or stop at the first with `enough` nodes. The inequalities go into a hash set first: ≥n makes n(n-1)/2
+of them (v0.26) -/
+def greedyNeq (g : CG) (ys : List Nat) (enough : Nat := ys.length) (fast : Bool := true) : List Nat :=
+  if ys.length < 2 then ys else
+  -- The kernel does not reduce hash sets: proofs that run the reasoner use the list, and never
+  -- evaluate the unused set. Built here, not inside a branch, so that it is built once
+  let set : Std.HashSet (Nat × Nat) := g.neq.foldl (fun s p => (s.insert p).insert (p.2, p.1)) {}
+  let isNeq (y z : Nat) : Bool := if fast then set.contains (y, z) else g.isNeq y z
+  let one (l : List Nat) := (l.foldl (fun s y => if s.all (isNeq y) then y :: s else s) []).reverse
+  ys.foldl (fun best y => if best.length ≥ enough || best.length == ys.length then best else
+    let s := one (y :: ys.erase y); if best.length < s.length then s else best) []
 
 /-- Nominal introduction for a named node with a qualifying blockable
 predecessor. Implement the cardinality guess as checked binary cuts: choose
@@ -1513,7 +1667,7 @@ predecessor. Implement the cardinality guess as checked binary cuts: choose
 An exact bound lets the ordinary ≥ rule generate pairwise distinct root
 witnesses. Merge each unclassified neighbor into a compatible root, retaining
 the disequality alternative. No fresh name is added to the interpretation. -/
-def nnStep (g : CG) (v : View) (nbrs : Nat → Role → List Nat) (i : Nat) : Option Act :=
+def nnStep (geMax : Nat) (fast : Bool) (g : CG) (v : View) (nbrs : Nat → Role → List Nat) (i : Nat) : Option Act :=
   let named := fun j => g.roots.contains j || v.lab[j]!.any Concept.isNom
   if v.st[i]! != .live || !named i then none else
   v.lab[i]!.findSome? fun
@@ -1522,7 +1676,7 @@ def nnStep (g : CG) (v : View) (nbrs : Nat → Role → List Nat) (i : Nat) : Op
         | .atMost k s d => k < n && r == s && c == d
         | _ => false) then none else
       let ys := (nbrs i r).filter fun y => v.lab[y]!.contains c
-      let roots := greedyNeq g (ys.filter named)
+      let roots := greedyNeq g (ys.filter named) n fast
       if n ≤ roots.length then
         ys.findSome? fun y =>
           if named y then none else
@@ -1533,7 +1687,7 @@ def nnStep (g : CG) (v : View) (nbrs : Nat → Role → List Nat) (i : Nat) : Op
       else match (List.range' 1 (n - 1)).find? fun k =>
         !v.lab[i]!.contains (.atLeast (k + 1) r c) with
         | some k => some (.choose i (.atMost k r c))
-        | none => some (.ge i n r c)
+        | none => if n > geMax then none else some (.ge i n r c)
     | _ => none
 
 /-- The roles occurring in a concept -/
@@ -1619,6 +1773,8 @@ structure FCtx where
   /-- Remember scans without a result (v0.19). Proofs that run the reasoner in the kernel turn this off:
   the kernel reduces the bookkeeping slowly. The actions are the same. -/
   memo : Bool := true
+  /-- The largest ≥n expanded into n successors (v0.26) -/
+  geMax : Nat := 255
 
 /-- Group the triggers by key first: one pass over the TBox instead of one per trigger -/
 def FCtx.bucket (trig : List (Concept × Concept)) : Array (List (Concept × List Concept)) :=
@@ -1859,11 +2015,15 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
         | .self r => if (nbrs i r).contains i then some (Act.clashSelf i r) else none
         | _ => none
       | .atMost n r c =>
-        let s := greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)
+        let s := greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c) (n + 1) X.memo
         if n < s.length then some (Act.clashLe i n r c s)
         else L.findSome? fun
           | .atLeast m r' c' => if n < m && r' == r && c' == c then some (Act.clashNum i m n r c) else none
           | _ => none
+      -- Fewer data values than ≥n asks for (v0.26)
+      | .atLeast n r c => if n < 2 || (c.dlits).isNone then none else
+        let ds := L.filterMap fun | .all r' d => if r' == r && d.dlits.isSome then some d else none | _ => none
+        if fewValues n c ds then some (Act.clashFew i n r c ds) else none
       -- ∀r.¬C and ∃r.C exclude each other, even before the successor exists (v0.24)
       | .all r c => (L.find? fun
           | .ex r' d => r' == r && (if c matches .neg _ then c == .neg d else c == nnf (∼d))
@@ -2014,10 +2174,11 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     v.lab[i]!.findSome? fun
       | .ex r c => if (nbrs i r).any (v.lab[·]!.contains c) then none else some (Act.new i r c)
       | .atLeast n r c =>
-        if n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c)).length then none
+        -- n(n-1)/2 inequalities: beyond `geMax` the answer is left open (a model check fails)
+        if n > X.geMax || n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c) n X.memo).length then none
         else some (Act.ge i n r c)
       | _ => none
-  done ((nodes.findSome? (nnStep g v nbrs) <|>
+  done ((nodes.findSome? (nnStep X.geMax X.memo g v nbrs) <|>
     (if hasData then dataStep K g v nbrs nodes else none) <|> les <|> exs).getD .done) s
 
 /-- The next step. When the awake nodes are done, all the others wake up -/
@@ -2234,9 +2395,10 @@ def KB.prep (K : KB) (memo : Bool := true) : Prep K :=
   else { T, X := FCtx.make K T, sound := KB.absorb_sound }
 
 /-- One search; `retry` answers if the search ends with a graph that gives no model -/
-def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool) (retry : Unit → KVerdict K c) : KVerdict K c :=
+def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool) (retry : Unit → KVerdict K c)
+    (geMax : Nat := 255) : KVerdict K c :=
   let T := P.T
-  let X := { P.X.withRoles K.rbox c with easy, memo }
+  let X := { P.X.withRoles K.rbox c with easy, memo, geMax }
   match h : runLearn K T (findStep K T X) {} fuel (CG.init K T c) memo FState.note with
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
     runLearn_sound hI (P.sound hI) (findStep K T X) {} _ _ _ _ h (CG.init_inv hI (P.sound hI) hc)
@@ -2258,8 +2420,9 @@ def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool
   | .unknown => .unknown "out of fuel, or the reasoner proposed an invalid step"
 
 /-- The two orders of the disjuncts can lead to different graphs, so the second is a second chance -/
-def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) (P : Prep K := K.prep memo) : KVerdict K c :=
-  isSatWith K c fuel P memo true fun _ => isSatWith K c fuel P memo false fun _ =>
+def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) (P : Prep K := K.prep memo)
+    (geMax : Nat := 255) : KVerdict K c :=
+  isSatWith K c fuel P memo true (geMax := geMax) fun _ => isSatWith K c fuel P memo false (geMax := geMax) fun _ =>
     .unknown "the model built by the reasoner failed the check (a reasoner bug, cyclic definitions, or only infinite models exist)"
 
 def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) (P : Prep K := K.prep memo) : KSubVerdict K c d :=
