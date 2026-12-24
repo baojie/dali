@@ -77,9 +77,13 @@ class Runner(unittest.TestCase):
             status, line = stage4.run(p, self.files, 5)
             self.assertEqual(status, "unsupported")
             self.assertIn(reason, line)
-        p.write_text("@prefix x: <urn:example> .")
-        with self.assertRaisesRegex(Unsupported, "Turtle"):
-            stage4.load(p, self.files)
+        p.write_text("@prefix x: <urn:example#> . x:A a <http://www.w3.org/2002/07/owl#Class> .")
+        self.assertEqual(len(stage4.load(p, self.files)), 1)  # Turtle, also in a .owl file
+        p.write_text("Prefix(:=<urn:example#>) Ontology(SubClassOf(:A :B))")
+        self.assertIn("SubClassOf", stage4.load(p, self.files))  # functional syntax
+        q = self.write("misc/input.xsd", "<schema/>")
+        with self.assertRaisesRegex(Unsupported, "input format"):
+            stage4.load(q, self.files)
 
 
 if __name__ == "__main__":

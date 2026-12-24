@@ -2,7 +2,8 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.24.0 (OWL 2 DL without topDataProperty and some datatypes). Migrated from
+> Status: pre-release, v0.25.0 (OWL 2 DL without topDataProperty and some datatypes; all five OWL 2
+> syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
 ## Why "Dali"
@@ -59,6 +60,8 @@ scripts/fetch-pellet-data.sh && scripts/stage1.sh  # Pellet krss-tests and dig-t
 scripts/stage3.sh   # Liebig and WebOnt, using the same Pellet download
 scripts/stage4.sh   # modularity and misc, using the same Pellet download
 scripts/fetch-owl2.sh && scripts/stage5.sh  # W3C OWL 2 tests (Direct Semantics, species DL)
+scripts/syntaxes.sh && python3 scripts/stage5.py --syntax ttl  # the same from Turtle (or owx, omn, ofn)
+scripts/fetch-rdf-tests.sh && python3 scripts/rdftests.py  # W3C Turtle and N-Triples tests
 lake exe dalinntest # NN rule regressions
 lake exe dalichaintest # role chains
 lake exe daliroletest # Self and role axioms
@@ -68,42 +71,43 @@ lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s test
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Stage 5 results so far (v0.24.0, 15 seconds per test)
+Stage 5 results so far (v0.25.0, 15 seconds per test, from RDF/XML)
 
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Approved (350) | 350 | 0 | 0 | 0 | 0 |
 | Extracredit (31) | 15 | 0 | 8 | 8 | 0 |
 | Proposed (9) | 9 | 0 | 0 | 0 | 0 |
-| No status (21) | 19 | 0 | 0 | 0 | 2 |
+| No status (21) | 20 | 0 | 0 | 0 | 1 |
 
 Rows are reasoning tasks; one test case can contribute several. The two unsupported
-tasks use an undeclared datatype and a nested element that the RDF/XML reader rejects. 69 tasks passed through both the RDF/XML and the
-functional-syntax reader.
+task uses a nested element that the RDF/XML reader rejects. 71 tasks passed through both the RDF/XML and the
+functional-syntax reader. From the OWL API's Turtle, OWL/XML, Manchester and functional syntax the
+results are the same, with no wrong answer (see `docs/design.md`, v0.25.0).
 
-Stage 4 results (v0.24.0)
+Stage 4 results (v0.25.0)
 
 | Suite | Validated | Wrong | Unknown | Timeout | Unsupported | Unscored |
 |---|---:|---:|---:|---:|---:|---:|
 | DL'98 (300 s per ontology) | 31 | 0 | 0 | 0 | 0 | 0 |
 | Modularity (60 s per worker call) | 5 | 0 | 0 | 0 | 4 | 0 |
-| Misc (60 s per worker call) | 6 | 0 | 0 | 1 | 27 | 41 |
+| Misc (60 s per worker call) | 6 | 0 | 0 | 1 | 24 | 44 |
 
 Of 31 DL'98 hierarchies, 29 match exactly. Two more match after checking the
 [documented equivalences](tests/known-errata.md) and comparing every row again.
 The runner retains raw results in `data/dl98/results/`. The target was 28.
 
-The modularity tests for miniTambis, koala, SWEET, Galen and wine passed. The 41
-unscored misc inputs (40 checked models and one checked inconsistency) have no independent
+The modularity tests for miniTambis, koala, SWEET, Galen and wine passed. The 44
+unscored misc inputs (42 checked models and two checked inconsistencies) have no independent
 expected result. See `data/stage4-results/` for
 per-input reports after running `scripts/stage4.sh`.
 
-Stage 3 results (v0.24.0, 120 seconds per test)
+Stage 3 results (v0.25.0, 120 seconds per test)
 
 | Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Liebig (31) | 31 | 0 | 0 | 0 | 0 |
-| WebOnt reasoning (281) | 162 | 0* | 6 | 0 | 112 |
+| WebOnt reasoning (281) | 175 | 0* | 8 | 3 | 94 |
 | WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
 | Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
 
@@ -113,9 +117,10 @@ gives a checked countermodel. See the [errata](tests/known-errata.md).
 The runner checks consistency and positive and negative entailment for OWL 1 DL without
 annotation entailments. A counterexample identifies one failed axiom and its witness in a checked model.
 Proofs cover the KB as translated. The RDF/XML reader and OWL mapping are unverified.
-Each supported input round-trips through the printer. Of the 112 unsupported WebOnt
+Each supported input round-trips through the printer. Of the 94 unsupported WebOnt
 reasoning tests, 82 require OWL Full; the others mostly involve metadata semantics or
-datatypes without support. Six large cardinalities exceed the worker's expansion budget.
+datatypes without support. Six large cardinalities exceed the worker's expansion budget, and three
+tests with 128 data values time out.
 See [the design notes](docs/design.md) for the individual timeouts and limitations.
 
 Stage 2 results (v0.9.0, 300 seconds per ontology):
@@ -153,6 +158,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `Dali/XML.lean`, `Dali/DIG.lean` | XML fragments and DIG reader/printer; explicit unsupported features |
 | `Dali/Entail.lean` | entailment proofs and checked counterexamples for class and role axioms |
 | `scripts/rdfxml.py`, `scripts/owl.py` | RDF/XML reader and printer, OWL mapping |
+| `scripts/turtle.py`, `scripts/owlxml.py`, `scripts/manchester.py`, `scripts/syntax.py` | Turtle/N-Triples, OWL/XML and Manchester readers and printers; syntax detection |
 | `scripts/stage4.py`, `scripts/dl98.py` | modularity, misc and hierarchy comparison runners |
 | `scripts/stage5.py`, `scripts/functional.py` | OWL 2 test runner, functional-syntax reader |
 | `scripts/datatypes.py` | literals, data ranges and the axioms that separate objects from data values |
@@ -192,6 +198,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.22 | SROIQ(D) + keys | optimization: graph view updated step by step, proofs rebuilt once |
 | 0.23 | SROIQ(D) + keys | optimization: disjunctions of recent conflicts first |
 | 0.24 | SROIQ(D) + keys | optimization: checked learning from conflicts, blocking by any node without inverse roles |
+| 0.25 | SROIQ(D) + keys | Turtle, N-Triples, OWL/XML and Manchester syntax |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

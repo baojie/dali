@@ -1,6 +1,5 @@
 """RDF/XML subset for the OWL test documents. No network or external entities."""
 from dataclasses import dataclass
-from urllib.parse import urljoin
 import re
 import xml.etree.ElementTree as ET
 
@@ -33,11 +32,57 @@ def iri(tag):
     return tag[1:].replace("}", "", 1)
 
 
+URI = re.compile(r"^(?:([^:/?#]+):)?(?://([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$", re.S)
+
+
+def remove_dots(path):
+    out = []
+    while path:
+        if path.startswith(("../", "./")):
+            path = path[path.index("/") + 1:]
+        elif path.startswith("/./") or path == "/.":
+            path = "/" + path[3:]
+        elif path.startswith("/../") or path == "/..":
+            path = "/" + path[4:]
+            if out:
+                out.pop()
+        elif path in (".", ".."):
+            path = ""
+        else:
+            i = path.find("/", 1)
+            i = len(path) if i < 0 else i
+            out.append(path[:i])
+            path = path[i:]
+    return "".join(out)
+
+
 def resolve(base, ref):
-    # urljoin drops an empty fragment. RDF terms compare by exact IRI.
-    url = urljoin(base, ref)
-    if ref.endswith("#") and not url.endswith("#"):
-        url += "#"
+    """RFC 3986, section 5.2. RDF terms compare by exact IRI, so an empty fragment stays."""
+    rs, ra, rp, rq, rf = URI.match(ref).groups()
+    if rs is not None:
+        s, a, p, q = rs, ra, remove_dots(rp), rq
+    else:
+        bs, ba, bp, bq, _ = URI.match(base).groups()
+        if ra is not None:
+            a, p, q = ra, remove_dots(rp), rq
+        elif rp == "":
+            a, p, q = ba, bp, (rq if rq is not None else bq)
+        else:
+            if rp.startswith("/"):
+                p = remove_dots(rp)
+            else:
+                if ba is not None and bp == "":
+                    merged = "/" + rp
+                else:
+                    merged = bp[:bp.rfind("/") + 1] + rp
+                p = remove_dots(merged)
+            a, q = ba, rq
+        s = bs
+    url = (s + ":" if s is not None else "") + ("//" + a if a is not None else "") + p
+    if q is not None:
+        url += "?" + q
+    if rf is not None:
+        url += "#" + rf
     return url
 
 

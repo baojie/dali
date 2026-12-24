@@ -9,7 +9,10 @@ import time
 import xml.etree.ElementTree as ET
 
 import functional
+import manchester
 import owl
+import owlxml
+import turtle
 from rdfxml import RDF, OWL, TYPE, Unsupported, q, read, write
 
 TEST = "http://www.w3.org/2007/OWL/testOntology#"
@@ -105,13 +108,118 @@ def functional_problem(t, kind):
     return functional.problem(premise, goal)
 
 
+FIELDS = ("PremiseOntology", "ConclusionOntology", "NonConclusionOntology")
+
+
+def export(jobs, root):
+    """Write each RDF/XML document of the tasks to ROOT, with a list for scripts/Convert.java."""
+    lines, done = [], set()
+    for _, t, _, imports in jobs:
+        iri = t.attrib[q(RDF, "about")]
+        docs = [(iri + "/" + f, t.findtext(q(TEST, "rdfXml" + f)) or t.findtext(q(TEST, "fs" + f)))
+                for f in FIELDS]
+        for base, text in docs + list(imports.items()):
+            if text is None or base in done:
+                continue
+            done.add(base)
+            # Functional syntax only where a test has no RDF/XML
+            path = root / (str(len(done)) + (".owl" if text.lstrip().startswith("<") else ".fss"))
+            path.write_text(text)
+            lines.append(f"{path}\t{base}")
+    (root / "list.tsv").write_text("\n".join(lines) + "\n")
+
+
+DOCS = Path("data/owl2/docs")
+READERS = {"owx": owlxml.read, "omn": manchester.read, "ofn": lambda b: functional.parse(b.decode())}
+WRITERS = {"owx": owlxml.write, "omn": manchester.write}
+_converted = {}
+
+
+def converted(base, ext):
+    """The OWL API's rendering of a document in another syntax (scripts/syntaxes.sh)."""
+    if not _converted:
+        for line in (DOCS / "list.tsv").read_text().splitlines():
+            path, iri = line.split("\t")
+            _converted[iri] = Path(path)
+    if base not in _converted:
+        raise Unsupported("unresolved import " + base)
+    path = _converted[base]
+    error = path.with_suffix(".error")
+    if error.exists():
+        raise Unsupported("OWL API cannot read it: " + error.read_text().strip()[:60])
+    return path.with_suffix("." + ext).read_bytes()
+
+
+def converted_problem(t, kind, syntax):
+    iri = t.attrib[q(RDF, "about")]
+    fields = ["PremiseOntology"] + ([GOALS[kind]] if kind in GOALS else [])
+    for f in fields:
+        if t.findtext(q(TEST, "rdfXml" + f)) is None and t.findtext(q(TEST, "fs" + f)) is None:
+            raise Unsupported("missing " + f)
+    if syntax == "ttl":
+        def graph_ttl(base):
+            seen, out = set(), []
+
+            def visit(b):
+                if b in seen:
+                    return
+                seen.add(b)
+                prefix = "_:d" + str(len(seen)) + "_"
+                triples = turtle.read(converted(b, "ttl"), b)
+                if triples != turtle.read(turtle.write(triples), b):
+                    raise RuntimeError("Turtle round-trip failure " + b)
+                for s_, p_, o_ in triples:
+                    local = lambda x: prefix + x[2:] if owl.blank(x) else x
+                    if p_ == OWL + "imports":
+                        visit(o_)
+                    elif (p_, o_) != (TYPE, OWL + "Ontology") and p_ not in owl.METADATA:
+                        out.append((local(s_), p_, local(o_)))
+            visit(base)
+            return list(dict.fromkeys(out))
+        docs = [graph_ttl(iri + "/" + f) for f in fields]
+        terms = {x for triple in sum(docs, []) for x in triple}
+        missing = sorted(p for p in SPECIAL if OWL + p in terms)
+        if missing:
+            raise Unsupported(",".join(missing))
+        return owl.problem(docs[0], docs[1] if len(docs) > 1 else None, owl2=True)
+    reader = READERS[syntax]
+    texts = []
+    for f in fields:
+        merged = functional.merge([reader(converted(iri + "/" + f, syntax))],
+                                  lambda b: reader(converted(b, syntax)))
+        texts.append(functional.write(merged))
+    return functional.problem(texts[0], texts[1] if len(texts) > 1 else None)
+
+
+def rewritten_problem(t, kind, syntax):
+    """The W3C functional-syntax documents, written by our own printer in SYNTAX and read back."""
+    fields = ["PremiseOntology"] + ([GOALS[kind]] if kind in GOALS else [])
+    texts = []
+    for f in fields:
+        src = t.findtext(q(TEST, "fs" + f))
+        if src is None:
+            raise Unsupported("missing functional syntax")
+        parsed = functional.parse(src)
+        again = READERS[syntax](WRITERS[syntax](parsed).encode())
+        texts.append(functional.write(functional.merge([again], lambda b: (_ for _ in ()).throw(
+            Unsupported("unresolved import " + b)))))
+    return functional.problem(texts[0], texts[1] if len(texts) > 1 else None)
+
+
 def solve(item, args, syntax):
     group, t, kind, imports = item
     name = t.findtext(q(TEST, "identifier"))
     start = time.monotonic()
     expected, cert, detail = EXPECTED[kind], "none", ""
     try:
-        obj = problem(t, kind, imports) if syntax == "rdf" else functional_problem(t, kind)
+        if syntax == "rdf":
+            obj = problem(t, kind, imports)
+        elif syntax == "fs":
+            obj = functional_problem(t, kind)
+        elif syntax.startswith("fs-"):
+            obj = rewritten_problem(t, kind, syntax[3:])
+        else:
+            obj = converted_problem(t, kind, syntax)
         result = subprocess.run([args.binary], input=json.dumps(obj) + "\n",
                                 capture_output=True, text=True, timeout=args.timeout, check=True)
         answer, cert, *why = result.stdout.strip().split("\t")
@@ -134,6 +242,8 @@ def solve(item, args, syntax):
 
 def run(item, args):
     _, t, kind, _ = item
+    if args.syntax != "rdf":
+        return solve(item, args, args.syntax), None
     rdf = solve(item, args, "rdf")
     if t.find(q(TEST, "fsPremiseOntology")) is None:
         return rdf, None
@@ -150,6 +260,13 @@ def main():
     parser.add_argument("--jobs", type=int, default=4, choices=range(1, 7))
     parser.add_argument("--binary", default=".lake/build/bin/daliowl")
     parser.add_argument("--out", type=Path, default=Path("data/owl2/results.tsv"))
+    parser.add_argument("--export", type=Path, help="write the RDF/XML documents here and stop")
+    parser.add_argument("--syntax", default="rdf", choices=["rdf", "fs", "ttl", "owx", "omn", "ofn",
+                                                            "fs-owx", "fs-omn"],
+                        help="rdf: RDF/XML, checked against the W3C functional syntax where given; "
+                             "fs: the W3C functional syntax; ttl, owx, omn, ofn: the OWL API's "
+                             "rendering in Turtle, OWL/XML, Manchester or functional syntax; fs-owx, "
+                             "fs-omn: the W3C functional syntax through our OWL/XML or Manchester printer")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("timeout must be positive")
@@ -157,6 +274,9 @@ def main():
     counts = Counter(k for group, _, k, _ in jobs if group == "Approved")
     if counts != dict(zip(EXPECTED, [169, 97, 75, 9])) or sum(g == "Extracredit" for g, *_ in jobs) != 31:
         raise ValueError("unexpected OWL 2 task counts")
+    if args.export:
+        args.export.mkdir(parents=True, exist_ok=True)
+        return export(jobs, args.export)
     groups, features = {}, Counter()
     with (args.out.open("w") as log, args.out.with_suffix(".alternate.tsv").open("w") as alt,
           ThreadPoolExecutor(args.jobs) as pool):

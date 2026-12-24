@@ -141,8 +141,13 @@ class Reader(unittest.TestCase):
           </owl:Axiom>"""
         main = '<rdfs:subClassOf rdf:resource="#B"/>'
         self.assertEqual(len(owl.problem(graph(body.format(main, RDFS)))["premises"]), 1)
-        with self.assertRaises(Unsupported):  # the main triple is missing
-            owl.problem(graph(body.format("", RDFS)))
+        # Without the main triple the reification still states the axiom (some writers copy
+        # its blank nodes instead of repeating it).
+        self.assertEqual(owl.problem(graph(body.format("", RDFS))),
+                         owl.problem(graph(body.format(main, RDFS))))
+        with self.assertRaises(Unsupported):  # other content on the reification
+            owl.problem(graph(body.format(main, RDFS).replace(
+                "</owl:Axiom>", '<owl:sameAs rdf:resource="#X"/></owl:Axiom>')))
 
     def test_top_and_bottom_property(self):
         def answer(c):
@@ -157,8 +162,13 @@ class Reader(unittest.TestCase):
         self.assertEqual(answer(["ex", top, ["neg", ["nom", "urn:a"]]]), "true\tmodel")
 
     def test_unsupported(self):
+        # An ontology header in a conclusion claims, in OWL 1, that the premises have one too;
+        # in OWL 2 it claims nothing.
+        header = graph('<owl:Ontology rdf:about=""><owl:versionInfo>1</owl:versionInfo></owl:Ontology>')
+        self.assertEqual(owl.problem([], header, owl2=True)["conclusions"], [])
+        self.assertEqual(owl.problem([], header)["conclusions"], [["sub", ["top"], ["bot"]]])
+        self.assertEqual(owl.problem(header, header)["conclusions"], [])
         for source in ['<owl:Class rdf:ID="C"><owl:hasKey rdf:resource="#x"/></owl:Class>',
-                       '<owl:Ontology/>',
                        '<owl:Class rdf:ID="A"><rdfs:comment>note</rdfs:comment></owl:Class>']:
             with self.subTest(source=source), self.assertRaises(Unsupported):
                 owl.problem([], graph(source))

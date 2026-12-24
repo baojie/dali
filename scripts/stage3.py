@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 
 import owl
 import rdfxml
+import syntax
 from rdfxml import RDF, OWL, XML, Unsupported, q, resolve
 
 OT = "http://www.w3.org/2002/03owlt/testOntology#"
@@ -65,7 +66,7 @@ def manifests(root):
         if root.name == "owl-test" and not levels:
             raise RuntimeError("missing level in " + str(path))
         yield Case(str(path.relative_to(root).with_suffix("")), kind, levels, docs,
-                   any("datatype" in e.tag.lower() for e in test))
+                   any(e.tag == q(OT, "notSupportedDatatype") for e in test))
 
 
 def closure(urls, files):
@@ -80,7 +81,7 @@ def closure(urls, files):
         visited.add(url)
         if url not in files:
             raise Unsupported("unresolved document " + url)
-        graph = rdfxml.read(files[url].read_bytes(), url)
+        graph = syntax.triples(files[url].read_bytes(), url)
 
         def scope(t):
             if isinstance(t, str) and t.startswith("_:"):
@@ -102,7 +103,8 @@ def prepare(case, files):
     if kind not in EXPECTED:
         raise Unsupported(kind)
     if dt:
-        raise Unsupported("manifest datatype")
+        # The test assumes a reasoner that treats this datatype as unknown.
+        raise Unsupported("test needs an unsupported datatype")
     entail = "Entailment" in kind
     inputs = docs["premiseDocument" if entail else "inputDocument"]
     outputs = docs["conclusionDocument"]

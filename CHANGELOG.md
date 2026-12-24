@@ -5,6 +5,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.25.0] - 2026-12-24
+
+All OWL 2 syntaxes: Turtle, N-Triples, OWL/XML and Manchester syntax, next to RDF/XML and functional
+syntax.
+
+### Added
+- `scripts/turtle.py`: Turtle 1.1 and N-Triples reader and an N-Triples printer. It passes all W3C RDF
+  1.1 Turtle and N-Triples tests (`scripts/fetch-rdf-tests.sh`, `scripts/rdftests.py`).
+- `scripts/owlxml.py`, `scripts/manchester.py`: OWL/XML and Manchester readers and printers, into and
+  from the parse tree of the functional-syntax reader.
+- `scripts/syntax.py` recognizes the syntax of a document; the OWL 1, modularity and misc runners read
+  all of them.
+- `scripts/syntaxes.sh` and `scripts/Convert.java` render the OWL 2 test documents with the OWL API in
+  four syntaxes; `scripts/stage5.py --syntax` runs the tests from any of them.
+- Functional syntax: imports, anonymous individuals (also in conclusions), annotation axioms.
+- RDF: annotations of annotations, axioms about anonymous inverse properties, reified axioms
+  without the main triple.
+
+### Changed
+- IRIs are resolved by RFC 3986 instead of `urllib.parse.urljoin`.
+- An ontology header in a conclusion claims nothing in OWL 2 and in the modularity tests; in the OWL 1
+  tests it claims that the premises have one.
+- WebOnt tests with datatypes in their manifest are run, unless they assume an unsupported datatype.
+
+### Results
+- OWL 2 from each of RDF/XML, Turtle, OWL/XML, Manchester and functional syntax, 15 s per task:
+  Approved 350 of 350, Extracredit 15 of 31, no wrong answer.
+- WebOnt: 175 pass, from 162. Misc: three more inputs read. Lean code, random counts and the demo
+  are unchanged.
+
 ## [0.24.0] - 2026-12-22
 
 Learning from conflicts. All 350 reasoning tasks of the approved OWL 2 tests pass.

@@ -1262,3 +1262,73 @@ conclusions. See `tests/known-errata.md`.
 **Still open.** `WebOnt-description-logic-662` to 664 repeat conflicts between ∃R.C and ∀R.¬D, where
 C and D exclude each other only by further axioms. `I5.8-003` to 005 need 128 different data values.
 Cardinalities above 255 are answered with unknown.
+
+## All OWL 2 syntaxes (v0.25.0)
+
+**Readers.** The OWL 2 documents define five syntaxes. RDF/XML and functional syntax were read
+before; now Turtle (with N-Triples), OWL/XML and Manchester syntax are read as well, in Python like
+the others and without new trusted code: each reader produces the input of an existing translation.
+
+- `scripts/turtle.py` reads Turtle 1.1 into the same triples as `rdfxml.read`, so the RDF mapping
+  of `owl.py` applies unchanged. The names follow the Turtle grammar exactly (PN_PREFIX,
+  PN_LOCAL, blank node labels), escapes are checked, and `ntriples=True` accepts only N-Triples.
+  Its printer writes N-Triples. IRIs are now resolved by RFC 3986, section 5.2, instead of
+  `urljoin`, in all RDF readers.
+- `scripts/owlxml.py` and `scripts/manchester.py` read into the parse tree of `functional.parse`,
+  and their printers write that tree back. Both also take the OWL API's habits: under an xml:base
+  that ends in `#`, `IRI="Thing"` is appended to the base (RFC 3986 would drop the last segment),
+  and Manchester frames may start with a class expression (a general inclusion) or an inverse
+  property. The Manchester reader needs the kinds of properties for `p some X`; it takes them from
+  the frames, and from the filler if a property is not declared.
+- `scripts/syntax.py` recognizes the syntax of a document from its content, so `stage3.py` and
+  `stage4.py` read any of them, including Turtle in a file named `.owl`.
+
+**Changes to the translations.** The functional-syntax path now has what the RDF path had:
+imports (`functional.merge`, which also scopes blank nodes to their document), anonymous
+individuals (in premises they are Skolem constants; in a conclusion an unshared tree of them becomes a
+concept, as in `owl.py`), and annotation axioms, which have no meaning in the Direct Semantics. An
+axiom with one class (`EquivalentClasses(C)`) is true; the OWL API writes such axioms. The RDF path
+now accepts annotations of annotations, axioms about an anonymous inverse property
+(`[owl:inverseOf p] rdfs:domain C`), and a reified axiom without its main triple: Protégé gives the
+annotated copy its own blank nodes, and an annotated axiom is still an axiom.
+
+**Ontology headers in conclusions.** In OWL 2 an `owl:Ontology` triple in a conclusion claims
+nothing; `stage4.py` reads modern ontologies the same way. In the OWL 1 tests it does claim something:
+WebOnt `Ontology/Manifest003` expects that a conclusion with a header is not entailed by premises
+without one. That claim becomes the goal ⊤ ⊑ ⊥, which only an inconsistent KB entails. A first version
+dropped the header everywhere, and this test answered "wrong"; that is how the rule was found.
+
+**Tests of the readers.**
+
+| Check | Result |
+|---|---|
+| W3C RDF 1.1 Turtle tests (`scripts/rdftests.py`) | 145 evaluation, 74 positive and 94 negative syntax tests pass |
+| W3C RDF 1.1 N-Triples tests | 41 positive and 29 negative syntax tests pass |
+| OWL API (4.5.29) renderings of the 423 OWL 2 test documents | OWL/XML: 380 parse trees equal to the OWL API's functional syntax, 17 differ only by a one-class intersection the OWL API writes in OWL/XML; Manchester: 386 equal, the other 11 lack axioms that the OWL API's Manchester writer drops |
+| Our printers, all 423 documents | OWL/XML and Manchester round trips give the same tree |
+
+`scripts/syntaxes.sh` downloads ROBOT's jar (for the OWL API; not vendored), renders every OWL 2
+test document in Turtle, OWL/XML, Manchester and functional syntax, and `stage5.py --syntax` runs the
+tests from any of them. `--syntax fs-owx` and `fs-omn` take the W3C's own functional syntax through
+our printers instead.
+
+| OWL 2 syntax (15 s per task) | Approved (350) | Extracredit (31) | Proposed (9) | No status (21) |
+|---|---:|---:|---:|---:|
+| RDF/XML (the W3C documents) | 350 | 15 | 9 | 20 |
+| Turtle (OWL API) | 350 | 15 | 9 | 17 |
+| OWL/XML (OWL API) | 350 | 15 | 9 | 19 |
+| Manchester (OWL API) | 350 | 15 | 9 | 19 |
+| Functional (OWL API) | 350 | 15 | 9 | 19 |
+| W3C functional syntax through our OWL/XML or Manchester printer | 78 of the 78 that have it | – | 5 of 5 | 19 |
+
+No syntax gives a wrong answer; the Extracredit misses are the same eight unknowns and eight
+timeouts in every syntax. Unsupported rows are inputs that are not OWL 2 DL (one property both a
+data and an object property, two tasks) or that the OWL API cannot read (two documents). In a first
+run of all syntaxes at once, wine (`WebOnt-miscellaneous-001`, 002, about 11 s alone) timed out in
+some of them.
+
+**Results elsewhere.** WebOnt: 175 pass (from 162). The 20 tests with datatypes in their manifest were
+skipped before; now only the two that assume an unsupported datatype are. Modularity is unchanged.
+Misc: `ticket539.ofn` (checked inconsistency), `float_intervals.ttl` and `jena-datatypes.owl` (checked
+models) are now read. The Lean code is unchanged, so are the random counts, the demo and the axiom
+audits.

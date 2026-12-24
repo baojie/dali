@@ -7,7 +7,9 @@ from pathlib import Path
 import subprocess
 import time
 
+import functional
 import owl
+import syntax
 from rdfxml import OWL, Unsupported, read, write
 from stage3 import closure
 
@@ -24,11 +26,17 @@ EXPECTED = {
 
 
 def load(path, files):
-    if path.suffix == ".ttl" or path.read_bytes().lstrip().startswith(b"@prefix"):
-        raise Unsupported("Turtle syntax")
-    if path.suffix not in (".owl", ".rdf"):
+    """The triples of an RDF document and its imports, or the functional-syntax text of an
+    OWL/XML, Manchester or functional-syntax document."""
+    if path.suffix not in (".owl", ".rdf", ".ttl", ".nt", ".ofn", ".owx", ".omn"):
         raise Unsupported("input format " + path.suffix)
     uri = path.resolve().as_uri()
+    kind = syntax.sniff(path.read_bytes())
+    if kind not in syntax.TRIPLES:
+        parsed = functional.merge([syntax.tree(path.read_bytes(), uri, kind)], lambda b: (
+            syntax.tree(files[b].read_bytes(), b) if b in files else (_ for _ in ()).throw(
+                Unsupported("unresolved document " + b))))
+        return functional.write(parsed)
     graph = closure([uri], files)
     reserved = {OWL + r for r in ("topDataProperty",)}
     for triple in graph:
@@ -48,7 +56,12 @@ def run(path, files, seconds):
     try:
         premises = load(path, files)
         conclusions = load(path.with_name(path.stem + "-conclusions.owl"), files) if modular else None
-        task = owl.problem(premises, conclusions)
+        if isinstance(premises, str) or isinstance(conclusions, str):
+            if not all(x is None or isinstance(x, str) for x in (premises, conclusions)):
+                raise Unsupported("premises and conclusions in different kinds of syntax")
+            task = functional.problem(premises, conclusions)
+        else:
+            task = owl.problem(premises, conclusions, headers="ignore")
         if modular and not task["conclusions"]:
             raise RuntimeError("empty conclusion " + path.name)
         detail = f"axioms={len(task['premises'])} goals={len(task['conclusions'] or [])}"

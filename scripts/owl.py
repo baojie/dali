@@ -114,6 +114,7 @@ def builtins(axioms):
 class Mapping:
     def __init__(self, graph, annotations, conclusion, owl2=False):
         self.conclusion = conclusion
+        self.annotation_properties = METADATA | set(annotations)
         self.declarations = DECL | ({RDFS + "Class"} if owl2 else set())
         if owl2:
             # In OWL 2 annotations and axioms about annotation properties have no semantics.
@@ -129,11 +130,17 @@ class Mapping:
         self.classes = {s for s, p, o in graph if p == TYPE and o == OWL + "Class"}
         self.roles = {s for s, p, o in graph if p == TYPE and o == OWL + "ObjectProperty"}
         self.datatypes = {s for s, p, o in graph if p == TYPE and o in (RDFS + "Datatype", OWL + "DataRange")}
+        # An ontology header and what it says about the ontology have no meaning for entailment.
+        headers = {s for s, p, o in graph if p == TYPE and o == OWL + "Ontology"}
+        about = METADATA | set(annotations) | {OWL + x for x in (
+            "imports", "versionIRI", "priorVersion", "backwardCompatibleWith", "incompatibleWith")}
+        graph = [(s, p, o) for s, p, o in graph if not (
+            s in headers and ((p == TYPE and o == OWL + "Ontology") or p in about))]
         for s, p, o in graph:
             if conclusion and p == TYPE and o == OWL + "Ontology":
                 raise Unsupported("owl:Ontology in conclusion")
             if p in METADATA or p in annotations:
-                if conclusion:
+                if conclusion and not owl2:
                     raise Unsupported("annotation conclusion " + p)
                 continue
             if p.startswith("http://www.w3.org/2003/11/swrl"):
@@ -153,15 +160,24 @@ class Mapping:
 
     def drop_annotated(self):
         """An annotated axiom repeats its main triple. Its annotations are already gone."""
-        nodes = {s for s, p, o in self.graph if p == TYPE and o == OWL + "Axiom"}
+        kinds = {s: o for s, p, o in self.graph if p == TYPE and o in (OWL + "Axiom", OWL + "Annotation")}
+        nodes = set(kinds)
         triples = set(self.graph)
+        extra = []
         for node in nodes:
             parts = {p: o for s, p, o in self.graph if s == node and p != TYPE}
             size = sum(s == node for s, _, _ in self.graph)
-            if (size != 4 or set(parts) != set(REIFIED)
-                    or tuple(parts[p] for p in REIFIED) not in triples):
+            main = tuple(parts.get(p) for p in REIFIED)
+            # An annotation of an annotation points at the reified axiom or annotation.
+            if (size != 4 or set(parts) != set(REIFIED) or (
+                    kinds[node] == OWL + "Annotation" and main[1] not in self.annotation_properties
+                    and not blank(main[0] or ""))):
                 raise Unsupported("annotated axiom")
-        self.graph = [t for t in self.graph if t[0] not in nodes]
+            # An annotated axiom is an axiom. Some writers give its expression a copy of the
+            # blank nodes instead of repeating the main triple, so assert it from the reification.
+            if kinds[node] == OWL + "Axiom" and main not in triples and main[1] not in self.annotation_properties:
+                extra.append(main)
+        self.graph = [t for t in self.graph if t[0] not in nodes] + extra
 
     def one(self, s, p):
         vals = self.index[s][p]
@@ -358,16 +374,22 @@ class Mapping:
                     self.inverses.add(named(s))
                     out.append(["disj", s, "inverse " + s])
                 elif o == OWL + "TransitiveProperty":
-                    out.append(["trans", named(s)])
+                    # A property is transitive exactly when its inverse is.
+                    out.append(["trans", self.role(s).removeprefix("inverse ")])
                 elif o == OWL + "SymmetricProperty":
-                    out.append(["inv", named(s), s])
+                    r = self.role(s).removeprefix("inverse ")
+                    out.append(["inv", r, r])
                 elif o == OWL + "FunctionalProperty":
-                    sub(TOP, ["max", 1, named(s)])
+                    sub(TOP, ["max", 1, self.role(s)])
                 elif o == OWL + "InverseFunctionalProperty":
                     if s in self.data:
                         raise Unsupported("inverse-functional data property")
-                    self.inverses.add(named(s))
-                    sub(TOP, ["max", 1, "inverse " + s])
+                    r = self.role(s)
+                    if r.startswith("inverse "):
+                        sub(TOP, ["max", 1, r.removeprefix("inverse ")])
+                    else:
+                        self.inverses.add(r)
+                        sub(TOP, ["max", 1, "inverse " + r])
                 elif (o.startswith((RDF, RDFS, OWL)) and o not in self.classes
                       and o not in (OWL + "Thing", OWL + "Nothing")):
                     raise Unsupported("type " + o)
@@ -382,9 +404,10 @@ class Mapping:
             elif p == OWL + "disjointWith":
                 sub(self.concept(s), ["neg", self.concept(o)])
             elif p in (RDFS + "subPropertyOf", OWL + "equivalentProperty"):
-                out.append(["incl", named(s), named(o)])
+                r, t = self.role(s), self.role(o)
+                out.append(["incl", r, t])
                 if p == OWL + "equivalentProperty":
-                    out.append(["incl", o, s])
+                    out.append(["incl", t, r])
             elif p == OWL + "disjointUnionOf":
                 members = [self.concept(c) for c in self.items(o)]
                 equiv(self.concept(s), fold("or", members))
@@ -410,9 +433,10 @@ class Mapping:
             elif p == OWL + "inverseOf":
                 out.append(["inv", named(s), named(o)])
             elif p == RDFS + "domain":
-                sub(["ex", named(s), TOP], self.concept(o))
+                sub(["ex", self.role(s), TOP], self.concept(o))
             elif p == RDFS + "range":
-                sub(TOP, ["all", named(s), self.filler(s, o)])
+                r = self.role(s)
+                sub(TOP, ["all", r, self.filler(r, o)])
             elif p == OWL + "sameAs":
                 sub(self.nominal(s), self.nominal(o))
             elif p == OWL + "differentFrom":
@@ -464,9 +488,19 @@ def unique(axioms):
     return list({json.dumps(x): x for x in axioms}.values())
 
 
-def problem(premises, conclusions=None, owl2=False):
+def problem(premises, conclusions=None, owl2=False, headers=None):
+    """HEADERS says what an owl:Ontology triple in a conclusion claims. "ignore": nothing, as in the
+    OWL 2 Direct Semantics. "rdf" (the default without OWL2): that such an ontology exists, as in
+    OWL 1, where a test may hinge on it."""
     annotations = {s for s, p, o in premises + (conclusions or [])
                    if p == TYPE and o == OWL + "AnnotationProperty"}
+    headers = headers or ("ignore" if owl2 else "rdf")
+    unproved = False
+    if conclusions and headers == "rdf":
+        have = {s for s, p, o in premises if p == TYPE and o == OWL + "Ontology"}
+        for s, p, o in conclusions:
+            if p == TYPE and o == OWL + "Ontology" and not (s in have or (blank(s) and have)):
+                unproved = True
     kb = Mapping(premises, annotations, False, owl2)
     query = Mapping(conclusions or [], annotations, True, owl2)
     # Property types may be declared in either document.
@@ -483,4 +517,7 @@ def problem(premises, conclusions=None, owl2=False):
     axioms = [["sub", simplify(x[1]), simplify(x[2])] if x[0] == "sub" else x for x in axioms]
     axioms = unique(x for x in axioms if x[0] != "sub" or (x[2] != TOP and x[1] != BOT))
     axioms, goals = datatypes.separate(axioms, goals, used_data(kb.data, axioms + goals))
+    if unproved:
+        # The premises state no such ontology, so only an inconsistent KB entails it.
+        goals = goals + [["sub", TOP, BOT]]
     return {"premises": axioms, "conclusions": None if conclusions is None else goals}

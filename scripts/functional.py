@@ -49,6 +49,27 @@ def parse(src):
     return prefix, out[-1][1]
 
 
+def expand(parsed):
+    """The same tree with every prefixed name written as a full IRI."""
+    prefix, entries = parsed
+
+    def full(x):
+        if isinstance(x, tuple):
+            return (x[0], [full(a) for a in x[1]])
+        if x.startswith(("<", '"', "_:")) or x == "=" or x.isdecimal():
+            if x.startswith('"'):
+                m = re.fullmatch(r'("(?:[^"\\]|\\.)*")\^\^([^<].*)', x, re.S)
+                if m:
+                    return m[1] + "^^" + full(m[2])
+            return x
+        p, sep, name = x.partition(":")
+        if not sep or p + ":" not in prefix:
+            return x
+        return "<" + prefix[p + ":"] + name + ">"
+
+    return BUILTINS.copy(), [full(x) for x in entries]
+
+
 def write(parsed):
     prefix, entries = parsed
 
@@ -119,6 +140,10 @@ def translate(src, inverses, objects, data, keys=None):
                 raise Unsupported(x[0])
 
     def nom(x):
+        if isinstance(x, str) and x.startswith("_:"):
+            if keys is None:
+                raise Unsupported("anonymous individual in conclusion")
+            return ["nom", x]
         return ["nom", iri(x)]
 
     def concept(x):
@@ -161,6 +186,8 @@ def translate(src, inverses, objects, data, keys=None):
     for _ in range(2):
         if entries and isinstance(entries[0], str):
             iri(entries.pop(0))
+    if keys is None:
+        entries = roll_up(entries, sub, role, concept, data_role, literal, nom)
     for entry in entries:
         if not isinstance(entry, tuple):
             raise Unsupported("unexpected token in ontology")
@@ -172,8 +199,11 @@ def translate(src, inverses, objects, data, keys=None):
                 continue
             case "Declaration", [(name, _)]:
                 raise Unsupported(name)
-            case "Annotation", _:
+            case "Annotation" | "AnnotationAssertion" | "SubAnnotationPropertyOf" | \
+                    "AnnotationPropertyDomain" | "AnnotationPropertyRange", _:
                 continue
+            case "Import", _:
+                raise Unsupported("unresolved import " + str(args[0]))
             case "SubClassOf", [a, b]:
                 sub(concept(a), concept(b))
             case "ClassAssertion", [c, a]:
@@ -189,6 +219,8 @@ def translate(src, inverses, objects, data, keys=None):
                     else:
                         sub(a, b)
                         sub(b, a)
+            case "EquivalentClasses" | "SameIndividual" | "DisjointClasses" | "DifferentIndividuals", [x]:
+                (concept if op.endswith("Classes") else nom)(x)  # true, but it must be readable
             case "ObjectPropertyRange", [r, c]:
                 sub(TOP, ["all", role(r), concept(c)])
             case "ObjectPropertyDomain", [r, c]:
@@ -251,6 +283,97 @@ def translate(src, inverses, objects, data, keys=None):
             case _:
                 raise Unsupported(op)
     return result
+
+
+def roll_up(entries, sub, role, concept, data_role, literal, nom):
+    """Assertions on anonymous individuals of a conclusion become concepts: an unshared tree of
+    existential variables. Return the other entries."""
+    def anon(x):
+        return isinstance(x, str) and x.startswith("_:")
+
+    def plain(e):
+        return [x for x in e[1] if not (isinstance(x, tuple) and x[0] == "Annotation")]
+
+    rest, facts = [], []
+    for e in entries:
+        if isinstance(e, tuple) and e[0].startswith("Annotation"):
+            continue  # no meaning in the direct semantics, so always entailed
+        if isinstance(e, tuple) and any(anon(x) for x in plain(e)):
+            if e[0] not in ("ClassAssertion", "ObjectPropertyAssertion", "DataPropertyAssertion"):
+                raise Unsupported("anonymous individual in conclusion " + e[0])
+            facts.append((e[0], plain(e)))
+        else:
+            rest.append(e)
+    if not facts:
+        return entries
+    incoming = {}
+    for op, args in facts:
+        if op == "ObjectPropertyAssertion" and anon(args[2]):
+            incoming[args[2]] = incoming.get(args[2], 0) + 1
+    out = {}
+    for op, args in facts:
+        subject = args[1]
+        out.setdefault(subject, [])
+        if op == "ObjectPropertyAssertion" and anon(args[2]):
+            out.setdefault(args[2], [])
+
+    def build(x, path):
+        if x in path or incoming.get(x, 0) > (1 if path else 0):
+            raise Unsupported("shared or cyclic anonymous conclusion individual")
+        terms = []
+        for op, args in facts:
+            if args[1] != x:
+                continue
+            if op == "ClassAssertion":
+                terms.append(concept(args[0]))
+            elif op == "DataPropertyAssertion":
+                terms.append(["ex", data_role(args[0]), datatypes.value(literal(args[2]))])
+            elif anon(args[2]):
+                terms.append(["ex", role(args[0]), build(args[2], path + (x,))])
+            else:
+                terms.append(["ex", role(args[0]), nom(args[2])])
+        return fold("and", terms)
+
+    for op, args in facts:
+        if op == "ObjectPropertyAssertion" and not anon(args[1]):
+            sub(nom(args[1]), ["ex", role(args[0]), build(args[2], (args[1],))])
+    for x in out:
+        if anon(x) and not incoming.get(x):
+            c = build(x, ())
+            if c != TOP:
+                sub(TOP, ["ex", OWL + "topObjectProperty", c])
+    return rest
+
+
+def merge(documents, imports):
+    """One parse tree from documents and their imports, each given as (prefixes, entries) or as a
+    function of an IRI that returns one. Blank nodes are scoped to their document."""
+    seen, out = set(), []
+
+    def visit(parsed, key):
+        _, entries = expand(parsed)
+        scope = "_:d" + str(len(seen)) + "_"
+
+        def local(x):
+            if isinstance(x, tuple):
+                return (x[0], [local(a) for a in x[1]])
+            return scope + x[2:] if x.startswith("_:") else x
+
+        for e in entries:
+            if isinstance(e, str):
+                continue
+            if e[0] == "Import":
+                target = e[1][0][1:-1]
+                if target not in seen:
+                    seen.add(target)
+                    visit(imports(target), target)
+            else:
+                out.append(local(e))
+
+    for i, d in enumerate(documents):
+        seen.add("document " + str(i))
+        visit(d, None)
+    return BUILTINS.copy(), out
 
 
 def normalize(premises, conclusions=None):
