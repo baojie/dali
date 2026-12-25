@@ -5,13 +5,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.32.1] - 2026-12-25
+
+### Fixed
+- v0.32.0 used the hash set of labels only for graphs of 8 or more nodes, so most of the
+  classification checks still scanned the labels per axiom. The compiled code now uses it for every
+  size: `@[csimp] relevantRef_eq_relevantSet` (the kernel keeps the plain definition for `decide`
+  proofs). The speedups reported for v0.32.0 were measured on this form. ore_ont_1493 13.2 s to 7.1 s
+  against v0.32.0.
+
 ## [0.32.0] - 2026-12-25
 
 ### Changed
 - `Graph.relevant` collects the labels of a graph of 8 or more nodes in a hash set once
   (`labelSet`, `mayHoldS`, `mayHoldS_eq`) instead of scanning every label for every axiom; smaller
-  graphs keep the plain definition (`relevantRef`, `relevant_eq`) because the kernel cannot reduce hash
-  sets in `decide` proofs. `fixDefs` shares the set. `check_sound` is unchanged; its axioms are still
+  graphs kept the plain definition (`relevantRef`, `relevant_eq`); see 0.32.1. `fixDefs` shares the set. `check_sound` is unchanged; its axioms are still
   `propext`, `Classical.choice`, `Quot.sound`.
 
 ### Results

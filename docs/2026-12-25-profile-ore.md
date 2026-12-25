@@ -132,11 +132,34 @@ it, and `perf --call-graph dwarf` could not unwind Lean frames. Building the lib
 (`labelSet`, `mayHoldS`; `mayHoldS_eq` proves it equal to `mayHold`) and `fixDefs` shares it.
 
 One constraint found on the way: `Ancestry.lean` and others run the reasoner in the kernel
-(`decide`), and the kernel cannot reduce hash sets. The check already uses its plain path for
-graphs of fewer than 8 nodes, so `relevant` keeps the old definition there (`relevantRef`) and uses the
-hash set above; `relevant_eq` proves both equal. `#print axioms` of `check_sound`, `mayHoldS_eq`,
-`referenceCheck_relevant` and `extensionB_eq`: `propext`, `Classical.choice`, `Quot.sound`.
+(`decide`), and the kernel cannot reduce hash sets.
 
+## Step 3b (v0.32.1): a correction, and `@[csimp]`
+
+v0.32.0 as committed used the hash set only for graphs of 8 or more nodes (`check` already takes its
+plain path below that, and the kernel needs the plain definition there). Classification checks mostly
+small models, so v0.32.0 gave only part of the gain: EL 1493 took 13.2 s, not the 7.1 s in the table
+above, which had been measured on a build that used the set for every size. This was a measurement
+error of mine (the baseline binary was built before the kernel fix), found when a later experiment
+looked slower than it was.
+
+The fix is `@[csimp]`: `relevantRef_eq_relevantSet` states that `relevantRef` equals the hash set version
+`relevantSet`, proved from `mayHoldS_eq`. The kernel keeps evaluating `relevantRef`, and the compiled code
+uses `relevantSet` for every graph size. `#print axioms` of `check_sound`, `relevantRef_eq_relevantSet` and
+`referenceCheck_relevant`: `propext`, `Classical.choice`, `Quot.sound`.
+
+Measured against the committed v0.32.0 (user CPU time):
+
+| Ontology | v0.32.0 | v0.32.1 |
+|---|---|---|
+| EL 1493 | 13.2 s | 7.1 s |
+| EL 9612 | 14.3 s | 9.7 s |
+| EL 8864 | 21.2 s | 17.9 s |
+| EL 4655 | 3.9 s | 3.0 s |
+| DL 9772 | 4.1 s | 3.0 s |
+| DL 15944 | 7.4 s | 6.1 s |
+
+Rule for the rest of this document: compare against a binary built from the committed parent.
 | Ontology | before | after |
 |---|---|---|
 | EL 1493 | 13.5 s | 7.1 s |
@@ -148,12 +171,3 @@ hash set above; `relevant_eq` proves both equal. `#print axioms` of `check_sound
 | DL 9772 | 4.8 s | 3.0 s |
 
 Answers identical on all 14 ontologies; `dalitest` prints the same counts as before.
-
-## Tried, not kept: a label set for the satisfiability phase
-
-`classifyCore` asks, for each name, whether some model found so far has a node where it holds
-(`models.findSome? (·.witness c)`, used only as `isSome`). The idea: keep a hash set of every label seen
-in the models and test membership. Same answers and the same `dalitest` counts, but slower: EL 1493
-7.1 s to 11.5 s (repeated twice), the others unchanged. Inserting every label of every node of every model
-costs more than the old search, which stops at the first node that has the name. Not committed.
-Lesson: an index pays only where the old code scanned without stopping (`refine`, `relevant`).

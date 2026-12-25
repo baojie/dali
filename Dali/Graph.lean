@@ -458,19 +458,23 @@ def relevantRef (K : KB) (g : Graph) : KB :=
   { K with gcis := K.gcis.filter fun p => mayHold g p.1,
            defs := K.defs.filter fun p => mayHold g (.atom p.1) || mayHold g p.2 }
 
-/-- `relevantRef`, with the labels of a large graph collected once, not once per axiom. Small graphs
-keep the plain definition: the kernel evaluates it in `decide` proofs, and it cannot reduce hash sets. -/
-def relevant (K : KB) (g : Graph) : KB :=
-  if g.n < 8 then relevantRef K g else
-    let S := labelSet g
-    { K with gcis := K.gcis.filter fun p => mayHoldS S p.1,
-             defs := K.defs.filter fun p => mayHoldS S (.atom p.1) || mayHoldS S p.2 }
+/-- `relevantRef` with the labels of the graph collected once in a hash set, not scanned for every axiom -/
+def relevantSet (K : KB) (g : Graph) : KB :=
+  let S := labelSet g
+  { K with gcis := K.gcis.filter fun p => mayHoldS S p.1,
+           defs := K.defs.filter fun p => mayHoldS S (.atom p.1) || mayHoldS S p.2 }
 
-theorem relevant_eq (K : KB) (g : Graph) : relevant K g = relevantRef K g := by
-  unfold relevant
-  split
-  · rfl
-  · simp only [relevantRef, mayHoldS_eq]
+theorem relevantSet_eq (K : KB) (g : Graph) : relevantSet K g = relevantRef K g := by
+  simp only [relevantSet, relevantRef, mayHoldS_eq]
+
+/-- The compiler uses the hash set version. The kernel keeps `relevantRef`, which it can evaluate in
+`decide` proofs (it cannot reduce hash sets); `relevantSet_eq` is the proof that they agree. -/
+@[csimp] theorem relevantRef_eq_relevantSet : @relevantRef = @relevantSet := by
+  funext K g; exact (relevantSet_eq K g).symm
+
+def relevant (K : KB) (g : Graph) : KB := relevantRef K g
+
+theorem relevant_eq (K : KB) (g : Graph) : relevant K g = relevantRef K g := rfl
 
 theorem referenceCheck_relevant (K : KB) (g : Graph) :
     referenceCheck (relevant K g) g = referenceCheck K g := by
