@@ -148,3 +148,12 @@ hash set above; `relevant_eq` proves both equal. `#print axioms` of `check_sound
 | DL 9772 | 4.8 s | 3.0 s |
 
 Answers identical on all 14 ontologies; `dalitest` prints the same counts as before.
+
+## Tried, not kept: a label set for the satisfiability phase
+
+`classifyCore` asks, for each name, whether some model found so far has a node where it holds
+(`models.findSome? (·.witness c)`, used only as `isSome`). The idea: keep a hash set of every label seen
+in the models and test membership. Same answers and the same `dalitest` counts, but slower: EL 1493
+7.1 s to 11.5 s (repeated twice), the others unchanged. Inserting every label of every node of every model
+costs more than the old search, which stops at the first node that has the name. Not committed.
+Lesson: an index pays only where the old code scanned without stopping (`refine`, `relevant`).
