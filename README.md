@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.34.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
+> Status: pre-release, v0.35.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
 > OWL 2 syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
@@ -235,6 +235,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.32 | SROIQ(D) + keys | optimization: the model checker collects the labels of a graph once to find the axioms no node can violate |
 | 0.33 | SROIQ(D) + keys | optimization: classification tests a set of labels, not every model, to know a name satisfiable |
 | 0.34 | SROIQ(D) + keys | optimization: the indexed checker evaluates ∃ and ∀ by walking each adjacency row once |
+| 0.35 | SROIQ(D) + keys | optimization: ∃r.C is met by a neighbor where C is true by its label (a disjunct is enough); the readers drop r ⊑ owl:topObjectProperty |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

@@ -5,6 +5,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.35.0] - 2026-12-25
+
+### Changed
+- Search (∃ rule): ∃r.C needs no new successor when an r-neighbor has a label where C is true by
+  the propositional rules alone (`trueIn`), for example a neighbor with A for ∃r.(A ⊔ B). Before, only
+  a neighbor with C itself in its label counted, and with inverse roles the tree kept growing: in a
+  39-axiom core of ore_ont_541 (role inclusions with inverses) the graph reached 1,933 nodes and
+  4,121 branches. The model check vouches for the result, as for every step of the search.
+- Readers (`scripts/owl.py`, `scripts/functional.py`): `drop_trivial_top` drops r ⊑
+  owl:topObjectProperty and chains into it, which hold in every interpretation, and the
+  inverse declaration of the top property when nothing else mentions it. The universal role then
+  no longer brings in its anchor nominal (⊤ ⊑ ∃U.{anchor}). The result is a conservative extension
+  of what is left, so every answer about the remaining names is the same.
+
+### Results
+- ore_ont_541: satisfiability of biotoplite#Action, a timeout before, takes 0.13 s; its 39-axiom core
+  6.6 s to 0.12 s (12 nodes). The whole classification still times out: other names have large
+  pairwise-blocked graphs (see `docs/2026-12-24-roadmap.md`, item 1.5, cause 3).
+- ore_ont_13762: about 180 s to 54 s against v0.29.0 with the reader change; the same hierarchy.
+- DL'98 bike3: 38.8 to 37.6 billion instructions against v0.34.0. The random tests print the same
+  counts; WebOnt, OWL 2 (RDF/XML), DL'98, DIG, KRSS, Liebig, modularity and misc as in v0.34.0;
+  ORE EL 150 and DL 116 (v0.29.0: 112) of 165 ontologies up to 10,000 axioms, no different answer.
+
 ## [0.34.0] - 2026-12-25
 
 ### Changed

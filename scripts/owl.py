@@ -90,6 +90,21 @@ def used_data(data, axioms):
     return {r for r in data if repr(r) in text}
 
 
+def drop_trivial_top(axioms):
+    """Drop r ⊑ owl:topObjectProperty and chains into it: every model satisfies them once the top
+    property is the universal relation. If nothing else mentions it, its definition (an anchor
+    nominal that every element reaches) is then not added at all, which keeps a KB without nominals
+    free of them. Any model of the rest becomes a model of the original by reading the top property
+    as the universal relation, so nothing else is entailed or lost."""
+    inv = {UNIVERSAL, "inverse " + UNIVERSAL}
+    out = [x for x in axioms if not (x[0] in ("incl", "chain") and x[-1] in inv)]
+    def mentions(x):
+        return UNIVERSAL in json.dumps(x)
+    if not any(mentions(x) for x in out if not (x[0] == "inv" and set(x[1:]) <= inv)):
+        out = [x for x in out if not (x[0] == "inv" and set(x[1:]) <= inv)]
+    return out
+
+
 def builtins(axioms):
     """Define owl:topObjectProperty and owl:bottomObjectProperty where they are used.
 
@@ -540,6 +555,7 @@ def problem(premises, conclusions=None, owl2=False, headers=None):
     # Fresh inverse roles are definitional extensions, including for query-only roles.
     for r in sorted(kb.inverses | query.inverses):
         axioms.append(["inv", r, "inverse " + r])
+    axioms = drop_trivial_top(axioms)
     axioms += builtins(axioms + goals)
     # Imports can repeat an axiom many times
     axioms = [["sub", simplify(x[1]), simplify(x[2])] if x[0] == "sub" else x for x in axioms]

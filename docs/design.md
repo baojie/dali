@@ -1495,3 +1495,26 @@ for the new form.
 ore_ont_2129: 27 s instead of 130 s; ore_ont_11316: 6.5 s instead of 15 s (v0.28.0). On the ORE
 tracks up to 10,000 axioms, the ontologies both versions classify take 1,059 s instead of 3,015 s
 (EL) and 2,270 s instead of 3,157 s (DL); 150 and 112 are classified (147 and 110).
+
+## A disjunct is enough for ∃ (v0.35.0)
+
+The ∃ rule creates an r-successor for ∃r.C unless an r-neighbor already has C. "Has C" meant C in
+the label, literally. For ∃r.(A ⊔ B) next to a neighbor labeled A this is too strict: with inverse
+roles the existential often points back to the parent, which has A but not the disjunction, so the
+rule built a new node, that node asked for its own parent-like successor, and the tree grew until
+blocking caught up. In a 39-axiom core of ore_ont_541 (biotoplite: role inclusions, inverses, a
+functional role) the graph reached 1,933 nodes.
+
+The rule now accepts a neighbor where C is true by the propositional rules alone (`trueIn`: an atom
+in the label, one true disjunct, both true conjuncts, a weaker number restriction), and any
+neighbor for ∃r.⊤. This is search code: a "satisfiable" answer is still a model that
+`Graph.check` accepts, and the model of a complete clash-free graph makes C true at that neighbor.
+The core needs 12 nodes (0.12 s instead of 6.6 s); the satisfiability of biotoplite#Action, a timeout
+before, takes 0.13 s.
+
+**Readers.** OWL ontologies often declare r ⊑ owl:topObjectProperty. The universal role relates
+every pair of individuals, so the axiom holds in every interpretation, but the readers translated
+it, and the top property brought its anchor nominal (⊤ ⊑ ∃U.{anchor}) and transitivity into every
+test. `drop_trivial_top` drops such inclusions and chains, and the inverse declaration of the top
+property when nothing else mentions it. Adding a tautology back gives the same models, so the
+answers about the remaining names are the same (ore_ont_13762: 180 s to 54 s, the same hierarchy).

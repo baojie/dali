@@ -3,7 +3,7 @@ from itertools import combinations
 import re
 
 import datatypes
-from owl import EMPTY_DATA, TOP, BOT, builtins, expand_keys, fold, used_data
+from owl import EMPTY_DATA, TOP, BOT, builtins, drop_trivial_top, expand_keys, fold, used_data
 from rdfxml import OWL, RDF, RDFS, XSD, Unsupported
 
 TOKEN = re.compile(r'\s+|#[^\n]*|<[^<>\s]*>|"(?:[^"\\]|\\.)*"(?:@[\w-]+|\^\^(?:<[^<>\s]*>|[^()<>"=\s]+))?|[()=]|[^()<>"=\s]+')
@@ -403,6 +403,7 @@ def normalize(premises, conclusions=None):
     if objects & data:
         raise Unsupported("property with both object and data values")
     kb.extend(["inv", r, "inverse " + r] for r in sorted(inverses))
+    kb = drop_trivial_top(kb)
     kb.extend(builtins(kb + (goals or [])))
     kb, query = datatypes.separate(kb, goals or [], used_data(data, kb + (goals or [])))
     return {"premises": kb, "conclusions": None if goals is None else query}

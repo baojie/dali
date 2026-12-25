@@ -2175,7 +2175,8 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   let exs := nodes.findSome? fun i =>
     if !isLive i then none else
     v.lab[i]!.findSome? fun
-      | .ex r c => if (nbrs i r).any (v.lab[·]!.contains c) then none else some (Act.new i r c)
+      -- A neighbor where c is true by its label alone will do, e.g. one with A for ∃r.(A ⊔ B) (v0.35)
+      | .ex r c => if (nbrs i r).any (fun y => c == .top || trueIn v.lab[y]! c) then none else some (Act.new i r c)
       | .atLeast n r c =>
         -- n(n-1)/2 inequalities: beyond `geMax` the answer is left open (a model check fails).
         -- Successors that ∀r.D makes data values are cheap to build; up to 4,097 (v0.27)
