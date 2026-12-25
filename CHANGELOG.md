@@ -5,6 +5,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.30.0] - 2026-12-25
+
+First profile-driven optimization (`docs/2026-12-25-profile-ore.md`: where the time goes on ORE 2015).
+
+### Changed
+- `daliowl` renames the vocabulary of a classification problem to short names `n0`, `n1`, … with one
+  shared object per name, so equal names compare by pointer; the answer is printed with the original
+  names. Identical answers on all profiled ontologies.
+- `extensionB`, nominal case: `nomOf` (a linear association-list lookup) is evaluated once per
+  concept, not once per node. `extensionB_eq` is unchanged.
+
+### Added
+- `docs/2026-12-25-profile-ore.md`: a perf profile of 14 ORE 2015 classification tasks and the
+  first round of fixes.
+
+### Results
+- Same answers on 14 profiled ontologies; the random tests print the same counts. User CPU time:
+  ore_ont_8744 (DL) 57 s to 3.3 s, ore_ont_6817 (DL) 125 s to 29 s, ore_ont_3313 (EL) 31 s to 12 s;
+  most others a few percent to 25% faster.
+
 ## [0.29.0] - 2026-12-25
 
 Fewer tests in classification and cheaper model checks, both certified as before.

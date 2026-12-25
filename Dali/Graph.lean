@@ -273,7 +273,7 @@ def extensionB (g : Graph) (adj : Nat → Role → Nat → Bool) (nb : Nat → L
   | .top => table g.n fun _ => true
   | .bot => table g.n fun _ => false
   | .atom a => table g.n fun i => (g.lab i).contains a
-  | .nom a => table g.n fun i => i == g.nomOf a
+  | .nom a => let k := g.nomOf a; table g.n fun i => i == k  -- the lookup once, not once per node
   | .self r => table g.n fun i => adj i r i
   | .data a => table g.n fun i => g.inRange a i
   | .neg c =>

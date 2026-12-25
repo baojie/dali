@@ -2,6 +2,7 @@ import Dali.Entail
 import Dali.Define
 import Dali.Classify
 import Lean.Data.Json
+import Std.Data.HashMap
 
 /-! The untrusted front end passes two arrays of normalized axioms as JSON.
 The executable never sees the expected answer. -/
@@ -76,6 +77,49 @@ private def premises (j : Json) : Except String KB := do
     | _ => throw "invalid premise"
   return k
 
+/-! Short names as shared objects. The reader builds a fresh `String` for every occurrence of a name,
+and class IRIs are long and often of the same length, so most name comparisons of the checker and of
+classification (`List.elem`, `Concept` equality, the node tables) end in a byte comparison. Here every
+distinct name becomes a short name `n0`, `n1`, … and every occurrence of it is the same object, so equal
+names are equal by pointer and different ones differ in a few bytes. The original names come back
+when the answer is printed. This renames the vocabulary of the problem one to one. -/
+private structure Names where
+  short : Std.HashMap String String := {}
+  orig : Array String := #[]
+
+private abbrev Intern := StateM Names
+
+private def sh (s : String) : Intern String := do
+  let st ← get
+  match st.short[s]? with
+  | some t => return t
+  | none =>
+    let t := "n" ++ toString st.orig.size
+    set { short := st.short.insert s t, orig := st.orig.push s : Names }
+    return t
+
+private def internC : Concept → Intern Concept
+  | .atom a => return .atom (← sh a)
+  | .nom a => return .nom (← sh a)
+  | .self r => return .self (← sh r)
+  | .neg c => return .neg (← internC c)
+  | .and c d => return .and (← internC c) (← internC d)
+  | .or c d => return .or (← internC c) (← internC d)
+  | .ex r c => return .ex (← sh r) (← internC c)
+  | .all r c => return .all (← sh r) (← internC c)
+  | .atLeast n r c => return .atLeast n (← sh r) (← internC c)
+  | .atMost n r c => return .atMost n (← sh r) (← internC c)
+  | c => return c
+
+private def internKB (k : KB) : Intern KB := do
+  let pair := fun (p : String × String) => return (← sh p.1, ← sh p.2)
+  let b := k.rbox
+  return { defs := ← k.defs.mapM fun (a, c) => return (← sh a, ← internC c)
+           gcis := ← k.gcis.mapM fun (c, d) => return (← internC c, ← internC d)
+           rbox := { incl := ← b.incl.mapM pair, trans := ← b.trans.mapM sh, inv := ← b.inv.mapM pair,
+                     chains := ← b.chains.mapM fun (rs, t) => return (← rs.mapM sh, ← sh t),
+                     disj := ← b.disj.mapM pair } }
+
 private def goals (j : Json) : Except String (List Entail.Goal) := do
   let mut gs := []
   for ax in ← j.getArr? do
@@ -100,20 +144,22 @@ private def withinBudget : Concept → Bool
 
 /-- Classification of the named classes (v0.28): each line is proved by `isSubI`/`isSatI` inside
 `classify`, which keeps only verdicts with proofs or checked models. -/
-private def classifyNames (k : KB) (names : List String) : String := Id.run do
+private def classifyNames (k : KB) (names : List String) (orig : Array String) : String := Id.run do
   let h := classify k.define names
   let st := h.stats
   let h := dbgTrace s!"stats: {st.satTests} sat tests, {st.satHits} cache hits, {st.subTests} subsumption tests, {st.told} told, {st.merged} merges, {st.models} models, {st.unknown} unknown" fun _ => h
   if h.unsat[0]! then return "inconsistent\n"
   let special := fun (a : String) => a == "TOP" || a == "BOTTOM"
+  -- `n` + index is a short name; the print names are the originals
+  let name := fun (a : String) => if special a then a else orig[(a.drop 1).toNat!]!
   let mut out := ""
   for i in [0:h.names.size] do
     if special h.names[i]! then continue
-    if h.unsat[i]! then out := out ++ "unsat\t" ++ h.names[i]! ++ "\n"; continue
+    if h.unsat[i]! then out := out ++ "unsat\t" ++ name h.names[i]! ++ "\n"; continue
     for j in [0:h.names.size] do
       if i != j && !special h.names[j]! && h.sub[i]![j]! then
-        out := out ++ "sub\t" ++ h.names[i]! ++ "\t" ++ h.names[j]! ++ "\n"
-  for u in h.unk do out := out ++ "unknown\t" ++ u ++ "\n"
+        out := out ++ "sub\t" ++ name h.names[i]! ++ "\t" ++ name h.names[j]! ++ "\n"
+  for u in h.unk do out := out ++ "unknown\t" ++ name u ++ "\n"
   return out
 
 private def solve (src : String) : Except String String := do
@@ -121,7 +167,8 @@ private def solve (src : String) : Except String String := do
   let k ← premises (← j.getObjVal? "premises")
   if let .ok (.arr ns) := j.getObjVal? "classify" then
     let names ← ns.toList.mapM fun n => n.getStr?
-    return classifyNames k names
+    let ((k, names), st) := (do return (← internKB k, ← names.mapM sh) : Intern _).run {}
+    return classifyNames k names st.orig
   let q ← j.getObjVal? "conclusions"
   let gs ← if q == .null then pure [] else goals q
   let boundedGoals := gs.all fun
