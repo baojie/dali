@@ -171,3 +171,24 @@ Rule for the rest of this document: compare against a binary built from the comm
 | DL 9772 | 4.8 s | 3.0 s |
 
 Answers identical on all 14 ontologies; `dalitest` prints the same counts as before.
+
+## Step 4 (v0.33.0): the satisfiability phase asks a set, not every model
+
+`classifyCore` asks, for each name, whether a model found so far has a node where it holds
+(`models.findSome? (·.witness c)`, used only as `isSome`): names x models x nodes x labels. It now keeps the set of
+atoms that label some node of the models (and whether any node exists) and tests membership. A name found
+there has its witness node in `models`, so the certificate is the same as before.
+
+This step was first judged a slowdown and dropped. That was the wrong baseline of step 3b: against the
+committed parent (v0.32.1) it is a gain, on each of two runs.
+
+| Ontology | v0.32.1 | v0.33.0 |
+|---|---|---|
+| EL 1493 | 7.0 s | 5.5 s |
+| EL 9612 | 9.9 s | 7.6 s |
+| EL 15793 | 9.3 s | 7.9 s |
+| EL 4655 | 3.0 s | 2.0 s |
+| DL 15944 | 6.2 s | 4.7 s |
+| DL 9772 | 3.0 s | 2.0 s |
+
+Answers identical on all 14 ontologies; `dalitest` prints the same counts.

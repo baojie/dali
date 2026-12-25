@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.33.0] - 2026-12-25
+
+### Changed
+- `classifyCore`, satisfiability phase: a name is known satisfiable from the models found so far when
+  it labels a node of one of them; the atoms that label some node are kept in a hash set instead of
+  searching every node of every model for each name. Same answers and certificates.
+
+### Results
+- ORE 2015 profile tasks, user CPU time against v0.32.1: ore_ont_1493 7.0 s to 5.5 s, ore_ont_9612
+  9.9 s to 7.6 s, ore_ont_15944 6.2 s to 4.7 s. See `docs/2026-12-25-profile-ore.md`, step 4.
+
 ## [0.32.1] - 2026-12-25
 
 ### Fixed

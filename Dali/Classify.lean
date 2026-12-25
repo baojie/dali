@@ -2,6 +2,7 @@ import Dali.SHI
 import Dali.Told
 import Dali.Split
 import Std.Data.HashMap
+import Std.Data.HashSet
 
 /-!
 # Classification (v0.7)
@@ -151,9 +152,15 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let mut models : Array (CModel K) := seed
   let idx := nameIndex names
   -- 1. satisfiability of every name, collecting checked models
+  let mut seen : Std.HashSet String := {}
+  let mut anyNode := false
+  for m in models do
+    anyNode := anyNode || 0 < m.g.n
+    for l in m.g.labels do for x in l do seen := seen.insert x
   for a in [0:n] do
     let c := nameConcept names[a]!
-    if (models.findSome? fun m => m.witness c).isSome then
+    let known := if names[a]! == "TOP" then anyNode else names[a]! != "BOTTOM" && seen.contains names[a]!
+    if known then
       st := { st with satHits := st.satHits + 1 }
       cand := cand.set! a (some (Array.replicate n true))
       continue
@@ -165,6 +172,8 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
       | some m =>
         cand := cand.set! a (some (Array.replicate n true))
         models := models.push m
+        anyNode := anyNode || 0 < m.g.n
+        for l in m.g.labels do for x in l do seen := seen.insert x
       | none => unk := names[a]! :: unk
     | .unknown _ => unk := names[a]! :: unk
   for m in models do cand := refine names idx m cand
