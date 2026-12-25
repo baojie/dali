@@ -5,6 +5,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.29.0] - 2026-12-25
+
+Fewer tests in classification and cheaper model checks, both certified as before.
+
+### Changed
+- `classifyCore` takes the rows high in the hierarchy first, and in a row the most specific
+  candidates first; a proved a ⊑ b adds b's known superclasses to a without tests. ore_ont_11316:
+  75 subsumption tests instead of 8,576.
+- `Graph.check` skips inclusions whose left side holds at no node and definitions whose sides hold
+  at no node (`mayHold`, `holds_of_mayHold`, `referenceCheck_relevant`; `check_sound` unchanged).
+- The indexed checker evaluates ∃ and ∀ over the neighbors in the adjacency table (`nbrs`,
+  `mem_nbrs`; `extensionB_eq` proved for the new form). `fixDefs` skips definitions that hold nowhere.
+- `daliowl` prints classification statistics on standard error.
+- `scripts/ore.py`: timed reference runs (`--rerun`), `--tag` for log names.
+
+### Added
+- `docs/2026-12-25-benchmark-survey.md`: OWL reasoner competitions, benchmarks and evaluation
+  reports from ORE 2012 to 2026, and which of their numbers are comparable.
+
+### Results
+- ORE 2015 up to 10,000 axioms: EL 150 of 165 as ELK (147), DL 112 of 165 as HermiT (110); no
+  different answer. Ontologies classified by both versions: 1,059 s instead of 3,015 s (EL), 2,270 s
+  instead of 3,157 s (DL). ore_ont_2129: 27 s instead of 130 s.
+- All other suites and the random-test counts unchanged.
+
 ## [0.28.0] - 2026-12-25
 
 Real ontologies: the ORE 2015 classification tracks, and the ABox set aside with a proof.

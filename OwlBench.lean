@@ -102,6 +102,8 @@ private def withinBudget : Concept → Bool
 `classify`, which keeps only verdicts with proofs or checked models. -/
 private def classifyNames (k : KB) (names : List String) : String := Id.run do
   let h := classify k.define names
+  let st := h.stats
+  let h := dbgTrace s!"stats: {st.satTests} sat tests, {st.satHits} cache hits, {st.subTests} subsumption tests, {st.told} told, {st.merged} merges, {st.models} models, {st.unknown} unknown" fun _ => h
   if h.unsat[0]! then return "inconsistent\n"
   let special := fun (a : String) => a == "TOP" || a == "BOTTOM"
   let mut out := ""

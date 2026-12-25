@@ -1465,3 +1465,33 @@ failed. A proof costs nothing at run time.
 **Not done.** TBoxes with nominals or data ranges classify with the ABox as before. ore_ont_13762
 (11 classes, 382 assertions, hasValue on classes) needs 12 s per test. Starting each test from the
 checked model of K is the next candidate for these (roadmap 1.5, item 2b).
+
+## Fewer tests and cheaper checks (v0.29.0)
+
+Profiles of the slow ORE ontologies without assertions (ore_ont_2129: 5,879 classes, 6,266
+axioms, all of the form A ≡ B ⊓ ∃r.C) showed two costs: one subsumption test per pair that the
+models did not refute, and the model check of every satisfiability test against the whole
+ontology.
+
+**Traversal.** `classifyCore` takes the rows of the hierarchy in order of their number of
+candidate superclasses (few first: high in the hierarchy), and in a row the candidates with the
+most candidates first (the most specific). Proving a ⊑ b adds every known superclass of b to a:
+K ⊨ a ⊑ b and K ⊨ b ⊑ c give K ⊨ a ⊑ c, so they need no test. ore_ont_11316 needs 75 subsumption
+tests instead of 8,576. This is the part of enhanced traversal that keeps every answer certified;
+the refutations still come from models.
+
+**Relevant axioms.** `Graph.check` skips an inclusion whose left side holds at no node, and a
+definition whose two sides hold at no node: `mayHold` is false only for a name that no node has,
+and for conjunctions, disjunctions and existentials that need one (`holds_of_mayHold`). The
+checker is the same function as before on what it returns (`referenceCheck_relevant`), so
+`check_sound` is unchanged. A three-node model of a 6,000-axiom ontology meets a few dozen of them.
+`fixDefs`, on the search side, skips such definitions too.
+
+**Neighbors.** The indexed checker computed ∃r.C and ∀r.C at a node by looking at every node of
+the graph. It now looks only at the node's neighbors in the adjacency table (`nbrs`, `mem_nbrs`),
+which contain every related node: quadratic becomes linear in the edges. `extensionB_eq` is proved
+for the new form.
+
+ore_ont_2129: 27 s instead of 130 s; ore_ont_11316: 6.5 s instead of 15 s (v0.28.0). On the ORE
+tracks up to 10,000 axioms, the ontologies both versions classify take 1,059 s instead of 3,015 s
+(EL) and 2,270 s instead of 3,157 s (DL); 150 and 112 are classified (147 and 110).

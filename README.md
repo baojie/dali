@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.28.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
+> Status: pre-release, v0.29.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
 > OWL 2 syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
@@ -73,17 +73,19 @@ lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s test
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Real ontologies: ORE 2015 classification (v0.28.0, ontologies up to 10,000 axioms, 300 s each, 8 in parallel)
+Real ontologies: ORE 2015 classification (v0.29.0, ontologies up to 10,000 axioms, 300 s each, 8 in parallel)
 
 | Track | Reference | Same hierarchy | Different | Timeout | Unsupported | Partial |
 |---|---|---:|---:|---:|---:|---:|
-| EL (165) | ELK | 147 | 0 | 18 | 0 | 0 |
-| DL (165) | HermiT | 110 | 0 | 50 | 4 | 1 |
+| EL (165) | ELK | 150 | 0 | 15 | 0 | 0 |
+| DL (165) | HermiT | 112 | 0 | 48 | 4 | 1 |
 
 "Same hierarchy" means the same subsumptions (all pairs, not only direct ones) and unsatisfiable
 classes as the reference, with every subsumption proved and every non-subsumption refuted by a
-checked or proved model. v0.27.0 had 144 and 101; setting the ABox aside, with a proof that it may
-be (`Dali/Split.lean`), gave the rest. The median time of a classified ontology is 1.4 s; the
+checked or proved model. v0.27.0 had 144 and 101. v0.28.0 set the ABox aside, with a proof that it
+may be (`Dali/Split.lean`): 147 and 110. v0.29.0 needs fewer tests and checks only the axioms a
+model can violate: 150 and 112, and the ontologies both versions classify take 1,059 s instead of
+3,015 s (EL) and 2,270 s instead of 3,157 s (DL). The median time of a classified ontology is 1.4 s; the
 timeouts are TBoxes with nominals, hard single tests in SRIF and SHOIN(D) ontologies, and large
 TBoxes with many tests. Unsupported: rdfs:Literal as a datatype (2), owl:topDataProperty, SWRL.
 The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md` (v0.28.0).
@@ -227,6 +229,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.26 | SROIQ(D) + keys | the rest of the OWL 2 datatype map: string types, patterns, lengths, language ranges, binary data, URIs, datatype definitions; counting data values with proofs |
 | 0.27 | SROIQ(D) + keys | checked models for KBs with large numbers, data successors up to 4,097; WebOnt 909 shown to be a test error |
 | 0.28 | SROIQ(D) + keys | ORE 2015 classification benchmark; optimization: the ABox set aside in classification, with a proof |
+| 0.29 | SROIQ(D) + keys | optimization: classification traversal with inherited superclasses; the model checker skips axioms no node can violate and visits neighbors only |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

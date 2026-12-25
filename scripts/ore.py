@@ -75,7 +75,7 @@ def parse(text):
 
 def reference(args, name):
     out = Path(args.out) / args.reasoner / (name + ".tsv")
-    if out.exists():
+    if out.exists() and not args.rerun:
         return name, "cached"
     out.parent.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
@@ -85,11 +85,12 @@ def reference(args, name):
                               "Reference", args.reasoner, str(ROOT / "files" / name)],
                              capture_output=True, text=True, timeout=args.timeout)
     except subprocess.TimeoutExpired:
-        return name, "timeout"
+        return name, f"timeout\tms={round(1000 * (time.monotonic() - start))}"
+    ms = round(1000 * (time.monotonic() - start))
     if res.returncode:
-        return name, "error " + (res.stderr.strip().splitlines() or ["?"])[-1][:100]
+        return name, f"error\tms={ms}\t" + (res.stderr.strip().splitlines() or ["?"])[-1][:100]
     out.write_text(res.stdout)
-    return name, f"done {round(time.monotonic() - start)}s"
+    return name, f"done\tms={ms}"
 
 
 def run(args, name):
@@ -150,6 +151,8 @@ def main():
     ap.add_argument("--heap", default="8g")
     ap.add_argument("--limit", type=int, default=0, help="only the first N ontologies")
     ap.add_argument("--max-axioms", type=int, default=0, help="skip larger ontologies (by the ORE metadata)")
+    ap.add_argument("--rerun", action="store_true", help="reference: run again even if a result exists (to time it)")
+    ap.add_argument("--tag", default="", help="suffix for the log file names")
     args = ap.parse_args()
     names = [l.strip() for l in (ROOT / args.track / "fileorder.txt").read_text().splitlines() if l.strip()]
     if args.max_axioms:
@@ -161,11 +164,16 @@ def main():
         names = names[:args.limit]
     with ThreadPoolExecutor(args.jobs) as pool:
         if args.mode == "reference":
-            for name, what in pool.map(lambda n: reference(args, n), names):
-                print(name, what, flush=True)
+            # Wall time of one JVM per ontology: start-up, parsing and classification
+            log = Path(args.out) / f"{args.reasoner}-{args.track.replace('/', '-')}{args.tag}.tsv"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with log.open("w") as f:
+                for name, what in pool.map(lambda n: reference(args, n), names):
+                    print(f"{name}\t{what}", file=f, flush=True)
+                    print(name, what, flush=True)
             return
         counts = Counter()
-        log = Path(args.out) / f"dali-{args.track.replace('/', '-')}.tsv"
+        log = Path(args.out) / f"dali-{args.track.replace('/', '-')}{args.tag}.tsv"
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("w") as f:
             for status, line in pool.map(lambda n: run(args, n), names):

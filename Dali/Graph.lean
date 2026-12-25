@@ -269,7 +269,7 @@ theorem adjacency_eq (R : RBox) (g : Graph) :
     simp [Bool.and_assoc, Bool.and_left_comm]
 
 /-- Compute the extension of each subconcept once for a whole graph. -/
-def extensionB (g : Graph) (adj : Nat → Role → Nat → Bool) : Concept → Table Bool
+def extensionB (g : Graph) (adj : Nat → Role → Nat → Bool) (nb : Nat → List Nat) : Concept → Table Bool
   | .top => table g.n fun _ => true
   | .bot => table g.n fun _ => false
   | .atom a => table g.n fun i => (g.lab i).contains a
@@ -277,37 +277,93 @@ def extensionB (g : Graph) (adj : Nat → Role → Nat → Bool) : Concept → T
   | .self r => table g.n fun i => adj i r i
   | .data a => table g.n fun i => g.inRange a i
   | .neg c =>
-    let v := extensionB g adj c
+    let v := extensionB g adj nb c
     table g.n fun i => !v.get i
   | .and c d =>
-    let v := extensionB g adj c
-    let w := extensionB g adj d
+    let v := extensionB g adj nb c
+    let w := extensionB g adj nb d
     table g.n fun i => v.get i && w.get i
   | .or c d =>
-    let v := extensionB g adj c
-    let w := extensionB g adj d
+    let v := extensionB g adj nb c
+    let w := extensionB g adj nb d
     table g.n fun i => v.get i || w.get i
   | .ex r c =>
-    let v := extensionB g adj c
-    table g.n fun i => g.nodes.any fun j => adj i r j && v.get j
+    let v := extensionB g adj nb c
+    table g.n fun i => (nb i).any fun j => decide (j < g.n) && (adj i r j && v.get j)
   | .all r c =>
-    let v := extensionB g adj c
-    table g.n fun i => g.nodes.all fun j => !adj i r j || v.get j
+    let v := extensionB g adj nb c
+    table g.n fun i => (nb i).all fun j => !(decide (j < g.n) && adj i r j) || v.get j
   | .atLeast n r c =>
-    let v := extensionB g adj c
+    let v := extensionB g adj nb c
     table g.n fun i => n ≤ ((List.finRange g.n).filter fun j => adj i r j.val && v.get j.val).length
   | .atMost n r c =>
-    let v := extensionB g adj c
+    let v := extensionB g adj nb c
     table g.n fun i => ((List.finRange g.n).filter fun j => adj i r j.val && v.get j.val).length ≤ n
 
+/-- The neighbors of node i in the adjacency table: every node related to i is among them -/
+def nbrs (rows : Table Row) (i : Nat) : List Nat :=
+  (rows.get i).forward.map (·.1) ++ (rows.get i).backward.map (·.1)
+
+theorem mem_nbrs {rows : Table Row} {i : Nat} {s : Role} {j : Nat} (h : related rows i s j = true) :
+    j ∈ nbrs rows i := by
+  simp only [related, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+  simp only [nbrs, List.mem_append, List.mem_map]
+  rcases h with ⟨e, he, rfl, _⟩ | ⟨e, he, rfl, _⟩
+  · exact .inl ⟨e, he, rfl⟩
+  · exact .inr ⟨e, he, rfl⟩
+
+theorem any_of_sub {l : List Nat} {n : Nat} {p : Nat → Bool}
+    (h : ∀ j, j < n → p j = true → j ∈ l) :
+    (l.any fun j => decide (j < n) && p j) = (List.range n).any p := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.mem_range]
+  constructor
+  · rintro ⟨j, _, hlt, hp⟩; exact ⟨j, hlt, hp⟩
+  · rintro ⟨j, hlt, hp⟩; exact ⟨j, h j hlt hp, hlt, hp⟩
+
+theorem all_of_sub {l : List Nat} {n : Nat} {p q : Nat → Bool}
+    (h : ∀ j, j < n → p j = true → j ∈ l) :
+    (l.all fun j => !(decide (j < n) && p j) || q j) = (List.range n).all fun j => !p j || q j := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff,
+    decide_eq_false_iff_not, List.mem_range]
+  constructor
+  · intro hl j hlt
+    by_cases hp : p j = true
+    · rcases hl j (h j hlt hp) with (h1 | h1) | h1
+      · exact absurd hlt h1
+      · exact .inl h1
+      · exact .inr h1
+    · exact .inl (by simpa using hp)
+  · intro hr j _
+    by_cases hlt : j < n
+    · rcases hr j hlt with h1 | h1
+      · exact .inl (.inr h1)
+      · exact .inr h1
+    · exact .inl (.inl hlt)
+
 theorem extensionB_eq (R : RBox) (g : Graph) (c : Concept) :
-    (extensionB g (related (adjacency R g)) c).get = g.holds R c := by
-  induction c <;> funext i <;> simp_all only [extensionB, table_eq, nodes, holds]
-  all_goals simp [adjacency_eq]
+    (extensionB g (related (adjacency R g)) (nbrs (adjacency R g)) c).get = g.holds R c := by
+  have hn : ∀ i s j, related (adjacency R g) i s j = true → j ∈ nbrs (adjacency R g) i :=
+    fun _ _ _ h => mem_nbrs h
+  induction c with
+  | ex r c ih =>
+    funext i
+    simp only [extensionB, table_eq, holds, ih]
+    rw [any_of_sub fun j _ hp => hn i r j (Bool.and_eq_true _ _ ▸ hp).1, adjacency_eq]
+  | all r c ih =>
+    funext i
+    simp only [extensionB, table_eq, holds, ih]
+    rw [all_of_sub (q := g.holds R c) fun j _ hp => hn i r j hp, adjacency_eq]
+  | _ =>
+    funext i
+    simp_all only [extensionB, table_eq, nodes, holds]
+    all_goals simp [adjacency_eq]
 
 def indexedCheck (K : KB) (g : Graph) : Bool :=
-  let adj := related (adjacency K.rbox g)
-  let ext := extensionB g adj
+  let rows := adjacency K.rbox g
+  let adj := related rows
+  let ext := extensionB g adj (nbrs rows)
   (K.defs.all fun p =>
     let v := ext (.atom p.1)
     let w := ext p.2
@@ -333,12 +389,87 @@ theorem indexedCheck_eq (K : KB) (g : Graph) : indexedCheck K g = referenceCheck
   simp only [indexedCheck, referenceCheck, checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, extensionB_eq]
   rw [swapAll K.defs g.nodes, swapAll K.gcis g.nodes, adjacency_eq]
 
-/-- Direct evaluation avoids materializing tables for small certificates. -/
+/-- false only if c holds at no node: a name that no node has, and what needs one (v0.29) -/
+def mayHold (g : Graph) : Concept → Bool
+  | .bot => false
+  | .atom a => g.labels.toList.any (·.contains a)
+  | .and c d => mayHold g c && mayHold g d
+  | .or c d => mayHold g c || mayHold g d
+  | .ex _ c => mayHold g c
+  | _ => true
+
+theorem holds_of_mayHold (R : RBox) (g : Graph) :
+    ∀ (c : Concept) (i : Nat), mayHold g c = false → holds R g c i = false
+  | .bot, _, _ => rfl
+  | .atom a, i, h => by
+    simp only [mayHold, List.any_eq_false] at h
+    simp only [holds, lab, Array.getD_eq_getD_getElem?]
+    cases hi : g.labels[i]? with
+    | none => rfl
+    | some l =>
+      obtain ⟨hlt, rfl⟩ := Array.getElem?_eq_some_iff.1 hi
+      simpa using h _ (Array.getElem_mem_toList hlt)
+  | .and c d, i, h => by
+    simp only [mayHold, Bool.and_eq_false_iff] at h
+    simp only [holds, Bool.and_eq_false_iff]
+    exact h.imp (holds_of_mayHold R g c i) (holds_of_mayHold R g d i)
+  | .or c d, i, h => by
+    simp only [mayHold, Bool.or_eq_false_iff] at h
+    simp [holds, holds_of_mayHold R g c i h.1, holds_of_mayHold R g d i h.2]
+  | .ex r c, i, h => by
+    simp only [mayHold] at h
+    simp [holds, holds_of_mayHold R g c _ h]
+  | .top, _, h => by simp [mayHold] at h
+  | .neg _, _, h => by simp [mayHold] at h
+  | .all .., _, h => by simp [mayHold] at h
+  | .atLeast .., _, h => by simp [mayHold] at h
+  | .atMost .., _, h => by simp [mayHold] at h
+  | .nom _, _, h => by simp [mayHold] at h
+  | .self _, _, h => by simp [mayHold] at h
+  | .data _, _, h => by simp [mayHold] at h
+
+/-- The inclusions whose left side may hold somewhere, and the definitions whose sides may; the
+others hold trivially -/
+def relevant (K : KB) (g : Graph) : KB :=
+  { K with gcis := K.gcis.filter fun p => mayHold g p.1,
+           defs := K.defs.filter fun p => mayHold g (.atom p.1) || mayHold g p.2 }
+
+theorem referenceCheck_relevant (K : KB) (g : Graph) :
+    referenceCheck (relevant K g) g = referenceCheck K g := by
+  have : checkGCIs K.rbox g (K.gcis.filter fun p => mayHold g p.1) = checkGCIs K.rbox g K.gcis := by
+    unfold checkGCIs
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.all_eq_true, List.mem_filter]
+    constructor
+    · intro h i hi p hp
+      cases hm : mayHold g p.1
+      · simp [holds_of_mayHold K.rbox g p.1 i hm]
+      · exact h i hi p ⟨hp, hm⟩
+    · intro h i hi p hp
+      exact h i hi p hp.1
+  have hd : checkDefs K.rbox g (K.defs.filter fun p => mayHold g (.atom p.1) || mayHold g p.2) =
+      checkDefs K.rbox g K.defs := by
+    unfold checkDefs
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.all_eq_true, List.mem_filter]
+    constructor
+    · intro h i hi p hp
+      cases hm : (mayHold g (.atom p.1) || mayHold g p.2)
+      · simp only [Bool.or_eq_false_iff] at hm
+        simp [holds_of_mayHold K.rbox g _ i hm.1, holds_of_mayHold K.rbox g _ i hm.2]
+      · exact h i hi p ⟨hp, hm⟩
+    · intro h i hi p hp
+      exact h i hi p hp.1
+  simp only [referenceCheck, relevant, this, hd]
+
+/-- Direct evaluation avoids materializing tables for small certificates. Inclusions whose left
+side holds nowhere are skipped (v0.29): in a small model of a large ontology, most of them -/
 def check (K : KB) (g : Graph) : Bool :=
-  if g.n < 8 then referenceCheck K g else indexedCheck K g
+  let K' := relevant K g
+  if g.n < 8 then referenceCheck K' g else indexedCheck K' g
 
 theorem check_eq (K : KB) (g : Graph) : check K g = referenceCheck K g := by
-  simp [check, indexedCheck_eq]
+  simp only [check, indexedCheck_eq, referenceCheck_relevant, ite_self]
 
 theorem nomOf_lt {g : Graph} (h : checkNoms g = true) (a : String) : g.nomOf a < g.n := by
   simp only [checkNoms, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h

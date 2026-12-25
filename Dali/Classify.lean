@@ -147,14 +147,22 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
     | .unknown _ => unk := names[a]! :: unk
   for m in models do cand := refine names m cand
   -- 2. subsumption tests for the remaining candidates
+  -- Enhanced traversal (v0.29): rows with few candidates (high in the hierarchy) first, and in a
+  -- row the most specific candidates first. Proving a ⊑ b adds b's known superclasses to a's: K ⊨
+  -- a ⊑ b and K ⊨ b ⊑ c give K ⊨ a ⊑ c, so they need no test of their own.
+  let count : Array Nat := cand.map fun
+    | some s => s.foldl (fun k (x : Bool) => if x then k + 1 else k) 0
+    | none => 0
+  let order := (Array.range n).qsort fun i j =>
+    count[i]! < count[j]! || (count[i]! == count[j]! && i < j)
   let mut sub := Array.replicate n (Array.replicate n false)
-  for a in [0:n] do
-    if unsat[a]! then
-      sub := sub.set! a (Array.replicate n true)
-      continue
-    sub := sub.modify a (·.set! a true)
-    for b in [0:n] do
-      if a == b || unsat[b]! then continue
+  for i in [0:n] do
+    if unsat[i]! then sub := sub.set! i (Array.replicate n true)
+    else sub := sub.modify i (·.set! i true)
+  for a in order do
+    if unsat[a]! then continue
+    for b in order.reverse do
+      if a == b || unsat[b]! || sub[a]![b]! then continue
       match cand[a]! with
       | none => continue
       | some s =>
@@ -163,7 +171,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
         let d := nameConcept names[b]!
         if (told? K c d).isSome then
           st := { st with told := st.told + 1 }
-          sub := sub.modify a (·.set! b true)
+          sub := sub.set! a (sub[a]!.zipWith (· || ·) sub[b]!)
           continue
         -- Limit speculative merges. Large graphs and nominal interactions are
         -- better left to search.
@@ -179,7 +187,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
             continue
         st := { st with subTests := st.subTests + 1 }
         match isSubI K c d fuel (P := P) with
-        | .yes _ => sub := sub.modify a (·.set! b true)
+        | .yes _ => sub := sub.set! a (sub[a]!.zipWith (· || ·) sub[b]!)
         | .no g _ _ =>
           match CModel.of? K g with
           | some m =>
