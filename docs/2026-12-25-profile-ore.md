@@ -211,3 +211,20 @@ lemmas are gone). `#print axioms` of `extensionB_eq`, `exRow_eq`, `allRow_eq`: `
 
 The others are unchanged (their time is not in ∃/∀). Answers identical on all 14 ontologies; `dalitest` prints the
 same counts. DL 13762 still takes 49 s: what remains is `clash` and `Concept` equality in the search.
+
+## Summary after step 5 (v0.34.0), and what is left
+
+User CPU time on the 14 profiled tasks, v0.29.0 against v0.34.0, identical answers on all of them:
+372 s in total against 144 s (2.6 times). Largest: DL 8744 33.5 s to 1.4 s, DL 15944 18.4 s to 4.5 s,
+DL 6817 86 s to 19 s, EL 1493 19.2 s to 5.3 s, EL 3313 20 s to 6.6 s, EL 9612 19.1 s to 7.4 s.
+
+The profile after step 5 (frame-pointer build, inclusive time) no longer has one dominant cost:
+
+| Task | Where the time is | Next candidate |
+|---|---|---|
+| DL 13762 (49 s) | search: `findAwake` 66%, `List.elem` on `Concept` in `clash` 40% (with `Concept` equality 21%) | clash test over a list of concepts: an index by concept, or hash-consed concepts |
+| EL 9612 | `relevantSet` 29% (every axiom, at each check), `refine` 19% | index the axioms by the atom on the left side (an API change: the checker would take a prepared knowledge base) |
+| EL 8864 | `mayHoldS` in `fixDefs` 28%, `KB.define` 18% | the same index for definitions |
+| DL 6817 | `Graph.related` 41% in the role-inclusion, transitivity and inverse checks (all pairs of nodes), `lean_copy_expand_array` 27% in `FState.refresh` and `CG.nomTwice` (an array copied because it is shared) | iterate the rows instead of all pairs; make the array unique |
+
+A GPU would not help any of these yet: what is left is search and bookkeeping on lists and small graphs.
