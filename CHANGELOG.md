@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.31.0] - 2026-12-25
+
+### Changed
+- `refine` (classification): the names true at a node are read off its labels through `nameIndex`
+  instead of evaluating every name at every node, and candidate rows are cleared in place.
+  Same answers.
+
+### Results
+- ORE 2015 profile tasks, user CPU time: ore_ont_1493 16.6 s to 13.4 s, ore_ont_9612 17.7 s to
+  14.5 s, ore_ont_4655 6.4 s to 4.6 s. See `docs/2026-12-25-profile-ore.md`, step 2.
+
 ## [0.30.0] - 2026-12-25
 
 First profile-driven optimization (`docs/2026-12-25-profile-ore.md`: where the time goes on ORE 2015).

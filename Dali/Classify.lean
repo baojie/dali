@@ -1,6 +1,7 @@
 import Dali.SHI
 import Dali.Told
 import Dali.Split
+import Std.Data.HashMap
 
 /-!
 # Classification (v0.7)
@@ -67,19 +68,39 @@ structure Hier where
 def nameConcept (a : String) : Concept :=
   if a == "TOP" then .top else if a == "BOTTOM" then .bot else .atom a
 
+/-- The positions of each name in `names`, to read a node's labels without testing every name. -/
+def nameIndex (names : Array String) : Std.HashMap String (List Nat) := Id.run do
+  let mut idx : Std.HashMap String (List Nat) := {}
+  for a in [0:names.size] do
+    idx := idx.insert names[a]! (a :: idx.getD names[a]! [])
+  return idx
+
 /-- Refine the candidate superclasses with one checked model: at every node, a name true there can
-only be subsumed by names true there. Returns, for each name, the names still possible. -/
-def refine {K : KB} (names : Array String) (m : CModel K) (cand : Array (Option (Array Bool))) :
-    Array (Option (Array Bool)) := Id.run do
+only be subsumed by names true there. Returns, for each name, the names still possible.
+The names true at a node are read off its labels through `idx` (`nameIndex`), the same as testing
+`holds (nameConcept a)` for each name: ⊤ holds, ⊥ does not, an atom holds when it is a label. -/
+def refine {K : KB} (names : Array String) (idx : Std.HashMap String (List Nat)) (m : CModel K)
+    (cand : Array (Option (Array Bool))) : Array (Option (Array Bool)) := Id.run do
   let mut cand := cand
-  let cs := names.map nameConcept
+  let n := names.size
   for i in [0:m.g.n] do
-    let tv := cs.map fun c => m.g.holds K.rbox c i
-    for a in [0:names.size] do
-      if tv[a]! then
-        cand := cand.modify a fun
-          | some s => some (s.zipWith (· && ·) tv)
-          | none => none
+    let mut tv := Array.replicate n false
+    let mut hot : List Nat := [0]
+    tv := tv.set! 0 true
+    for l in m.g.lab i do
+      for a in idx.getD l [] do
+        if 2 ≤ a && !tv[a]! then
+          tv := tv.set! a true
+          hot := a :: hot
+    -- cand[a] := cand[a] ∧ tv, for the names a true here: clear the entries false here
+    for a in hot do
+      cand := cand.modify a fun
+        | some s => some (Id.run do
+            let mut s := s
+            for b in [0:n] do
+              if !tv[b]! && s[b]! then s := s.set! b false
+            return s)
+        | none => none
   return cand
 
 /-- The certified relations behind `refine`: a model with a node where A holds and B does not -/
@@ -128,6 +149,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   -- candidate superclasses: none = not yet satisfiable-tested (or unsat / unknown)
   let mut cand : Array (Option (Array Bool)) := Array.replicate n none
   let mut models : Array (CModel K) := seed
+  let idx := nameIndex names
   -- 1. satisfiability of every name, collecting checked models
   for a in [0:n] do
     let c := nameConcept names[a]!
@@ -145,7 +167,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
         models := models.push m
       | none => unk := names[a]! :: unk
     | .unknown _ => unk := names[a]! :: unk
-  for m in models do cand := refine names m cand
+  for m in models do cand := refine names idx m cand
   -- 2. subsumption tests for the remaining candidates
   -- Enhanced traversal (v0.29): rows with few candidates (high in the hierarchy) first, and in a
   -- row the most specific candidates first. Proving a ⊑ b adds b's known superclasses to a's: K ⊨
@@ -183,7 +205,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
           if let some m := merged then
             st := { st with merged := st.merged + 1 }
             models := models.push m
-            cand := refine names m cand
+            cand := refine names idx m cand
             continue
         st := { st with subTests := st.subTests + 1 }
         match isSubI K c d fuel (P := P) with
@@ -192,7 +214,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
           match CModel.of? K g with
           | some m =>
             models := models.push m
-            cand := refine names m cand
+            cand := refine names idx m cand
           | none => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
         | .unknown _ => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
   st := { st with models := models.size, unknown := unk.length }

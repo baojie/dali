@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.30.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
+> Status: pre-release, v0.31.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
 > OWL 2 syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
@@ -231,6 +231,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.28 | SROIQ(D) + keys | ORE 2015 classification benchmark; optimization: the ABox set aside in classification, with a proof |
 | 0.29 | SROIQ(D) + keys | optimization: classification traversal with inherited superclasses; the model checker skips axioms no node can violate and visits neighbors only |
 | 0.30 | SROIQ(D) + keys | optimization, profile-driven: short shared names in the front end; the nominal lookup of the indexed checker once per concept, not once per node |
+| 0.31 | SROIQ(D) + keys | optimization: candidate refinement reads the labels of a node instead of testing every name |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

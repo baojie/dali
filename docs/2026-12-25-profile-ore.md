@@ -100,3 +100,27 @@ Second profile, leaf categories: `nomOf` is gone from the top; what remains is
 Next candidates, in order: candidate sets in `supStep`/`refine` as bitsets over integer ids; `Graph.related`
 and the `.ex`/`.all` cases of `extensionB` iterating the adjacency row instead of testing every neighbor
 pair; fewer closures in `extensionB`.
+
+## Step 2 (v0.31.0): `refine` reads the labels, not the names
+
+`refine` ran `holds` for every name at every node of every checked model, and `holds` of an atom is
+a `contains` on the node's label list: nodes x names x labels string comparisons per model.
+Now `nameIndex` maps each name to its positions once, `refine` scans the labels of a node and marks
+the names found, and the candidate rows are cleared in place instead of rebuilt by `zipWith`.
+Same answers (a name holds at a node iff it is a label; TOP always, BOTTOM never).
+
+User CPU time (same tasks, loaded machine):
+
+| Ontology | before | after |
+|---|---|---|
+| EL 1493 | 16.6 s | 13.4 s |
+| EL 9612 | 17.7 s | 14.5 s |
+| EL 15793 | 13.2 s | 10.9 s |
+| EL 4655 | 6.4 s | 4.6 s |
+| DL 15944 | 13.8 s | 11.6 s |
+
+The profile after this step still had `List.elem` at 10 to 16%. Flat profiles do not say who calls
+it, and `perf --call-graph dwarf` could not unwind Lean frames. Building the library with
+`-fno-omit-frame-pointer` (`moreLeancArgs` in a scratch copy of the lakefile) and `perf record
+--call-graph fp` works: the callers of `List.elem` are `Graph.mayHold` (via `Graph.relevant`) and
+`CModel.witness`; inclusive time: `Graph.check` 50 to 55% of the run, of which `relevant` all.
