@@ -5,6 +5,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.27.0] - 2026-12-24
+
+Large numbers in consistency checks: checked models instead of "unknown", and one test error.
+
+### Added
+- A KB with a number above the expansion budget (255) still gets one search that does not expand
+  such numbers. A model it finds is now accepted, since the model checker vouches for it; before,
+  only a refutation was.
+- At-least restrictions whose successors are data values (∀r.D with a data range D) are expanded
+  up to 4,097, the number of values `refute` enumerates, instead of 255.
+- `docs/2026-12-24-roadmap.md` (the ordered plan) and `docs/2026-12-24-work-report.md`.
+
+### Changed
+- `greedyNeq` keeps only the inequalities among the nodes it looks at, in a table sized once:
+  I5.8-002 (256 values) takes 8 s instead of 24 s.
+
+### Fixed
+- WebOnt description-logic 909 expects an inconsistency, but the ontology has a one-element model.
+  The runners report it as an erratum after confirming the model (`tests/known-errata.md`).
+
+### Results
+- WebOnt reasoning: 182 pass (181), 0 wrong, 5 unknown (7), 1 erratum (909). miscellaneous-010, the
+  other erratum, needs about 115 s against a 120 s limit (114 s in v0.24.0) and timed out this time.
+- W3C OWL 2 Extracredit: 21 pass, 1 erratum (909), 5 unknown, 4 timeouts (662 to 664 and
+  miscellaneous-011, close to 15 s). Approved: 348 pass and the two wine consistency checks timed
+  out in the parallel regression run, as in v0.26.0.
+- I5.8-002 (256 bytes): consistent with a checked model.
+- Stage 4, DL'98, random tests: unchanged.
+
 ## [0.26.0] - 2026-12-24
 
 The rest of the OWL 2 datatype map, and counting data values without making successors.

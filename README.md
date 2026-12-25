@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.26.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
+> Status: pre-release, v0.27.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
 > OWL 2 syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
@@ -71,16 +71,18 @@ lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s test
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Stage 5 results so far (v0.26.0, 15 seconds per test, from RDF/XML)
+Stage 5 results so far (v0.27.0, 15 seconds per test, from RDF/XML)
 
 | W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Approved (350) | 350 | 0 | 0 | 0 | 0 |
-| Extracredit (31) | 21 | 0 | 7 | 3 | 0 |
+| Extracredit (31) | 21 | 0 | 5 | 4 | 0 |
 | Proposed (9) | 9 | 0 | 0 | 0 | 0 |
 | No status (21) | 21 | 0 | 0 | 0 | 0 |
 
-Rows are reasoning tasks; one test case can contribute several. 71 tasks passed through both the RDF/XML and the
+Rows are reasoning tasks; one test case can contribute several. Extracredit also has one erratum,
+description-logic-909. With all syntaxes run in parallel, the two wine consistency checks of
+Approved can exceed 15 s; run alone they pass. 71 tasks passed through both the RDF/XML and the
 functional-syntax reader. From the OWL API's Turtle, OWL/XML, Manchester and functional syntax the
 results are the same, with no wrong answer, except for tasks the OWL API fails to convert (see
 `docs/design.md`, v0.25.0).
@@ -102,17 +104,19 @@ unscored misc inputs (45 checked models and two checked inconsistencies) have no
 expected result. See `data/stage4-results/` for
 per-input reports after running `scripts/stage4.sh`.
 
-Stage 3 results (v0.26.0, 120 seconds per test)
+Stage 3 results (v0.27.0, 120 seconds per test)
 
 | Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
 |---|---:|---:|---:|---:|---:|
 | Liebig (31) | 31 | 0 | 0 | 0 | 0 |
-| WebOnt reasoning (281) | 181 | 0* | 7 | 0 | 92 |
+| WebOnt reasoning (281) | 182 | 0* | 5 | 1* | 92 |
 | WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
 | Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
 
-\* One more test, `miscellaneous/Manifest010`, expects an entailment that does not hold. The reasoner
-gives a checked countermodel. See the [errata](tests/known-errata.md).
+\* Two tests expect a wrong answer (see the [errata](tests/known-errata.md)). `description-logic/Manifest909`
+expects an inconsistency, and the reasoner gives a checked one-element model. `miscellaneous/Manifest010`
+expects an entailment that does not hold; the checked countermodel takes about 115 s, close to the
+limit, and is counted as the timeout in the table.
 
 The runner checks consistency and positive and negative entailment for OWL 1 DL without
 annotation entailments. A counterexample identifies one failed axiom and its witness in a checked model.
@@ -201,6 +205,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.23 | SROIQ(D) + keys | optimization: disjunctions of recent conflicts first |
 | 0.24 | SROIQ(D) + keys | optimization: checked learning from conflicts, blocking by any node without inverse roles |
 | 0.25 | SROIQ(D) + keys | Turtle, N-Triples, OWL/XML and Manchester syntax |
+| 0.27 | SROIQ(D) + keys | checked models for KBs with large numbers, data successors up to 4,097; WebOnt 909 shown to be a test error |
 | 0.26 | SROIQ(D) + keys | the rest of the OWL 2 datatype map: string types, patterns, lengths, language ranges, binary data, URIs, datatype definitions; counting data values with proofs |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
@@ -210,7 +215,9 @@ See `docs/design.md`.
 ## Roadmap
 
 - OWL 2 DL: owl:topDataProperty and facets on owl:real (no test of the W3C suite uses either).
-- Large cardinalities: arithmetic on number restrictions instead of successors (WebOnt 903 to 910).
+- Large cardinalities, speed, optimizations from other reasoners and a GPU assessment: see
+  [the roadmap](docs/2026-12-24-roadmap.md).
+- A summary of the work so far: [work report](docs/2026-12-24-work-report.md).
 - Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: finer dependency tracking,
   semantic branching and reuse of closed refutations.
 - Standard test suites: the W3C OWL 2 conformance tests and the rest of the Pellet test data.
@@ -230,6 +237,16 @@ See `docs/design.md`.
 
 Dali Reasoner continues *Phoenix*, an unfinished federated ALC tableau reasoner begun in 2006 at
 Iowa State University.
+
+## Author
+
+Dali Reasoner is developed by [Jie Bao](https://github.com/baojie), with coding agents.
+He was a member of the W3C OWL Working Group that produced OWL 2 and an editor of the
+[OWL 2 Web Ontology Language Quick Reference Guide](https://www.w3.org/TR/owl2-quick-reference/),
+a W3C Recommendation. His PhD work at Iowa State University was on modular ontologies and
+distributed description logic reasoning (Package-based Description Logics); he then worked on
+semantic web and description logics at Rensselaer Polytechnic Institute's Tetherless World
+Constellation. Phoenix, the federated tableau reasoner this project continues, comes from that work.
 
 ## License
 

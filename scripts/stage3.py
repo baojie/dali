@@ -25,7 +25,8 @@ EXPECTED = {"ConsistencyTest": "true", "InconsistencyTest": "false",
             "ImportEntailmentTest": "true"}
 # Tests whose expected entailment does not hold (tests/known-errata.md). The premises must still have a
 # checked model in which this role is empty; otherwise the result counts as it is.
-ERRATA = {"miscellaneous/Manifest010": WEB + "miscellaneous/consistent002#hasDrink"}
+ERRATA = {"miscellaneous/Manifest010": WEB + "miscellaneous/consistent002#hasDrink",
+          "description-logic/Manifest909": WEB + "description-logic/inconsistent909#f-K-to-1"}
 
 
 class Case(NamedTuple):

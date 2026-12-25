@@ -108,7 +108,11 @@ private def solve (src : String) : Except String String := do
   if !boundedGoals || !k.gcis.all (fun (c, d) => withinBudget c && withinBudget d) then
     -- Counting can still refute it (v0.26): search once without expanding large numbers
     if q == .null then
-      if let .unsat _ := isSatI k .top (geMax := 16) then return "false\tproof"
+      -- A model is checked like any other; numbers above 16 were not expanded, not assumed
+      match isSatI k .top (geMax := 16) with
+      | .unsat _ => return "false\tproof"
+      | .sat .. => return "true\tmodel"
+      | .unknown _ => pure ()
     return "unknown\tnone\tcardinality exceeds expansion budget (255)"
   let run := fun (k : KB) =>
     if q == .null then

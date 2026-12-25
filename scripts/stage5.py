@@ -206,6 +206,21 @@ def rewritten_problem(t, kind, syntax):
     return functional.problem(texts[0], texts[1] if len(texts) > 1 else None)
 
 
+# Tests whose expected answer is wrong (tests/known-errata.md): the premises have a checked model
+# in which this role is empty
+ERRATA = {"WebOnt-description-logic-909": "http://www.w3.org/2002/03owlt/description-logic/inconsistent909#f-K-to-1"}
+
+
+def erratum(obj, role, args):
+    empty = dict(obj, premises=obj["premises"] + [["sub", ["top"], ["all", role, ["bot"]]]])
+    try:
+        out = subprocess.run([args.binary], input=json.dumps(empty) + "\n", capture_output=True,
+                             text=True, timeout=args.timeout, check=True).stdout
+    except subprocess.TimeoutExpired:
+        return False
+    return out.strip().split("\t")[:2] == ["true", "model"]
+
+
 def solve(item, args, syntax):
     group, t, kind, imports = item
     name = t.findtext(q(TEST, "identifier"))
@@ -230,6 +245,8 @@ def solve(item, args, syntax):
         if valid.get(answer) != cert:
             raise RuntimeError("invalid answer " + result.stdout)
         status = "unknown" if answer == "unknown" else ("pass" if expected == answer else "wrong")
+        if status == "wrong" and name in ERRATA and obj["conclusions"] is None and erratum(obj, ERRATA[name], args):
+            status, detail = "erratum", "the premises have a checked model without " + ERRATA[name]
     except Unsupported as error:
         status, detail = "unsupported", str(error)
         answer = status

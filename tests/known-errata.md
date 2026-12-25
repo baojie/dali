@@ -53,3 +53,19 @@ encoding of the conclusions, `scripts/stage3.py` adds the axiom "nothing has a
 hasDrink successor" to the premises and requires a checked model. Only then the result
 is reported as `erratum`, never as `pass`. The OWL 2 test cases contain the other
 tests on these ontologies, 001, 002 and 011, but not this one.
+
+## WebOnt: description-logic/Manifest909
+
+This OWL 1 test (in the OWL 2 suite: WebOnt-description-logic-909, Extracredit) expects the
+ontology to be inconsistent. It encodes "N·K = 2K, M·K = 3K, N·M·K ≠ 5K for some finite K" with
+functional roles and the class `only-d`, the nominal {d} that is also the class of everything with at
+most 10⁹ f-K-to-1 predecessors. Nothing in the ontology requires any element besides d to exist:
+
+- d has no predecessors by any role, so it is in `only-d` and in none of the counting classes
+  (`finite`, `cardinality-N`, `cardinality-N-times-M`), whose definitions all ask for predecessors
+  or successors.
+- With all roles empty, every axiom holds in the interpretation with the single element d.
+
+The reasoner answers "consistent" with a checked model. As for Manifest010, `scripts/stage3.py`
+and `scripts/stage5.py` confirm it by adding "nothing has an f-K-to-1 successor" to the premises
+and requiring a checked model; only then the result is reported as `erratum`, never as `pass`.

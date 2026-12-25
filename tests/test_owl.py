@@ -278,9 +278,12 @@ class Certificates(unittest.TestCase):
         self.check(facts + [(a, TYPE, BASE + "#B")], None, "false proof")
 
     def test_expansion_budget(self):
-        self.check([("A", RDFS + "subClassOf", "_:r"), ("_:r", OWL + "onProperty", "r"),
-                    ("_:r", OWL + "minCardinality", Literal("60000", XSD + "integer"))],
-                   None, "unknown none")
+        big = [("A", RDFS + "subClassOf", "_:r"), ("_:r", OWL + "onProperty", "r"),
+               ("_:r", OWL + "minCardinality", Literal("60000", XSD + "integer"))]
+        # A can be empty: the search without large numbers finds that model, checked (v0.27)
+        self.check(big, None, "true model")
+        # An instance of A needs 60,000 successors: beyond the budget
+        self.check(big + [("a", TYPE, "A")], None, "unknown none")
 
 
 if __name__ == "__main__":

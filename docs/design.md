@@ -1397,3 +1397,26 @@ did for OWL 2.
 has only the data values it needs. Quantifiers over it are statements about whole data ranges,
 which need their own proofs; it stays unsupported. So do datatypes outside the OWL 2 datatype map,
 such as xsd:duration and XSD files.
+
+## Large numbers: models from the quick search (v0.27.0)
+
+**Models.** Since v0.26.0 a KB with a number above 255 gets one search that leaves such numbers
+unexpanded (`geMax` 16). Only a refutation was used. A model from that search is as good as any
+other: `isSatI` returns `.sat` only with a proof that the graph passed `Graph.check`, and a graph
+that leaves an at-least restriction unsatisfied fails the check, so nothing is assumed about the
+numbers that were skipped. WebOnt 909 gets a model this way.
+
+**Data successors.** ≥n r.C with ∀r.D for a data range D asks for n data values. They are leaves:
+no rule applies to them except the data rules, so building them is cheap compared to object
+successors, where n(n-1)/2 inequalities meet merges and blocking. The limit for them is 4,097,
+the number of values `refute` enumerates. WebOnt I5.8-002 (256 bytes) needs 256.
+
+**greedyNeq.** With 256 successors the graph has 32,640 inequalities, and every call put all of them
+into a fresh hash set, growing it step by step. It now takes only the pairs among the nodes it
+looks at, each pair once with the smaller node first, in a table sized up front.
+
+**909.** The expected answer is wrong; see `tests/known-errata.md`. The runners report "erratum"
+only after a second checked model of the premises plus "nothing has an f-K-to-1 successor".
+
+**Not done.** 903, 904, 906, 907 and 910 need hundreds to 60,000 elements. They point to an
+algebraic treatment of number restrictions; see the roadmap.

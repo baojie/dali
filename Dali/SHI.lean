@@ -1655,8 +1655,11 @@ def greedyNeq (g : CG) (ys : List Nat) (enough : Nat := ys.length) (fast : Bool 
   if ys.length < 2 then ys else
   -- The kernel does not reduce hash sets: proofs that run the reasoner use the list, and never
   -- evaluate the unused set. Built here, not inside a branch, so that it is built once
-  let set : Std.HashSet (Nat × Nat) := g.neq.foldl (fun s p => (s.insert p).insert (p.2, p.1)) {}
-  let isNeq (y z : Nat) : Bool := if fast then set.contains (y, z) else g.isNeq y z
+  -- Pairs among ys only, smaller node first, in a table sized once
+  let mem : Std.HashSet Nat := ys.foldl (·.insert ·) (Std.HashSet.emptyWithCapacity (2 * ys.length))
+  let set : Std.HashSet (Nat × Nat) := g.neq.foldl (init := Std.HashSet.emptyWithCapacity (min g.neq.length (ys.length * ys.length)))
+    fun s (a, b) => if mem.contains a && mem.contains b then s.insert (min a b, max a b) else s
+  let isNeq (y z : Nat) : Bool := if fast then set.contains (min y z, max y z) else g.isNeq y z
   let one (l : List Nat) := (l.foldl (fun s y => if s.all (isNeq y) then y :: s else s) []).reverse
   ys.foldl (fun best y => if best.length ≥ enough || best.length == ys.length then best else
     let s := one (y :: ys.erase y); if best.length < s.length then s else best) []
@@ -2174,8 +2177,12 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     v.lab[i]!.findSome? fun
       | .ex r c => if (nbrs i r).any (v.lab[·]!.contains c) then none else some (Act.new i r c)
       | .atLeast n r c =>
-        -- n(n-1)/2 inequalities: beyond `geMax` the answer is left open (a model check fails)
-        if n > X.geMax || n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c) n X.memo).length then none
+        -- n(n-1)/2 inequalities: beyond `geMax` the answer is left open (a model check fails).
+        -- Successors that ∀r.D makes data values are cheap to build; up to 4,097 (v0.27)
+        let data := v.lab[i]!.any fun
+          | .all r' d => r' == r && (match d.dlits with | some ls => ls.any (·.1) | none => false)
+          | _ => false
+        if n > (if data then max X.geMax 4097 else X.geMax) || n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c) n X.memo).length then none
         else some (Act.ge i n r c)
       | _ => none
   done ((nodes.findSome? (nnStep X.geMax X.memo g v nbrs) <|>
