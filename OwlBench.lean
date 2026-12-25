@@ -1,5 +1,6 @@
 import Dali.Entail
 import Dali.Define
+import Dali.Classify
 import Lean.Data.Json
 
 /-! The untrusted front end passes two arrays of normalized axioms as JSON.
@@ -97,9 +98,28 @@ private def withinBudget : Concept → Bool
   | .neg c | .ex _ c | .all _ c => withinBudget c
   | _ => true
 
+/-- Classification of the named classes (v0.28): each line is proved by `isSubI`/`isSatI` inside
+`classify`, which keeps only verdicts with proofs or checked models. -/
+private def classifyNames (k : KB) (names : List String) : String := Id.run do
+  let h := classify k.define names
+  if h.unsat[0]! then return "inconsistent\n"
+  let special := fun (a : String) => a == "TOP" || a == "BOTTOM"
+  let mut out := ""
+  for i in [0:h.names.size] do
+    if special h.names[i]! then continue
+    if h.unsat[i]! then out := out ++ "unsat\t" ++ h.names[i]! ++ "\n"; continue
+    for j in [0:h.names.size] do
+      if i != j && !special h.names[j]! && h.sub[i]![j]! then
+        out := out ++ "sub\t" ++ h.names[i]! ++ "\t" ++ h.names[j]! ++ "\n"
+  for u in h.unk do out := out ++ "unknown\t" ++ u ++ "\n"
+  return out
+
 private def solve (src : String) : Except String String := do
   let j ← Json.parse src
   let k ← premises (← j.getObjVal? "premises")
+  if let .ok (.arr ns) := j.getObjVal? "classify" then
+    let names ← ns.toList.mapM fun n => n.getStr?
+    return classifyNames k names
   let q ← j.getObjVal? "conclusions"
   let gs ← if q == .null then pure [] else goals q
   let boundedGoals := gs.all fun

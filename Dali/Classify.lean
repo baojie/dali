@@ -1,5 +1,6 @@
 import Dali.SHI
 import Dali.Told
+import Dali.Split
 
 /-!
 # Classification (v0.7)
@@ -114,7 +115,10 @@ def mergeWitness {K : KB} (a b : CModel K) (c d : Concept) : Option (CModel K) :
   let _ ← refuteWith m c d
   return m
 
-def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier := Id.run do
+/-- `classify`, also returning every checked model behind its answers: each name found
+satisfiable and each refuted pair has a witness node in one of them. -/
+def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
+    (seed : Array (CModel K) := #[]) : Hier × Array (CModel K) := Id.run do
   let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray
   let n := names.size
   let P := K.prep
@@ -123,7 +127,7 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
   let mut unk : List String := []
   -- candidate superclasses: none = not yet satisfiable-tested (or unsat / unknown)
   let mut cand : Array (Option (Array Bool)) := Array.replicate n none
-  let mut models : Array (CModel K) := #[]
+  let mut models : Array (CModel K) := seed
   -- 1. satisfiability of every name, collecting checked models
   for a in [0:n] do
     let c := nameConcept names[a]!
@@ -135,10 +139,11 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
     match isSatI K c fuel (P := P) with
     | .unsat _ => unsat := unsat.set! a true
     | .sat g _ _ =>
-      cand := cand.set! a (some (Array.replicate n true))
       match CModel.of? K g with
-      | some m => models := models.push m
-      | none => pure ()
+      | some m =>
+        cand := cand.set! a (some (Array.replicate n true))
+        models := models.push m
+      | none => unk := names[a]! :: unk
     | .unknown _ => unk := names[a]! :: unk
   for m in models do cand := refine names m cand
   -- 2. subsumption tests for the remaining candidates
@@ -180,10 +185,29 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
           | some m =>
             models := models.push m
             cand := refine names m cand
-          | none => pure ()
+          | none => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
         | .unknown _ => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
   st := { st with models := models.size, unknown := unk.length }
-  return { names, sub, unsat, unk := unk.reverse, stats := st }
+  return ({ names, sub, unsat, unk := unk.reverse, stats := st }, models)
+
+/-- Classification with the ABox set aside (v0.28), as HermiT and Pellet do. When the TBox and the
+definitions mention no nominal and no data range, the subsumptions between names of a consistent
+knowledge base do not depend on its assertions {a} ⊑ C (`KB.not_sub_of_split`, proved with the
+disjoint union of two models). One consistency check of K, then the names are classified against
+the TBox alone: its proofs hold in K (`KB.sub_of_gcis`), its counter-models refute in K, and its
+satisfiable names are satisfiable in K (`KB.sat_of_split`). -/
+def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier := Id.run do
+  if K.gcis.all (!isAssertion ·) || !K.splitOKB then return (classifyCore K names0 fuel).1
+  match isSatI K .top fuel with
+  | .unsat _ =>
+    let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray
+    let n := names.size
+    return { names, sub := Array.replicate n (Array.replicate n true),
+             unsat := Array.replicate n true, unk := [], stats := { satTests := 1 } }
+  | .unknown _ => return (classifyCore K names0 fuel).1
+  | .sat .. =>
+    let h := (classifyCore { K with gcis := K.tboxPart } names0 fuel).1
+    return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
 
 namespace Hier
 

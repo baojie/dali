@@ -5,6 +5,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.28.0] - 2026-12-25
+
+Real ontologies: the ORE 2015 classification tracks, and the ABox set aside with a proof.
+
+### Added
+- `daliowl` classifies when the input has `classify` (a list of class names): `sub`, `unsat` and
+  `unknown` lines, or `inconsistent`.
+- `scripts/ore.py` runs the ORE 2015 corpus (`scripts/fetch-ore2015.sh`; Zenodo 18578, not vendored)
+  and compares with HermiT or ELK (`scripts/Reference.java`, OWL API from ROBOT's jar).
+- `Dali/Split.lean`: in a consistent KB whose TBox and definitions have no nominal and no data range,
+  a counter-model from the TBox refutes in the KB (`KB.not_sub_of_split`, `KB.sat_of_split`), by the
+  disjoint union of two models and a lemma on embeddings closed under role successors.
+- `tests/test_ore.py`.
+
+### Changed
+- `classify` checks consistency once and then classifies against the TBox alone when the split
+  applies. ore_ont_11316: 15 s instead of 48 s; ore_ont_11577: 1.2 s instead of a timeout.
+- A satisfiable name or a refuted pair whose model fails the check is now reported as unknown
+  instead of being dropped silently (it did not happen in any run).
+
+### Results
+- ORE 2015, up to 10,000 axioms, 300 s: EL track 147 of 165 with the same hierarchy as ELK (v0.27.0:
+  144), DL track 110 of 165 as HermiT (101); no different answer; the rest are timeouts, 4
+  unsupported inputs and 1 partial.
+- All other suites unchanged.
+
 ## [0.27.0] - 2026-12-24
 
 Large numbers in consistency checks: checked models instead of "unknown", and one test error.

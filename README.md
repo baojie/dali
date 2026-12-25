@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.27.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
+> Status: pre-release, v0.28.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
 > OWL 2 syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
@@ -62,6 +62,8 @@ scripts/stage4.sh   # modularity and misc, using the same Pellet download
 scripts/fetch-owl2.sh && scripts/stage5.sh  # W3C OWL 2 tests (Direct Semantics, species DL)
 scripts/syntaxes.sh && python3 scripts/stage5.py --syntax ttl  # the same from Turtle (or owx, omn, ofn)
 scripts/fetch-rdf-tests.sh && python3 scripts/rdftests.py  # W3C Turtle and N-Triples tests
+scripts/fetch-ore2015.sh && python3 scripts/ore.py reference --track el/classification --reasoner elk \
+  && python3 scripts/ore.py run --track el/classification --reference elk   # ORE 2015 (21 GB unpacked)
 lake exe dalinntest # NN rule regressions
 lake exe dalichaintest # role chains
 lake exe daliroletest # Self and role axioms
@@ -70,6 +72,21 @@ lake exe dalidefinetest # definitions among inclusions
 lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s tests  # no data download needed
 # Suite scripts apply a 12 GiB memory cap.
 ```
+
+Real ontologies: ORE 2015 classification (v0.28.0, ontologies up to 10,000 axioms, 300 s each, 8 in parallel)
+
+| Track | Reference | Same hierarchy | Different | Timeout | Unsupported | Partial |
+|---|---|---:|---:|---:|---:|---:|
+| EL (165) | ELK | 147 | 0 | 18 | 0 | 0 |
+| DL (165) | HermiT | 110 | 0 | 50 | 4 | 1 |
+
+"Same hierarchy" means the same subsumptions (all pairs, not only direct ones) and unsatisfiable
+classes as the reference, with every subsumption proved and every non-subsumption refuted by a
+checked or proved model. v0.27.0 had 144 and 101; setting the ABox aside, with a proof that it may
+be (`Dali/Split.lean`), gave the rest. The median time of a classified ontology is 1.4 s; the
+timeouts are TBoxes with nominals, hard single tests in SRIF and SHOIN(D) ontologies, and large
+TBoxes with many tests. Unsupported: rdfs:Literal as a datatype (2), owl:topDataProperty, SWRL.
+The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md` (v0.28.0).
 
 Stage 5 results so far (v0.27.0, 15 seconds per test, from RDF/XML)
 
@@ -170,6 +187,8 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `scripts/xsdregex.py`, `Dali/Regex.lean` | XSD regular expressions; matching and emptiness with proofs in Lean |
 | `scripts/stage3.py`, `OwlBench.lean` | OWL 1 manifest runner and Lean worker |
 | `Dali/KRSS.lean`, `Dali/Classify.lean` | v0.7 KRSS reader; certified classification |
+| `Dali/Split.lean` | the ABox may be set aside in classification (`KB.not_sub_of_split`, disjoint union of models) |
+| `scripts/ore.py`, `scripts/Reference.java`, `scripts/fetch-ore2015.sh` | ORE 2015 classification runner, HermiT/ELK reference through the OWL API |
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
 | `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` and `runJump_sound` for any rule finder |
 | `Dali/Family.lean`, `Ancestry.lean`, `Kin.lean`, `ABox.lean` | example ontologies and theorems |
@@ -205,8 +224,9 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.23 | SROIQ(D) + keys | optimization: disjunctions of recent conflicts first |
 | 0.24 | SROIQ(D) + keys | optimization: checked learning from conflicts, blocking by any node without inverse roles |
 | 0.25 | SROIQ(D) + keys | Turtle, N-Triples, OWL/XML and Manchester syntax |
-| 0.27 | SROIQ(D) + keys | checked models for KBs with large numbers, data successors up to 4,097; WebOnt 909 shown to be a test error |
 | 0.26 | SROIQ(D) + keys | the rest of the OWL 2 datatype map: string types, patterns, lengths, language ranges, binary data, URIs, datatype definitions; counting data values with proofs |
+| 0.27 | SROIQ(D) + keys | checked models for KBs with large numbers, data successors up to 4,097; WebOnt 909 shown to be a test error |
+| 0.28 | SROIQ(D) + keys | ORE 2015 classification benchmark; optimization: the ABox set aside in classification, with a proof |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

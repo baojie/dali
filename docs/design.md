@@ -1420,3 +1420,48 @@ only after a second checked model of the premises plus "nothing has an f-K-to-1 
 
 **Not done.** 903, 904, 906, 907 and 910 need hundreds to 60,000 elements. They point to an
 algebraic treatment of number restrictions; see the roadmap.
+
+## Real ontologies: ORE 2015 and the ABox split (v0.28.0)
+
+**Benchmark.** The ORE 2015 reasoner competition corpus (Zenodo 18578, CC BY-NC-ND, fetched by
+`scripts/fetch-ore2015.sh`, never vendored) has 1,920 ontologies in functional syntax.
+`scripts/ore.py` reads one, names every declared or used class, and asks `daliowl` to classify
+(`{"premises": …, "classify": [names]}`). The answer lists `sub A B` for every proved subsumption
+between different names (also indirect and equivalent ones), `unsat A`, and `unknown` for what
+was left undecided, or just `inconsistent`. `scripts/Reference.java` prints the same lines from
+HermiT or ELK through the OWL API in ROBOT's jar. The reference is another reasoner, not ground
+truth; a difference is a lead to investigate, not a verdict.
+
+**What the first baseline showed.** No answer differed from the references. The time went to three
+places: knowledge bases with hundreds of assertions, where every satisfiability and subsumption
+test expanded the whole ABox again; TBoxes with nominals (hasValue on classes), which have the
+same cost and no easy way out; and single hard tests in SRIF and SHOIN(D) ontologies.
+
+**The split.** Without nominals and data ranges in the TBox and the definitions, the assertions of
+a consistent knowledge base do not change the subsumptions between names. `Dali/Split.lean`
+proves it: the disjoint union of a model I of K and a model J of the TBox is a model of K
+(`models_dsum`). Concepts keep their meaning on I's side and, if local (no nominal, no data range),
+on J's side; both facts are one lemma about embeddings whose image is closed under role
+successors (`sem_emb`), with the lists of the number restrictions mapped along the embedding.
+Nominals are interpreted on I's side, and J's elements carry no data value, so that different
+elements still stand for different values. Hence:
+
+- `KB.not_sub_of_split`: if K is consistent, a counter-model of c ⊑ d in the TBox refutes it in K;
+- `KB.sat_of_split`: a local concept satisfiable in the TBox is satisfiable in K;
+- `KB.sub_of_gcis`: what the TBox proves, K proves.
+
+`classify` checks the condition (`KB.splitOKB`, proved to imply it), runs one consistency check of
+K, and classifies the names against `K.tboxPart`. ore_ont_11316 (1,821 classes, 11 assertions)
+takes 15 s instead of 48 s, ore_ont_11577 (268 classes, 1,111 assertions) 1.2 s instead of a
+timeout.
+
+**Tried and dropped.** The first version did not prove the split: it joined the TBox's models to the
+model of K and let `Graph.check` accept the union. It was sound, and it also covered some TBoxes
+with nominals by identifying the nodes of a nominal, but the check of a union of a thousand
+models was slower than classifying with the ABox (11316 went from 48 s to over 300 s), and with
+topObjectProperty, which every node reaches, the union needed a transitive closure and still
+failed. A proof costs nothing at run time.
+
+**Not done.** TBoxes with nominals or data ranges classify with the ABox as before. ore_ont_13762
+(11 classes, 382 assertions, hasValue on classes) needs 12 s per test. Starting each test from the
+checked model of K is the next candidate for these (roadmap 1.5, item 2b).
