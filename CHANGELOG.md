@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.34.0] - 2026-12-25
+
+### Changed
+- `extensionB` evaluates ∃ and ∀ by walking the adjacency row of a node once (`exRow`, `allRow`,
+  `exRow_eq`, `allRow_eq`) instead of calling `related` for each neighbor, which scanned the row
+  again (degree squared per node). It takes the adjacency table in place of `adj` and `nbrs`;
+  `extensionB_eq` is proved for the new form. `check_sound` is unchanged.
+
+### Results
+- ore_ont_13762 (DL) 86.7 s to 49.1 s against v0.33.0; the other profile tasks unchanged.
+  Same answers; the random tests print the same counts.
+
 ## [0.33.0] - 2026-12-25
 
 ### Changed

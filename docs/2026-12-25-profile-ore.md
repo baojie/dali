@@ -192,3 +192,22 @@ committed parent (v0.32.1) it is a gain, on each of two runs.
 | DL 9772 | 3.0 s | 2.0 s |
 
 Answers identical on all 14 ontologies; `dalitest` prints the same counts.
+
+## Step 5 (v0.34.0): ∃ and ∀ walk the adjacency row once
+
+With the frame-pointer profile of the slowest DL task (ore_ont_13762, 11 classes, 524 axioms),
+`Graph.related` was 49% of the time: `extensionB` evaluated ∃r.C at node i by taking every neighbor j of
+i and calling `related i r j`, which scans the row of i again, so a node of degree d cost d x d.
+`exRow` and `allRow` visit each entry of the row once and test the role in its list of superroles;
+`exRow_eq` and `allRow_eq` prove them equal to the former scan over the domain, and `extensionB_eq` is
+proved as before. `extensionB` now takes the adjacency table instead of `adj` and `nbrs` (`nbrs` and its
+lemmas are gone). `#print axioms` of `extensionB_eq`, `exRow_eq`, `allRow_eq`: `propext`, `Classical.choice`,
+`Quot.sound`.
+
+| Ontology | v0.33.0 | v0.34.0 |
+|---|---|---|
+| DL 13762 | 86.7 s | 49.1 s |
+| DL 6999 | 7.6 s | 6.3 s |
+
+The others are unchanged (their time is not in ∃/∀). Answers identical on all 14 ontologies; `dalitest` prints the
+same counts. DL 13762 still takes 49 s: what remains is `clash` and `Concept` equality in the search.

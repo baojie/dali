@@ -342,12 +342,11 @@ def fixDefs (R : RBox) (defs : List (String × Concept)) : Nat → Graph → Gra
     let vals : List (String × (Nat → Bool)) :=
       if g.n * defs.length < 1000 then defs.map fun p => (p.1, g.holds R p.2) else
         let rows := Graph.adjacency R g
-        let adj := Graph.related rows
         let S := Graph.labelSet g
         defs.map fun p =>
           -- A definition whose side holds nowhere adds its name nowhere (v0.29)
           if !Graph.mayHoldS S p.2 then (p.1, fun _ => false)
-          else let t := Graph.extensionB g adj (Graph.nbrs rows) p.2; (p.1, t.get)
+          else let t := Graph.extensionB g rows p.2; (p.1, t.get)
     let labels := (List.range g.n).map fun i =>
       (g.lab i).filter (!isDef ·) ++ (vals.filter fun p => p.2 i).map (·.1) |>.eraseDups
     if labels.toArray == g.labels then g else fixDefs R defs n { g with labels := labels.toArray }

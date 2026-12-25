@@ -269,93 +269,87 @@ theorem adjacency_eq (R : RBox) (g : Graph) :
     intro a
     simp [Bool.and_assoc, Bool.and_left_comm]
 
+/-- Some node reached from i by role s in the adjacency row, within the domain, satisfies p.
+Each entry of the row is visited once. -/
+def exRow (rows : Table Row) (n : Nat) (i : Nat) (s : Role) (p : Nat → Bool) : Bool :=
+  let row := rows.get i
+  row.forward.any (fun e => decide (e.1 < n) && e.2.contains s && p e.1) ||
+    row.backward.any (fun e => decide (e.1 < n) && e.2.contains s && p e.1)
+
+/-- Every node reached from i by role s in the adjacency row, within the domain, satisfies p -/
+def allRow (rows : Table Row) (n : Nat) (i : Nat) (s : Role) (p : Nat → Bool) : Bool :=
+  let row := rows.get i
+  row.forward.all (fun e => !(decide (e.1 < n) && e.2.contains s) || p e.1) &&
+    row.backward.all (fun e => !(decide (e.1 < n) && e.2.contains s) || p e.1)
+
+theorem exRow_eq (rows : Table Row) (n i : Nat) (s : Role) (p : Nat → Bool) :
+    exRow rows n i s p = (List.range n).any fun j => related rows i s j && p j := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [exRow, related, List.any_eq_true, List.mem_range, Bool.and_eq_true, Bool.or_eq_true,
+    beq_iff_eq, decide_eq_true_eq, List.contains_iff_mem]
+  constructor
+  · rintro (⟨e, he, ⟨hlt, hc⟩, hp⟩ | ⟨e, he, ⟨hlt, hc⟩, hp⟩)
+    · exact ⟨e.1, hlt, .inl ⟨e, he, rfl, hc⟩, hp⟩
+    · exact ⟨e.1, hlt, .inr ⟨e, he, rfl, hc⟩, hp⟩
+  · rintro ⟨j, hlt, ⟨e, he, rfl, hc⟩ | ⟨e, he, rfl, hc⟩, hp⟩
+    · exact .inl ⟨e, he, ⟨hlt, hc⟩, hp⟩
+    · exact .inr ⟨e, he, ⟨hlt, hc⟩, hp⟩
+
+theorem all_not_any (l : List α) (f p : α → Bool) :
+    (l.all fun e => !f e || p e) = !(l.any fun e => f e && !p e) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => simp only [List.all_cons, List.any_cons, ih]; cases f a <;> cases p a <;> simp
+
+theorem allRow_eq (rows : Table Row) (n i : Nat) (s : Role) (p : Nat → Bool) :
+    allRow rows n i s p = (List.range n).all fun j => !related rows i s j || p j := by
+  have h : allRow rows n i s p = !exRow rows n i s (fun j => !p j) := by
+    simp only [allRow, exRow, all_not_any, Bool.not_or]
+  rw [h, exRow_eq, all_not_any]
+
 /-- Compute the extension of each subconcept once for a whole graph. -/
-def extensionB (g : Graph) (adj : Nat → Role → Nat → Bool) (nb : Nat → List Nat) : Concept → Table Bool
+def extensionB (g : Graph) (rows : Table Row) : Concept → Table Bool
   | .top => table g.n fun _ => true
   | .bot => table g.n fun _ => false
   | .atom a => table g.n fun i => (g.lab i).contains a
   | .nom a => let k := g.nomOf a; table g.n fun i => i == k  -- the lookup once, not once per node
-  | .self r => table g.n fun i => adj i r i
+  | .self r => table g.n fun i => related rows i r i
   | .data a => table g.n fun i => g.inRange a i
   | .neg c =>
-    let v := extensionB g adj nb c
+    let v := extensionB g rows c
     table g.n fun i => !v.get i
   | .and c d =>
-    let v := extensionB g adj nb c
-    let w := extensionB g adj nb d
+    let v := extensionB g rows c
+    let w := extensionB g rows d
     table g.n fun i => v.get i && w.get i
   | .or c d =>
-    let v := extensionB g adj nb c
-    let w := extensionB g adj nb d
+    let v := extensionB g rows c
+    let w := extensionB g rows d
     table g.n fun i => v.get i || w.get i
   | .ex r c =>
-    let v := extensionB g adj nb c
-    table g.n fun i => (nb i).any fun j => decide (j < g.n) && (adj i r j && v.get j)
+    let v := extensionB g rows c
+    table g.n fun i => exRow rows g.n i r v.get
   | .all r c =>
-    let v := extensionB g adj nb c
-    table g.n fun i => (nb i).all fun j => !(decide (j < g.n) && adj i r j) || v.get j
+    let v := extensionB g rows c
+    table g.n fun i => allRow rows g.n i r v.get
   | .atLeast n r c =>
-    let v := extensionB g adj nb c
-    table g.n fun i => n ≤ ((List.finRange g.n).filter fun j => adj i r j.val && v.get j.val).length
+    let v := extensionB g rows c
+    table g.n fun i => n ≤ ((List.finRange g.n).filter fun j => related rows i r j.val && v.get j.val).length
   | .atMost n r c =>
-    let v := extensionB g adj nb c
-    table g.n fun i => ((List.finRange g.n).filter fun j => adj i r j.val && v.get j.val).length ≤ n
-
-/-- The neighbors of node i in the adjacency table: every node related to i is among them -/
-def nbrs (rows : Table Row) (i : Nat) : List Nat :=
-  (rows.get i).forward.map (·.1) ++ (rows.get i).backward.map (·.1)
-
-theorem mem_nbrs {rows : Table Row} {i : Nat} {s : Role} {j : Nat} (h : related rows i s j = true) :
-    j ∈ nbrs rows i := by
-  simp only [related, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at h
-  simp only [nbrs, List.mem_append, List.mem_map]
-  rcases h with ⟨e, he, rfl, _⟩ | ⟨e, he, rfl, _⟩
-  · exact .inl ⟨e, he, rfl⟩
-  · exact .inr ⟨e, he, rfl⟩
-
-theorem any_of_sub {l : List Nat} {n : Nat} {p : Nat → Bool}
-    (h : ∀ j, j < n → p j = true → j ∈ l) :
-    (l.any fun j => decide (j < n) && p j) = (List.range n).any p := by
-  apply Bool.eq_iff_iff.mpr
-  simp only [List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.mem_range]
-  constructor
-  · rintro ⟨j, _, hlt, hp⟩; exact ⟨j, hlt, hp⟩
-  · rintro ⟨j, hlt, hp⟩; exact ⟨j, h j hlt hp, hlt, hp⟩
-
-theorem all_of_sub {l : List Nat} {n : Nat} {p q : Nat → Bool}
-    (h : ∀ j, j < n → p j = true → j ∈ l) :
-    (l.all fun j => !(decide (j < n) && p j) || q j) = (List.range n).all fun j => !p j || q j := by
-  apply Bool.eq_iff_iff.mpr
-  simp only [List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff,
-    decide_eq_false_iff_not, List.mem_range]
-  constructor
-  · intro hl j hlt
-    by_cases hp : p j = true
-    · rcases hl j (h j hlt hp) with (h1 | h1) | h1
-      · exact absurd hlt h1
-      · exact .inl h1
-      · exact .inr h1
-    · exact .inl (by simpa using hp)
-  · intro hr j _
-    by_cases hlt : j < n
-    · rcases hr j hlt with h1 | h1
-      · exact .inl (.inr h1)
-      · exact .inr h1
-    · exact .inl (.inl hlt)
+    let v := extensionB g rows c
+    table g.n fun i => ((List.finRange g.n).filter fun j => related rows i r j.val && v.get j.val).length ≤ n
 
 theorem extensionB_eq (R : RBox) (g : Graph) (c : Concept) :
-    (extensionB g (related (adjacency R g)) (nbrs (adjacency R g)) c).get = g.holds R c := by
-  have hn : ∀ i s j, related (adjacency R g) i s j = true → j ∈ nbrs (adjacency R g) i :=
-    fun _ _ _ h => mem_nbrs h
+    (extensionB g (adjacency R g) c).get = g.holds R c := by
   induction c with
   | ex r c ih =>
     funext i
     simp only [extensionB, table_eq, holds, ih]
-    rw [any_of_sub fun j _ hp => hn i r j (Bool.and_eq_true _ _ ▸ hp).1, adjacency_eq]
+    rw [exRow_eq, adjacency_eq]
   | all r c ih =>
     funext i
     simp only [extensionB, table_eq, holds, ih]
-    rw [all_of_sub (q := g.holds R c) fun j _ hp => hn i r j hp, adjacency_eq]
+    rw [allRow_eq, adjacency_eq]
   | _ =>
     funext i
     simp_all only [extensionB, table_eq, nodes, holds]
@@ -364,7 +358,7 @@ theorem extensionB_eq (R : RBox) (g : Graph) (c : Concept) :
 def indexedCheck (K : KB) (g : Graph) : Bool :=
   let rows := adjacency K.rbox g
   let adj := related rows
-  let ext := extensionB g adj (nbrs rows)
+  let ext := extensionB g rows
   (K.defs.all fun p =>
     let v := ext (.atom p.1)
     let w := ext p.2
