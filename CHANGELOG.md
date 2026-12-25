@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.35.1] - 2026-12-25
+
+### Fixed
+- `scripts/ore.py run` stopped the whole run when one ontology was killed by the memory limit;
+  such ontologies are now recorded as `memout` (other crashes as `error`) and the run goes on.
+
+### Results
+- ORE 2015 competition protocol (all 298 EL and 306 pure_dl ontologies, 180 s, 10 GB): Dali
+  solves 184 EL and 89 DL ontologies with no different answer; HermiT on the same machine 272 and
+  248, ELK 298. See `docs/2026-12-25-performance-comparison.md`.
+
 ## [0.35.0] - 2026-12-25
 
 ### Changed

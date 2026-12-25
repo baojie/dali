@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.35.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
+> Status: pre-release, v0.35.1 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
 > OWL 2 syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
@@ -73,12 +73,12 @@ lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s test
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Real ontologies: ORE 2015 classification (v0.29.0, ontologies up to 10,000 axioms, 300 s each, 8 in parallel)
+Real ontologies: ORE 2015 classification (v0.35.0, ontologies up to 10,000 axioms, 300 s each, 4 in parallel)
 
 | Track | Reference | Same hierarchy | Different | Timeout | Unsupported | Partial |
 |---|---|---:|---:|---:|---:|---:|
 | EL (165) | ELK | 150 | 0 | 15 | 0 | 0 |
-| DL (165) | HermiT | 112 | 0 | 48 | 4 | 1 |
+| DL (165) | HermiT | 116 | 0 | 44 | 4 | 1 |
 
 "Same hierarchy" means the same subsumptions (all pairs, not only direct ones) and unsatisfiable
 classes as the reference, with every subsumption proved and every non-subsumption refuted by a
@@ -88,6 +88,12 @@ model can violate: 150 and 112, and the ontologies both versions classify take 1
 3,015 s (EL) and 2,270 s instead of 3,157 s (DL). The median time of a classified ontology is 1.4 s; the
 timeouts are TBoxes with nominals, hard single tests in SRIF and SHOIN(D) ontologies, and large
 TBoxes with many tests. Unsupported: rdfs:Literal as a datatype (2), owl:topDataProperty, SWRL.
+v0.35.0 classifies 4 more DL ontologies (116).
+
+Under the ORE 2015 competition protocol (all 298 EL and 306 DL ontologies, 180 s, 10 GB), Dali
+v0.35.0 solves 184 EL and 89 DL ontologies with no different answer. On the same machine, HermiT
+solves 272 and 248 and ELK 298 (published: HermiT 272 and 236, ELK 298, Konclude 294 and 288).
+No ontology over 100,000 axioms finishes. Details: `docs/2026-12-25-performance-comparison.md`.
 The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md` (v0.28.0).
 
 Stage 5 results so far (v0.27.0, 15 seconds per test, from RDF/XML)

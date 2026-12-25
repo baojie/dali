@@ -93,6 +93,10 @@ def reference(args, name):
     return name, f"done\tms={ms}"
 
 
+class Crashed(Exception):
+    pass
+
+
 def run(args, name):
     start = time.monotonic()
     ref_path = Path(args.out) / args.reference / (name + ".tsv")
@@ -103,7 +107,9 @@ def run(args, name):
                               "-p", "MemorySwapMax=0", ".lake/build/bin/daliowl"],
                              input=json.dumps(t) + "\n", capture_output=True, text=True, timeout=args.timeout)
         if res.returncode:
-            raise RuntimeError(f"{name} exit {res.returncode}: {res.stderr[-300:]}")
+            # killed by the memory cap (SIGKILL) or crashed: record it and go on with the rest
+            raise Crashed("memout" if res.returncode in (-9, 137) else "error",
+                          f"exit {res.returncode}: {res.stderr[-200:].strip()}")
         state, sub, unsat, unknown = parse(res.stdout)
         detail = f"classes={len(t['classify'])} axioms={len(t['premises'])}"
         if not ref_path.exists():
@@ -132,6 +138,8 @@ def run(args, name):
         status, detail = "unsupported", str(e)
     except subprocess.TimeoutExpired:
         status = "timeout"
+    except Crashed as e:
+        status, detail = e.args
     except RecursionError:
         status, detail = "unsupported", "nesting too deep for the reader"
     ms = round(1000 * (time.monotonic() - start))
