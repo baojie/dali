@@ -5,6 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.32.0] - 2026-12-25
+
+### Changed
+- `Graph.relevant` collects the labels of a graph of 8 or more nodes in a hash set once
+  (`labelSet`, `mayHoldS`, `mayHoldS_eq`) instead of scanning every label for every axiom; smaller
+  graphs keep the plain definition (`relevantRef`, `relevant_eq`) because the kernel cannot reduce hash
+  sets in `decide` proofs. `fixDefs` shares the set. `check_sound` is unchanged; its axioms are still
+  `propext`, `Classical.choice`, `Quot.sound`.
+
+### Results
+- ORE 2015 profile tasks, user CPU time: ore_ont_1493 13.5 s to 7.1 s, ore_ont_15944 11.6 s to 6.2 s,
+  ore_ont_9612 14.8 s to 9.9 s. Same answers; the random tests print the same counts. See
+  `docs/2026-12-25-profile-ore.md`, step 3.
+
 ## [0.31.0] - 2026-12-25
 
 ### Changed

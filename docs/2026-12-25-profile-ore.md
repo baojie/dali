@@ -124,3 +124,27 @@ it, and `perf --call-graph dwarf` could not unwind Lean frames. Building the lib
 `-fno-omit-frame-pointer` (`moreLeancArgs` in a scratch copy of the lakefile) and `perf record
 --call-graph fp` works: the callers of `List.elem` are `Graph.mayHold` (via `Graph.relevant`) and
 `CModel.witness`; inclusive time: `Graph.check` 50 to 55% of the run, of which `relevant` all.
+
+## Step 3 (v0.32.0): the labels of a graph collected once for `relevant`
+
+`mayHold g (.atom a)` scanned the labels of every node, once per inclusion and definition at every
+`Graph.check`: axioms x nodes x labels. `relevant` now collects the labels in a hash set once
+(`labelSet`, `mayHoldS`; `mayHoldS_eq` proves it equal to `mayHold`) and `fixDefs` shares it.
+
+One constraint found on the way: `Ancestry.lean` and others run the reasoner in the kernel
+(`decide`), and the kernel cannot reduce hash sets. The check already uses its plain path for
+graphs of fewer than 8 nodes, so `relevant` keeps the old definition there (`relevantRef`) and uses the
+hash set above; `relevant_eq` proves both equal. `#print axioms` of `check_sound`, `mayHoldS_eq`,
+`referenceCheck_relevant` and `extensionB_eq`: `propext`, `Classical.choice`, `Quot.sound`.
+
+| Ontology | before | after |
+|---|---|---|
+| EL 1493 | 13.5 s | 7.1 s |
+| EL 9612 | 14.8 s | 9.9 s |
+| EL 8864 | 23.7 s | 17.6 s |
+| EL 2129 | 9.8 s | 7.4 s |
+| EL 4655 | 4.8 s | 3.0 s |
+| DL 15944 | 11.6 s | 6.2 s |
+| DL 9772 | 4.8 s | 3.0 s |
+
+Answers identical on all 14 ontologies; `dalitest` prints the same counts as before.

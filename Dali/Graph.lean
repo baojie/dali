@@ -1,4 +1,5 @@
 import Dali.KB
+import Std.Data.HashSet
 
 /-!
 # Finite graph models and certificate checking (v0.2)
@@ -428,14 +429,52 @@ theorem holds_of_mayHold (R : RBox) (g : Graph) :
   | .self _, _, h => by simp [mayHold] at h
   | .data _, _, h => by simp [mayHold] at h
 
+/-- The atoms that label some node, as a hash set -/
+def labelSet (g : Graph) : Std.HashSet String := Std.HashSet.ofList g.labels.toList.flatten
+
+/-- `mayHold` with the labels of the graph collected once: for many concepts on one graph -/
+def mayHoldS (S : Std.HashSet String) : Concept → Bool
+  | .bot => false
+  | .atom a => S.contains a
+  | .and c d => mayHoldS S c && mayHoldS S d
+  | .or c d => mayHoldS S c || mayHoldS S d
+  | .ex _ c => mayHoldS S c
+  | _ => true
+
+theorem mayHoldS_eq (g : Graph) : ∀ c, mayHoldS (labelSet g) c = mayHold g c
+  | .bot => rfl
+  | .atom a => by
+    simp only [mayHoldS, mayHold, labelSet, Std.HashSet.contains_ofList]
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.contains_iff_mem, List.any_eq_true, List.mem_flatten]
+  | .and c d => by simp only [mayHoldS, mayHold, mayHoldS_eq g c, mayHoldS_eq g d]
+  | .or c d => by simp only [mayHoldS, mayHold, mayHoldS_eq g c, mayHoldS_eq g d]
+  | .ex _ c => by simp only [mayHoldS, mayHold, mayHoldS_eq g c]
+  | .top | .neg _ | .all .. | .atLeast .. | .atMost .. | .nom _ | .self _ | .data _ => rfl
+
 /-- The inclusions whose left side may hold somewhere, and the definitions whose sides may; the
 others hold trivially -/
-def relevant (K : KB) (g : Graph) : KB :=
+def relevantRef (K : KB) (g : Graph) : KB :=
   { K with gcis := K.gcis.filter fun p => mayHold g p.1,
            defs := K.defs.filter fun p => mayHold g (.atom p.1) || mayHold g p.2 }
 
+/-- `relevantRef`, with the labels of a large graph collected once, not once per axiom. Small graphs
+keep the plain definition: the kernel evaluates it in `decide` proofs, and it cannot reduce hash sets. -/
+def relevant (K : KB) (g : Graph) : KB :=
+  if g.n < 8 then relevantRef K g else
+    let S := labelSet g
+    { K with gcis := K.gcis.filter fun p => mayHoldS S p.1,
+             defs := K.defs.filter fun p => mayHoldS S (.atom p.1) || mayHoldS S p.2 }
+
+theorem relevant_eq (K : KB) (g : Graph) : relevant K g = relevantRef K g := by
+  unfold relevant
+  split
+  · rfl
+  · simp only [relevantRef, mayHoldS_eq]
+
 theorem referenceCheck_relevant (K : KB) (g : Graph) :
     referenceCheck (relevant K g) g = referenceCheck K g := by
+  rw [relevant_eq]
   have : checkGCIs K.rbox g (K.gcis.filter fun p => mayHold g p.1) = checkGCIs K.rbox g K.gcis := by
     unfold checkGCIs
     apply Bool.eq_iff_iff.mpr
@@ -460,7 +499,7 @@ theorem referenceCheck_relevant (K : KB) (g : Graph) :
       · exact h i hi p ⟨hp, hm⟩
     · intro h i hi p hp
       exact h i hi p hp.1
-  simp only [referenceCheck, relevant, this, hd]
+  simp only [referenceCheck, relevantRef, this, hd]
 
 /-- Direct evaluation avoids materializing tables for small certificates. Inclusions whose left
 side holds nowhere are skipped (v0.29): in a small model of a large ontology, most of them -/
