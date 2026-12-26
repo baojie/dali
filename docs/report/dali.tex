@@ -1,0 +1,760 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{stmaryrd}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{listings}
+\usepackage{needspace}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,frame=single,
+  framerule=0.3pt,rulecolor=\color{black!30}}
+\newcommand{\lc}[1]{\texttt{\detokenize{#1}}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newtheorem{theorem}{Theorem}
+
+\title{Dali: A Certifying OWL~2~DL Reasoner in Lean~4\\
+  \large Design and Optimization (draft)}
+\author{Jie Bao}
+\date{Draft of 25 December 2026, describing version 0.35.1}
+
+\begin{document}
+\setlength{\emergencystretch}{2em}
+\maketitle
+
+\begin{abstract}
+Dali is a description logic reasoner for $\mathcal{SROIQ}(\mathcal{D})$ with keys, written in
+Lean~4 without Mathlib. It does not verify its search procedure. Instead, every refutation is a
+sequence of steps replayed by a proved step function, and every satisfiability answer is a finite
+model accepted by a proved model checker. This report describes the design that follows from that
+choice, and the optimizations built on it: absorption, definition recovery, incremental rule
+finding, backjumping, checked conflict learning, anywhere blocking, three model constructions,
+an indexed model checker, and certified classification. For each we state what had to be proved,
+which in most cases is nothing, and what was measured. We also report what did not work, and how
+far the reasoner is from the ORE~2015 competition entrants.
+\end{abstract}
+
+\tableofcontents
+
+\section{Introduction}
+
+A reasoner that is fast on real ontologies is a large collection of heuristics. Verifying such a
+system in full means proving soundness, completeness and termination of code that changes with
+every optimization. Dali takes a different route, that of certifying algorithms~\cite{mmns}: it proves the small part that decides whether an
+answer is accepted, and leaves the rest free.
+
+The consequences for engineering are the subject of this report. Section~\ref{sec:trust} defines
+the trust boundary. Sections~\ref{sec:pre}--\ref{sec:models} follow a query through preprocessing,
+search, conflict analysis and model construction. Section~\ref{sec:classify} covers
+classification. Sections~\ref{sec:summary} and~\ref{sec:eval} summarize the optimizations and the
+test results. We assume familiarity with description logics and tableau methods and do not
+restate them. Most of the optimizations below are not new. Where one comes from the literature,
+we cite it; a technique without a citation was arrived at from our own profiles and search traces,
+which is not a claim that nobody has described it before.
+
+\paragraph{Scope of the claims.} Soundness is proved; completeness and termination are not. The
+reasoner may answer \emph{unknown}. Regularity of role chains and simplicity of roles in number
+restrictions are not checked; soundness does not depend on either.
+
+\section{The trust boundary}\label{sec:trust}
+
+\subsection{Two certificates}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=9mm and 12mm,>=Latex,
+  u/.style={draw,dashed,rounded corners,align=center,inner sep=5pt,font=\small},
+  t/.style={draw,very thick,rounded corners,align=center,inner sep=5pt,font=\small}]
+\node[u] (find) {rule finder, caches,\\ learning, heuristics};
+\node[t,right=of find] (exec) {\texttt{exec}\\ check one step};
+\node[t,right=of exec] (unsat) {refutation\\ \emph{unsatisfiable}};
+\node[u,below=of find] (build) {three model\\ constructions};
+\node[t,right=of build] (check) {\texttt{Graph.check}\\ all axioms of $K$};
+\node[t,right=of check] (sat) {finite model\\ \emph{satisfiable}};
+\draw[->] (find) -- node[above,font=\scriptsize]{\texttt{Act}} (exec);
+\draw[->] (exec) -- (unsat);
+\draw[->] (find) -- node[left,font=\scriptsize]{completed graph} (build);
+\draw[->] (build) -- node[above,font=\scriptsize]{graph} (check);
+\draw[->] (check) -- (sat);
+\end{tikzpicture}
+\caption{Dashed components carry no proof. Solid components are proved.}
+\end{figure}
+
+The search works on a \emph{completion graph} (\lc{CG}): lists of facts $(i,C)$, edges $(i,r,j)$,
+inequalities $(i,j)$, and a node count. A graph is \emph{realizable} in an interpretation $I$ if
+some map $\pi$ from nodes to elements of $I$ makes all of them true. A rule finder proposes an
+action (\lc{Act}); \lc{exec} checks its premises against the graph and the knowledge base and
+returns a clash, one successor graph, two successor graphs, \emph{done}, or \emph{bad}.
+
+\begin{theorem}[\lc{exec_sound}]
+If $I$ is a model of $K$ and of the absorbed TBox, and $g$ is realizable in $I$, then
+\lc{exec} does not report a clash, a single successor graph is realizable, and of two successor
+graphs at least one is.
+\end{theorem}
+
+It follows that \lc{run_sound} holds for \emph{every} rule finder: if the search reports
+unsatisfiable, the initial graph is not realizable. On the other side,
+\lc{Graph.check_sound} says that a graph accepted by the checker is a model of $K$, again for every
+way of producing the graph. The result type of the public functions \lc{isSatI} and \lc{isSubI}
+carries these proofs, so an answer without evidence does not type-check.
+
+\subsection{What this buys, and what it does not}
+
+A wrong rule finder can only cause \emph{unknown}, non-termination within the fuel limit, or lost
+performance. Blocking, rule order, merging strategy, the NN rule, all caches and all conflict
+analysis live in unproved code. The tests have repeatedly exercised this: an early version forgot
+that the inverse of a transitive role is transitive, and 17 random models failed the check instead
+of becoming wrong answers.
+
+The boundary does not cover the ontology readers. RDF/XML, Turtle, N-Triples, OWL/XML, Manchester
+and functional syntax are read by Python code, and the proofs are about the knowledge base as
+translated. A compiled run also trusts the Lean compiler and runtime. Only theorems proved with
+\lc{decide +kernel}, such as the example ontologies, are checked by the kernel end to end.
+The development uses no \lc{sorry} and no \lc{native_decide}; \lc{#print axioms} on the main
+theorems lists only \lc{propext}, \lc{Classical.choice} and \lc{Quot.sound}.
+
+\subsection{Rules for extending the reasoner}
+
+Every extension takes one of three forms.
+\begin{enumerate}
+\item A new \emph{inference}: add a constructor to \lc{Act} or \lc{Why} and extend
+\lc{exec_sound}.
+\item A new \emph{preprocessing step}: prove that what it adds is entailed by $K$, or that it
+preserves the models of $K$.
+\item Anything else, meaning a \emph{strategy}: prove nothing.
+\end{enumerate}
+
+\section{Preprocessing}\label{sec:pre}
+
+\subsection{Reduction to a small kernel}
+
+The Lean core knows concepts with number restrictions, nominals, $\exists r.\mathsf{Self}$ and
+data ranges, and a role box with inclusions, inverses, transitivity, chains and disjointness.
+Other OWL~2 features are translated. Reflexivity and irreflexivity become inclusions over
+$\mathsf{Self}$; asymmetry is disjointness of $r$ and $r^-$; the universal role $u$ is symmetric,
+transitive and reaches an anchor nominal from every element; keys become one inclusion for each
+pair of named individuals. Data values are domain elements with an injective partial value map,
+so a value behaves like a nominal, and one range per role separates objects from values.
+
+The readers also drop tautologies that would be expensive if translated. Ontologies often declare
+$r \sqsubseteq \texttt{owl:topObjectProperty}$, which holds in every interpretation; translating it
+brought the anchor nominal and transitivity of the universal role into every test. Dropping such
+inclusions leaves every answer about the other names unchanged; on one ontology classification
+fell from 180\,s to 54\,s with the same hierarchy (against version 0.29.0, so the figure includes
+later checker improvements).
+
+\subsection{Recovering definitions}
+
+OWL delivers $A \equiv C$ as two inclusions, and the second one, $C \sqsubseteq A$, is a choice at
+every node. In one W3C test with 66 acyclic definitions, a graph of 75 nodes had 1{,}500 open
+choices. \lc{KB.define} detects pairs that form an acyclic, unique definition and moves them back
+to the definition list, where they are unfolded lazily~\cite{bfhnp} and recomputed in the model. The selection
+is heuristic; the condition that matters is rechecked, and \lc{KB.define_models} proves that old
+and new knowledge bases have the same models. Since the rewritten form changes which graph the
+search finds, the front end falls back to the original form if the answer is \emph{unknown}.
+
+\subsection{Absorption}
+
+Internalized inclusions dominate the cost of a tableau: each one is a disjunction at every node.
+Dali absorbs an inclusion $C \sqsubseteq D$ read as a set
+$S=\{\mathrm{nnf}(C),\mathrm{nnf}(\neg D)\}$ meaning ``no element belongs to all of $S$'',
+following Horrocks and Tobies~\cite{ht}. Nominal absorption is due to
+work on Pellet~\cite{wine}, domain absorption to FaCT++~\cite{th04}; see also~\cite{thps}. An unproved function picks a move; \lc{absorbRun} checks it, and
+its soundness theorem holds for every picker.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+$S$ contains & Move\\
+\midrule
+$\bot$ & drop the axiom\\
+$\top$ & remove it from $S$\\
+$\{a\}$ & nominal absorption: $\{a\}\sqsubseteq\neg\bigsqcap(S\setminus\{a\})$\\
+primitive $A$ & atom absorption: $A\sqsubseteq\neg\bigsqcap(S\setminus\{A\})$\\
+$A$ or $\neg A$ with $A\equiv E$ & unfold\\
+$C\sqcap D$ & flatten\\
+$C\sqcup D$ & split into two sets, at most four deep, only if both are absorbed\\
+$\exists r.C$ with a trigger in $C$ & role absorption through the inverse of $r$\\
+$\exists r.C$, ${\geq}n\,r.C$ & domain absorption: a condition on every node with an $r$-neighbor\\
+otherwise & internalize\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The result is a \lc{TB} of triggers, domain conditions and residual global concepts. On the
+example ABox theorems, absorbing nominals turned a proof that did not finish within 200\,GB into
+one of 78\,s and 7.5\,GB; absorbing complex left-hand sides then reduced all eight theorems from
+210\,s and 7.4\,GB to 7.2\,s and 0.75\,GB, about the cost of rewriting the TBox by hand.
+
+The splitting restriction was found by testing. Splitting unconditionally turned one disjunction
+whose second side clashes immediately into two disjunctions whose clash appears only for a
+combination of choices, and one random case timed out.
+
+\section{The search engine}\label{sec:search}
+
+\subsection{Actions}
+
+The engine began as a textbook recursion over nodes and was replaced when inverse roles arrived,
+because a child can then add concepts to its parent inside one branch of a disjunction. The rules
+follow the tableaux for $\mathcal{SHOIQ}$ and $\mathcal{SROIQ}$~\cite{hs05,hks}. The state
+is now the whole graph and backtracking is global. The actions are:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+Group & Actions\\
+\midrule
+Deterministic & \lc{add} with a justification \lc{Why}; \lc{new}, \lc{ge} (successors);
+\lc{nomMerge}, \lc{valMerge}; \lc{chain}, \lc{selfEdge}\\
+Branching & \lc{br}, \lc{brR} (same split, other order); \lc{choose}; \lc{merge}
+(merge $b$ into $a$, or record $a\neq b$)\\
+Clashes & \lc{clash}, \lc{clashBot}, \lc{clashNeq}, \lc{clashLe}, \lc{clashNum},
+\lc{clashSelf}, \lc{clashDisj}, \lc{clashData}, \lc{clashFew}\\
+Bookkeeping & \lc{known} (learned conflict), \lc{grow} (reserve node numbers), \lc{done}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Merging is a case split.} Rather than redirecting edges and pruning subtrees, a merge
+branches on whether $\pi a=\pi b$. In the equal branch the facts, edges and inequalities of $b$
+are \emph{copied} to $a$; nothing is deleted. Deletion matters only to the rule finder, which
+ignores the merged node, so it needs no proof. The same lemma serves nominal and data-value
+merges, where only the equal branch exists.
+
+\paragraph{Role chains as edges.} Instead of compiling chains into automata~\cite{hs04,hks} and naming their
+states, which would require a proof that the new names are conservative, Dali adds the implied
+edge after \lc{exec} has checked the path. Every other rule then sees an ordinary edge. The price
+is that blocking must also compare the constraints arriving from distant nodes.
+
+\subsection{Rule order}
+
+The order was settled by traces of failing searches.
+\begin{enumerate}
+\item Clashes, including early ones: $\{\exists r.C,\forall r.\neg C\}$ before the successor
+exists, ${\geq}m$ against ${\leq}n$ by comparing numbers, and ${\geq}n$ data values by counting the
+values the range allows.
+\item Nominal and value merges, then non-branching additions, then chain edges. A domain condition
+fires already on $\exists r.C$; in one W3C test it previously waited about 4{,}500 steps for the
+successor.
+\item Merges forced by ${\leq}1$: one side closes at once, so this is not a real choice.
+\item Disjunctions with a false side; then disjunctions from recent conflicts; then
+$\exists r.\{o\}$, which leads to an existing node; then the remaining disjunctions, trying first
+the side that creates no successors. Ordering heuristics for disjunctions have a long history in
+this field~\cite{hps,thps}.
+\item Number restrictions (choose, then merge), the NN rule~\cite{hs05} and data rules.
+\item Successor generation, only at unblocked nodes and only if no suitable neighbor exists.
+\end{enumerate}
+The order of the sides of a disjunction determines which graph is found. When a completed graph
+yields no model, a second search runs with the plain order. Because of these order changes, one
+W3C description logic test went from 14\,s to 0.03\,s and another from timeout to 0.03\,s.
+
+\paragraph{When an existential is already met.} The $\exists$ rule used to create a successor for
+$\exists r.C$ unless some $r$-neighbor had $C$ literally in its label. For
+$\exists r.(A \sqcup B)$ next to a neighbor labeled $A$ this is too strict: with inverse roles the
+existential often points back to the parent, so the tree grew until blocking caught up. The rule
+now accepts a neighbor where $C$ is true by the propositional rules alone (\lc{trueIn}: an atom in
+the label, one true disjunct, both conjuncts, a weaker number restriction), and any neighbor for
+$\exists r.\top$. This needs no proof, since the model is checked anyway. In a 39-axiom core of an
+ORE ontology the graph had reached 1{,}933 nodes; it now needs 12, and a satisfiability test that
+timed out takes 0.13\,s.
+
+\subsection{Blocking}
+
+Blocking is pure strategy, so it can be chosen per knowledge base: without inverse roles and
+chains, any earlier node with a superset label blocks (anywhere blocking, as in
+HermiT~\cite{msh}); otherwise ancestor
+equality blocking, pairwise~\cite{hst} when ${\leq}$ occurs, extended with incoming chain constraints. Nodes
+with nominals and the witnesses of the NN rule are never blocked. An incorrect condition yields a
+model that fails the check.
+
+\subsection{Making a step cheap}
+
+Profiles showed most time going into rescanning the graph, not into inference.
+\begin{itemize}
+\item \textbf{Per-query tables}: role closures, transitive roles and triggers grouped by hash.
+\item \textbf{Scan memory}: the finder marks nodes where a scan found no applicable rule and
+unmarks only nodes touched by the last action. It returns the same action as a full scan, which
+equal test counts confirm; a wrong mark could only lose a rule.
+\item \textbf{Incremental view}: labels, adjacency and blocking are updated from the new facts and
+edges. Only merges force a rebuild.
+\item \textbf{Indexed TBox}: \lc{exec} looks up triggers in hash buckets; \lc{TB.index_sound}
+proves that the buckets contain only axioms of the TBox.
+\item \textbf{Difference table}: 33{,}662 inclusions $\{a\}\sqsubseteq\neg\{b\}$ in the wine
+ontology made every label long. They are kept in a table and consulted only when a node carries
+both nominals.
+\item \textbf{Sleeping individuals}: ABox nodes are not expanded until an edge connects them to
+the tested node; before answering \emph{done} all are woken, so the model covers the whole ABox.
+\item \textbf{Shared preparation}: absorption and tables are computed once per knowledge base and
+carried with their soundness proof (\lc{Prep}).
+\end{itemize}
+Kernel proofs disable these structures, since the kernel reduces arrays and hash sets slowly.
+
+\section{Conflict analysis}\label{sec:conflicts}
+
+\subsection{Backjumping with replayed refutations}
+
+The first version labeled facts with the branch points they depend on and skipped irrelevant
+splits, that is, dependency-directed backjumping~\cite{hps}. Such dependency metadata is never trusted. The search emits a \lc{Refutation} tree of
+ordinary actions; before \emph{unsatisfiable} is returned, the tree is replayed from the initial
+graph (\lc{Refutation.check_sound}). This is the division between a proof-producing solver and a
+checker that SAT solvers use~\cite{drat}. Skipping a branch can shift node numbers, so the tree is
+rebuilt with renumbering first. On one DL'98 concept, rule proposals fell from 7{,}130 to 267.
+
+\subsection{Learning}
+
+The current search analyzes a closed branch backwards and collects the facts, edges and
+inequalities its refutation used. A step that contributed nothing is dropped; a split whose new
+fact was not used needs no second branch. The used set becomes a \lc{NoGood}, a small graph
+indexed by the hash of its parts, and any later graph containing it closes with \lc{known}. The
+idea is conflict-driven clause learning from SAT~\cite{grasp}, related to the caching of
+unsatisfiable label sets in Konclude~\cite{slg}. A
+conflict about a single node applies at every node, so it acts as a learned concept inclusion.
+
+Learned conflicts are not trusted either. Each is stored with its refutation, and
+\lc{TB.learn} replays it on its own small graph before later proofs may refer to it
+(\lc{TB.learn_sound}). A conflict that fails to replay disables every step that cites it.
+
+Learning alone did not solve the wine ontology: its conflicts were small and few, but each was
+detected about 1{,}000 steps after the responsible choice. What solved it was learning together
+with the earlier clash detection and lazy individuals described above. The disjunctions of a
+refutation are also placed in front of the queue for later branches; this reduced the average jump
+in wine from 800 to 160 branches.
+
+\section{Data ranges and counting}
+
+Contradiction between data literals is decided by a proved function, \lc{refute}. Patterns are
+regular expressions over code points matched by Brzozowski derivatives~\cite{brz}; emptiness is proved by
+exhibiting a set of expressions closed under derivatives with no nullable member, using one
+representative character per block of the induced partition~\cite{ort}. \lc{clashFew} closes a node with
+${\geq}n\,r.C$ when fewer than $n$ values satisfy $C$ and the $\forall r$ constraints, by the
+pigeonhole principle, without creating successors.
+
+Object number restrictions are still expanded into individual successors with pairwise
+inequalities. Numbers above 255 are not expanded: the search then looks for a clash or a model
+without them, and the model checker decides. This remains the main expressivity-related weakness.
+
+\section{From completed graphs to models}\label{sec:models}
+
+Model construction after blocking is the most intricate part of tableau theory, and in Dali none
+of it is proved. Three constructions are tried in turn:
+\begin{enumerate}
+\item \textbf{Fold} each blocked node into its blocker.
+\item \textbf{Copy}: keep blocked nodes and give them the blocker's edges. This preserves counts
+that folding destroys, at the price of extra predecessors.
+\item \textbf{Unroll}: take several copies of the live part and lead each blocked node into a later
+copy, so cycles have length at least three, as asymmetric roles require. It is used only with
+$\mathsf{Self}$ or disjoint roles and up to 300 nodes.
+\end{enumerate}
+Each candidate is closed under transitivity and chains, defined names are recomputed to a fixed
+point, and \lc{Graph.check} judges it. $\mathcal{SHOIQ}$ lacks the finite model property, so some
+satisfiable inputs end in \emph{unknown}: about 0.5\% of random $\mathcal{SHIQ}$ cases early on.
+
+\subsection{A faster checker with the same meaning}
+
+Model checking dominates many workloads, so the checker itself is optimized, and here proofs are
+required, as equivalences with the direct definition:
+\begin{itemize}
+\item adjacency rows and bottom-up concept extensions for graphs of eight or more nodes
+(\lc{indexedCheck_eq}); on a ring fixture, 74 and 453\,ms became 7 and 24\,ms at 32 and 64 nodes;
+\item axioms whose left side holds at no node are skipped (\lc{referenceCheck_relevant}); a
+three-node model of a 6{,}000-axiom ontology meets a few dozen;
+\item $\exists$ and $\forall$ visit only the neighbors of a node (\lc{extensionB_eq}), and walk
+its adjacency row once (\lc{exRow_eq}, \lc{allRow_eq}). Looking up each neighbor in the same row
+again cost the square of the degree; removing that took one ontology from 87\,s to 49\,s;
+\item the labels of a graph are collected in a hash set once, instead of being scanned for every
+axiom (\lc{mayHoldS_eq}). The kernel cannot reduce hash sets, so the two forms are connected by
+\lc{@[csimp]}: kernel proofs evaluate the plain definition and compiled code the hashed one
+(\lc{relevantRef_eq_relevantSet}). One ontology went from 13.2\,s to 7.1\,s.
+\end{itemize}
+
+\section{Classification}\label{sec:classify}
+
+Every entry of a computed hierarchy is certified: $A\sqsubseteq B$ by a proof, $A\not\sqsubseteq B$
+by a checked model with a node in $A$ and not in $B$.
+
+\paragraph{A pool of models.} Each model from a satisfiability test or a failed subsumption test
+prunes the candidate superclasses of all names at once, and can answer later satisfiability
+queries. This is the refutation half of model merging~\cite{hmt}, and of the pruning of possible
+subsumers with models~\cite{ghmss}, but without a completeness argument, since
+the pool contains real models. For small knowledge bases two models are also overlaid
+heuristically and the result is checked.
+
+\paragraph{Traversal.} Rows with few candidates are processed first, and within a row the most
+specific candidates first, a form of enhanced traversal~\cite{bfhnp}. A proved $A\sqsubseteq B$ adds the known superclasses of $B$ to $A$ by
+transitivity. One ontology needs 75 subsumption tests instead of 8{,}576.
+
+\paragraph{Reading candidates off the labels.} Pruning candidates from a model first tested every
+name at every node, that is, nodes $\times$ names $\times$ labels string comparisons. It now reads
+the labels of each node through an index from names to positions. Likewise, a name is known to be
+satisfiable if it is in the set of atoms that label some node of the models found so far, with no
+search through the models. Neither changes an answer or a certificate.
+
+\paragraph{Setting the ABox aside.} Reasoners such as HermiT and Pellet classify without the
+assertions when this is safe~\cite{hermit,pellet}. If the TBox and definitions contain no nominal and no data
+range and $K$ is consistent, the assertions do not affect subsumption between names. This is
+proved (\lc{KB.not_sub_of_split}, \lc{KB.sat_of_split}) through the disjoint union of a model of
+$K$ and a model of the TBox. An ontology with 268 classes and 1{,}111 assertions went from timeout
+to 1.2\,s. The first attempt avoided the proof by building the union of models at run time and
+letting the checker accept it; it was sound but slower than not splitting at all. A proof costs
+nothing at run time.
+
+\needspace{12\baselineskip}
+\section{Summary of optimizations}\label{sec:summary}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.40\textwidth}p{0.07\textwidth}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}@{}}
+\toprule
+Optimization & Since & Source & Proof obligation\\
+\midrule\endhead
+Absorption (atom, nominal, role, domain) & 0.6 & \cite{ht,wine,th04} & emitted axioms are entailed\\
+Per-query rule-finder tables & 0.7 &  & none\\
+Backjumping & 0.9 & \cite{hps} & replay checker, once\\
+Indexed model checker & 0.11 &  & equivalence\\
+Told subsumers, model reuse in classification & 0.11 & \cite{bfhnp,hmt} & direct subsumption proofs\\
+NN rule & 0.12 & \cite{hs05} & none\\
+Disjunction and side order & 0.18 & \cite{hps,thps} & one action (\lc{brR})\\
+Scan memory & 0.19 &  & none\\
+Definition recovery & 0.20 &  & same models\\
+TBox index, difference table & 0.21 &  & index soundness\\
+Incremental view & 0.22 &  & none\\
+Conflict-directed splitting & 0.23 &  & none\\
+Learning, early clashes, anywhere blocking & 0.24 & \cite{grasp,slg,msh} & replay of conflicts; new actions\\
+Data-value counting & 0.26 &  & pigeonhole lemma\\
+ABox split & 0.28 & \cite{hermit,pellet} & disjoint union theorem\\
+Classification traversal, relevant axioms & 0.29 & \cite{bfhnp} & equivalence for the checker\\
+Short shared names, single nominal lookup & 0.30 &  & existing equivalence unchanged\\
+Candidate pruning from node labels & 0.31 &  & none\\
+Hashed label set in the checker & 0.32 &  & equivalence (\lc{csimp})\\
+Label set for satisfiable names & 0.33 &  & none\\
+One walk of each adjacency row & 0.34 &  & equivalence\\
+$\exists$ met by propositional truth; top-role tautologies dropped & 0.35 &  & none\\
+\bottomrule
+\end{longtable}
+
+\paragraph{What did not work.} Semantic branching~\cite{hps} halved the time of some tests but completed no
+additional ontology and turned two random answers into \emph{unknown}. Replaying a closed left
+branch on the right completed nothing new either. Both stay disabled. The NN rule, implemented
+for completeness, has not yet changed any answer, including on 750 random knowledge bases aimed
+at it. A first version of it looped on a Pellet test until witnesses were restricted to nodes with
+a blockable predecessor. Runtime union of models for the ABox split was dropped, as above.
+
+A blocking change was tried and not released: equality blocking first, falling back to pairwise
+blocking when the folded model fails the check, with blockers anywhere in the graph. On one ORE
+ontology it reduced a graph of 547 nodes to 184 and let classification finish, but a DL'98
+benchmark went from 38.8 to 54 billion instructions, because its models fail the check and the
+search runs twice. Choosing the blocking condition node by node made the ORE case four times
+slower.
+
+Smaller attempts that were dropped: a bit-mask prefilter for concept lookups and a hash index on
+triggers, neither of which paid off in the form tried; always applying $\exists r.\{o\}$ first, which
+made one many-goal ontology seven times slower; and a single clash for large cardinalities, rejected
+on analysis because 500 successors already record about 125{,}000 inequalities.
+
+\section{Development method}\label{sec:method}
+
+Work proceeded in stages, each tied to a test suite and released as one version. Two rules held
+throughout: no wrong answer is accepted, and an unsupported construct is reported by name rather
+than approximated. When an expected answer is itself wrong, the runner does not simply accept the
+reasoner's answer: it requires a checked certificate on every run and reports an erratum, never a
+pass. Since the checker protects only soundness, lost completeness shows up as \emph{unknown}, and
+the random differential tests of Section~\ref{sec:testing} are what catch it.
+
+\subsection{Performance pitfalls in Lean}
+
+Several losses came from how the code was compiled, not from the algorithm:
+\begin{itemize}
+\item a lookup table that the compiler had eta-expanded was rebuilt at every lookup, both in the first
+indexed checker and in conflict learning;
+\item reducing a 64-bit hash with \texttt{toNat \% n} is often a big-number division, which tripled the time
+of one test; hashes are now reduced as machine words;
+\item an \lc{Option Int} field stopped the compiler from borrowing arguments in concept comparison,
+about 35\% slower on inputs that used no data at all;
+\item the kernel cannot reduce hash sets, so compiled and kernel code are joined by proved
+equivalences (\lc{@[csimp]}).
+\end{itemize}
+
+\subsection{Measuring}
+
+Two wrong conclusions came from measurement. A speedup was measured on a binary built before the
+last fix, which overstated the release and made the next change look like a slowdown, so it was
+first dropped. And on a loaded machine one binary varied by 70\% in wall time, which misled a
+delta-debugging run. Since then every change is compared with a binary built from its committed
+parent, and only large differences in CPU time are read on shared machines.
+
+\section{Evaluation}\label{sec:eval}
+
+At the versions reported, no suite run has a wrong answer, apart from tests whose expected answer is itself
+wrong; for those the runners require a second checked model before reporting an erratum. The
+figures below were recorded at the versions shown.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+Suite & Result\\
+\midrule
+W3C OWL 2, Approved (v0.27) & 350 of 350, 15\,s per task\\
+W3C OWL 2, Extracredit (v0.27) & 21 pass, 1 erratum, 5 unknown, 4 timeouts\\
+WebOnt OWL 1 reasoning (v0.27) & 182 pass of 281; 92 unsupported, 82 of them OWL Full\\
+Liebig; KRSS (v0.27) & 31 of 31; 5 of 5\\
+DL'98 hierarchies, 300\,s & 31 of 31, two after documented errors in the expected trees\\
+W3C Turtle and N-Triples reader tests & all pass\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The figure of 350 approved tests holds when the tests run without competing load: the two wine checks
+take 13--17\,s against a budget of 15\,s. The DL'98 figure is 29 exact matches and two documented
+errata. Table~\ref{tab:history} shows how the counts developed.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Version & Added & Approved (350) & Extra (31) & DL'98 (31) & WebOnt (281)\\
+\midrule
+0.12 & NN rule & 200 & 6 & 23 & 114\\
+0.14 & role axioms, $\mathsf{Self}$ & 226 & 6 & 23 & 114\\
+0.15 & data values & 309 & 8 & 23 & 155\\
+0.17 & dates, XML literals & 332 & 8 & 23 & 155\\
+0.18 & disjunction order & 341 & 8 & 25 & 157\\
+0.19 & scan memory & 341 & 8 & 30 & 157\\
+0.20 & definition recovery & 347 & 13 & 31 & 161\\
+0.21 & indexes & 347 & 14 & 31 & 161\\
+0.24 & learning, blocking & 350 & 15 & 31 & 162\\
+0.27 & datatypes, counting & 350 & 21 & 31 & 182\\
+\bottomrule
+\end{tabular}
+\caption{Tests passed by version; no release in the table has a wrong answer.}\label{tab:history}
+\end{table}
+
+\subsection{ORE 2015 classification}
+
+Table~\ref{tab:ore} covers the ontologies of the ORE 2015~\cite{ore} classification tracks with at most
+10{,}000 axioms, with 300\,s per ontology and four in parallel. ``Same'' means the same set of
+all subsumptions and unsatisfiable classes as the reference reasoner.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Track & Reference & Same & Different & Timeout & Unsupported & Partial\\
+\midrule
+EL (165) & ELK & 150 & 0 & 15 & 0 & 0\\
+DL (165) & HermiT & 116 & 0 & 44 & 4 & 1\\
+\bottomrule
+\end{tabular}
+\caption{ORE 2015 subset, version 0.35.0.}\label{tab:ore}
+\end{table}
+
+The reference is another reasoner, not ground truth. The median time of a classified ontology is
+1.4\,s. Timeouts come from TBoxes with nominals, single hard tests in SRIF and SHOIN(D)
+ontologies, and large TBoxes with many tests.
+
+\subsection{The full ORE 2015 tracks}
+
+Version 0.35.0 was also run on all 298 EL and 306 DL (\texttt{pure\_dl}) classification
+ontologies under the competition protocol~\cite{ore}: 180\,s of wall time per ontology including
+parsing, and 10\,GB of memory. An ontology counts as solved if it is classified in time with no
+difference from the reference (ELK for EL; HermiT with 600\,s for DL). HermiT and ELK were run on
+the same machine, a Ryzen~9 9955HX3D with three ontologies in parallel. Table~\ref{tab:full} puts
+the local counts next to the published ones.
+
+\begin{table}[ht]
+\centering
+\begin{tabularx}{\textwidth}{@{}lrrrY@{}}
+\toprule
+Track & Dali & HermiT & ELK & Published\\
+\midrule
+EL (298) & 184 & 272 & 298 & ELK 298, Konclude 294, MORe 294, HermiT 272, Pellet 261, FaCT++ 244\\
+DL (306) & 89 & 248 & --- & Konclude 288, MORe 247, HermiT 236, FaCT++ 200, Pellet 187, Racer 164, JFact 128, Chainsaw 119\\
+\bottomrule
+\end{tabularx}
+\caption{Ontologies solved: Dali 0.35.0, HermiT and ELK on the same machine, and the published
+competition figures (other hardware).}\label{tab:full}
+\end{table}
+
+HermiT solves as many EL ontologies here as in the competition and 12 more DL ontologies, so the
+published counts can be read roughly against Dali's. Dali gave no different answer, and every
+ontology it solved was also solved by the reference. It is not competitive: on DL it is below
+every entrant in the published table, and on EL it would rank after FaCT++. Of its failures, 108
+(EL) and 210 (DL) are timeouts, 6 and 2 exceed the memory limit, and 5 DL ontologies are
+unsupported. Table~\ref{tab:size} shows that size is the main cause.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{EL} & \multicolumn{3}{c}{DL}\\
+\cmidrule(lr){2-5}\cmidrule(l){6-8}
+Logical axioms & $n$ & Dali & HermiT & ELK & $n$ & Dali & HermiT\\
+\midrule
+up to 1{,}000 & 90 & 87 & 90 & 90 & 81 & 66 & 80\\
+1{,}000--10{,}000 & 75 & 62 & 74 & 75 & 75 & 12 & 74\\
+10{,}000--100{,}000 & 75 & 35 & 75 & 75 & 75 & 11 & 53\\
+over 100{,}000 & 58 & 0 & 33 & 58 & 75 & 0 & 41\\
+\bottomrule
+\end{tabular}
+\caption{Ontologies solved by size of the ontology.}\label{tab:size}
+\end{table}
+
+No ontology over 100{,}000 axioms finishes: classification runs one tableau test per candidate
+subsumption not already refuted, each test builds its views from the whole TBox, and every model
+is re-checked. Between 1{,}000 and 10{,}000 axioms the \texttt{pure\_dl} track is much harder for
+Dali than the DL subset of Table~\ref{tab:ore}.
+
+\subsection{Effect of single optimizations}\label{sec:ablation}
+
+Each optimization was switched off alone, with all the others left on, in an experimental copy of
+version 0.35.1. One binary reads the switches at start-up; proved functions are redirected only in
+compiled code, so no proof changes. Three workloads were run on a 128-core server:
+\begin{itemize}
+\item \textbf{ORE}: classification of the 14 profiled ORE~2015 ontologies, 300\,s each; median of three
+runs in shuffled order (the three baseline totals lie within 0.5\% of each other);
+\item \textbf{DL'98}: the 31 hierarchies, 300\,s each, one run per variant, with a baseline spread of 7\%;
+\item \textbf{OWL 2}: the 381 Approved and Extracredit tests at 15\,s each.
+\end{itemize}
+Table~\ref{tab:ablation} gives user plus system CPU time relative to the full reasoner, over the inputs
+both solve, with the number solved in parentheses when some are lost. For OWL~2 it gives the number of
+tests passed. No variant gave a wrong OWL~2 answer, and on ORE every solved ontology of the first run
+had the same hierarchy as with everything on.
+
+\begin{longtable}{@{}p{0.47\textwidth}rrr@{}}
+\toprule
+Switched off & ORE (of 14) & DL'98 (of 31) & OWL 2 passed\\
+\midrule\endhead
+none (all on) & 1.00 & 1.00 & 373\\
+\midrule
+Indexed model checker & 3.45 & 1.02 (30) & 370\\
+Absorption beyond atomic left sides & 3.70 (13) & 5.69 (30) & 370\\
+Incremental view & 3.06 & 2.96 & 373\\
+Scan memory & 1.29 & 6.00 (28) & 369\\
+Per-query rule-finder tables & 2.04 & 1.28 (30) & 371\\
+ABox split & 2.20 (13) & --- & ---\\
+Pruning candidates with models & 10 (3) & 72 (21) & ---\\
+Anywhere blocking & 1.67 & 1.00 & 372\\
+Backjumping & 1.00 & 1.60 (25) & 368\\
+Early $\exists$/$\forall$ clash & 1.00 & 2.74 (30) & 370\\
+Order of disjuncts & 1.00 & 2.04 (30) & 372\\
+Definition recovery & 1.00 (12) & --- & 366\\
+Classification traversal & 1.21 & 0.97 & ---\\
+TBox index & 1.16 & 1.01 & 373\\
+Label set for satisfiable names & 1.12 & 0.96 & ---\\
+Short shared names & 1.09 & --- & ---\\
+Conflict-directed splitting & 1.00 & 0.99 & 370\\
+Conflict learning & 1.00 & 1.04 & 373\\
+Told subsumers & 1.04 & 0.97 & ---\\
+Disjunctions with a false side first & 1.00 & 0.95 & 373\\
+Sleeping individuals & 0.98 & 0.99 & 373\\
+Hashed label set in the checker & 1.00 & 0.99 & 373\\
+Skipping irrelevant axioms & 1.00 & 0.99 & 373\\
+Difference table & 1.01 & 0.97 & 373\\
+$\exists$ met by propositional truth & 1.01 & 0.98 & 373\\
+Overlaying two models & 1.00 & 0.96 & ---\\
+\bottomrule
+\caption{Cost of switching one optimization off. ``---'': not used by that workload.}\label{tab:ablation}
+\end{longtable}
+
+\paragraph{Reading.} The large effects are in making each step and each check cheap (indexed checker,
+incremental view, scan memory, tables), in avoiding work altogether (model pruning, ABox split), and
+in absorption. The workloads need different things: scan memory and backjumping decide DL'98
+hierarchies and matter little on ORE; the indexed checker is the reverse. Several optimizations show
+no effect here, among them conflict learning, sleeping individuals, skipping irrelevant axioms and
+the difference table. This does not show that they are useless. Effects measured one at a time are
+not additive, and two mechanisms can cover for each other; some were introduced for inputs that are
+near the 15\,s budget, or for a single ontology outside these workloads. They are candidates for a
+closer look. Several OWL~2 losses are the two wine tests and one related test, which are close to
+the budget in any case.
+
+Not ablated: the name index for candidate refinement, the single walk of adjacency rows, the single
+nominal lookup, and the dropping of top-role tautologies; Section~\ref{sec:summary} and the text give
+the measurements made when they were introduced.
+
+\subsection{Where the time goes}
+
+A \texttt{perf} profile of 14 of the slower ORE tasks (version 0.28) showed that search proper is
+hardly visible: time went into checking and refining against finite graphs, string comparison,
+and allocation. The optimizations of versions 0.30--0.34 followed from successive profiles. Total
+user CPU time on the 14 tasks fell from 372\,s (version 0.29) to 144\,s (version 0.34), with
+identical answers. No single cost dominates now. What remains is the clash test over lists of
+concepts, the selection of relevant axioms at each check, role checks over all pairs of nodes, and
+an array copied because it is shared.
+
+\subsection{Testing strategy}\label{sec:testing}
+
+Besides the standard suites, randomized differential tests compare the reasoner with itself under
+semantically equivalent encodings: $\exists/\forall$ against ${\geq}1/{\leq}0$, definitions
+against inclusions, data values against distinct individuals, transitivity against a chain, and
+incremental against recomputed views. Their verdict counts are regression baselines, and every
+change in them must be explained.
+
+\section{Limitations and future work}
+
+The ORE results set the order of work. EL saturation comes first, since 58 large EL ontologies are
+now all unsolved; then cheaper classification of large TBoxes, with fewer tests and incremental
+views; then blocking with inverse roles and number restrictions, which builds large graphs.
+
+Completeness and termination are unproved. Large object cardinalities need an algebraic treatment
+along the lines of hybrid tableau and algebraic calculi~\cite{htm},
+with linear infeasibility certificates and compressed models, and a checker for both. Hard single
+tests in expressive ontologies call for caching of satisfiable labels and graph reuse~\cite{slg}.
+Consequence-based saturation for the EL fragment, as in ELK~\cite{elk}, would give derivations as proofs and one
+canonical model for all non-subsumptions. \texttt{owl:topDataProperty} is unsupported. The
+readers are unverified.
+
+\section{Related work}
+
+VEL is a verified OWL~2~EL reasoner in Coq~\cite{vel}. There are verified $\mathcal{ALC}$ tableaux in
+Isabelle and PVS, and Lean formalizations of EL reasoning and of a consequence-based calculus for
+$\mathcal{ALCHOQ}$. Kobayashi-MaRust is an OWL~2~DL reasoner written in Rust by coding agents,
+with Lean proofs for parts of its procedures and optional certificate checkers, at a far larger
+scale and with far stronger performance~\cite{km}. SABRINA, also in Lean~4, reports soundness and
+completeness for the inputs it admits~\cite{sabrina}. Dali's position is narrower: it proves no
+completeness, and in exchange every answer it gives passes a proved checker.
+
+\section*{Development and availability}
+
+Dali is developed by the author with coding agents. It is released under the Apache License 2.0 at
+\url{https://github.com/baojie/dali}. It continues Phoenix, an unfinished federated
+$\mathcal{ALC}$ tableau reasoner begun in 2006 at Iowa State University. Test suites and corpora
+are fetched by script and not redistributed.
+
+\begin{thebibliography}{99}
+\bibitem{mmns} R.~M.~McConnell, K.~Mehlhorn, S.~N\"aher, P.~Schweitzer. Certifying algorithms. \emph{Computer Science Review} 5(2):119--161, 2011.
+\bibitem{bfhnp} F.~Baader, B.~Hollunder, B.~Nebel, H.-J.~Profitlich, E.~Franconi. An empirical analysis of optimization techniques for terminological representation systems. \emph{Applied Intelligence} 4(2):109--132, 1994.
+\bibitem{ht} I.~Horrocks, S.~Tobies. Reasoning with axioms: theory and practice. In \emph{Proc.\ KR}, pp.~285--296, 2000.
+\bibitem{wine} E.~Sirin, B.~Cuenca~Grau, B.~Parsia. From wine to water: optimizing description logic reasoning for nominals. In \emph{Proc.\ KR}, pp.~90--99, 2006.
+\bibitem{th04} D.~Tsarkov, I.~Horrocks. Efficient reasoning with range and domain constraints. In \emph{Proc.\ Description Logics Workshop}, 2004.
+\bibitem{thps} D.~Tsarkov, I.~Horrocks, P.~F.~Patel-Schneider. Optimizing terminological reasoning for expressive description logics. \emph{J.~Automated Reasoning} 39(3):277--316, 2007.
+\bibitem{hs05} I.~Horrocks, U.~Sattler. A tableaux decision procedure for $\mathcal{SHOIQ}$. In \emph{Proc.\ IJCAI}, pp.~448--452, 2005.
+\bibitem{hks} I.~Horrocks, O.~Kutz, U.~Sattler. The even more irresistible $\mathcal{SROIQ}$. In \emph{Proc.\ KR}, pp.~57--67, 2006.
+\bibitem{hs04} I.~Horrocks, U.~Sattler. Decidability of $\mathcal{SHIQ}$ with complex role inclusion axioms. \emph{Artificial Intelligence} 160(1--2):79--104, 2004.
+\bibitem{hps} I.~Horrocks, P.~F.~Patel-Schneider. Optimizing description logic subsumption. \emph{J.~Logic and Computation} 9(3):267--293, 1999.
+\bibitem{msh} B.~Motik, R.~Shearer, I.~Horrocks. Hypertableau reasoning for description logics. \emph{J.~Artificial Intelligence Research} 36:165--228, 2009.
+\bibitem{hst} I.~Horrocks, U.~Sattler, S.~Tobies. Practical reasoning for expressive description logics. In \emph{Proc.\ LPAR}, pp.~161--180, 1999.
+\bibitem{drat} N.~Wetzler, M.~J.~H.~Heule, W.~A.~Hunt~Jr. DRAT-trim: efficient checking and trimming using expressive clausal proofs. In \emph{Proc.\ SAT}, pp.~422--429, 2014.
+\bibitem{grasp} J.~P.~Marques-Silva, K.~A.~Sakallah. GRASP: a search algorithm for propositional satisfiability. \emph{IEEE Trans.\ Computers} 48(5):506--521, 1999.
+\bibitem{slg} A.~Steigmiller, T.~Liebig, B.~Glimm. Extended caching, backjumping and merging for expressive description logics. In \emph{Proc.\ IJCAR}, LNCS 7364, pp.~514--529, 2012.
+\bibitem{brz} J.~A.~Brzozowski. Derivatives of regular expressions. \emph{J.~ACM} 11(4):481--494, 1964.
+\bibitem{ort} S.~Owens, J.~Reppy, A.~Turon. Regular-expression derivatives re-examined. \emph{J.~Functional Programming} 19(2):173--190, 2009.
+\bibitem{hmt} V.~Haarslev, R.~M\"oller, A.-Y.~Turhan. Exploiting pseudo models for TBox and ABox reasoning in expressive description logics. In \emph{Proc.\ IJCAR}, LNCS 2083, pp.~61--75, 2001.
+\bibitem{ghmss} B.~Glimm, I.~Horrocks, B.~Motik, R.~Shearer, G.~Stoilos. A novel approach to ontology classification. \emph{J.~Web Semantics} 14:84--101, 2012.
+\bibitem{hermit} B.~Glimm, I.~Horrocks, B.~Motik, G.~Stoilos, Z.~Wang. HermiT: an OWL~2 reasoner. \emph{J.~Automated Reasoning} 53(3):245--269, 2014.
+\bibitem{pellet} E.~Sirin, B.~Parsia, B.~Cuenca~Grau, A.~Kalyanpur, Y.~Katz. Pellet: a practical OWL-DL reasoner. \emph{J.~Web Semantics} 5(2):51--53, 2007.
+\bibitem{ore} B.~Parsia, N.~Matentzoglu, R.~S.~Gon\c{c}alves, B.~Glimm, A.~Steigmiller. The OWL
+Reasoner Evaluation (ORE) 2015 competition report. \emph{J.~Automated Reasoning} 59(4), 2017.
+\bibitem{htm} V.~Haarslev, M.~Timmann, R.~M\"oller. Combining tableaux and algebraic methods for reasoning with qualified number restrictions. In \emph{Proc.\ Description Logics Workshop}, 2001.
+\bibitem{elk} Y.~Kazakov, M.~Kr\"otzsch, F.~Siman\v{c}\'ik. The incredible ELK. \emph{J.~Automated Reasoning} 53(1):1--61, 2014.
+\bibitem{vel} A.~M.~Ileri, N.~Rangarajan, J.~Cannell, H.~McGinty. VEL: a formally verified reasoner
+for OWL2 EL profile.
+\href{https://arxiv.org/abs/2412.08739}{arXiv:2412.08739}, 2024.
+\bibitem{km} R.~Hoehndorf. Building an OWL~2~DL reasoner with coding agents: development method
+and system description. \href{https://arxiv.org/abs/2612.07506}{arXiv:2612.07506}, 2026.
+\bibitem{sabrina} SABRINA reasoner.
+\url{https://github.com/TheHugoHypothesis/sabrina-reasoner}.
+\end{thebibliography}
+
+\end{document}
