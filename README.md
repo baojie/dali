@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.37.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
+> Status: pre-release, v0.38.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
 > OWL 2 syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
@@ -73,12 +73,12 @@ lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s test
 # Suite scripts apply a 12 GiB memory cap.
 ```
 
-Real ontologies: ORE 2015 classification (v0.35.0, ontologies up to 10,000 axioms, 300 s each, 4 in parallel)
+Real ontologies: ORE 2015 classification (v0.38.0, ontologies up to 10,000 axioms, 300 s each, 4 in parallel)
 
 | Track | Reference | Same hierarchy | Different | Timeout | Unsupported | Partial |
 |---|---|---:|---:|---:|---:|---:|
-| EL (165) | ELK | 150 | 0 | 15 | 0 | 0 |
-| DL (165) | HermiT | 116 | 0 | 44 | 4 | 1 |
+| EL (165) | ELK | 153 | 0 | 12 | 0 | 0 |
+| DL (165) | HermiT | 127 | 0 | 33 | 4 | 1 |
 
 "Same hierarchy" means the same subsumptions (all pairs, not only direct ones) and unsatisfiable
 classes as the reference, with every subsumption proved and every non-subsumption refuted by a
@@ -88,7 +88,8 @@ model can violate: 150 and 112, and the ontologies both versions classify take 1
 3,015 s (EL) and 2,270 s instead of 3,157 s (DL). The median time of a classified ontology is 1.4 s; the
 timeouts are TBoxes with nominals, hard single tests in SRIF and SHOIN(D) ontologies, and large
 TBoxes with many tests. Unsupported: rdfs:Literal as a datatype (2), owl:topDataProperty, SWRL.
-v0.35.0 classifies 4 more DL ontologies (116).
+v0.35.0 classifies 4 more DL ontologies (116). v0.38.0 (with v0.36.0) classifies 153 and 127: tests
+start from the model of the ABox when the TBox has nominals, and the checker tests an assertion at its node only.
 
 Under the ORE 2015 competition protocol (all 298 EL and 306 DL ontologies, 180 s, 10 GB), Dali
 v0.35.0 solves 184 EL and 89 DL ontologies with no different answer. On the same machine, HermiT
@@ -244,6 +245,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.35 | SROIQ(D) + keys | optimization: ∃r.C is met by a neighbor where C is true by its label (a disjunct is enough); the readers drop r ⊑ owl:topObjectProperty |
 | 0.36 | SROIQ(D) + keys | optimization: the indexed checker tests role inclusions and transitivity through the adjacency rows when a row is shorter than the graph |
 | 0.37 | SROIQ(D) + keys | optimization: the check for a nominal at two nodes no longer copies its table at every fact |
+| 0.38 | SROIQ(D) + keys | optimization: pre-model reuse for TBoxes with nominals; ∃r.{o} as an edge to the node of o; assertions checked at their node |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

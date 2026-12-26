@@ -5,6 +5,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.38.0] - 2026-12-25
+
+### Added
+- Search: `nomLink`, an action that adds the edge i r j when ∃r.{o} is on i and {o} on j, instead
+  of a new successor merged into j (a merge rebuilds the view of the search). `exec_sound` proves
+  it from `NomOK`.
+- Classification: pre-model reuse (roadmap 1.5, item 2b). When the TBox has at least 16 nominals
+  and the ABox cannot be set aside, each satisfiability and subsumption test first searches from
+  the graph of the consistency check, with the tested concept at a fresh node. Only a model that
+  `Graph.check` accepts is used; otherwise the test runs from scratch as before.
+
+### Changed
+- Model checker: an assertion {a} ⊑ C is evaluated at the node of a only, ∃r.{b} there by one edge
+  test. Compiled code finds the node of a nominal in a hash map; the kernel sees the list lookup
+  (`@[csimp] assertsRef_eq_assertsFast`). `check_eq` and `check_sound` are proved as before;
+  axioms `propext`, `Classical.choice`, `Quot.sound`.
+
+### Results
+- ore_ont_2453 (38,475 premises, 415 individuals): a timeout at 180 s before, 21 s now, 108 of 143
+  tests answered from the pre-model.
+- ORE 2015 up to 10,000 axioms (300 s): EL 153 and DL 127 of 165 (v0.35.0: 150 and 116), no
+  different answer and no ontology lost; with v0.36.0 included. The random tests print the same
+  counts; DL'98, DIG, KRSS, Liebig, WebOnt, OWL 2 RDF/XML and misc as before. See
+  `docs/summary/2026-12-25-premodel-reuse.md`.
+
 ## [0.37.0] - 2026-12-25
 
 ### Changed

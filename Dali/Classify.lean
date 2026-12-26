@@ -55,6 +55,8 @@ structure Stats where
   subTests : Nat := 0
   models : Nat := 0
   unknown : Nat := 0
+  /-- Answers found from the pre-model (v0.38) -/
+  pre : Nat := 0
   deriving Repr
 
 /-- The result of classification. `sub i j` says whether names[i] ⊑ names[j] was proved;
@@ -140,11 +142,16 @@ def mergeWitness {K : KB} (a b : CModel K) (c d : Concept) : Option (CModel K) :
 /-- `classify`, also returning every checked model behind its answers: each name found
 satisfiable and each refuted pair has a witness node in one of them. -/
 def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
-    (seed : Array (CModel K) := #[]) : Hier × Array (CModel K) := Id.run do
+    (seed : Array (CModel K) := #[]) (usePre : Bool := false) : Hier × Array (CModel K) := Id.run do
   let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray
   let n := names.size
   let P := K.prep
   let mut st : Stats := {}
+  -- Pre-model reuse (v0.38): a search from the pre-model first, which can only find models
+  let pre := if usePre then K.premodel fuel P else none
+  let satQ := fun (c : Concept) => match pre.bind (isSatFrom K c fuel P ·) with
+    | some v => (v, true)
+    | none => (isSatI K c fuel (P := P), false)
   let mut unsat := Array.replicate n false
   let mut unk : List String := []
   -- candidate superclasses: none = not yet satisfiable-tested (or unsat / unknown)
@@ -165,7 +172,9 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
       cand := cand.set! a (some (Array.replicate n true))
       continue
     st := { st with satTests := st.satTests + 1 }
-    match isSatI K c fuel (P := P) with
+    let (v, hit) := satQ c
+    if hit then st := { st with pre := st.pre + 1 }
+    match v with
     | .unsat _ => unsat := unsat.set! a true
     | .sat g _ _ =>
       match CModel.of? K g with
@@ -217,7 +226,13 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
             cand := refine names idx m cand
             continue
         st := { st with subTests := st.subTests + 1 }
-        match isSubI K c d fuel (P := P) with
+        let (v, hit) := satQ (c ⊓ ∼d)
+        if hit then st := { st with pre := st.pre + 1 }
+        let v : KSubVerdict K c d := match v with
+          | .unsat h => .yes ((KB.sub_iff K c d).2 h)
+          | .sat g root h => .no g root fun hs => (KB.sub_iff K c d).1 hs h
+          | .unknown why => .unknown why
+        match v with
         | .yes _ => sub := sub.set! a (sub[a]!.zipWith (· || ·) sub[b]!)
         | .no g _ _ =>
           match CModel.of? K g with
@@ -236,7 +251,9 @@ disjoint union of two models). One consistency check of K, then the names are cl
 the TBox alone: its proofs hold in K (`KB.sub_of_gcis`), its counter-models refute in K, and its
 satisfiable names are satisfiable in K (`KB.sat_of_split`). -/
 def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier := Id.run do
-  if K.gcis.all (!isAssertion ·) || !K.splitOKB then return (classifyCore K names0 fuel).1
+  -- Many nominals in the TBox: search from a pre-model first (v0.38)
+  let usePre := 16 ≤ (K.nomsWith .top).length && !K.splitOKB
+  if K.gcis.all (!isAssertion ·) || !K.splitOKB then return (classifyCore K names0 fuel (usePre := usePre)).1
   match isSatI K .top fuel with
   | .unsat _ =>
     let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray

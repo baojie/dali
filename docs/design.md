@@ -1518,3 +1518,29 @@ it, and the top property brought its anchor nominal (⊤ ⊑ ∃U.{anchor}) and 
 test. `drop_trivial_top` drops such inclusions and chains, and the inverse declaration of the top
 property when nothing else mentions it. Adding a tautology back gives the same models, so the
 answers about the remaining names are the same (ore_ont_13762: 180 s to 54 s, the same hierarchy).
+
+## Pre-model reuse and nominal assertions (v0.38.0)
+
+When the TBox has nominals (hasValue in class axioms), v0.28.0 cannot set the ABox aside, and every
+test expands the whole ABox again. ore_ont_2453 (415 individuals, 38,475 premises, most of them the
+n² pairs of `DifferentIndividuals`) spent about 2 s per test and timed out.
+
+**Pre-model reuse.** `KB.premodel` keeps the final graph of the consistency check. `isSatFrom`
+shifts it by one node (`CG.shift`) and puts the tested concept and the GCIs at the new node 0.
+Search from there is search like any other: if it finds a complete clash-free graph, its model must
+pass `Graph.check`, and only then does `classifyCore` take the answer. A clash proves nothing, since
+the pre-model holds choices that a search from scratch need not make, so the test is run again from
+scratch, as before. Subsumption tests C ⊑ D use the satisfiability of C ⊓ ¬D (`KB.sub_iff`). The path
+is taken only when the TBox has at least 16 nominals and the ABox cannot be set aside.
+
+**∃r.{o} as an edge.** The ∃ rule built a new r-successor with {o} and the merge rule then merged it
+with the node of o, which rebuilds the view of the search. `Act.nomLink i r j o` adds the edge i r j
+directly when j has {o}. Its soundness is one line of `NomOK`: o denotes a single element, so the
+r-successor of i in {o} is the element of j.
+
+**Assertions in the checker.** `{a} ⊑ C` holds when C holds at the node of a, the only node where {a}
+holds. `gciAtL` evaluates C there only, with ∃r.{b} as one edge test and ¬{b} as one comparison
+(`holdsAtL`), and `checkGCIs_split` proves that splitting the GCIs this way gives the same result.
+The node of a nominal comes from a list in the kernel version (`assertsRef`) and from a hash map in
+compiled code (`assertsFast`); `@[csimp] assertsRef_eq_assertsFast` proves them equal, so the kernel
+never reaches `Std.HashMap`.

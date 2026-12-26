@@ -1,5 +1,6 @@
 import Dali.KB
 import Std.Data.HashSet
+import Std.Data.HashMap
 
 /-!
 # Finite graph models and certificate checking (v0.2)
@@ -417,7 +418,7 @@ def indexedCheck (K : KB) (g : Graph) : Bool :=
   (K.rbox.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
     adj i p.1 j == adj j p.2 i) && checkChains K.rbox g adj && checkDisj K.rbox g adj && checkNoms g && checkVals g
 
-private theorem swapAll (l : List α) (r : List β) (f : α → β → Bool) :
+theorem swapAll (l : List α) (r : List β) (f : α → β → Bool) :
     (l.all fun x => r.all (f x)) = (r.all fun y => l.all fun x => f x y) := by
   apply Bool.eq_iff_iff.mpr
   simp only [List.all_eq_true]
@@ -570,14 +571,126 @@ theorem referenceCheck_relevant (K : KB) (g : Graph) :
       exact h i hi p hp.1
   simp only [referenceCheck, relevantRef, this, hd]
 
+/-- An inclusion {a} ⊑ C holds when C holds at the node of a, the only node where {a} holds (v0.38).
+An ABox with n individuals has up to n² assertions {a} ⊑ ¬{b}; each is one evaluation, not one table. -/
+def isNomGCI (p : Concept × Concept) : Bool := match p.1 with | .nom _ => true | _ => false
+
+/-- `holds` at one node, where `look` finds the node of a nominal: ∃r.{b} is one edge test, the edge to
+the node of b, and ¬{b} one comparison -/
+def holdsAtL (look : String → Nat) (R : RBox) (g : Graph) : Concept → Nat → Bool
+  | .ex r (.nom b), i => decide (look b < g.n) && g.roleB R r i (look b)
+  | .neg (.nom b), i => !(i == look b)
+  | c, i => holds R g c i
+
+theorem holdsAtL_eq {look : String → Nat} (R : RBox) (g : Graph) (hl : ∀ a, look a = g.nomOf a)
+    (c : Concept) (i : Nat) : holdsAtL look R g c i = holds R g c i := by
+  unfold holdsAtL
+  split
+  · rename_i r b
+    rw [hl]
+    apply Bool.eq_iff_iff.mpr
+    simp only [holds, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true, List.mem_range,
+      beq_iff_eq]
+    constructor
+    · intro ⟨hl, h⟩; exact ⟨_, hl, h, rfl⟩
+    · rintro ⟨j, hj, h, rfl⟩; exact ⟨hj, h⟩
+  · rename_i b
+    rw [hl]; rfl
+  · rfl
+
+def gciAtL (look : String → Nat) (R : RBox) (g : Graph) (p : Concept × Concept) : Bool := match p.1 with
+  | .nom a => !decide (look a < g.n) || holdsAtL look R g p.2 (look a)
+  | _ => g.nodes.all fun i => !holds R g p.1 i || holds R g p.2 i
+
+theorem gciAtL_eq {look : String → Nat} (R : RBox) (g : Graph) (hl : ∀ a, look a = g.nomOf a)
+    (p : Concept × Concept) :
+    gciAtL look R g p = g.nodes.all fun i => !holds R g p.1 i || holds R g p.2 i := by
+  unfold gciAtL
+  split
+  · rename_i a h
+    rw [h, holdsAtL_eq R g hl, hl]
+    apply Bool.eq_iff_iff.mpr
+    simp only [holds, nodes, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
+      List.all_eq_true, List.mem_range, beq_eq_false_iff_ne, ne_eq]
+    constructor
+    · intro h i hi
+      by_cases he : i = g.nomOf a
+      · subst he
+        rcases h with h | h
+        · exact absurd hi h
+        · exact Or.inr h
+      · exact Or.inl he
+    · intro h
+      by_cases hl : g.nomOf a < g.n
+      · rcases h _ hl with h | h
+        · exact absurd rfl h
+        · exact Or.inr h
+      · exact Or.inl hl
+  · rfl
+
+/-- The inclusions {a} ⊑ C of l, each tested at the node of a -/
+def assertsRef (R : RBox) (g : Graph) (l : List (Concept × Concept)) : Bool := l.all (gciAtL g.nomOf R g)
+
+/-- The nodes of the nominals in a hash map, for the compiled code -/
+def nomTable (g : Graph) : Std.HashMap String Nat := g.noms.foldr (fun p m => m.insert p.1 p.2) {}
+
+theorem nomTable_get (l : List (String × Nat)) (a : String) :
+    (l.foldr (fun p m => m.insert p.1 p.2) ({} : Std.HashMap String Nat))[a]? = l.lookup a := by
+  induction l with
+  | nil => simp
+  | cons p l ih =>
+    obtain ⟨k, v⟩ := p
+    simp only [List.foldr_cons, Std.HashMap.getElem?_insert, ih]
+    by_cases h : k = a
+    · subst h; simp [List.lookup]
+    · have h' : (a == k) = false := by simp [Ne.symm h]
+      simp [List.lookup, h, h']
+
+def assertsFast (R : RBox) (g : Graph) (l : List (Concept × Concept)) : Bool :=
+  let m := nomTable g
+  l.all (gciAtL (fun a => m[a]?.getD 0) R g)
+
+@[csimp] theorem assertsRef_eq_assertsFast : @assertsRef = @assertsFast := by
+  funext R g l
+  simp only [assertsRef, assertsFast, nomTable, nomTable_get]
+  rfl
+
+theorem assertsRef_eq (R : RBox) (g : Graph) (l : List (Concept × Concept)) :
+    assertsRef R g l = checkGCIs R g l := by
+  unfold assertsRef checkGCIs
+  rw [swapAll]
+  exact List.all_congr rfl fun p => gciAtL_eq R g (fun _ => rfl) p
+
+theorem checkGCIs_split (R : RBox) (g : Graph) (l : List (Concept × Concept)) (P : Concept × Concept → Bool) :
+    checkGCIs R g l = (checkGCIs R g (l.filter fun p => !P p) && assertsRef R g (l.filter P)) := by
+  rw [assertsRef_eq]
+  unfold checkGCIs
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, List.all_eq_true, List.mem_filter]
+  constructor
+  · intro h; exact ⟨fun i hi p hp => h i hi p hp.1, fun i hi p hp => h i hi p hp.1⟩
+  · intro ⟨h1, h2⟩ i hi p hp
+    cases hP : P p
+    · exact h1 i hi p ⟨hp, by simp [hP]⟩
+    · exact h2 i hi p ⟨hp, hP⟩
+
 /-- Direct evaluation avoids materializing tables for small certificates. Inclusions whose left
 side holds nowhere are skipped (v0.29): in a small model of a large ontology, most of them -/
 def check (K : KB) (g : Graph) : Bool :=
   let K' := relevant K g
-  if g.n < 8 then referenceCheck K' g else indexedCheck K' g
+  if g.n < 8 then referenceCheck K' g else
+  indexedCheck { K' with gcis := K'.gcis.filter fun p => !isNomGCI p } g &&
+    assertsRef K'.rbox g (K'.gcis.filter isNomGCI)
 
 theorem check_eq (K : KB) (g : Graph) : check K g = referenceCheck K g := by
-  simp only [check, indexedCheck_eq, referenceCheck_relevant, ite_self]
+  rw [← referenceCheck_relevant K g]
+  simp only [check]
+  split
+  · rfl
+  · rw [indexedCheck_eq]
+    simp only [referenceCheck]
+    rw [checkGCIs_split _ g (relevant K g).gcis isNomGCI]
+    simp only [Bool.and_comm, Bool.and_left_comm]
 
 theorem nomOf_lt {g : Graph} (h : checkNoms g = true) (a : String) : g.nomOf a < g.n := by
   simp only [checkNoms, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h

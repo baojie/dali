@@ -236,6 +236,9 @@ or record them as distinct) -/
   | merge (a b : Nat)
   /-- Both a and b have {o} in their labels: they are the same element, so merge directly (v0.5) -/
   | nomMerge (a b : Nat) (o : String)
+  /-- ∃r.{o} is on i and {o} on j: j is the only element of {o}, so it is the r-successor; add the edge
+from i to j (v0.38) -/
+  | nomLink (i : Nat) (r : Role) (j : Nat) (o : String)
   /-- ys is an rs-path from x, and rs ⊑ t is a role chain, or rs = [t, t] with t transitive:
 add the edge from x to the end of the path (v0.13) -/
   | chain (x : Nat) (rs : List Role) (t : Role) (ys : List Nat)
@@ -325,6 +328,9 @@ def exec (K : KB) (T : TB) (g : CG) : Act → Out
   | .nomMerge a b o =>
     if a < g.size ∧ b < g.size ∧ g.has a (.nom o) = true ∧ g.has b (.nom o) = true
     then .one (g.mergeInto a b) else .bad
+  | .nomLink i r j o =>
+    if i < g.size ∧ j < g.size ∧ g.has i (.ex r (.nom o)) = true ∧ g.has j (.nom o) = true
+    then .one (g.addEdge i r j) else .bad
   | .chain x rs t ys =>
     if x < g.size ∧ CG.pathEnd x ys < g.size ∧ g.path K.rbox x rs ys = true ∧
       (K.rbox.chains.contains (rs, t) || (rs == [t, t] && (transAll K.rbox).contains t)) = true
@@ -772,6 +778,16 @@ theorem exec_sound (hI : K.Models I) (hT : T.Sound I) {g : CG} (a : Act) (hg : g
       obtain ⟨x, _, hu⟩ := hI.2.2.2.1 o
       exact merge_inv ha hb hw hr ((hu _ (hf h1)).trans (hu _ (hf h2)).symm)
     · trivial
+  | nomLink i r j o =>
+    simp only [exec]; split
+    · rename_i h
+      obtain ⟨hi, hj, h1, h2⟩ := h
+      obtain ⟨x, _, hu⟩ := hI.2.2.2.1 o
+      obtain ⟨y, hy, hny⟩ := hf h1
+      refine addEdge_inv hi hj hw hr ?_
+      rw [(hu _ (hf h2)).trans (hu _ hny).symm]
+      exact hy
+    · trivial
   | chain x rs t ys =>
     simp only [exec]; split
     · rename_i h
@@ -1032,6 +1048,7 @@ def Act.rename (f : Nat → Nat) : Act → Act
   | .nomMerge a b o => .nomMerge (f a) (f b) o
   | .chain x rs t ys => .chain (f x) rs t (ys.map f)
   | .selfEdge i r => .selfEdge (f i) r
+  | .nomLink i r j o => .nomLink (f i) r (f j) o
   | .clashSelf i r => .clashSelf (f i) r
   | .clashDisj i j r s => .clashDisj (f i) (f j) r s
   | .clashData i ls => .clashData (f i) ls
@@ -1119,6 +1136,7 @@ def actionDeps (K : KB) (T : TB) (g : CG) (ls : Labels) : Act → Dependencies
   | .choose i _ => getLabel ls (.node i)
   | .merge a b => (getLabel ls (.node a) ++ getLabel ls (.node b)).eraseDups
   | .nomMerge a b o => (labelOf ls a (.nom o) ++ labelOf ls b (.nom o)).eraseDups
+  | .nomLink i r j o => (labelOf ls i (.ex r (.nom o)) ++ labelOf ls j (.nom o)).eraseDups
   | .chain x rs _ ys => ((x :: ys).zip (rs.zip ys)).flatMap (fun (i, r, j) =>
       neighborDeps K g ls i r j) |>.eraseDups
   | .selfEdge i r => labelOf ls i (.self r)
@@ -1391,6 +1409,7 @@ def Act.needs (K : KB) (T : TB) (g : CG) : Act → List LabelKey
   | .choose i _ => [.node i]
   | .merge a b => [.node a, .node b]
   | .nomMerge a b o => [.fact a (.nom o), .fact b (.nom o)]
+  | .nomLink i r j o => [.fact i (.ex r (.nom o)), .fact j (.nom o)]
   | .chain x rs _ ys => ((x :: ys).zip (rs.zip ys)).flatMap fun (i, r, j) => neighborNeeds K g i r j
   | .selfEdge i r => [.fact i (.self r)]
   | .clashSelf i r => .fact i (∼(.self r)) :: neighborNeeds K g i r i
@@ -1886,6 +1905,7 @@ def FState.touched (s : FState) (size : Nat) : Option (List Nat) :=
   | .add i _ _ | .br i _ _ | .brR i _ _ | .choose i _ => some [i]
   | .selfEdge i _ | .new i _ _ | .ge i _ _ _ => some (i :: new)
   | .chain i _ _ ys => some [i, CG.pathEnd i ys]
+  | .nomLink i _ j _ => some [i, j]
   | _ => none
 
 /-- Does a nominal occur at two nodes that are not gone? One pass over the facts -/
@@ -2004,6 +2024,11 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   let nodes := if X.memo then all.filter (s.awake[·]!) else all
   let live (i : Nat) : Bool := v.st[i]! != .gone
   let isLive (i : Nat) : Bool := v.st[i]! == .live
+  -- ∃r.{o}: an edge to the node of o if there is one, instead of a new node merged into it (v0.38)
+  let toNom (i : Nat) (r : Role) (o : String) : Act :=
+    match all.find? fun j => isLive j && v.lab[j]!.contains (.nom o) with
+    | some j => .nomLink i r j o
+    | none => .new i r (.nom o)
   -- r-neighbors of i (those not discarded)
   let nbrs (i : Nat) (r : Role) : List Nat :=
     (v.adj[i]!.filterMap fun (d, r', y) =>
@@ -2148,7 +2173,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   -- Only after a conflict: many questions need none of these steps
   let (link, q) := if !X.memo || s.hot.isEmpty then (none, s.link) else scan true isLive nodes (q := s.link) fun i =>
     v.lab[i]!.findSome? fun
-      | .ex r (.nom o) => if (nbrs i r).any (v.lab[·]!.contains (.nom o)) then none else some (Act.new i r (.nom o))
+      | .ex r (.nom o) => if (nbrs i r).any (v.lab[·]!.contains (.nom o)) then none else some (toNom i r o)
       | _ => none
   let s := { s with link := q }
   if let some a := link then done a s else
@@ -2179,7 +2204,8 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     if !isLive i then none else
     v.lab[i]!.findSome? fun
       -- A neighbor where c is true by its label alone will do, e.g. one with A for ∃r.(A ⊔ B) (v0.35)
-      | .ex r c => if (nbrs i r).any (fun y => c == .top || trueIn v.lab[y]! c) then none else some (Act.new i r c)
+      | .ex r c => if (nbrs i r).any (fun y => c == .top || trueIn v.lab[y]! c) then none else
+        some (match c with | .nom o => toNom i r o | _ => Act.new i r c)
       | .atLeast n r c =>
         -- n(n-1)/2 inequalities: beyond `geMax` the answer is left open (a model check fails).
         -- Successors that ∀r.D makes data values are cheap to build; up to 4,097 (v0.27)
@@ -2435,6 +2461,48 @@ def isSatI (K : KB) (c : Concept) (fuel : Nat := defaultFuel) (memo : Bool := tr
     (geMax : Nat := 255) : KVerdict K c :=
   isSatWith K c fuel P memo true (geMax := geMax) fun _ => isSatWith K c fuel P memo false (geMax := geMax) fun _ =>
     .unknown "the model built by the reasoner failed the check (a reasoner bug, cyclic definitions, or only infinite models exist)"
+
+/-! ## Pre-model reuse (v0.38)
+
+When the TBox mentions nominals, every test builds the part of the model around the nominals
+again: with hundreds of individuals that is most of the work. Konclude keeps a pre-model instead.
+Here the finished graph of the consistency test (`KB.premodel`) is the start of later searches: its
+nodes move up by one (`CG.shift`), and the tested concept goes to the new node 0. The pre-model holds
+choices that the knowledge base does not entail, so only a satisfiable answer is taken from such a
+search, and it is a model accepted by `Graph.check` like any other. Otherwise the ordinary search
+answers. -/
+
+/-- Every node number moves up by one, leaving node 0 free -/
+def CG.shift (g : CG) : CG :=
+  { facts := g.facts.map fun (i, c) => (i + 1, c)
+    edges := g.edges.map fun (i, r, j) => (i + 1, r, j + 1)
+    neq := g.neq.map fun (a, b) => (a + 1, b + 1)
+    size := g.size + 1
+    tree := g.tree.map fun (a, b) => (a + 1, b + 1)
+    dead := g.dead.map (· + 1)
+    roots := g.roots.map (· + 1) }
+
+/-- The finished graph of a search for a model of K, if there is one -/
+def KB.premodel (K : KB) (fuel : Nat) (P : Prep K) : Option CG :=
+  let X := { P.X.withRoles K.rbox .top with easy := true, memo := true }
+  match searchLearn K (findStep K P.T X) FState.note fuel {} (CG.init K P.T .top) [] { T := P.T } with
+  | (.sat g, _) => some g
+  | _ => none
+
+/-- A model with c at a node, searched from the pre-model; `none` when this search finds none -/
+def isSatFrom (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (pre : CG) : Option (KVerdict K c) :=
+  let T := P.T
+  let X := { P.X.withRoles K.rbox c with easy := true, memo := true }
+  let g0 := { pre.shift with facts := ((0, nnf c) :: T.gci.map (0, ·)) ++ pre.shift.facts }
+  match searchLearn K (findStep K T X) FState.note fuel {} g0 [] { T } with
+  | (.sat t, _) =>
+    let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1)
+      (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
+    let m := K.blocking
+    match (fin (t.toGraph m)).verdict? K c with
+    | some v => some v
+    | none => (fin (t.toGraphCopy K.rbox m)).verdict? K c
+  | _ => none
 
 def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) (P : Prep K := K.prep memo) : KSubVerdict K c d :=
   match isSatI K (c ⊓ ∼d) fuel memo P with
