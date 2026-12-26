@@ -315,3 +315,20 @@ inequalities. Against a binary built from the committed parent (v0.38.0), user C
 The other ontologies are within noise. Answers identical on all 14; `dalitest` prints the same counts. The 49 s
 of DL 13762 that step 8 describes is now 16 s with v0.38.0: pre-model reuse and `nomLink` removed most of the
 search there.
+
+## Step 10: three more candidates looked at, nothing kept
+
+Against v0.39.0 on the EL ontologies that are now the slowest:
+
+- `refine` (18% of EL 9612) clears, for each node and each name true there, the whole row of `n` names. Doing it
+  once for each distinct set of true names (a hash set of sorted signatures, same result because clearing is
+  idempotent) changed nothing: EL 9612 7.67 s against 7.76 s, EL 15793 8.16 s against 8.35 s. The nodes of a model
+  rarely share their set of names. A sparse row would help, but `cand` is read in many places.
+- `relevantSet` and `mayHoldS` (12 to 20% of EL 8864, EL 2129, EL 9612) test every axiom against the label set at each
+  check. An index by atom would reduce that to the axioms the graph can touch, but the result must keep the order of the
+  axioms to be provably equal to `relevantSet`, so it needs a mask or a sorted merge and a proof for it. The
+  saving is at most the 12 to 20%, and it needs `check` to take a prepared knowledge base (a structure that carries the
+  index and a proof that it matches), which changes the callers that hold `Graph.check K g = true`.
+- The scan of node labels in the rules of the search (DL 13762, step 8) needs a set per node in `View`.
+
+All three are design changes with a bounded gain; the profile no longer has a cost above 20% that a local change can remove.
