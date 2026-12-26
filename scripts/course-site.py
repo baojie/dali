@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Writes the course home page, site/index.html (design by the design agent).
+"""Writes the course home pages (design by the design agent): site/index.html in English and
+site/zh/index.html in Chinese.
 
-Both languages come from the same table, one row per lecture, so neither can lag.
+Both come from the same table, one row per lecture, so neither can lag.
 RELEASED lists the lectures whose PDFs are in the GitHub release; others show "coming soon"
 instead of a dead link.
 
-Usage: python3 scripts/course-site.py > site/index.html
+Usage: python3 scripts/course-site.py
 """
 import html
+import pathlib
 
 REL = "https://github.com/baojie/dali/releases/download/course/reasoner-optimization-"
 
@@ -49,9 +51,13 @@ PARTS = [
 e = html.escape
 
 
-def bi(en, zh, tag="span"):
-    """An English and Chinese pair; only the current language is shown."""
-    return f'<{tag} lang="en">{en}</{tag}><{tag} lang="zh">{zh}</{tag}>'
+SITE = "https://dali.baojie.dev/"
+LANG = "en"  # the page being written
+
+
+def bi(en, zh):
+    """The text for the language of the page being written."""
+    return en if LANG == "en" else zh
 
 
 def pdf(kind, lang):
@@ -62,10 +68,8 @@ def lecture(n, slug, en, zh):
     num = f"{n:02d}"
     if n in RELEASED:
         links = (
-            f'<a class="pill" href="{pdf(f"slides-{num}-{slug}", "en")}" lang="en">Slides</a>'
-            f'<a class="pill" href="{pdf(f"slides-{num}-{slug}", "zh")}" lang="zh">课件</a>'
-            f'<a class="pill ghost" href="{pdf(f"notes-{num}-{slug}", "en")}" lang="en">Notes</a>'
-            f'<a class="pill ghost" href="{pdf(f"notes-{num}-{slug}", "zh")}" lang="zh">讲义</a>'
+            f'<a class="pill" href="{pdf(f"slides-{num}-{slug}", LANG)}">{bi("Slides", "课件")}</a>'
+            f'<a class="pill ghost" href="{pdf(f"notes-{num}-{slug}", LANG)}">{bi("Notes", "讲义")}</a>'
         )
         cls = ""
     else:
@@ -92,21 +96,27 @@ def page():
             f'{bi(f"Part {i}", f"第 {i} 部分")}</span>{bi(e(en), e(zh))}</h3>'
             f'<ol>{"".join(lecture(*x) for x in lec)}</ol></section>'
         )
-    return TEMPLATE.format(**SNIPS,
+    return TEMPLATE.format(
+        **snips(), lang=LANG, site=SITE, url=SITE + bi("", "zh/"),
+        title=bi("Optimization Techniques for Ontology Reasoners", "本体推理机优化技术"),
+        en_on=bi(' aria-current="page"', ""), zh_on=bi("", ' aria-current="page"'),
         nav="".join(nav), parts="".join(body), total=total,
-        nparts=len(PARTS), tech=TECHNIQUES, released=len(RELEASED),
-        syl_en=pdf("syllabus", "en"), syl_zh=pdf("syllabus", "zh"),
-        notes_en=pdf("notes", "en"), notes_zh=pdf("notes", "zh"),
+        nparts=len(PARTS), tech=TECHNIQUES,
+        syl=pdf("syllabus", LANG), notes=pdf("notes", LANG),
     )
 
 
 TEMPLATE = """<!doctype html>
-<html lang="en" data-lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Optimization Techniques for Ontology Reasoners · 本体推理机优化技术</title>
-<meta name="description" content="A free public course on the optimization techniques of ontology reasoners, in English and Chinese.">
+<title>{title}</title>
+<link rel="canonical" href="{url}">
+<link rel="alternate" hreflang="en" href="{site}">
+<link rel="alternate" hreflang="zh" href="{site}zh/">
+<link rel="alternate" hreflang="x-default" href="{site}">
+<meta name="description" content="{description}">
 <style>
 :root{{color-scheme:light dark;--bg:#fbfaf7;--fg:#1d1c1a;--mut:#6b675f;--line:#e3dfd6;--acc:#9a3b1f;--accbg:#f4e6df;--card:#fff;
 --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Source Han Serif SC","Noto Serif CJK SC","Songti SC",serif;
@@ -117,13 +127,12 @@ TEMPLATE = """<!doctype html>
 html{{background:var(--bg);color:var(--fg)}}
 body{{font:16.5px/1.7 var(--sans);max-width:52rem;margin:0 auto;padding:1.25rem 1.25rem 3rem}}
 a{{color:var(--acc);text-underline-offset:.18em}}
-[data-lang=zh] [lang=en],[data-lang=en] [lang=zh]{{display:none!important}}
 .top{{display:flex;justify-content:space-between;align-items:center;font-size:.85rem;color:var(--mut)}}
 .right{{display:inline-flex;align-items:center;gap:.9rem}}
 .gh{{font-weight:600;text-decoration:none}}
 .seg{{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}}
-.seg button{{font:inherit;border:0;background:none;color:var(--mut);padding:.25rem .8rem;cursor:pointer}}
-.seg button[aria-pressed=true]{{background:var(--fg);color:var(--bg)}}
+.seg a{{color:var(--mut);padding:.25rem .8rem;text-decoration:none}}
+.seg a[aria-current]{{background:var(--fg);color:var(--bg)}}
 header{{padding:2.8rem 0 2rem;border-bottom:1px solid var(--line)}}
 .kicker{{font:600 .78rem/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--acc)}}
 h1{{font:600 clamp(1.9rem,5vw,2.8rem)/1.2 var(--serif);margin:.7rem 0 .3rem;letter-spacing:-.01em}}
@@ -168,22 +177,19 @@ footer a{{color:inherit}}
 <div class="top">
 <span>{bi_draft}</span>
 <span class="right"><a class="gh" href="https://github.com/baojie/dali">GitHub</a>
-<div class="seg" role="group" aria-label="Language"><button type="button" data-set="en">EN</button><button type="button" data-set="zh">中文</button></div></span>
+<div class="seg" role="group" aria-label="Language"><a href="/" lang="en"{en_on}>EN</a><a href="/zh/" lang="zh"{zh_on}>中文</a></div></span>
 </div>
 <header>
 <div class="kicker">{bi_kicker}</div>
 <h1>{bi_title}</h1>
 <p class="alt">{bi_alt}</p>
-<p class="lede" lang="zh">从「演算正确」到「推理机跑得完」之间，有哪些工程问题，文献里有哪些优化技术。面向懂命题逻辑和一阶逻辑、会编程的学生与工程师。</p>
-<p class="lede" lang="en">The engineering problems between a correct calculus and a reasoner that finishes, and the optimization techniques the literature has for them. For students and engineers who know propositional and first-order logic and can program.</p>
+<p class="lede">{lede}</p>
 <ul class="facts">
 <li><b>{total}</b>{bi_lect}</li><li><b>{nparts}</b>{bi_parts}</li><li><b>{tech}</b>{bi_tech}</li><li><b>2</b>{bi_langs}</li>
 </ul>
 <div class="cta">
-<a class="btn primary" lang="zh" href="{notes_zh}">下载讲义 <small>PDF · 全 {total} 讲</small></a>
-<a class="btn primary" lang="en" href="{notes_en}">Lecture notes <small>PDF · all {total}</small></a>
-<a class="btn" lang="zh" href="{syl_zh}">课程大纲 <small>PDF</small></a>
-<a class="btn" lang="en" href="{syl_en}">Syllabus <small>PDF</small></a>
+<a class="btn primary" href="{notes}">{bi_notes} <small>PDF · {bi_all}</small></a>
+<a class="btn" href="{syl}">{bi_syl} <small>PDF</small></a>
 <a class="btn" href="https://github.com/baojie/dali">GitHub <small>baojie/dali</small></a>
 </div>
 </header>
@@ -196,35 +202,44 @@ footer a{{color:inherit}}
 <a href="https://github.com/baojie/dali"><b>Dali</b>{bi_src2}</a>
 </div>
 <footer><span>Jie Bao</span><span>{bi_lic} <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></footer>
-<script>
-const r=document.documentElement,bs=document.querySelectorAll('.seg button');
-const set=l=>{{r.dataset.lang=l;r.lang=l;bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.set===l));}};
-let q=new URLSearchParams(location.search).get('lang'),s;try{{s=localStorage.courseLang}}catch(e){{}}
-set(['zh','en'].includes(q)?q:s||'en');
-bs.forEach(b=>b.onclick=()=>{{set(b.dataset.set);try{{localStorage.courseLang=b.dataset.set}}catch(e){{}}}});
-</script>
 </body>
 </html>
 """
 
-# Bilingual snippets of the template
-SNIPS = {
-    "bi_draft": bi("Public course · draft", "公开课 · 草案"),
-    "bi_kicker": bi("Free public course", "免费公开课"),
-    "bi_title": bi("Optimization Techniques for Ontology Reasoners", "本体推理机优化技术"),
-    "bi_alt": bi("本体推理机优化技术", "Optimization Techniques for Ontology Reasoners"),
-    "bi_lect": bi("lectures", "讲"),
-    "bi_parts": bi("parts", "个部分"),
-    "bi_tech": bi("optimization techniques catalogued", "项优化技术清单"),
-    "bi_langs": bi("languages, kept in step", "种语言，同步更新"),
-    "bi_lectures": bi("Lectures", "课程内容"),
-    "bi_sources": bi("Sources", "源文件"),
-    "bi_src1": bi("LaTeX sources of the slides, notes and syllabus",
-                  "课件、讲义与大纲的 LaTeX 源文件"),
-    "bi_src2": bi("The certifying reasoner in Lean used as the running example",
-                  "贯穿全课的案例：用 Lean 写的带证书推理机"),
-    "bi_lic": bi("Licensed", "许可"),
-}
+def snips():
+    """The pieces of text of the template, in the language of the page."""
+    total = sum(len(p[2]) for p in PARTS)
+    return {
+        "bi_draft": bi("Public course · draft", "公开课 · 草案"),
+        "bi_kicker": bi("Free public course", "免费公开课"),
+        "bi_title": bi("Optimization Techniques for Ontology Reasoners", "本体推理机优化技术"),
+        "bi_alt": bi('<span lang="zh">本体推理机优化技术</span>',
+                     '<span lang="en">Optimization Techniques for Ontology Reasoners</span>'),
+        "description": bi("A free public course on the optimization techniques of ontology reasoners.",
+                          "免费公开课：本体推理机的优化技术。"),
+        "lede": bi("The engineering problems between a correct calculus and a reasoner that finishes, and the "
+                   "optimization techniques the literature has for them. For students and engineers who know "
+                   "propositional and first-order logic and can program.",
+                   "从「演算正确」到「推理机跑得完」之间，有哪些工程问题，文献里有哪些优化技术。"
+                   "面向懂命题逻辑和一阶逻辑、会编程的学生与工程师。"),
+        "bi_notes": bi("Lecture notes", "下载讲义"),
+        "bi_all": bi(f"all {total}", f"全 {total} 讲"),
+        "bi_syl": bi("Syllabus", "课程大纲"),
+        "bi_lect": bi("lectures", "讲"),
+        "bi_parts": bi("parts", "个部分"),
+        "bi_tech": bi("optimization techniques catalogued", "项优化技术清单"),
+        "bi_langs": bi("languages, kept in step", "种语言，同步更新"),
+        "bi_lectures": bi("Lectures", "课程内容"),
+        "bi_sources": bi("Sources", "源文件"),
+        "bi_src1": bi("LaTeX sources of the slides, notes and syllabus", "课件、讲义与大纲的 LaTeX 源文件"),
+        "bi_src2": bi("The certifying reasoner in Lean used as the running example",
+                      "贯穿全课的案例：用 Lean 写的带证书推理机"),
+        "bi_lic": bi("Licensed", "许可"),
+    }
+
 
 if __name__ == "__main__":
-    print(page(), end="")
+    site = pathlib.Path(__file__).resolve().parent.parent / "site"
+    (site / "zh").mkdir(parents=True, exist_ok=True)
+    for LANG, path in (("en", site / "index.html"), ("zh", site / "zh" / "index.html")):
+        path.write_text(page())
