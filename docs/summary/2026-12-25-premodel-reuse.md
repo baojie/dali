@@ -25,9 +25,12 @@ python3 -B scripts/ore.py run --track dl/classification --reference hermit --max
 - ORE up to 10,000 axioms, against v0.35.0: EL 153 (+3: 6226, 2453, 13035), DL 127 (+11: 8006,
   9096, 8941, 1340, 13383, 3640, 10702, 3905, 11016, 5564, 14450). No different answer, no ontology
   lost. On the ontologies both classify: EL 1,206 s to 831 s, DL 2,577 s to 1,245 s (summed).
-- Attribution (v0.37.0, which has the v0.36.0 checker change, on the 14 gained ontologies): the
-  first six (EL 6226, 2453, 13035; DL 8006, 9096, 8941) time out with v0.37.0, so their gain is
-  from this round. The other eight were still running at commit time.
+- Attribution (v0.37.0, which has the v0.36.0 checker change, against v0.38.0 on the 14 gained
+  ontologies, one run each): all 14 time out at 300 s with v0.37.0, so the gain is from this round.
+  With v0.38.0 they take 16 s to 204 s. Nine answer most tests from the pre-model (EL 6226, 2453,
+  13035; DL 8006, 9096, 13383, 10702, 11016, 5564). Five use no pre-model (DL 8941, 1340, 3640, 3905,
+  14450: the path was not taken; why was not checked), so their gain is from `nomLink` and the
+  assertion check.
 - ore_ont_1481 (1,063 individuals, 267,925 premises): still a timeout at 600 s.
 - Random tests: the same counts. DL'98 exact 29, erratum 2; DIG 45 pass; Liebig 31; WebOnt 182
   pass, 0 wrong; OWL 2 RDF/XML Approved 350/350, Extracredit 22. Axioms of `check_sound`,
