@@ -231,7 +231,7 @@ def snips():
         "bi_draft": bi("Public course · draft", "公开课 · 草案"),
         "bi_kicker": bi("Free public course", "免费公开课"),
         "bi_title": bi("Optimization Techniques for Ontology Reasoners", "本体推理机优化技术"),
-        "bi_alt": bi('<span lang="zh">本体推理机优化技术</span>',
+        "bi_alt": bi('From a correct calculus to a reasoner that finishes',
                      '<span lang="en">Optimization Techniques for Ontology Reasoners</span>'),
         "description": bi("A free public course on the optimization techniques of ontology reasoners.",
                           "免费公开课：本体推理机的优化技术。"),
