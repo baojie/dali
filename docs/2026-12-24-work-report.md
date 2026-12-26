@@ -104,4 +104,6 @@ toolchain, the same 14 ontologies (8 EL, 6 DL), user CPU seconds, answers compar
   oracle for EL saturation, whose answers Lean would check. See
   [the survey](2026-12-25-gpu-literature.md).
 - 0.42 is about 4% slower than 0.39 on this set (noise on the long tasks is of that size).
+- Versions before 0.17 are not measured: they lack the datatypes of the task format, so the benchmark
+  program does not compile against them.
 - Method and per-task table: [speed by version](2026-12-26-version-speedup.md).

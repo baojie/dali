@@ -166,6 +166,22 @@ start from the model of the ABox when the TBox has nominals, and the checker tes
 many members as n log n axioms instead of n² pairs (EL 154). v0.42.0 proves unsatisfiability from the TBox alone
 when it has nominals, and the checker looks up labels in hash sets: 156 and 128.
 
+Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
+executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
+gives the same answer in every version.
+
+![user CPU per version](docs/img/2026-12-26-version-speedup.svg)
+
+| Version | 0.17 | 0.20 | 0.24 | 0.28 | 0.29 | 0.30 | 0.34 | 0.37 | 0.38 | 0.43 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Sum over 14 ontologies (s) | 1908+ | 1274+ | 1040+ | 668 | 372 | 239 | 145 | 130 | 92 | 86 |
+| Ontologies not finished in 150 s | 12 | 7 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+A "+" marks a lower bound: unfinished runs are counted as 150 s. v0.43.0 is at least 22 times faster than
+v0.17.0 and 7.8 times faster than v0.28.0, the first version that sets the ABox aside. Versions before
+0.17 do not have the datatypes the task format needs and are not measured. Method, every version and
+the experiments that did not help: [speed by version](docs/2026-12-26-version-speedup.md).
+
 Under the ORE 2015 competition protocol (all 298 EL and 306 DL ontologies, 180 s, 10 GB), Dali
 v0.35.0 solves 184 EL and 89 DL ontologies with no different answer. On the same machine, HermiT
 solves 272 and 248 and ELK 298 (published: HermiT 272 and 236, ELK 298, Konclude 294 and 288).
