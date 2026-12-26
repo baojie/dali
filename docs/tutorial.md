@@ -137,6 +137,15 @@ $ scripts/dali.py type examples/tour/03-exists-forall.omn Alice ProudParent
 
 We know one child, not that there is no other. In the model Alice has a second child (x2) who is no doctor. This is the open world assumption: what is not stated is not false.
 
+**Is every such parent a parent?**
+
+```
+$ scripts/dali.py sub examples/tour/03-exists-forall.omn DoctorParent Parent
+  YES  proved: it holds in every model of the ontology
+```
+
+Yes. `sub` asks about classes, not individuals: the answer holds with or without Alice and Bob.
+
 *Try it* — Add `Types: Person, hasChild max 1 owl:Thing` to Alice and ask again.
 
 ## 4. Ancestors (SH: transitive roles, role hierarchy)

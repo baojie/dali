@@ -5,6 +5,9 @@ Design notes: `docs/design.md`. History: `CHANGELOG.md`.
 
 ## Rules
 
+- **Documents follow the code**: after a release or a new or dropped technique, follow
+  `skills/gene/DOC1-docs-follow-code.md` (tutorial, lecture notes, slides, README, changelog).
+
 - **Lean core only**: no Mathlib, no `sorry`, no `native_decide`. `#print axioms` on the main theorems
   (`run_sound`, `Graph.check_sound`, the example theorems) must show only `propext`, `Classical.choice`, `Quot.sound`.
 - **Soundness lives in the checker, not the search**: rule finders, heuristics and optimizations may be unproved

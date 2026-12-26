@@ -10,6 +10,18 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 ### Changed
 - `scripts/tour.py` asks for the language at the start when `--lang` is not given; the default is
   the one inferred from the locale.
+- The tour also asks a question with `sub`, the one command it did not show.
+- Course and README brought up to the current code: duplicate removal of 0.39, the parallel experiment,
+  counter-models on the command line.
+
+### Added
+- A public course in English and Chinese, "Optimization Techniques for Ontology Reasoners": 19 lectures
+  with notes and slides in `course/`, a catalogue of 62 techniques with the Dali version that first has each,
+  and the site https://dali.baojie.dev with HTML pages and PDFs (`scripts/course-site.py`,
+  `course-web.py`, `course-catalogue.py`, `publish-course.sh`).
+- Tag `v0.1.0` on the original 0.1.0 commit.
+- `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
+  the code.
 
 ## [0.40.0] - 2026-12-25
 

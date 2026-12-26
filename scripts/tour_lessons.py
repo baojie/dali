@@ -56,7 +56,11 @@ LESSONS = [
              T("We know one child, not that there is no other. In the model Alice has a second child (x2) "
                "who is no doctor. This is the open world assumption: what is not stated is not false.",
                "我们知道一个孩子，但不知道有没有别的。模型里 Alice 还有第二个孩子（x2），不是医生。"
-               "这叫开放世界假设：没说的事并不等于假。"))],
+               "这叫开放世界假设：没说的事并不等于假。")),
+            ("sub", ["DoctorParent", "Parent"], "true",
+             T("Is every such parent a parent?", "每个“有医生孩子的家长”都是家长吗？"),
+             T("Yes. `sub` asks about classes, not individuals: the answer holds with or without Alice and Bob.",
+               "是。`sub` 问的是类而不是个体：有没有 Alice 和 Bob，答案都成立。"))],
            T("Add `Types: Person, hasChild max 1 owl:Thing` to Alice and ask again.",
              "给 Alice 改成 `Types: Person, hasChild max 1 owl:Thing`，再问一次。")),
     lesson("04-transitive.omn", "SH: transitive roles, role hierarchy",

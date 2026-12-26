@@ -47,6 +47,14 @@ $ scripts/dali.py type examples/tour/01-hello.omn Tom Dog
 classes need Manchester, functional or OWL/XML syntax; `check` and `classify` also read RDF/XML and
 Turtle. Imports are not followed.
 
+## Course
+
+[Optimization Techniques for Ontology Reasoners](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/)):
+19 lectures with notes and slides, readable online or as PDF, from a Lean primer and description logic to
+the engineering of a reasoner, with Dali as the running example. An appendix lists 62 optimization
+techniques from the literature and the Dali version that first has each one. The LaTeX sources are in
+`course/` (CC BY 4.0).
+
 ## Why "Dali"
 
 *Dàlǐ* is the Court of Judicial Review (*Dàlǐ Sì*) of imperial China, the highest
@@ -88,10 +96,6 @@ theorem grandparent_ancestor :
 theorem not_ancestor_parent : ¬ K.Sub (.ex hasAncestor noble) (.ex hasParent noble) :=
   (isSubK K _ _).refute (by decide)
 ```
-
-`isSubK` is the SH engine; `isSubI` / `isSatI` is the completion-graph engine for SHOIQ.
-
-## Use from Lean
 
 `isSubK` is the SH engine; `isSubI` and `isSatI` are the completion-graph engine for SHOIQ and above.
 
@@ -195,6 +199,8 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | `OwlBench.lean` (`daliowl`) | the worker behind the command line and the suite runners |
 | `scripts/dali.py`, `scripts/tour.py`, `examples/tour/` | command line and the bilingual tutorial |
 | `course/`, `site/` | course sources (English and Chinese) and its home page |
+| `scripts/course-*.py`, `scripts/publish-course.sh` | home page, HTML pages and technique catalogue of the course; publication |
+| `skills/gene/` | procedures for recurring work, such as keeping the documents in step with the code |
 | `docs/report/` | technical report |
 | `docs/note/`, `docs/summary/` | design notes per change; summaries of optimization rounds and experiments |
 | `Main.lean`, `Test.lean`, `JumpTest.lean`, `NNTest.lean`, `ChainTest.lean`, `RoleTest.lean`, `DataTest.lean`, `Bench.lean` | demo, randomized tests, backjump/certificate, NN, role chain, role axiom and data regressions, DL'98 benchmark |

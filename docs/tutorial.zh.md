@@ -137,6 +137,15 @@ $ scripts/dali.py type examples/tour/03-exists-forall.omn Alice ProudParent
 
 我们知道一个孩子，但不知道有没有别的。模型里 Alice 还有第二个孩子（x2），不是医生。这叫开放世界假设：没说的事并不等于假。
 
+**每个“有医生孩子的家长”都是家长吗？**
+
+```
+$ scripts/dali.py sub examples/tour/03-exists-forall.omn DoctorParent Parent
+  是  已证明：在本体的每一个模型里都成立
+```
+
+是。`sub` 问的是类而不是个体：有没有 Alice 和 Bob，答案都成立。
+
 *动手试试* — 给 Alice 改成 `Types: Person, hasChild max 1 owl:Thing`，再问一次。
 
 ## 4. 祖先 (SH: transitive roles, role hierarchy)
