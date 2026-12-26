@@ -29,6 +29,17 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.43.0] - 2026-12-26
+
+### Changed
+- Classification: the candidate superclasses of a name (`cand`) are rows of type `CRow`: not tested, all
+  names, or the names still possible, as a list and a byte table. `refine` used to walk a whole row of `n`
+  entries for every node of every model and every name true there; a row that has been refined once now
+  visits only its remaining entries, which are few. Answers are the same by construction: the entries
+  cleared are the same. Over 14 ORE ontologies, user CPU 90.5 s to 82.8 s (EL 1493 5.4 s to 3.4 s, DL
+  15944 4.5 s to 3.5 s); outputs identical and `dalitest` prints the same counts. See
+  `docs/2026-12-25-profile-ore.md`.
+
 ## [0.42.0] - 2026-12-26
 
 ### Changed

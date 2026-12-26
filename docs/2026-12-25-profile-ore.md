@@ -357,3 +357,27 @@ and per node, and the cost is the iteration count, not the width of the entries.
 64-bit word access, which `ByteArray` does not offer in Lean 4.37, and `Array UInt64` is boxed again. The
 remaining way to cut `refine` is to make the rows sparse (visit only the entries still true), which touches
 every reader of `cand`. Not kept; the code is unchanged.
+
+## Step 12 (v0.43.0): sparse candidate rows in `refine`
+
+Step 11 showed that the width of the entries does not matter; the iteration count does. `refine` walked
+all `n` entries of a row for every node of every model and every name true there, although after the first
+model a row keeps only a few entries. The rows of `cand` are now `CRow`: `untested`, `full` (all names, not
+yet refined, no storage), or `part bits lst` with the remaining names as a list (to iterate) and a byte table
+(to test membership). Refining a `full` row is one pass over `n`; refining a `part` row visits only `lst`.
+The entries cleared are the same as before, so the candidates, the order of tests and the answers are the
+same. Only the search for subsumers is touched; the models are still checked by `Graph.check`.
+
+User CPU seconds on the 14 profiling tasks, against a binary built from the parent source, outputs identical
+and `dalitest` printing the same counts:
+
+| task | before | after |
+|---|---|---|
+| EL 1493 | 5.37 | 3.41 |
+| EL 9612 | 7.48 | 6.21 |
+| EL 15793 | 8.30 | 7.41 |
+| EL 8864 | 16.91 | 16.26 |
+| DL 15944 | 4.47 | 3.45 |
+| DL 9772 | 2.01 | 1.49 |
+| DL 13762 | 14.41 | 14.30 |
+| all 14 | 90.5 | 82.8 |

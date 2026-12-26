@@ -80,32 +80,67 @@ def nameIndex (names : Array String) : Std.HashMap String (List Nat) := Id.run d
     idx := idx.insert names[a]! (a :: idx.getD names[a]! [])
   return idx
 
+/-- Candidate superclasses of one name (v0.40): not yet tested, all names, or the names listed in `lst`
+(`bits` is the same set as a byte table for membership tests). -/
+inductive CRow where
+  | untested
+  | full
+  | part (bits : ByteArray) (lst : Array Nat)
+  deriving Inhabited
+
+namespace CRow
+
+def mem : CRow → Nat → Bool
+  | .untested, _ => false
+  | .full, _ => true
+  | .part bits _, b => bits.get! b != 0
+
+def count (n : Nat) : CRow → Nat
+  | .untested => 0
+  | .full => n
+  | .part _ lst => lst.size
+
+/-- Keep only the entries true in `tv` -/
+def meet (n : Nat) (tv : ByteArray) : CRow → CRow
+  | .untested => .untested
+  | .full => Id.run do
+      let mut bits := ByteArray.mk (Array.replicate n (0 : UInt8))
+      let mut lst : Array Nat := #[]
+      for b in [0:n] do
+        if tv.get! b != 0 then
+          bits := bits.set! b 1
+          lst := lst.push b
+      return .part bits lst
+  | .part bits lst => Id.run do
+      let mut bits := bits
+      let mut out : Array Nat := Array.mkEmpty lst.size
+      for b in lst do
+        if tv.get! b != 0 then out := out.push b
+        else bits := bits.set! b 0
+      return .part bits out
+
+end CRow
+
 /-- Refine the candidate superclasses with one checked model: at every node, a name true there can
 only be subsumed by names true there. Returns, for each name, the names still possible.
 The names true at a node are read off its labels through `idx` (`nameIndex`), the same as testing
 `holds (nameConcept a)` for each name: ⊤ holds, ⊥ does not, an atom holds when it is a label. -/
 def refine {K : KB} (names : Array String) (idx : Std.HashMap String (List Nat)) (m : CModel K)
-    (cand : Array (Option (Array Bool))) : Array (Option (Array Bool)) := Id.run do
+    (cand : Array CRow) : Array CRow := Id.run do
   let mut cand := cand
   let n := names.size
   for i in [0:m.g.n] do
-    let mut tv := Array.replicate n false
+    let mut tv := ByteArray.mk (Array.replicate n (0 : UInt8))
     let mut hot : List Nat := [0]
-    tv := tv.set! 0 true
+    tv := tv.set! 0 1
     for l in m.g.lab i do
       for a in idx.getD l [] do
-        if 2 ≤ a && !tv[a]! then
-          tv := tv.set! a true
+        if 2 ≤ a && tv.get! a == 0 then
+          tv := tv.set! a 1
           hot := a :: hot
-    -- cand[a] := cand[a] ∧ tv, for the names a true here: clear the entries false here
+    -- cand[a] := cand[a] ∧ tv, for the names a true here; a row visits only its remaining entries
     for a in hot do
-      cand := cand.modify a fun
-        | some s => some (Id.run do
-            let mut s := s
-            for b in [0:n] do
-              if !tv[b]! && s[b]! then s := s.set! b false
-            return s)
-        | none => none
+      cand := cand.modify a (·.meet n tv)
   return cand
 
 /-- The certified relations behind `refine`: a model with a node where A holds and B does not -/
@@ -169,7 +204,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let mut unsat := Array.replicate n false
   let mut unk : List String := []
   -- candidate superclasses: none = not yet satisfiable-tested (or unsat / unknown)
-  let mut cand : Array (Option (Array Bool)) := Array.replicate n none
+  let mut cand : Array CRow := Array.replicate n .untested
   let mut models : Array (CModel K) := seed
   let idx := nameIndex names
   -- 1. satisfiability of every name, collecting checked models
@@ -183,7 +218,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
     let known := if names[a]! == "TOP" then anyNode else names[a]! != "BOTTOM" && seen.contains names[a]!
     if known then
       st := { st with satHits := st.satHits + 1 }
-      cand := cand.set! a (some (Array.replicate n true))
+      cand := cand.set! a .full
       continue
     st := { st with satTests := st.satTests + 1 }
     let (v, hit) := satQ c
@@ -194,7 +229,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
     | .sat g _ _ =>
       match CModel.of? K g with
       | some m =>
-        cand := cand.set! a (some (Array.replicate n true))
+        cand := cand.set! a .full
         models := models.push m
         anyNode := anyNode || 0 < m.g.n
         for l in m.g.labels do for x in l do seen := seen.insert x
@@ -205,9 +240,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   -- Enhanced traversal (v0.29): rows with few candidates (high in the hierarchy) first, and in a
   -- row the most specific candidates first. Proving a ⊑ b adds b's known superclasses to a's: K ⊨
   -- a ⊑ b and K ⊨ b ⊑ c give K ⊨ a ⊑ c, so they need no test of their own.
-  let count : Array Nat := cand.map fun
-    | some s => s.foldl (fun k (x : Bool) => if x then k + 1 else k) 0
-    | none => 0
+  let count : Array Nat := cand.map (·.count n)
   let order := (Array.range n).qsort fun i j =>
     count[i]! < count[j]! || (count[i]! == count[j]! && i < j)
   let mut sub := Array.replicate n (Array.replicate n false)
@@ -219,9 +252,9 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
     for b in order.reverse do
       if a == b || unsat[b]! || sub[a]![b]! then continue
       match cand[a]! with
-      | none => continue
-      | some s =>
-        if !s[b]! then continue
+      | .untested => continue
+      | s =>
+        if !s.mem b then continue
         let c := nameConcept names[a]!
         let d := nameConcept names[b]!
         if (told? K c d).isSome then
