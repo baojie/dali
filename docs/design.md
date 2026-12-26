@@ -1579,3 +1579,13 @@ The checker's atom tables asked `List.contains` of every node's label, 16–19 %
 compiled code a `Std.HashSet` per node built once per check, and `@[csimp] indexedCheck_eq_fast`
 proves the two equal (`indexedCheckW_eq` holds for any membership test that agrees with
 `List.contains`). As in v0.32.1 and v0.38.0, kernel `decide` never reaches the hash sets.
+
+## Assertions through the adjacency rows (v0.44.0)
+
+v0.38.0 tests an assertion {a} ⊑ C only at the node of a, but evaluates C there with `holds`, whose ∃ and ∀
+look at every node and, for each, at every edge of the graph (`roleB`). For a pre-model with many nodes and
+an ABox of ∃-assertions this was 21 % of the time of ore_ont_960. `holdsRow` evaluates a concept at one node
+through the adjacency rows that the indexed check builds anyway: ∃r.C and ∀r.C visit the row of the node,
+and ∃r.{b} looks for the node of b in the row. `holdsRow_eq` proves `holdsRow g (adjacency R g) = holds R g`
+by the same induction as `extensionW_eq`; the compiled `assertsFast` uses it, and the kernel keeps
+`assertsRef` (`@[csimp]`).

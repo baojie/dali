@@ -46,6 +46,16 @@ By size (logical axioms, from the ORE metadata):
 | 10,000–100,000 | 75 | 35 | 75 | 75 | 75 | 11 | 53 |
 | over 100,000 | 58 | 0 | 33 | 58 | 75 | 0 | 41 |
 
+### Rerun with v0.38.0 (2026-12-26)
+
+The same protocol with the v0.38.0 binary (pre-model reuse, nominal edges, assertions checked at their
+node): EL 190 (v0.35.0: 184), with 101 timeouts and 7 over 10 GB; DL 97 (89), with 199 timeouts, 5 over
+10 GB and 5 unsupported. No different answer, and no ontology solved by v0.35.0 is lost in DL. In EL one is:
+ore_ont_13964 took 156 s with v0.35.0 and timed out in this run, but takes 144 s when run alone,
+so the loss comes from the load of 3 parallel jobs. In DL, 8 ontologies changed from a timeout to solved
+(11016, 12342, 15575, 15682, 5774, 6857, 8019, 8050) and 3 from a timeout to over 10 GB (14776, 15249,
+9545). Later versions (v0.41.0 to v0.44.0) were measured only on the ontologies up to 10,000 axioms.
+
 ## Reading
 
 - Dali is not competitive yet. On DL it is below every reasoner in the published table. On EL it

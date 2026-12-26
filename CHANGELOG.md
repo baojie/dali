@@ -30,6 +30,22 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.44.0] - 2026-12-26
+
+### Changed
+- Checker: an assertion {a} ⊑ C is evaluated at the node of a through the adjacency rows (`holdsRow`):
+  ∃, ∀ and self visit the row of the node instead of every edge for every node, and ∃r.{b} is one lookup in
+  the row. `holdsRow_eq` proves it equal to `holds`, and `@[csimp] assertsRef_eq_assertsFast` keeps
+  kernel `decide` on the plain definition. In ore_ont_960 the old evaluation was 21 % of the time.
+
+### Results
+- ore_ont_1481 65 s to 59 s (43 s in the ORE run), ore_ont_2453 20 s to 17 s.
+- ORE 2015 up to 10,000 axioms (300 s, 3 in parallel, under load): EL 158 (v0.42.0: 156, +10742, +3349),
+  DL 127: ore_ont_10908 timed out, but alone it takes 278 s against 286 s with v0.42.0. No different
+  answer. On the ontologies both versions classify, EL 1,139 s to 755 s, DL 1,337 s to 1,410 s (load).
+  Random-test counts and every conformance suite as before. See
+  `docs/summary/2026-12-26-assertions-through-rows.md`.
+
 ## [0.43.0] - 2026-12-26
 
 ### Changed

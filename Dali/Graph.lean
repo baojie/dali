@@ -681,14 +681,66 @@ theorem nomTable_get (l : List (String × Nat)) (a : String) :
     · have h' : (a == k) = false := by simp [Ne.symm h]
       simp [List.lookup, h, h']
 
+/-- `holds` at one node through the adjacency rows (v0.44): ∃, ∀ and self visit the row of the node
+only, not every edge for every node -/
+def holdsRow (g : Graph) (rows : Table Row) : Concept → Nat → Bool
+  | .top, _ => true
+  | .bot, _ => false
+  | .atom a, i => (g.lab i).contains a
+  | .neg c, i => !holdsRow g rows c i
+  | .and c d, i => holdsRow g rows c i && holdsRow g rows d i
+  | .or c d, i => holdsRow g rows c i || holdsRow g rows d i
+  | .ex r c, i => exRow rows g.n i r fun j => holdsRow g rows c j
+  | .all r c, i => allRow rows g.n i r fun j => holdsRow g rows c j
+  | .atLeast n r c, i =>
+    n ≤ ((List.finRange g.n).filter fun j => related rows i r j.val && holdsRow g rows c j.val).length
+  | .atMost n r c, i =>
+    ((List.finRange g.n).filter fun j => related rows i r j.val && holdsRow g rows c j.val).length ≤ n
+  | .nom a, i => i == g.nomOf a
+  | .self r, i => related rows i r i
+  | .data a, i => g.inRange a i
+
+theorem holdsRow_eq (R : RBox) (g : Graph) (c : Concept) :
+    holdsRow g (adjacency R g) c = holds R g c := by
+  induction c with
+  | ex r c ih =>
+    funext i
+    simp only [holdsRow, holds, ih]
+    rw [exRow_eq, adjacency_eq]
+  | all r c ih =>
+    funext i
+    simp only [holdsRow, holds, ih]
+    rw [allRow_eq, adjacency_eq]
+  | _ =>
+    funext i
+    simp_all only [holdsRow, holds]
+    all_goals simp [adjacency_eq]
+
+/-- `gciAtL` with the node of a nominal looked up in `look` and the rest evaluated by `holdsRow` -/
+def gciAtRow (R : RBox) (look : String → Nat) (g : Graph) (rows : Table Row) (p : Concept × Concept) : Bool :=
+  match p.1 with
+  | .nom a => !decide (look a < g.n) || match p.2 with
+    | .ex r (.nom b) => decide (look b < g.n) && related rows (look a) r (look b)
+    | .neg (.nom b) => !(look a == look b)
+    | c => holdsRow g rows c (look a)
+  | _ => g.nodes.all fun i => !holds R g p.1 i || holds R g p.2 i
+
 def assertsFast (R : RBox) (g : Graph) (l : List (Concept × Concept)) : Bool :=
   let m := nomTable g
-  l.all (gciAtL (fun a => m[a]?.getD 0) R g)
+  let rows := adjacency R g
+  l.all (gciAtRow R (fun a => m[a]?.getD 0) g rows)
 
 @[csimp] theorem assertsRef_eq_assertsFast : @assertsRef = @assertsFast := by
   funext R g l
   simp only [assertsRef, assertsFast, nomTable, nomTable_get]
-  rfl
+  have hl : (fun a => (g.noms.lookup a).getD 0) = g.nomOf := rfl
+  rw [hl]
+  apply List.all_congr rfl
+  intro p
+  obtain ⟨c, d⟩ := p
+  cases c <;> try rfl
+  simp only [gciAtL, gciAtRow, holdsAtL]
+  split <;> simp [adjacency_eq, holdsRow_eq]
 
 theorem assertsRef_eq (R : RBox) (g : Graph) (l : List (Concept × Concept)) :
     assertsRef R g l = checkGCIs R g l := by
