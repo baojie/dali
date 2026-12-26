@@ -4,6 +4,7 @@
 # The release is never marked "latest", so it does not displace code releases.
 #   scripts/publish-course.sh          build, upload, publish the site
 #   scripts/publish-course.sh build    build only
+#   scripts/publish-course.sh site     publish the site only
 set -eu
 top=$(cd "$(dirname "$0")/.." && pwd)
 cd "$top/course"
@@ -11,6 +12,7 @@ repo=baojie/dali
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir "$out/pdf"
+if [ "${1:-}" != site ]; then
 for lang in en zh; do
     for src in "$lang"/syllabus.tex "$lang"/notes.tex "$lang"/slides/*.tex; do
         name=$(basename "$src" .tex)
@@ -37,6 +39,7 @@ gh release view course -R "$repo" >/dev/null 2>&1 ||
         --title "Course: Optimization Techniques for Ontology Reasoners" \
         --notes "PDFs of the public course, updated in place. Home: https://dali.baojie.dev. Text: CC BY 4.0."
 gh release upload course -R "$repo" --clobber "$out"/pdf/*.pdf
+fi
 
 # The site branch holds only the site, one commit per publication.
 cd "$top"

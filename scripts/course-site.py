@@ -101,11 +101,11 @@ def page():
 
 
 TEMPLATE = """<!doctype html>
-<html lang="zh" data-lang="zh">
+<html lang="en" data-lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>本体推理机优化技术 · Optimization Techniques for Ontology Reasoners</title>
+<title>Optimization Techniques for Ontology Reasoners · 本体推理机优化技术</title>
 <meta name="description" content="A free public course on the optimization techniques of ontology reasoners, in English and Chinese.">
 <style>
 :root{{color-scheme:light dark;--bg:#fbfaf7;--fg:#1d1c1a;--mut:#6b675f;--line:#e3dfd6;--acc:#9a3b1f;--accbg:#f4e6df;--card:#fff;
@@ -119,6 +119,8 @@ body{{font:16.5px/1.7 var(--sans);max-width:52rem;margin:0 auto;padding:1.25rem 
 a{{color:var(--acc);text-underline-offset:.18em}}
 [data-lang=zh] [lang=en],[data-lang=en] [lang=zh]{{display:none!important}}
 .top{{display:flex;justify-content:space-between;align-items:center;font-size:.85rem;color:var(--mut)}}
+.right{{display:inline-flex;align-items:center;gap:.9rem}}
+.gh{{font-weight:600;text-decoration:none}}
 .seg{{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}}
 .seg button{{font:inherit;border:0;background:none;color:var(--mut);padding:.25rem .8rem;cursor:pointer}}
 .seg button[aria-pressed=true]{{background:var(--fg);color:var(--bg)}}
@@ -165,7 +167,8 @@ footer a{{color:inherit}}
 <body>
 <div class="top">
 <span>{bi_draft}</span>
-<div class="seg" role="group" aria-label="Language"><button type="button" data-set="zh">中文</button><button type="button" data-set="en">EN</button></div>
+<span class="right"><a class="gh" href="https://github.com/baojie/dali">GitHub</a>
+<div class="seg" role="group" aria-label="Language"><button type="button" data-set="en">EN</button><button type="button" data-set="zh">中文</button></div></span>
 </div>
 <header>
 <div class="kicker">{bi_kicker}</div>
@@ -181,6 +184,7 @@ footer a{{color:inherit}}
 <a class="btn primary" lang="en" href="{notes_en}">Lecture notes <small>PDF · all {total}</small></a>
 <a class="btn" lang="zh" href="{syl_zh}">课程大纲 <small>PDF</small></a>
 <a class="btn" lang="en" href="{syl_en}">Syllabus <small>PDF</small></a>
+<a class="btn" href="https://github.com/baojie/dali">GitHub <small>baojie/dali</small></a>
 </div>
 </header>
 <h2>{bi_lectures}</h2>
@@ -194,10 +198,10 @@ footer a{{color:inherit}}
 <footer><span>Jie Bao</span><span>{bi_lic} <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></footer>
 <script>
 const r=document.documentElement,bs=document.querySelectorAll('.seg button');
-const set=l=>{{r.dataset.lang=l;r.lang=l;bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.set===l));try{{localStorage.lang=l}}catch(e){{}}}};
-let q=new URLSearchParams(location.search).get('lang'),s;try{{s=localStorage.lang}}catch(e){{}}
-set(['zh','en'].includes(q)?q:s||(navigator.language.startsWith('zh')?'zh':'en'));
-bs.forEach(b=>b.onclick=()=>set(b.dataset.set));
+const set=l=>{{r.dataset.lang=l;r.lang=l;bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.set===l));}};
+let q=new URLSearchParams(location.search).get('lang'),s;try{{s=localStorage.courseLang}}catch(e){{}}
+set(['zh','en'].includes(q)?q:s||'en');
+bs.forEach(b=>b.onclick=()=>{{set(b.dataset.set);try{{localStorage.courseLang=b.dataset.set}}catch(e){{}}}});
 </script>
 </body>
 </html>
