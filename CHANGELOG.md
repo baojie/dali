@@ -29,6 +29,25 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.42.0] - 2026-12-26
+
+### Changed
+- Classification: when the TBox has nominals (the pre-model is in use), each test is first run on the
+  class axioms alone. An unsatisfiable answer there holds in K, since every model of K is a model of
+  fewer axioms (`KB.unsat_of_gcis` in `Dali/Split.lean`); a model there is dropped and the test goes on
+  to the pre-model and then to a search from scratch. `owlbench` reports the count `from the TBox`.
+- Checker: atom tables test membership in a `Std.HashSet` per node, built once per check, instead of
+  `List.contains` on the label. `extensionW` and `indexedCheckW` are parametric in the sets;
+  `indexedCheckW_eq` and `@[csimp] indexedCheck_eq_fast` keep kernel `decide` on the lists.
+
+### Results
+- ore_ont_1481: 139 s to 65–75 s (802 of 951 tests from the TBox, 149 from the pre-model, none from
+  scratch); ore_ont_13035 159 s to 127 s; ore_ont_2453 24.8 s to 17–20 s. Single runs under load.
+- ORE 2015 up to 10,000 axioms (300 s, 3 in parallel), measured with the TBox step: EL 156 (v0.41.0:
+  154, +6566, +8641) and DL 128 (+13113), no different answer, none lost; on the ontologies both
+  versions classify 1,339 s to 869 s (EL) and 1,955 s to 1,689 s (DL). Random-test counts as before.
+  See `docs/summary/2026-12-26-tbox-alone-proofs.md`.
+
 ## [0.41.0] - 2026-12-25
 
 ### Changed

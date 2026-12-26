@@ -6,7 +6,7 @@ or checked counter-models.**
 [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.41.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.42.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -146,12 +146,12 @@ other syntaxes were last run at v0.27.0 or earlier):
 see [the errata](tests/known-errata.md). Proofs cover the KB as translated: the readers are unverified.
 Under load the two wine consistency checks can exceed 15 s.
 
-Real ontologies, ORE 2015 classification (v0.41.0, ontologies up to 10,000 axioms, 300 s each, 3 in parallel)
+Real ontologies, ORE 2015 classification (v0.42.0, ontologies up to 10,000 axioms, 300 s each, 3 in parallel)
 
 | Track | Reference | Same hierarchy | Different | Timeout | Unsupported | Partial |
 |---|---|---:|---:|---:|---:|---:|
-| EL (165) | ELK | 154 | 0 | 11 | 0 | 0 |
-| DL (165) | HermiT | 127 | 0 | 33 | 4 | 1 |
+| EL (165) | ELK | 156 | 0 | 9 | 0 | 0 |
+| DL (165) | HermiT | 128 | 0 | 32 | 4 | 1 |
 
 "Same hierarchy" means the same subsumptions (all pairs, not only direct ones) and unsatisfiable
 classes as the reference, with every subsumption proved and every non-subsumption refuted by a
@@ -163,7 +163,8 @@ timeouts are TBoxes with nominals, hard single tests in SRIF and SHOIN(D) ontolo
 TBoxes with many tests. Unsupported: rdfs:Literal as a datatype (2), owl:topDataProperty, SWRL.
 v0.35.0 classifies 4 more DL ontologies (116). v0.38.0 (with v0.36.0) classifies 153 and 127: tests
 start from the model of the ABox when the TBox has nominals, and the checker tests an assertion at its node only. v0.41.0 reads DifferentIndividuals with
-many members as n log n axioms instead of n² pairs (EL 154).
+many members as n log n axioms instead of n² pairs (EL 154). v0.42.0 proves unsatisfiability from the TBox alone
+when it has nominals, and the checker looks up labels in hash sets: 156 and 128.
 
 Under the ORE 2015 competition protocol (all 298 EL and 306 DL ontologies, 180 s, 10 GB), Dali
 v0.35.0 solves 184 EL and 89 DL ontologies with no different answer. On the same machine, HermiT
@@ -233,6 +234,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.28–0.39 | SROIQ(D) + keys | classification of real ontologies (ORE 2015): ABox set aside with a proof, traversal, faster model checker, pre-model reuse |
 | 0.40 | SROIQ(D) + keys | command line with counter-models, bilingual tutorial |
 | 0.41 | SROIQ(D) + keys | readers: DifferentIndividuals and AllDifferent with many members as binary digits on fresh names |
+| 0.42 | SROIQ(D) + keys | unsatisfiability from the TBox alone (monotonicity), label hash sets in the checker |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

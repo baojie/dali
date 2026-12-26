@@ -308,53 +308,69 @@ theorem allRow_eq (rows : Table Row) (n i : Nat) (s : Role) (p : Nat → Bool) :
     simp only [allRow, exRow, all_not_any, Bool.not_or]
   rw [h, exRow_eq, all_not_any]
 
-/-- Compute the extension of each subconcept once for a whole graph. -/
-def extensionB (g : Graph) (rows : Table Row) : Concept → Table Bool
+/-- Compute the extension of each subconcept once for a whole graph. The labels of node i are
+`sets.get i`, read through `mem`: lists in the kernel, hash sets in compiled code (v0.42). -/
+def extensionW {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (g : Graph) (rows : Table Row) :
+    Concept → Table Bool
   | .top => table g.n fun _ => true
   | .bot => table g.n fun _ => false
-  | .atom a => table g.n fun i => (g.lab i).contains a
+  | .atom a => table g.n fun i => mem (sets.get i) a
   | .nom a => let k := g.nomOf a; table g.n fun i => i == k  -- the lookup once, not once per node
   | .self r => table g.n fun i => related rows i r i
   | .data a => table g.n fun i => g.inRange a i
   | .neg c =>
-    let v := extensionB g rows c
+    let v := extensionW sets mem g rows c
     table g.n fun i => !v.get i
   | .and c d =>
-    let v := extensionB g rows c
-    let w := extensionB g rows d
+    let v := extensionW sets mem g rows c
+    let w := extensionW sets mem g rows d
     table g.n fun i => v.get i && w.get i
   | .or c d =>
-    let v := extensionB g rows c
-    let w := extensionB g rows d
+    let v := extensionW sets mem g rows c
+    let w := extensionW sets mem g rows d
     table g.n fun i => v.get i || w.get i
   | .ex r c =>
-    let v := extensionB g rows c
+    let v := extensionW sets mem g rows c
     table g.n fun i => exRow rows g.n i r v.get
   | .all r c =>
-    let v := extensionB g rows c
+    let v := extensionW sets mem g rows c
     table g.n fun i => allRow rows g.n i r v.get
   | .atLeast n r c =>
-    let v := extensionB g rows c
+    let v := extensionW sets mem g rows c
     table g.n fun i => n ≤ ((List.finRange g.n).filter fun j => related rows i r j.val && v.get j.val).length
   | .atMost n r c =>
-    let v := extensionB g rows c
+    let v := extensionW sets mem g rows c
     table g.n fun i => ((List.finRange g.n).filter fun j => related rows i r j.val && v.get j.val).length ≤ n
 
-theorem extensionB_eq (R : RBox) (g : Graph) (c : Concept) :
-    (extensionB g (adjacency R g) c).get = g.holds R c := by
+/-- The labels of each node, as lists -/
+def labLists (g : Graph) : Table (List String) := table g.n g.lab
+
+def extensionB (g : Graph) (rows : Table Row) : Concept → Table Bool :=
+  extensionW (labLists g) (fun l a => l.contains a) g rows
+
+theorem extensionW_eq (R : RBox) (g : Graph) {σ : Type} (sets : Table σ) (mem : σ → String → Bool)
+    (hm : ∀ i a, mem (sets.get i) a = (g.lab i).contains a) (c : Concept) :
+    (extensionW sets mem g (adjacency R g) c).get = g.holds R c := by
   induction c with
   | ex r c ih =>
     funext i
-    simp only [extensionB, table_eq, holds, ih]
+    simp only [extensionW, table_eq, holds, ih]
     rw [exRow_eq, adjacency_eq]
   | all r c ih =>
     funext i
-    simp only [extensionB, table_eq, holds, ih]
+    simp only [extensionW, table_eq, holds, ih]
     rw [allRow_eq, adjacency_eq]
   | _ =>
     funext i
-    simp_all only [extensionB, table_eq, nodes, holds]
+    simp_all only [extensionW, table_eq, holds]
     all_goals simp [adjacency_eq]
+
+theorem labLists_mem (g : Graph) : ∀ i a, (fun l a => List.contains l a) ((labLists g).get i) a = (g.lab i).contains a := by
+  intro i a; simp [labLists, table_eq]
+
+theorem extensionB_eq (R : RBox) (g : Graph) (c : Concept) :
+    (extensionB g (adjacency R g) c).get = g.holds R c :=
+  extensionW_eq R g _ _ (labLists_mem g) c
 
 /-- The nodes that appear in the row of i. A node related to i by any role is among them. -/
 def nbrIds (rows : Table Row) (i : Nat) : List Nat :=
@@ -399,10 +415,10 @@ theorem allNear_eq (rows : Table Row) (n i : Nat) (s : Role) (f : Nat → Bool)
   · exact (all_range_nbrs rows n i s f hf).symm
   · rfl
 
-def indexedCheck (K : KB) (g : Graph) : Bool :=
+def indexedCheckW {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (K : KB) (g : Graph) : Bool :=
   let rows := adjacency K.rbox g
   let adj := related rows
-  let ext := extensionB g rows
+  let ext := extensionW sets mem g rows
   (K.defs.all fun p =>
     let v := ext (.atom p.1)
     let w := ext p.2
@@ -424,7 +440,17 @@ theorem swapAll (l : List α) (r : List β) (f : α → β → Bool) :
   simp only [List.all_eq_true]
   exact ⟨fun h y hy x hx => h x hx y hy, fun h x hx y hy => h y hy x hx⟩
 
-theorem indexedCheck_eq (K : KB) (g : Graph) : indexedCheck K g = referenceCheck K g := by
+def indexedCheck (K : KB) (g : Graph) : Bool := indexedCheckW (labLists g) (fun l a => l.contains a) K g
+
+/-- The labels of each node, as hash sets -/
+def labSets (g : Graph) : Table (Std.HashSet String) := table g.n fun i => Std.HashSet.ofList (g.lab i)
+
+/-- `indexedCheck` with the labels of each node in a hash set, built once per check (v0.42) -/
+def indexedCheckFast (K : KB) (g : Graph) : Bool := indexedCheckW (labSets g) (fun s a => s.contains a) K g
+
+theorem indexedCheckW_eq {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (K : KB) (g : Graph)
+    (hm : ∀ i a, mem (sets.get i) a = (g.lab i).contains a) :
+    indexedCheckW sets mem K g = referenceCheck K g := by
   have hincl : (K.rbox.incl.all fun p => g.nodes.all fun i => allNear (adjacency K.rbox g) g.n i fun j =>
       !related (adjacency K.rbox g) i p.1 j || related (adjacency K.rbox g) i p.2 j) =
       (K.rbox.incl.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
@@ -451,10 +477,19 @@ theorem indexedCheck_eq (K : KB) (g : Graph) : indexedCheck K g = referenceCheck
     · simp
     · simp only [Bool.not_true, Bool.false_or]
       exact allNear_eq _ g.n j t _ (by intro k h; simp at h; simp [h])
-  simp only [indexedCheck]
+  simp only [indexedCheckW]
   rw [hincl, htrans]
-  simp only [referenceCheck, checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, extensionB_eq]
+  simp only [referenceCheck, checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, extensionW_eq K.rbox g sets mem hm]
   rw [swapAll K.defs g.nodes, swapAll K.gcis g.nodes, adjacency_eq]
+
+theorem indexedCheck_eq (K : KB) (g : Graph) : indexedCheck K g = referenceCheck K g :=
+  indexedCheckW_eq _ _ K g (labLists_mem g)
+
+@[csimp] theorem indexedCheck_eq_fast : @indexedCheck = @indexedCheckFast := by
+  funext K g
+  rw [indexedCheck_eq, indexedCheckFast, indexedCheckW_eq]
+  intro i a
+  simp [labSets, table_eq, Std.HashSet.contains_ofList]
 
 /-- false only if c holds at no node: a name that no node has, and what needs one (v0.29) -/
 def mayHold (g : Graph) : Concept → Bool

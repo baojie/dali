@@ -1560,3 +1560,22 @@ original names is the same. The fresh names contain spaces, so they cannot clash
 ORE runner leaves them out of the classified names. Groups with fewer than 16 members, or with a repeated
 member (which makes the KB inconsistent), keep the pairs. Nothing on the Lean side changes; the reasoner
 sees ordinary assertions.
+
+## Proofs from the TBox alone, and label sets in the checker (v0.42.0)
+
+Pre-model reuse (v0.38.0) can only find models: a clash in a search that starts from the model of the
+ABox proves nothing, and the test is rerun from scratch with every assertion. In classification most
+tests are subsumptions that hold, so most tests paid twice. In ore_ont_1481, 802 of 951 tests.
+
+Models are monotone in the axioms: every model of K is a model of K with fewer class axioms
+(`KB.unsat_of_gcis`). When the pre-model is in use, `classifyCore` first tests the concept against
+`{ K with gcis := K.tboxPart }`, the class axioms without the assertions. An unsatisfiable answer
+there is unsatisfiable in K, with the lemma as the proof. A model there is dropped, since the
+assertions may refute it through nominals, and the test goes on to the pre-model and then to a search
+from scratch. In 1481 every test is now answered by the TBox (802) or the pre-model (149).
+
+The checker's atom tables asked `List.contains` of every node's label, 16–19 % of the time in 1481.
+`extensionW` takes a table of per-node sets and a membership test; the kernel uses the label lists,
+compiled code a `Std.HashSet` per node built once per check, and `@[csimp] indexedCheck_eq_fast`
+proves the two equal (`indexedCheckW_eq` holds for any membership test that agrees with
+`List.contains`). As in v0.32.1 and v0.38.0, kernel `decide` never reaches the hash sets.

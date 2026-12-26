@@ -147,7 +147,7 @@ private def withinBudget : Concept → Bool
 private def classifyNames (k : KB) (names : List String) (orig : Array String) : String := Id.run do
   let h := classify k.define names
   let st := h.stats
-  let h := dbgTrace s!"stats: {st.satTests} sat tests, {st.satHits} cache hits, {st.subTests} subsumption tests, {st.told} told, {st.merged} merges, {st.models} models, {st.unknown} unknown, {st.pre} from the pre-model" fun _ => h
+  let h := dbgTrace s!"stats: {st.satTests} sat tests, {st.satHits} cache hits, {st.subTests} subsumption tests, {st.told} told, {st.merged} merges, {st.models} models, {st.unknown} unknown, {st.pre} from the pre-model, {st.tbox} from the TBox" fun _ => h
   if h.unsat[0]! then return "inconsistent\n"
   let special := fun (a : String) => a == "TOP" || a == "BOTTOM"
   -- `n` + index is a short name; the print names are the originals

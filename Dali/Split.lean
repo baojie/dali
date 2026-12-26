@@ -308,6 +308,12 @@ theorem KB.sub_of_gcis {K : KB} {gs : List (Concept × Concept)} (hs : ∀ p ∈
   obtain ⟨h1, h2, h3, h4, h5⟩ := hI
   exact h I ⟨h1, fun p hp => h2 p (hs p hp), h3, h4, h5⟩ x hc
 
+/-- Dropping axioms keeps every model, so what is unsatisfiable with fewer axioms stays so -/
+theorem KB.unsat_of_gcis {K : KB} {gs : List (Concept × Concept)} (hs : ∀ p ∈ gs, p ∈ K.gcis)
+    {c : Concept} (h : ¬ ({ K with gcis := gs } : KB).Sat c) : ¬ K.Sat c := by
+  rintro ⟨I, ⟨h1, h2, h3, h4, h5⟩, x, hc⟩
+  exact h ⟨I, ⟨h1, fun p hp => h2 p (hs p hp), h3, h4, h5⟩, x, hc⟩
+
 theorem KB.tboxPart_sub (K : KB) : ∀ p ∈ K.tboxPart, p ∈ K.gcis := fun _ hp => (List.mem_filter.1 hp).1
 
 theorem KB.splitOK_of {K : KB} (h : K.splitOKB = true) : K.SplitOK K.tboxPart := by

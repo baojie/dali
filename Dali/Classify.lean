@@ -57,6 +57,8 @@ structure Stats where
   unknown : Nat := 0
   /-- Answers found from the pre-model (v0.38) -/
   pre : Nat := 0
+  /-- Unsatisfiable tests proved from the TBox alone (v0.42) -/
+  tbox : Nat := 0
   deriving Repr
 
 /-- The result of classification. `sub i j` says whether names[i] ⊑ names[j] was proved;
@@ -149,9 +151,21 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let mut st : Stats := {}
   -- Pre-model reuse (v0.38): a search from the pre-model first, which can only find models
   let pre := if usePre then K.premodel fuel P else none
-  let satQ := fun (c : Concept) => match pre.bind (isSatFrom K c fuel P ·) with
-    | some v => (v, true)
-    | none => (isSatI K c fuel (P := P), false)
+  -- The TBox alone (v0.42): every model of K is one of its TBox, so a test unsatisfiable
+  -- without the assertions is unsatisfiable in K (`KB.unsat_of_gcis`). Its models prove nothing in K.
+  let KT : KB := { K with gcis := K.tboxPart }
+  let PT := if usePre then some KT.prep else none
+  let tboxQ := fun (c : Concept) => match PT with
+    | some P' => match isSatI KT c fuel (P := P') with
+      | .unsat h => some (KVerdict.unsat (KB.unsat_of_gcis K.tboxPart_sub h) : KVerdict K c)
+      | _ => none
+    | none => none
+  -- 0: from scratch, 1: from the pre-model, 2: from the TBox alone
+  let satQ := fun (c : Concept) => match tboxQ c with
+    | some v => (v, 2)
+    | none => match pre.bind (isSatFrom K c fuel P ·) with
+      | some v => (v, 1)
+      | none => (isSatI K c fuel (P := P), 0)
   let mut unsat := Array.replicate n false
   let mut unk : List String := []
   -- candidate superclasses: none = not yet satisfiable-tested (or unsat / unknown)
@@ -173,7 +187,8 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
       continue
     st := { st with satTests := st.satTests + 1 }
     let (v, hit) := satQ c
-    if hit then st := { st with pre := st.pre + 1 }
+    if hit == 1 then st := { st with pre := st.pre + 1 }
+    if hit == 2 then st := { st with tbox := st.tbox + 1 }
     match v with
     | .unsat _ => unsat := unsat.set! a true
     | .sat g _ _ =>
@@ -227,7 +242,8 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
             continue
         st := { st with subTests := st.subTests + 1 }
         let (v, hit) := satQ (c ⊓ ∼d)
-        if hit then st := { st with pre := st.pre + 1 }
+        if hit == 1 then st := { st with pre := st.pre + 1 }
+        if hit == 2 then st := { st with tbox := st.tbox + 1 }
         let v : KSubVerdict K c d := match v with
           | .unsat h => .yes ((KB.sub_iff K c d).2 h)
           | .sat g root h => .no g root fun hs => (KB.sub_iff K c d).1 hs h
