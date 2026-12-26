@@ -15,38 +15,44 @@ profiling tasks; right: each task on a log scale.
   No task reached the limit in any version.
 - Correctness: the sorted output of every task has the same checksum in all 14 versions. The speedups
   change no answer.
-- Versions: 0.20, 0.22, 0.24, 0.26, 0.27 and 0.28 to 0.43. 0.40 and 0.41 changed readers and the command
+- Versions: 0.17, 0.18, 0.19, 0.20, 0.22, 0.24, 0.26, 0.27 and 0.28 to 0.43. 0.40 and 0.41 changed readers and the command
   line, not the classifier, and are left out. Before 0.28 the benchmark program had no classification
   input, so the benchmark program of 0.28 (about 20 lines) was copied into the older source trees. For
   0.20 to 0.24 two further lines of it were removed: the pattern data range (the tasks use none) and the
   `geMax` option of `isSatI`, which those versions lack. The classifier of each version is untouched.
-  0.18 and earlier do not build with it (no `Dali.Define`) and are not measured.
+  For 0.17 to 0.19 the `Dali.Define` import and its use were removed too (the module appears in 0.20).
+  0.16 and earlier are not measured: their expressivity is below what the task format needs (0.15 first has
+  data ranges, 0.17 first has dates and times in the data types; before 0.15 there are no datatypes), so
+  the benchmark program does not compile against them.
 - Timeouts: before 0.28 some tasks do not finish in 150 s. They are counted as 150 s, so the sums of those
   versions are lower bounds (hatched in the figure, with the number of timeouts).
 
 ## Result
 
-| version | sum of 14 tasks (s) | timeouts | speedup over 0.20 |
+| version | sum of 14 tasks (s) | timeouts | time relative to 0.43 |
 |---|---|---|---|
-| 0.20 | at least 1274 | 7 | 1.00x |
-| 0.22 | at least 1142 | 6 | at least 1.12x |
-| 0.24 | at least 1040 | 4 | at least 1.22x |
-| 0.26 | at least 1054 | 4 | at least 1.21x |
-| 0.27 | at least 1045 | 4 | at least 1.22x |
-| 0.28.0 | 667.7 | 0 | 1.9x |
-| 0.29.0 | 371.5 | 0 | 3.4x |
-| 0.30.0 | 239.1 | 0 | 5.3x |
-| 0.31.0 | 227.2 | 0 | 5.6x |
-| 0.32.1 | 195.3 | 0 | 6.5x |
-| 0.33.0 | 183.4 | 0 | 6.9x |
-| 0.34.0 | 144.8 | 0 | 8.8x |
-| 0.35.1 | 143.9 | 0 | 8.9x |
-| 0.36.0 | 140.7 | 0 | 9.1x |
-| 0.37.0 | 130.1 | 0 | 9.8x |
-| 0.38.0 | 92.3 | 0 | 13.8x |
-| 0.39.0 | 89.7 | 0 | 14.2x |
-| 0.42.0 | 93.4 | 0 | 13.6x |
-| 0.43.0 | 85.5 | 0 | 14.9x |
+| 0.17 | at least 1908 | 12 | at least 22.3x |
+| 0.18 | at least 1946 | 12 | at least 22.8x |
+| 0.19 | at least 1915 | 12 | at least 22.4x |
+| 0.20 | at least 1274 | 7 | at least 14.9x |
+| 0.22 | at least 1142 | 6 | at least 13.4x |
+| 0.24 | at least 1040 | 4 | at least 12.2x |
+| 0.26 | at least 1054 | 4 | at least 12.3x |
+| 0.27 | at least 1045 | 4 | at least 12.2x |
+| 0.28 | 668 | 0 | 7.8x |
+| 0.29 | 372 | 0 | 4.3x |
+| 0.30 | 239 | 0 | 2.8x |
+| 0.31 | 227 | 0 | 2.7x |
+| 0.32.1 | 195 | 0 | 2.3x |
+| 0.33 | 183 | 0 | 2.1x |
+| 0.34 | 145 | 0 | 1.7x |
+| 0.35.1 | 144 | 0 | 1.7x |
+| 0.36 | 141 | 0 | 1.6x |
+| 0.37 | 130 | 0 | 1.5x |
+| 0.38 | 92 | 0 | 1.1x |
+| 0.39 | 90 | 0 | 1.0x |
+| 0.42 | 93 | 0 | 1.1x |
+| 0.43 | 86 | 0 | 1.0x |
 
 Main steps: 0.28 sets the ABox aside with a proof (the largest single drop, and the point where every
 task finishes), 0.29 enhanced traversal, 0.30 to 0.31 name ids and `refine` reading labels, 0.32 to 0.34 faster

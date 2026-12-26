@@ -17,12 +17,12 @@ lab = [v[1:-2] if v.endswith(".0") else v[1:] for v in allv]
 tot = [sum(t(v, k) for k in ts) for v in allv]
 nto = [sum(to(v, k) for k in ts) for v in allv]
 
-fig, (a, b) = plt.subplots(1, 2, figsize=(14, 5.4), gridspec_kw={"width_ratios": [1, 1.25]})
+fig, (a, b) = plt.subplots(1, 2, figsize=(17, 5.6), gridspec_kw={"width_ratios": [1, 1.25]})
 for i, v in enumerate(allv):
     a.bar(i, tot[i], color="#2a6f97", hatch="//" if nto[i] else None, edgecolor="white" if nto[i] else None,
           alpha=0.55 if nto[i] else 1)
     a.text(i, tot[i] + 15, (f"≥{tot[i]:.0f}\n{nto[i]} t/o" if nto[i] else f"{tot[i]:.0f}"),
-           ha="center", fontsize=7)
+           ha="center", fontsize=6)
 a.set_xticks(range(len(allv)), lab, rotation=60, fontsize=8)
 a.set_ylabel("user CPU seconds, sum over 14 tasks")
 a.set_ylim(0, max(tot) * 1.15)
