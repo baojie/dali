@@ -9,7 +9,7 @@ context: turning the project's records into a public course on reasoner optimiza
 
 Status: proposed
 
-Version: after v0.36.0; syllabus drafts in `course/`, uncommitted.
+Version: after v0.36.0; syllabus drafts in `course/`, the first lectures (4 and 6) written.
 
 ## Problem
 
@@ -24,6 +24,9 @@ optimizations in the layers the surveys use, then reasoning services, methods be
 and testing and measurement. Dali's notes, summaries and ablation supply case material. LaTeX
 sources in `course/`; PDFs not in git but assets of the GitHub release `course` (`scripts/publish-course.sh`),
 chosen by the author on 2026-12-25.
+Each written lecture also has a Beamer deck; the notes end with a catalogue of optimization
+techniques marked by Dali's status. The home page is `site/`, served by GitHub Pages from the
+`gh-pages` branch at https://dali.baojie.dev.
 License, chosen the same day: CC BY 4.0 for the course text, Apache-2.0 for code.
 
 ## Alternatives

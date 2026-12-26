@@ -1,0 +1,133 @@
+\section{Preprocessing}
+
+\subsection{The problem}
+The TBox rule of lecture 4 adds one disjunction per axiom to every node. With 10 nodes and 10 general
+axioms there are 100 disjunctions, hence up to $2^{100}$ ways to expand them; the Galen medical
+ontology has over a thousand general axioms \cite{horrocks-ch9}. Preprocessing rewrites the TBox,
+before any test, into a form in which most axioms act only where they can matter. It is done once and
+pays off in every test.
+
+\subsection{Normalization and simplification}
+Rewrite concepts so that equal meaning more often gives equal syntax: express $\U$ and $\exists$
+through $\neg$, $\n$ and $\forall$ (or keep both and share negations), flatten and sort conjunctions,
+and apply identities such as $C\n\top\equiv C$, $C\n\bot\equiv\bot$, $\neg\neg C\equiv C$,
+$C\n\neg C\equiv\bot$ and $\all r\top\equiv\top$ \cite{horrocks-ch9,thp2007}. Store each distinct
+concept once and refer to it by a number: equality tests become integer comparisons, and a clash
+between complex concepts is seen without expanding them.
+
+\paragraph{Trap.} Eagerly converting everything to NNF hides clashes: $(A\n B)\n(\neg A\U\neg B)$ is a
+concept and its negation, but no longer looks like it \cite{thp2007}. Some rules are cheap and always
+useful; others, such as rewriting $A\n B$ to $A$ when $A\sq B$ is known, are worth it only where
+simplicity matters, in general and absorbed axioms \cite{thp2007}.
+
+\subsection{Lazy unfolding}
+Split the TBox into an \emph{unfoldable} part $\T_u$ and a \emph{general} part $\T_g$. $\T_u$ holds
+axioms $A\sq C$ and $A\equiv C$ with a concept name on the left, at most one definition per name, no
+name with both a definition and a $\sq$ axiom, and no definitional cycles \cite{baader1994,thp2007}.
+These fire only when the name appears:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule axiom & when the label has & add\\ \midrule
+$A\sq C$ & $A$ & $C$\\
+$A\equiv C$ & $A$ & $C$\\
+$A\equiv C$ & $\neg A$ & $\neg C$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Keep the name in the label when adding its definition: a clash between names saves the whole
+expansion. Cyclic axioms such as $A\sq\ex rA$ may stay in $\T_u$, since blocking already stops them
+\cite{horrocks-ch9}; a cycle such as $A\equiv\neg A$ may not.
+
+\subsection{Absorption}
+\emph{Absorption} moves axioms from $\T_g$ into $\T_u$ \cite{horrocks-ch9,thp2007}. Read a general axiom
+$C\sq D$ as a set $S=\{C,\neg D\}$ of concepts that no element satisfies all together, and rewrite:
+\begin{enumerate}
+\item \emph{Flatten}: replace $C_1\n C_2\in S$ by $C_1$ and $C_2$.
+\item \emph{Concept absorption}: if a primitive name $A$ is in $S$, emit $A\sq\neg\bigsqcap(S\setminus\{A\})$.
+\item \emph{Unfold}: if $A$ or $\neg A$ is in $S$ and $A\equiv E$, replace it by $E$ or $\neg E$ and go on.
+\item \emph{Split}: if $C_1\U C_2\in S$, treat $S$ with $C_1$ and $S$ with $C_2$ separately.
+\item Otherwise keep $\top\sq\neg\bigsqcap S$ as a general axiom.
+\end{enumerate}
+
+\begin{example}
+``A three-sided figure has three angles'' is $F\n\ex a{T}\sq\ex s{T}$, with $F$ for figure and $a$, $s$
+for angles and sides. It gives $S=\{F,\ex a{T},\neg\ex s{T}\}$ and, absorbed,
+$F\sq\all a{\neg T}\U\ex s{T}$. Nodes without $F$ are no longer bothered (after \cite{horrocks-ch9}).
+\end{example}
+
+\paragraph{Why it is correct.} In the model built from a finished graph, a primitive $A$ holds exactly
+at the nodes labelled $A$. So $A\sq D$ is satisfied as soon as $D$ is added wherever $A$ occurs.
+
+\paragraph{When it is not.} The argument needs $A$ to be primitive. Let $\T_u=\{A\equiv\neg B\}$ and
+absorb $A\sq\bot$ into $A$ as well. Testing $\neg B$, no rule mentions $A$, so the answer is
+``satisfiable''. But every element outside $B$ is in $A$, and $A$ is empty: $\neg B$ is unsatisfiable.
+
+\paragraph{Variants.}
+\emph{Role absorption}: $\ex r\top\sq D$ is a \emph{domain} constraint; add $D$ to a node when it gets
+an $r$-edge, with no disjunction. Axioms of the shapes $\top\sq\all r{C}\U D$ and
+$\top\sq({\leq}n\,r.C)\U D$ can be turned into this form, and range axioms $\top\sq\all rC$ are applied
+along edges \cite{thp2007}.
+\emph{Nominal absorption}: $\{o_1,\ldots,o_n\}\sq D$ adds $D$ to the nominal nodes $o_i$
+\cite{thp2007}.
+\emph{Binary absorption} waits for two names before firing, $A\n B\sq C$ \cite{binabsorption}.
+\emph{Hypertableau} rewrites the whole TBox into clauses whose bodies must match before anything
+happens; it subsumes the absorption variants above \cite{msh2009}, see lecture 8.
+
+\paragraph{Choices.} $S$ may contain several names, and the result depends on which one is taken and on
+which axioms are put into $\T_u$ first. No notion of a best absorption is known
+\cite{thp2007,absorbtheory}.
+
+\subsection{Other rewritings of the TBox}
+\begin{itemize}
+\item \emph{Synonym replacement}: for $A\equiv B$ keep one name; it removes false cycles
+\cite{thp2007}.
+\item \emph{Told cycle elimination}: names that are obviously subsumed by each other are equivalent;
+merge them \cite{thp2007}.
+\item \emph{Redundant subsumption elimination}: in $A\sq C$, a top-level $A$ inside $C$ is $\top$
+\cite{thp2007}.
+\item \emph{Definition recovery}: $A\sq C$ together with $C\sq A$ is a definition $A\equiv C$ and can be
+unfolded in both directions.
+\end{itemize}
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item Look triggers up through an index on the concept, never by scanning the axiom list.
+\item Do the work once per knowledge base, not once per satisfiability test.
+\item Every rewriting must preserve more than satisfiability if the same TBox is later used for
+classification: keep the original names, and say what model of the original TBox a model of the
+rewritten one gives.
+\item Order matters. Eliminate told cycles before absorbing, or the rewriting may not terminate
+\cite{thp2007}.
+\end{itemize}
+
+\subsection{Case study: Dali}
+Dali follows the order of moves of Pellet's absorption. A heuristic proposes each move and a checked
+function performs it, so the result is proved entailed by the KB whatever the heuristic does; a
+``satisfiable'' answer is still checked against the \emph{original} axioms.
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule a small ABox example (kernel proof) & time & memory\\ \midrule
+TBox as stated, no absorption of complex left sides & 210 s & 7.4 GB\\
+TBox as stated, with absorption & 7.2 s & 0.75 GB\\
+TBox rewritten by hand & 6.8 s & 0.74 GB\\
+\bottomrule
+\end{tabular}
+\end{center}
+Two findings from the random tests. Absorbing $\ex rC$ into a role \emph{below} the inverse of $r$
+is sound but loses $r$-edges, and eight models failed the check: the role must be exactly the inverse.
+Splitting every disjunction made one case time out; a split is now kept only if both halves absorb.
+
+In the ablation study, switching absorption beyond atomic left sides off multiplies CPU time by 3.70
+on 14 ORE 2015 tasks (13 still solved) and by 5.69 on the 31 DL'98 hierarchies (30 solved). Switching
+definition recovery off leaves 12 of the 14 ORE tasks solved and loses 7 of 373 passed OWL~2 tests.
+
+\subsection{Exercises}
+\begin{exercise} Absorb $A\n\ex r{B}\sq C$ and $\ex r{B}\sq C$. Which needs role absorption? \end{exercise}
+\begin{exercise} Give a TBox for which two absorption orders lead to very different search trees. \end{exercise}
+\begin{exercise} Show that synonym replacement preserves satisfiability, and describe how to recover a
+model of the original TBox. \end{exercise}
+\begin{exercise} Add lazy unfolding and concept absorption to your prover from lecture 4. Measure
+choice points before and after on a TBox with many axioms $A\n B\sq C$. \end{exercise}
+
+\paragraph{Reading.} \cite{thp2007}, section 3; \cite{horrocks-ch9}, preprocessing optimisations;
+\cite{absorbtheory} for when absorption is correct.

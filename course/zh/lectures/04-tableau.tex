@@ -1,0 +1,102 @@
+\section{Tableau 方法基础}
+
+tableau 算法通过尝试构造模型来判定可满足性。FaCT++、Pellet、HermiT、Konclude 背后都是这类演算，
+本课程的大多数优化也是在它上面做文章。本讲的讲法沿用 \cite{glimmkazakov}。
+
+\subsection{从推理任务到可满足性}
+关于 TBox $\T$，$C$ 被 $D$ 包含，当且仅当 $C \n \neg D$ 关于 $\T$ 不可满足。于是一个可满足性测试就能
+支撑分类、实例检测和一致性判定。我们从\emph{否定范式}（NNF）的 $\mathcal{ALC}$ 概念开始：$\neg$ 只出现在
+概念名之前；用 De Morgan 律和 $\neg\ex rC \equiv \all r{\neg C}$ 可以在线性时间内把任意概念化为 NNF。
+
+\subsection{completion graph 与扩展规则}
+\emph{completion graph} 的节点标记一组概念，边标记角色。开始时只有节点 $x_0$，$\Lab(x_0)=\{C\}$，
+然后不断应用规则，直到没有规则可用。
+\begin{center}
+\begin{tabular}{@{}llp{7.6cm}@{}}
+\toprule 规则 & 条件 & 动作\\ \midrule
+$\n$ & $D\n E\in\Lab(x)$ & 把 $D$ 和 $E$ 加入 $\Lab(x)$\\
+$\U$ & $D\U E\in\Lab(x)$，两个析取项都不在 & 加入 $D$ \emph{或} $E$\\
+$\exists$ & $\ex rD\in\Lab(x)$，没有带 $D$ 的 $r$-后继 & 新建后继 $y$，$\Lab(y)=\{D\}$\\
+$\forall$ & $\all rD\in\Lab(x)$，$y$ 是 $r$-后继 & 把 $D$ 加入 $\Lab(y)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+节点标记中含有 $\bot$，或同时含有 $A$ 和 $\neg A$，称为\emph{冲突}（clash）。若有某一串选择能得到
+既无规则可用、又无冲突的图，概念就是可满足的。
+
+\begin{example}\label{ex:unsat}
+取 $C=\ex rA \n \all r{(\neg A\U B)} \n \all r{\neg B}$。$\n$ 规则拆开 $C$；$\exists$ 规则新建标记为
+$\{A\}$ 的 $y$；$\forall$ 规则把 $\neg A\U B$ 和 $\neg B$ 加到 $y$ 上。选 $\neg A$ 与 $A$ 冲突，选 $B$ 与
+$\neg B$ 冲突。没有别的选择了，所以 $C$ 不可满足。
+\end{example}
+
+\paragraph{两种非确定性。}下一步应用哪条规则不影响正确性（\emph{don't care}）：任何顺序都能继续扩展到
+完成状态。选哪个析取项则会影响结果（\emph{don't know}）：回答“不可满足”之前必须试遍所有选项。
+启发式可以安排两者的顺序，但只有后者需要记录和撤销。
+
+\subsection{答案为什么是对的}
+\begin{description}
+\item[可靠性。]从一个完成且无冲突的图构造解释：论域是节点集合，$A$ 在标记含 $A$ 的节点上成立，$r$ 就是
+图中的 $r$-边。对概念做归纳可知，每个节点满足其标记中的每个概念。
+\item[完备性。]若 $C$ 有模型 $\I$，维护一个从节点到 $\I$ 中元素的映射，使节点标记中的概念在对应元素上
+为真。每条规则都能在保持并扩展映射的前提下应用；特别地，$\U$ 规则挑在 $\I$ 中为真的析取项。出现冲突
+就意味着同一元素上 $A$ 和 $\neg A$ 都为真。
+\item[可终止性。]后继节点上概念的量词深度比父节点小，所以图是一棵深度和分支都有界的树。但它仍可能是
+$C$ 长度的指数级。
+\end{description}
+
+\subsection{一般 TBox 与阻塞}
+任何公理 $C\sq D$ 都可写成 $\top\sq\neg C\U D$。\emph{TBox 规则}把 NNF 形式的 $\neg C\U D$ 加到每个节点上。
+可靠性和完备性仍然成立，可终止性没有了。
+
+\begin{example}\label{ex:block}
+对 $\T=\{A\sq\ex rA\}$ 和概念 $A$，每个含 $A$ 的节点都会生出另一个含 $A$ 的节点，没有尽头。
+\end{example}
+
+\emph{阻塞}（blocking）用来截断它。对 $\mathcal{ALC}$，只要有一个更早且未被阻塞的节点 $w$ 满足
+$\Lab(y)\subseteq\Lab(w)$，节点 $y$ 就不再扩展。构造模型时，原本指向 $y$ 的边改指向 $w$；在例~\ref{ex:block}
+中得到一个带自环的元素。标记增长后必须重新判断：被阻塞的节点可能解除阻塞。
+
+阻塞条件取决于逻辑的表达力，条件太弱会让推理机给出错误答案 \cite{msh2009}：
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule 构造子 & 阻塞方式 & 比较什么\\ \midrule
+带 TBox 的 $\mathcal{ALC}$ & 子集阻塞 & $y$ 的标记含于 $w$ 的标记\\
+加入逆角色 & 相等阻塞 & 标记相等\\
+逆角色加数量限制 & 成对阻塞 & $y$、其父节点以及两者间的边\\
+\bottomrule
+\end{tabular}
+\end{center}
+阻塞者可以限定为 $y$ 的\emph{祖先}，也可以是任何更早的节点（\emph{anywhere blocking}）；后者得到的
+模型小得多 \cite{msh2009}，见第 8 讲。
+
+\subsection{超出 $\mathcal{ALC}$}
+逆角色使信息可以传回父节点。数量限制需要合并后继的规则，以及保证节点互异的手段。nominal 破坏模型的
+树形结构。角色链要编译成自动机，让 $\forall$ 概念沿自动机传播。$\mathcal{SHOIQ}$ 的演算见 \cite{shoiq}；
+计数、nominal 和数据是第 10 讲的内容。
+
+\subsection{实现中的时间花在哪里}
+上面的递归是规格说明，不是程序。它的代价在于：(i) or-branching，每个节点上每个析取式一次选择；
+(ii) and-branching，即节点数量；(iii) 寻找下一条可用规则和判断阻塞；(iv) 状态的保存与恢复。
+第 5--9 讲依次对付这些问题。
+
+\subsection{案例：Dali}
+Dali 不证明搜索过程，而是检查搜索做了什么。completion graph 上的每一步都是一个带依据的\emph{动作}，
+函数 \texttt{exec} 只在依据成立时执行它，所以“不可满足”建立在关于 \texttt{exec} 的定理之上。
+“可满足”只有当从图中读出的有限模型通过了一个带可靠性证明的检查器时才被接受。因此查找规则的部分可以
+使用任何启发式。这就是 certifying algorithm 的做法 \cite{certalg}。
+
+\paragraph{一个阻塞 bug。}Dali 0.24 为不含逆角色和角色链的知识库加入了 anywhere 子集阻塞。最初的模型
+构造让被阻塞节点复制阻塞者的全部边。多出来的边引入了副本并不满足的 domain 公理，模型检查因此拒绝了
+这些模型。随机测试没有发现它，因为所有生成器都使用了逆角色。检查器把这类 bug 变成了“unknown”而不是
+错误答案；测试生成器的价值取决于它能生成哪些片段。消融实验中，关掉 anywhere blocking 后，14 个
+ORE 2015 任务的 CPU 时间是原来的 1.67 倍，31 个 DL'98 层次则没有变化。
+
+\subsection{练习}
+\begin{exercise} 对 $\ex r{A}\n\ex rB\n\all r{(\neg A\U\neg B)}$ 运行规则，画出模型。\end{exercise}
+\begin{exercise} 给出一个长度为 $n$ 的多项式的概念，使它的图至少有 $2^n$ 个节点。\end{exercise}
+\begin{exercise} 在有逆角色时，给出一个 TBox 和一个概念，使子集阻塞回答“可满足”而实际不可满足。\end{exercise}
+\begin{exercise} 实现四条规则、TBox 规则和子集阻塞。在随机输入上统计节点数和选择点数；保留这个程序，
+后面各讲都在它上面做优化。\end{exercise}
+
+\paragraph{阅读。}\cite{glimmkazakov} 第 3、4 节；\cite{dlintro}；hypertableau 推理机所用演算见 \cite{msh2009}。

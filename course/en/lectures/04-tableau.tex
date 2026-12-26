@@ -1,0 +1,116 @@
+\section{Tableau calculi}
+
+A tableau algorithm decides satisfiability by trying to build a model. It is the calculus behind
+FaCT++, Pellet, HermiT and Konclude, and the object that most optimizations of this course act on.
+We follow the presentation of \cite{glimmkazakov}.
+
+\subsection{From reasoning tasks to satisfiability}
+$C$ is subsumed by $D$ with respect to a TBox $\T$ exactly when $C \n \neg D$ is unsatisfiable with
+respect to $\T$. One satisfiability test therefore serves classification, instance checking and
+consistency. We start with $\mathcal{ALC}$ concepts in \emph{negation normal form} (NNF), where
+$\neg$ stands only before concept names; De Morgan's laws and $\neg\ex rC \equiv \all r{\neg C}$
+turn any concept into NNF in linear time.
+
+\subsection{Completion graphs and rules}
+A \emph{completion graph} has nodes labelled with sets of concepts and edges labelled with roles.
+We start with one node $x_0$ with $\Lab(x_0)=\{C\}$ and apply rules until none applies.
+\begin{center}
+\begin{tabular}{@{}llp{8.2cm}@{}}
+\toprule rule & if & then\\ \midrule
+$\n$ & $D\n E\in\Lab(x)$ & add $D$ and $E$ to $\Lab(x)$\\
+$\U$ & $D\U E\in\Lab(x)$, neither disjunct there & add $D$ \emph{or} $E$\\
+$\exists$ & $\ex rD\in\Lab(x)$, no $r$-successor with $D$ & create a successor $y$ with $\Lab(y)=\{D\}$\\
+$\forall$ & $\all rD\in\Lab(x)$, $y$ an $r$-successor & add $D$ to $\Lab(y)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+A node has a \emph{clash} if its label contains $\bot$, or both $A$ and $\neg A$. The concept is
+satisfiable if some sequence of choices ends in a graph with no applicable rule and no clash.
+
+\begin{example}\label{ex:unsat}
+Take $C=\ex rA \n \all r{(\neg A\U B)} \n \all r{\neg B}$. The $\n$ rule splits $C$; $\exists$ creates
+$y$ with $\{A\}$; $\forall$ adds $\neg A\U B$ and $\neg B$ to $y$. Choosing $\neg A$ clashes with $A$,
+choosing $B$ clashes with $\neg B$. No choice is left, so $C$ is unsatisfiable.
+\end{example}
+
+\paragraph{Two kinds of nondeterminism.} Which rule to apply next does not matter for correctness
+(\emph{don't care}): any order can be extended to a finished graph. Which disjunct to take does
+matter (\emph{don't know}): every alternative must be tried before answering ``unsatisfiable''.
+Heuristics may order both, but only the second has to be remembered and undone.
+
+\subsection{Why the answer is right}
+\begin{description}
+\item[Soundness.] From a finished clash-free graph build an interpretation: the domain is the set of
+nodes, $A$ holds at the nodes labelled $A$, and $r$ consists of the $r$-edges. By induction on
+concepts, every node satisfies every concept in its label.
+\item[Completeness.] If $C$ has a model $\I$, keep a map from nodes to elements of $\I$ such that each
+node's label is true at its element. Every rule can be applied so that the map extends; in particular
+$\U$ picks a disjunct true in $\I$. A clash would mean $A$ and $\neg A$ true at one element.
+\item[Termination.] A successor's concepts have smaller quantifier depth than its parent's, so the
+graph is a tree of bounded depth and branching. It can still be exponential in the size of $C$.
+\end{description}
+
+\subsection{General TBoxes and blocking}
+Every axiom $C\sq D$ can be written $\top\sq\neg C\U D$. The \emph{TBox rule} adds $\neg C\U D$, in NNF,
+to every node. Soundness and completeness survive, termination does not.
+
+\begin{example}\label{ex:block}
+For $\T=\{A\sq\ex rA\}$ and the concept $A$, every node containing $A$ creates another node containing
+$A$, without end.
+\end{example}
+
+\emph{Blocking} stops this. For $\mathcal{ALC}$ it suffices that a node $y$ is not expanded when an
+earlier, unblocked node $w$ has $\Lab(y)\subseteq\Lab(w)$. In the model, edges that would go to $y$
+go back to $w$; in Example~\ref{ex:block} this gives one element with a loop. The test must be
+repeated when labels grow: a blocked node can become unblocked.
+
+The condition depends on the logic, and using too weak a condition makes a reasoner wrong
+\cite{msh2009}:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule constructors & blocking & compares\\ \midrule
+$\mathcal{ALC}$ with TBox & subset & label of $y$ within label of $w$\\
+with inverse roles & equality & equal labels\\
+inverse roles and number restrictions & pairwise & $y$, its parent, and the edge between them\\
+\bottomrule
+\end{tabular}
+\end{center}
+The blocker may be restricted to \emph{ancestors} of $y$, or be any earlier node
+(\emph{anywhere blocking}), which keeps models much smaller \cite{msh2009}; see lecture 8.
+
+\subsection{Beyond $\mathcal{ALC}$}
+Inverse roles let information travel back to a parent. Number restrictions need a rule that merges
+successors and a way to keep nodes distinct. Nominals destroy the tree shape of models. Role chains
+are compiled into automata that $\forall$ concepts walk along. A calculus for $\mathcal{SHOIQ}$ is
+given in \cite{shoiq}; counting, nominals and data are the subject of lecture 10.
+
+\subsection{Where an implementation spends its time}
+The recursion above is a specification, not a program. Its costs are (i) or-branching, one choice per
+disjunction per node; (ii) and-branching, the number of nodes; (iii) finding the next applicable rule
+and testing blocking; (iv) saving and restoring state. Lectures 5--9 attack these in turn.
+
+\subsection{Case study: Dali}
+Dali keeps the search unproved and checks what it does. Each step on the completion graph is an
+\emph{action} that carries its justification; a function \texttt{exec} applies it only if the
+justification holds, so ``unsatisfiable'' rests on a theorem about \texttt{exec}. ``Satisfiable'' is
+accepted only when the finite model read off the graph passes a checker with a soundness proof. The
+rule finders may therefore use any heuristic. This is the certifying style of \cite{certalg}.
+
+\paragraph{A blocking bug.} Dali 0.24 added anywhere subset blocking for KBs without inverse roles and
+role chains. Its first model construction gave a blocked node a copy of all edges of its blocker. The
+extra edges brought in domain axioms that the copy did not satisfy, so the model check rejected the
+models. The random tests had missed it, because every generator used inverse roles. A checker turns
+such a bug into ``unknown'' instead of a wrong answer, and a test generator is only as good as the
+fragments it produces. In the ablation study, switching anywhere blocking off costs a factor of 1.67
+in CPU time on 14 ORE 2015 tasks and nothing on the 31 DL'98 hierarchies.
+
+\subsection{Exercises}
+\begin{exercise} Run the rules on $\ex r{A}\n\ex rB\n\all r{(\neg A\U\neg B)}$ and draw the model. \end{exercise}
+\begin{exercise} Give a concept of size polynomial in $n$ whose graph has at least $2^n$ nodes. \end{exercise}
+\begin{exercise} With inverse roles, give a TBox and a concept for which subset blocking answers
+``satisfiable'' although the concept is not. \end{exercise}
+\begin{exercise} Implement the four rules and the TBox rule with subset blocking. Count the nodes and
+choice points on random inputs; keep the program, later lectures optimize it. \end{exercise}
+
+\paragraph{Reading.} \cite{glimmkazakov}, sections 3 and 4; \cite{dlintro}; for the calculus behind
+hypertableau reasoners \cite{msh2009}.
