@@ -1,7 +1,34 @@
 \section{本体与推理}
 
 \emph{本体}（ontology）是用带形式语义的语言写成的一组公理，描述类、属性和个体。\emph{推理机}
-（reasoner）是计算这些公理能推出什么的程序。本课程讲的是怎样让这个程序跑得完。
+（reasoner）是计算这些公理能推出什么的程序。本课程讲的是怎样让这个程序跑得完。本讲说明算的是什么、为什么
+有人需要它、为什么它贵，以及现有系统的全貌；形式定义放在第 2 讲。
+
+\paragraph{学习目标。}学完本讲，你应当能够：
+\begin{itemize}
+\item 说清什么是本体，并举出一个没有任何公理直接陈述的结论；
+\item 说出标准推理任务，并把其中的是非型任务归约为可满足性；
+\item 解释开放世界推理、不融贯和不一致；
+\item 说明推理为什么贵，第 6、11、12 讲各对付哪一个因素；
+\item 说出主要推理机及其演算，以及推理机之间怎样比较。
+\end{itemize}
+
+\subsection{背景：从网络到逻辑}
+任何记录某个领域知识的大型系统都需要一套词汇。医院、药物数据库和研究论文说的“心内膜炎”必须是同一个意思，
+否则它们的记录就无法合并。仅有一张术语表是不够的：人们想知道心内膜炎是一种炎症、发生在心脏上，因而是一种
+心脏病——而且希望程序也知道这一点。
+
+人工智能早期的知识表示把这类知识画成节点和连线组成的网络，即\emph{语义网络}和\emph{框架}。它们易读，但连线
+没有固定含义：从“鸟”到“飞”的连线是说所有鸟都会飞、有些鸟会飞，还是典型的鸟会飞？\textsc{kl-one}
+\cite{klone} 传统的系统给连线以逻辑解读，从定义出发计算概念层次，描述逻辑就从这些系统中长出来
+\cite{baadersattler2001,dlintro}。\emph{ontology}一词借自哲学，在计算机科学中指这类共享词汇本身；Gruber 有一个
+常被引用的定义，称本体是对概念化的显式规约 \cite{gruber1993}。教科书偏好更可操作的定义，对本课程来说可操作
+的定义足矣 \cite{keet}：本体是用描述逻辑或 Web 本体语言 OWL（第 3 讲）写成的一组逻辑公理。
+
+两类需求推动了这一领域。在生物学和医学中，词汇表变得极其庞大。Gene Ontology 的建立是为了给跨物种的基因功能
+提供共同语言 \cite{go2000}。临床术语体系 SNOMED CT 约有 30 万个概念 \cite{elk}。这样的词汇表靠人手无法保持
+一致：作者说明术语是什么意思，由程序算出它应处的位置。第二类需求来自 Web——多源数据需要合并——于是 OWL 成为
+W3C 标准（第 3 讲）。
 
 \subsection{本体说出的比写出的多}
 \begin{example}\label{ex:heart}
@@ -16,13 +43,17 @@
 因而是疾病；它位于某个心内膜 $y$，而 $y$ 是某个心脏 $z$ 的一部分。最后一条公理（位于部分即位于整体）
 给出 $\mathit{loc}(x,z)$。所以 $x$ 是位于心脏的疾病。删掉最后这条公理，结论就没有了。
 \end{example}
-这个结论在\emph{每一种}满足公理的情形中都成立。这就是\emph{蕴涵}（entailment）的含义，也是推理机的
-答案不是猜测、不是排序打分的原因。第 2 讲给出精确定义；第 3 讲介绍交换这类本体所用的 Web 语法。
+\begin{center}
+\input{../common/figures/l01-heart.tex}
+\end{center}
+实线边是存在限制给出的，虚线边是链公理添加的。这个结论在\emph{每一种}满足公理的情形中都成立。这就是
+\emph{蕴涵}（entailment）的含义，也是推理机的答案不是猜测、不是排序打分的原因。第 2 讲给出精确定义；第 3
+讲介绍交换这类本体所用的 Web 语法。
 
-因此临床术语体系 SNOMED CT 这样的大型术语集可以用这类语言写出 \cite{owl2profiles}：作者写定义，类的层次由
-推理机算出来，而不是靠人手工画。
+注意分工：作者写的是小而局部的定义；推理机推出全局结论，而这些结论可能来自不同的人在不同时间写下的公理。
+大型术语集之所以能够维护，原因就在这里 \cite{owl2profiles,elk}。
 
-\subsection{算什么}
+\subsection{推理机被问什么}
 记本体为 $\mathcal{O}$。
 \begin{center}
 \begin{tabular}{@{}p{3.6cm}p{6.2cm}p{4.4cm}@{}}
@@ -41,6 +72,56 @@
 一致、但含有不可满足具名类的本体叫\emph{不融贯}（incoherent）的：它有模型，但那个类在所有模型中都是空的，
 几乎总是作者写错了。不一致的本体没有模型，因而蕴涵任何公理；关于它的其他答案都没有信息量。
 
+\subsubsection{一个小分类，从头走一遍}
+\begin{example}\label{ex:family}
+设 $P$ 为人，$W$ 为女性，$R$ 为父母，$M$ 为母亲，$N$ 为没有子女的人，$c$ 为角色“有子女”。本体：
+\[\begin{array}{ll}
+W\sq P & R\equiv P\n\ex cP\\
+M\equiv W\n\ex cP & N\equiv P\n\all c\bot
+\end{array}\]
+\emph{分类}对每一对名字 $X,Y$ 问 $\mathcal{O}\models X\sq Y$ 是否成立。几个答案：$M\sq R$，因为 $M$ 是
+$W\n\ex cP$，而 $W\sq P$，于是得 $P\n\ex cP$。$M\sq W$ 直接来自定义。$R\sq M$ \emph{不}被蕴涵：一个含有非女性
+父母的模型就能反驳它。$M\n N$ 不可满足：成员既要有子女又要没有。
+\end{example}
+$R\sq M$ 的反例是一个小模型，它也是答案“否”的证书：
+\begin{center}
+\input{../common/figures/l01-counter.tex}
+\end{center}
+分类的结果是类层次。箭头指向更一般的类；$\bot$（在任何模型中都为空的类）在一切之下。
+\begin{center}
+\input{../common/figures/l01-hierarchy.tex}
+\end{center}
+没有人写过“$M\sq R$”。如果作者后来误加了 $N\sq R$，$N$ 就变得不可满足：成员既因属于 $R$ 而必须有子女、又必须
+没有。推理机报告这个类，但不指出哪条公理错了（找原因是第 15 讲的主题）。
+
+\subsubsection{开放世界}
+数据库假定没有记录的就是假的，本体不这样。若 $\mathcal{O}$ 说 $a$ 有一个子女 $b$ 且 $b$ 是女性，推不出
+$a$ 的子女全是女性：某个模型可以给 $a$ 第二个子女。同样，没有提到任何子女也推不出 $a$ 没有子女。对本来就不
+完整的知识，这是对的；它意味着推理机必须考虑\emph{所有}模型，包括含有无人提及的元素的模型。未知元素和众多
+模型——这两点正是本课程各种算法的驱动力。
+
+\subsubsection{数据：TBox 与 ABox}
+关于类和角色的公理是 \emph{TBox}（术语）；关于个体的断言是 \emph{ABox}。仍以例~\ref{ex:family} 为 TBox，加上数据
+\[W(\mathit{ann}),\qquad c(\mathit{ann},\mathit{bob}),\qquad P(\mathit{bob}),\qquad c(\mathit{carl},\mathit{ann}),\qquad P(\mathit{carl}).\]
+没有哪条断言说 Ann 是母亲，但 $\mathcal{O}\models M(\mathit{ann})$：她是女性，且有一个是人的子女。Carl 是父母，
+$\mathcal{O}\models R(\mathit{carl})$，因为他的子女 Ann 是女性、从而是人。既推不出 Carl 是母亲，也推不出他不是：
+没有任何地方说他是否女性；要得到“不是”，需要诸如“没有人既是男性又是女性”的公理，再加上“Carl 是男性”的断言。
+Bob 可能有子女也可能没有；推不出 $N(\mathit{bob})$。对 $R$ 做\emph{实例检索}返回 Ann 和 Carl。而数据库查询
+“父母有谁”会返回空，因为没有任何表中的元组说某人是父母。
+
+这个例子也说明了为什么数据比模式难。要对所有个体回答 $R(x)$，朴素方法对每个个体做一次一致性测试，而每次测试
+都要构造整个 ABox 的模型。数据有几百万条断言时这绝无可能；第 12 讲讲只看必需那部分数据的方法。
+
+\subsubsection{推理用在哪里}
+在一个本体的生命周期里，推理机在三个时刻出场。作者编辑时，它必须很快回答：刚做的改动有没有使某个类不可满足、
+或产生意料之外的包含关系；这里响应时间要紧，且之前结果的大部分可以重用（第 18 讲）。发布时，整个本体分类一次，
+算出的层次随公理一起发布；这里花几个小时可以接受，内存耗尽则不行。运行时，应用对数据提问——对一个大知识库问
+许多小问题。三种用法奖励的优化不同，这是没有“唯一最好的推理机”的原因之一。
+
+作者需要的也不只是一个结论。对一个牵涉三百条公理的类只说“它不可满足”，作者仍在原地。好的工具会给出
+\emph{justification}——一个足以推出该结论的极小公理集（第 15 讲）。让答案带上理由，这个想法也正是 Dali 使答案可
+检查的做法。
+
 \subsection{归约：一个过程解决多种任务}
 只要语言有否定，上述是非型任务就是同一个问题 \cite{glimmkazakov,dlintro}。设 $a$ 是 $\mathcal{O}$
 中不出现的个体名。
@@ -54,34 +135,76 @@ $\mathcal{O}\models r(b,c)$（用 nominal） & $\mathcal{O}\cup\{(\neg\ex r{\{c\
 \bottomrule
 \end{tabular}
 \end{center}
-所以推理机需要的是一个好的\emph{可满足性测试}。两点提醒。第一，归约需要否定；$\mathcal{EL}$ 这样的小语言
-没有否定，它们的推理机用别的方法（第 13 讲）。第二，归约保持答案，不保持代价：把“每个类的所有实例”
-拆成一个个一致性测试来问，是正确的，也是没有希望的。
+看第一行。若 $\mathcal{O}$ 有模型使 $a\in C\n\neg D$，则该模型中 $C\not\sq D$。反之，若 $\mathcal{O}$ 的某模型
+有元素 $d$ 属于 $C$ 而不属于 $D$，就令 $a$ 指 $d$：别的什么都不用改，因为 $\mathcal{O}$ 不提及 $a$。其他各行
+类似。所以推理机需要的是一个好的\emph{可满足性测试}。两点提醒。第一，归约需要否定；$\mathcal{EL}$ 这样的小语言
+没有否定，它们的推理机用别的方法（第 13 讲）。第二，归约保持答案，不保持代价：把“每个类的所有实例”拆成
+一个个一致性测试来问，是正确的，也是没有希望的。
+
+\subsubsection{归约实际怎样用}
+在例~\ref{ex:family} 中问 $M\sq P$ 是否成立。测试是本体连同 $(M\n\neg P)(a)$ 的一致性。把公理读作义务，试着造
+模型。$a$ 属于 $M$，所以是女性且有一个属于 $P$ 的子女。她是女性，由 $W\sq P$ 她是人。可是假定了她不是人：矛盾。
+没有模型，因此 $M\sq P$。再问 $R\sq M$：加入 $(R\n\neg M)(a)$。这里 $a$ 是有子女的人，且并非“有属于 $P$ 的子女
+的 $W$”。既然她有这样的子女，她就必须不是女性。没有什么与此矛盾，义务也履行完了：上图的模型就找到了。这种把公理
+当作义务的机械读法，精确化之后就是第 4 讲的 tableau。第一个答案是一个\emph{反驳}，也就是证明；第二个答案是一个
+\emph{模型}，任何人都能对照公理检查。推理机可以把其中任何一种作为证据交出来。
+
+\subsubsection{朴素分类}
+有了可满足性测试，分类就是一个双重循环。
+\begin{verbatim}
+classify(O):
+  if not consistent(O): return "inconsistent"
+  S := names A of O with satisfiable(A, O)        -- the others are bottom
+  for A in S:
+    for B in S, B != A:
+      if not satisfiable(A and not B, O): record A below B
+  return the transitive reduction of the recorded pairs
+\end{verbatim}
+由归约知它是正确的，它做 $n(n-1)$ 次包含测试。其中大多数回答“否”，很多回答是多余的：已知 $M\sq W$ 和
+$W\sq P$ 时，$M\sq P$ 无须测试；若 $M\not\sq N$，则 $M$ 不在任何 $N$ 之下的类之下。而且为一个“否”构造的模型
+通常一下子反驳许多别的对：上面的元素 $a$ 属于 $P$ 和 $R$，而不属于 $W$ 和 $M$，于是它见证了 $R\not\sq W$、
+$R\not\sq M$、$P\not\sq W$、$P\not\sq M$。利用这类事实是第 11 讲的主题。
 
 \subsection{为什么贵}
 三个因素相乘。
-\begin{enumerate}
-\item \emph{一次测试可能很难。}带一般公理集的 $\mathcal{ALC}$，可满足性是 ExpTime 完全的；
-OWL~2~DL 背后的逻辑 $\mathcal{SROIQ}$ 则是 N2ExpTime 完全的（第 2 讲）。这是最坏情形，但普通的本体
-就足以让朴素过程出现指数行为。
-\item \emph{测试非常多。}$n$ 个类名有 $n(n-1)$ 个有序对。$n=10\,000$ 时约 $10^8$ 次测试；每次一毫秒，
-也要一天多。第 11 讲讲怎样大部分都不做。
-\item \emph{数据很大。}ABox 通常远大于模式，如果每次测试都要构造一个包含全部数据的模型，这份工作就
-反复做（第 12 讲）。
-\end{enumerate}
 
-\subsection{现状}
-\paragraph{推理机。}首先按演算区分。\emph{Tableau} 推理机（FaCT++、Pellet）尝试构造模型，覆盖表达力强的
-逻辑。HermiT 使用减少猜测的 \emph{hypertableau} 演算 \cite{hermit}。ELK 不断应用推理规则直到推不出新东西
-（\emph{基于推论}的推理，或称\emph{饱和}）；它只覆盖 $\mathcal{EL}$ 家族，在其中很快 \cite{elk}。
-Konclude 把 tableau 与饱和耦合起来 \cite{konclude}。面向大数据上的查询回答还有两类方法：把查询重写成
-数据库语言，以及基于规则的物化（第 12 讲）。
+\paragraph{一次测试可能很难。}带一般公理集的 $\mathcal{ALC}$，可满足性是 ExpTime 完全的；OWL~2~DL 背后的逻辑
+$\mathcal{SROIQ}$ 则是 N2ExpTime 完全的（第 2 讲）。这是最坏情形，但普通的本体就足以让朴素过程出现指数行为：
+每条隐含析取的公理，都在所构造模型的每个元素上迫使一次分情形讨论。
 
-\paragraph{基准。}正确性用一致性测试套件检验，例如 W3C OWL~2 测试用例；速度用真实本体语料衡量。
-2015 年的 OWL Reasoner Evaluation（ORE）是常用的参照点 \cite{ore2015}：14 个推理机，六个赛道
-（一致性、分类、实例化，各分 OWL~2~DL 与 OWL~2~EL），从 1920 个本体的语料中抽样，每个本体运行一次，
-限时 180 秒、内存 10~GB。按解出题数排名，同分比时间。答案由参赛者多数表决判定，组织者自己认为这一机制
-不令人满意：共享代码的推理机可能以多数压过正确的那个。这两点在第 16、17 讲再谈。
+\paragraph{测试非常多。}$n$ 个类名有 $n(n-1)$ 个有序对。$n=10\,000$ 时约 $10^8$ 次测试；每次一毫秒，也要一天
+多。对约 30 万概念的 SNOMED CT，推理机 ELK 的作者估计，以每次一毫秒测试所有对，约需 25\,000 小时
+\cite{elk}。第 11 讲讲怎样大部分都不做。
+
+\paragraph{数据很大。}ABox（关于个体的数据）通常远大于模式，如果每次测试都要构造一个包含全部数据的模型，这份
+工作就反复做（第 12 讲）。
+
+最坏复杂度高并不是全部。人写的本体是有结构的：大多数公理是左侧为一个名字的定义，大多数类的不交并不靠析取
+表达，一个结论通常只依赖很少的公理。优化利用的正是这些。它们都不改变复杂度类，但都改变了哪些输入能算完。
+
+\subsection{推理机简史}
+最早的描述逻辑系统用结构比较，对较丰富的语言是不完备的。tableau 算法（第 4 讲）使强表达力逻辑的完备推理成为
+可能，\textsc{Kris} 等第一批实现表明它可以实用 \cite{baader1994,baadersattler2001}。1990 年代 FaCT 表明：经过
+大力优化，tableau 能给大型医学术语库（GALEN）分类 \cite{horrocks-phd,horrocks-ch9}。随后有
+FaCT++、Pellet、Racer。之后又加入两种思路：减少猜测的 hypertableau（HermiT）\cite{hermit,msh2009}，以及
+\emph{基于推论}的推理——用规则推出包含关系而不是搜索模型——先用于 $\mathcal{EL}$
+\cite{baader2005el,elk}，再推广到更丰富的逻辑 \cite{cb15}。Konclude 把 tableau 与饱和耦合 \cite{konclude}。面向
+大数据查询回答还有两类方法：把查询重写成数据库语言，以及基于规则的物化（第 12 讲）。
+
+\subsubsection{从文件到类层次}
+\begin{center}
+\input{../common/figures/l01-pipeline.tex}
+\end{center}
+推理机把文件读成本体 $\mathcal{O}$（第 3 讲），改写成等价但更好处理的 $\mathcal{O}'$（第 6 讲），然后回答蕴涵问题
+——分类时要回答很多个（第 11 讲），并用一次测试的结果省掉别的测试。虚线箭头指的就是这种重用。本课程每一讲改进
+其中一条箭头。
+
+\subsection{基准测什么}
+正确性用一致性测试套件检验，例如 W3C OWL~2 测试用例；速度用真实本体语料衡量。2015 年的 OWL Reasoner
+Evaluation（ORE）是常用的参照点 \cite{ore2015}：14 个推理机，六个赛道（一致性、分类、实例化，各分 OWL~2~DL
+与 OWL~2~EL），从 1920 个本体的语料中抽样，每个本体运行一次，限时 180 秒、内存 10~GB。按解出题数排名，同分比
+时间。答案由参赛者多数表决判定，组织者自己认为这一机制不令人满意：共享代码的推理机可能以多数压过正确的
+那个。这两点在第 16、17 讲再谈。
 
 \subsection{案例：Dali 在 ORE 2015 上}
 Dali 是本课程拆开来看的推理机。它在 ORE 2015 的分类语料上运行，时间和内存限制与比赛相同，硬件更新，
@@ -105,14 +228,23 @@ DL（306） & 89 & 248 & --- & 288\\
 \item \texttt{scripts/dali.py}：对你自己的文件提问。
 \end{itemize}
 
+\subsection{小结}
+本体是一组逻辑公理；推理机计算它们在所有模型中蕴涵什么。语言有否定时，标准任务归约为可满足性。推理贵有三个
+原因：单次测试可能指数级，分类要问非常多的问题，数据很大。演算是旧的、也研究透了；一个系统算得完与算不完的
+差别在优化上。
+
 \subsection{练习}
 \begin{exercise} 在例~\ref{ex:heart} 中，把 $\mathit{loc}\circ\mathit{partOf}\sq\mathit{loc}$ 换成
 $\mathit{partOf}$ 的传递性。给出一个满足全部公理、但某个心内膜炎病例不是心脏病的解释。 \end{exercise}
+\begin{exercise} 在例~\ref{ex:family} 中，$N\n R$ 可满足吗？$W\n N$ 呢？各用模型或论证说明。 \end{exercise}
 \begin{exercise} 向例~\ref{ex:heart} 添加公理，使 $\mathit{Endocarditis}$ 不可满足而本体仍然一致。
 再添加一条断言使它不一致。 \end{exercise}
-\begin{exercise} 证明归约表的第一行。哪里用到了“$a$ 不在 $\mathcal{O}$ 中出现”？ \end{exercise}
+\begin{exercise} 证明归约表的第二、三行。哪里用到了“$a$ 不在 $\mathcal{O}$ 中出现”？ \end{exercise}
 \begin{exercise} 某个含 $n$ 个类的层次恰好是一条链。朴素方法需要多少次包含测试？如果用二分查找把类逐个
 插入，又需要多少次？ \end{exercise}
+\begin{exercise}（讨论）从你熟悉的领域举一个开放世界解读不合适的例子，并说明怎样用公理把世界“封闭”起来。
+\end{exercise}
 
-\paragraph{阅读。}\cite{dlintro} 开头几章；\cite{glimmkazakov} 第 1、2 节；\cite{ore2015}，了解推理机的
-现状和比较方法。
+\paragraph{延伸阅读。}\cite{dlintro} 开头几章；\cite{glimmkazakov} 第 1、2 节；\cite{keet} 是一本免费的本体
+工程教科书，前几章讲本体有什么用；\cite{elk} 是关于推理机 ELK 的论文，引言解释了分类的代价；\cite{ore2015}
+了解推理机的现状和比较方法。

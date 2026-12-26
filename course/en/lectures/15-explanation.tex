@@ -1,11 +1,53 @@
 \section{Explanation}
 
-\subsection{The problem}
+\subsubsection*{Learning goals}
+After this lecture you should be able to
+\begin{itemize}
+\item say what a justification, a repair and a proof are, and how they differ;
+\item compute one justification by deletion and by divide and conquer, and bound the number of entailment
+tests each needs;
+\item compute all justifications and all minimal repairs with a hitting set tree and with a SAT solver,
+and prove that neither method misses one;
+\item describe how a reasoner can record the information it needs (glass box) and what makes this harder
+than it looks for tableaux;
+\item read a proof, compare proofs by size, and compute a smallest one in the easy case;
+\item say what an explanation service needs beyond these algorithms.
+\end{itemize}
+
+\subsection{Why explanation}
+
+\subsubsection{The problem}
 A reasoner reports that $\mathit{Penguin}$ is unsatisfiable. The author of the ontology did not intend
 that, and the ontology has thousands of axioms. ``Why does this follow?'' is what an editor needs to
-answer before anything can be repaired. An older version of SNOMED CT entailed that an amputation of a
-finger is an amputation of a hand; finding the responsible axioms among some 300,000 by hand is
-hopeless \cite{explain}. Take these five axioms:
+answer before anything can be repaired. A bare ``yes, it is entailed'' is correct and useless: the user
+cannot fix an error they cannot locate, and cannot trust a surprising inference they cannot follow.
+
+The standard example is medical. A version of SNOMED CT entailed that an amputation of a finger is an
+amputation of a hand \cite{explain}. The modeler who sees this has to find the few responsible axioms in a
+terminology of several hundred thousand. Baader and Pe\~naloza report that six axioms are responsible,
+among more than 350{,}000 \cite{baaderpenaloza2010}. Nobody finds six axioms of 350{,}000 by reading.
+
+Explanation is therefore not a luxury added to a finished reasoner. Ontology editors offer it as a
+standard function, and it is used in three situations. In \emph{debugging}, a class is unsatisfiable or
+the ontology inconsistent, and the modeler wants the culprit. In \emph{checking}, an inference is
+surprising although not obviously wrong. In \emph{reuse}, an ontology imports another and new
+consequences appear that neither author intended.
+
+\subsubsection{A short history}
+Explaining answers is older than description logics: expert systems of the 1970s and 1980s already
+printed the chain of rules that fired. For description logics the decisive step was to treat the problem
+as one about \emph{sets of axioms}. In 1987 Reiter published a theory of diagnosis: given a system that
+misbehaves, find the minimal sets of components whose failure explains it, using the minimal
+``conflict sets'' and their hitting sets \cite{reiter1987}. In 2003 Schlobach and Cornet applied the
+idea to terminologies, computing minimal sets of axioms that make a concept unsatisfiable by a modified
+tableau algorithm, and named the task \emph{axiom pinpointing} \cite{schlobach2003,baaderpenaloza2010}.
+Kalyanpur and co-authors built debugging tools for OWL on top of this \cite{kalyanpur2005}, and
+Horridge's thesis at Manchester studied justifications as the basis of explanation and asked when they
+are good enough for people \cite{horridge2011}. Recent work extends explanation to proofs,
+interpolants and, for non-entailments, abduction \cite{explain}.
+
+\subsubsection{The running example}
+We use five axioms throughout.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 (1) $\mathit{Penguin}\sq\mathit{Bird}$ & (2) $\mathit{Bird}\sq\mathit{Flies}$ &
@@ -13,66 +55,335 @@ hopeless \cite{explain}. Take these five axioms:
 (4) $\mathit{Penguin}\sq\mathit{Swims}$ & (5) $\mathit{Penguin}\sq\mathit{Flies}$ &
 \end{tabular}
 \end{center}
+They entail $\mathit{Penguin}\sq\bot$. The task is to say why.
 
 \subsection{Justifications}
-A \emph{justification} for $O\models\alpha$ is a minimal subset $J\subseteq O$ with $J\models\alpha$
-\cite{glimmkazakov,explain}; computing justifications is also called \emph{axiom pinpointing}. For
-$\mathit{Penguin}\sq\bot$ there are two: $J_1=\{1,2,3\}$ and $J_2=\{3,5\}$. There can be exponentially
-many in the size of the ontology \cite{glimmkazakov}.
 
-\paragraph{One justification.} Start with $J=O$ and, for every axiom $\beta$, drop it if
-$J\setminus\{\beta\}\models\alpha$. This takes one entailment test per axiom and is correct because
-entailment is monotonic: an axiom that could not be dropped earlier cannot be dropped later
-\cite{glimmkazakov}. The order decides which justification is found: going from (1) to (5) gives $J_2$,
-going from (5) to (1) gives $J_1$. Two ways to need fewer tests:
-\begin{itemize}
-\item \emph{Start small}: restrict to a subset that still entails $\alpha$, for example a locality
-module (lecture 14) for the names in $\alpha$ \cite{glimmkazakov,modularity}.
-\item \emph{Divide and conquer}: split the axioms in two halves; if one half entails $\alpha$, forget the
-other; if neither does, minimize the first half while keeping the second, then minimize the second
-while keeping what is left of the first \cite{explain}. A small
-justification in a large ontology is then found without testing every axiom separately.
-\end{itemize}
-These are \emph{black box} methods: they only call a reasoner. A \emph{glass box} method changes the
-reasoner to record which axioms each conclusion used; the black box approach can be competitive and
-works with any reasoner \cite{explain}.
+\subsubsection{Definition}
+Let $O$ be a finite set of axioms and $\alpha$ an axiom with $O\models\alpha$. A \emph{justification}
+for $O\models\alpha$ is a set $J\subseteq O$ such that $J\models\alpha$ and $J'\not\models\alpha$ for
+every proper subset $J'\subset J$ \cite{glimmkazakov,explain}. Minimality is the point: every axiom of a
+justification is needed, so each one is a candidate for change. In the literature the same object is
+called a minimal axiom set, MinA, or, for unsatisfiability, a MUPS (minimal unsatisfiability preserving
+sub-TBox).
 
-\subsection{All justifications: hitting sets}
-To repair the ontology one must remove an axiom from \emph{every} justification: a \emph{repair} is a
-hitting set of the justifications, and the minimal repairs here are $\{3\}$, $\{1,5\}$ and $\{2,5\}$.
-Reiter's \emph{hitting set tree} finds all justifications by search: compute one, $J$; for each
-$\beta\in J$ open a branch where $\beta$ is removed, and compute a new justification there; a branch
-ends when $\alpha$ is no longer entailed \cite{glimmkazakov}. In the example the root may be $\{3,5\}$.
-Removing 3 ends the branch (a repair). Removing 5 gives $\{1,2,3\}$, and removing any of its axioms
-ends those branches.
+\begin{example}
+For $\mathit{Penguin}\sq\bot$ there are exactly two justifications, $J_1=\{1,2,3\}$ and $J_2=\{3,5\}$.
+Axiom (4) is in none: removing it never changes whether $\mathit{Penguin}$ is satisfiable. Axiom (3) is
+in both: it is the only source of $\neg\mathit{Flies}$.
+\end{example}
 
-\paragraph{Why it finds everything.} Let $J'$ be any justification. Follow a path that removes only
-axioms outside $J'$. Along it $\alpha$ is still entailed, so the path cannot end; and if the label at a
-node is a justification other than $J'$, it contains an axiom not in $J'$, so the path can be extended.
-The ontology is finite, hence some node on the path is labelled $J'$ \cite{glimmkazakov}.
+Two facts shape everything that follows. First, an entailment has at least one justification, because
+$O$ is finite: shrink $O$ while the entailment holds. Second, it can have \emph{exponentially many}. Take
+the axioms $A_{i-1}\sq B_i\n C_i$ and $B_i\sq A_i$, $C_i\sq A_i$ for $i=1,\dots,n$. Then
+$A_0\sq A_n$ follows, and at each of the $n$ steps one may go through $B_i$ or through $C_i$. That is
+$3n$ axioms and $2^n$ justifications. No algorithm that lists them all can be polynomial in the input,
+however clever \cite{glimmkazakov,explain}.
 
-\paragraph{Improvements.} Reuse a justification found earlier if it avoids the removed axioms; cut
-branches whose removed set contains a known non-entailing one; visit the tree depth first to save
-memory \cite{glimmkazakov}. The tree can still be exponentially larger than the number of
-justifications. An alternative lets a SAT solver choose the next subset to try: each found
-justification and repair becomes a clause, so no subset is examined twice; when the formula becomes
-unsatisfiable, everything has been found \cite{glimmkazakov}.
+\subsubsection{One justification by deletion}
+Start with $J=O$ and, for every axiom $\beta$ in turn, drop it if what is left still entails $\alpha$.
+\begin{verbatim}
+  Minimize(O, alpha):          # precondition: O entails alpha
+      J := O
+      for beta in O:
+          if J \ {beta} entails alpha:
+              J := J \ {beta}
+      return J
+\end{verbatim}
+This takes exactly one entailment test per axiom.
+
+\paragraph{Why it is correct.} The result $J$ entails $\alpha$, since $J$ is only ever replaced by a set
+that does. Suppose some $\beta\in J$ could be removed at the end: $J\setminus\{\beta\}\models\alpha$. At
+the time $\beta$ was examined, the current set $J_t$ contained the final $J$, so
+$J_t\setminus\{\beta\}\supseteq J\setminus\{\beta\}$. Entailment in first-order logic is
+\emph{monotonic}: adding axioms never removes consequences. So $J_t\setminus\{\beta\}\models\alpha$, and
+$\beta$ would have been dropped. Hence $J$ is minimal. The argument uses nothing about description
+logics, so the algorithm works for any monotonic logic \cite{glimmkazakov,horridge2011}.
+
+\paragraph{Which one.} The order of the axioms decides which justification is returned. Going from (1) to
+(5) drops (1) and (2) at once, because $\{3,5\}$ remains, and yields $J_2$. Going from (5) to (1) drops
+(5) and (4), and yields $J_1$. For every justification there is an order that produces it: put its
+axioms last. A tool that wants the \emph{shortest} or most readable justification must therefore search,
+not merely run the loop once.
+
+\paragraph{Cost.} With $|O|=300{,}000$ the loop makes 300{,}000 tests, each on a large ontology. At even
+a tenth of a second per test this is more than eight hours for one explanation. The next two ideas are
+what make justification computation usable.
+
+\subsubsection{Start small}
+The loop only needs to start with \emph{some} subset that entails $\alpha$, not with all of $O$. Two
+sources of small starting sets are common. A \emph{locality module} (lecture 14) for the names of
+$\alpha$ entails every consequence over those names that $O$ entails, so it can replace $O$
+\cite{modularity,glimmkazakov}. Alternatively one can \emph{expand}: start with the axioms that mention
+the names in $\alpha$, then add those that mention names introduced so far, until the set entails
+$\alpha$; this is the expansion phase of an ``expand and contract'' algorithm \cite{horridge2011}. Both
+reduce the number of tests in the shrinking phase and make each test cheaper.
+
+\subsubsection{Divide and conquer}
+If a justification is small and the set large, most axioms are irrelevant, and testing them one by one
+is wasteful. Instead split the candidates in halves and discard a whole half when possible. This is the
+idea of Junker's \textsc{QuickXplain} for constraint problems \cite{junker2004}, used for ontologies in
+\cite{explain}. The procedure takes a fixed part $F$ that may be used but not minimized and a variable
+part $V$, with the invariant that $F\cup V\models\alpha$ and $F\not\models\alpha$.
+\begin{verbatim}
+  QX(F, V, alpha):             # F and V entail alpha, F alone does not
+      if |V| = 1: return V
+      split V into nonempty halves V1, V2
+      if F + V1 entails alpha: return QX(F, V1, alpha)
+      if F + V2 entails alpha: return QX(F, V2, alpha)
+      W1 := QX(F + V2, V1, alpha)     # minimize V1, keeping V2
+      W2 := QX(F + W1, V2, alpha)     # minimize V2, keeping W1
+      return W1 + W2
+
+  Justify(O, alpha):
+      if {} entails alpha: return {}      # alpha is a tautology
+      return QX({}, O, alpha)
+\end{verbatim}
+\paragraph{Why it is correct.} The invariant holds at every call (check the four calls). By induction,
+$\texttt{QX}(F,V,\alpha)$ returns a $W\subseteq V$ that is minimal with $F\cup W\models\alpha$. In the
+last branch, $W_1$ is minimal relative to $V_2$, and $W_2$ is minimal relative to $W_1$. An axiom of
+$W_1$ cannot be removed: $F\cup V_2\cup (W_1\setminus\{\beta\})\not\models\alpha$, and by monotonicity
+neither does $F\cup W_2\cup(W_1\setminus\{\beta\})$. The same holds for $W_2$ directly.
+
+\paragraph{Cost.} A branch of the recursion that leads to an axiom of the result halves the candidates at
+each level, so it has depth $\log_2 n$, and each level costs at most two tests plus the work of the
+splits. For a justification of size $k$ in $n$ axioms the number of tests is of the order of
+$k\log(n/k)+k$, against $n$ for deletion. With $n=1{,}024$ and $k=1$ that is about 20 tests instead of
+1{,}024. On tiny inputs the advantage disappears: on the five axioms, divide and conquer performs six
+tests to find $\{3,5\}$, deletion five. When the justification is a large part of $O$, the splits find
+nothing to discard and deletion is as good.
+
+\begin{example}
+On the five axioms: $V=\{1,\dots,5\}$ splits into $\{1,2\}$ and $\{3,4,5\}$. $\{1,2\}$ does not entail
+$\mathit{Penguin}\sq\bot$, $\{3,4,5\}$ does, so recurse on $\{3,4,5\}$: halves $\{3\}$ and $\{4,5\}$,
+neither suffices. Minimizing $\{3\}$ with $\{4,5\}$ fixed returns $\{3\}$. Minimizing $\{4,5\}$ with
+$\{3\}$ fixed: $\{3,4\}$ fails and $\{3,5\}$ succeeds, so the result is $\{5\}$. Total: $\{3,5\}$.
+\end{example}
+
+\subsubsection{Black box and glass box}
+Both algorithms only call a reasoner: they are \emph{black box} methods. They work with any reasoner,
+benefit from every optimization it has, and can be written in a hundred lines. A \emph{glass box} method
+instead changes the reasoner to record which axioms each conclusion used. It can find a justification in
+a single run, or nearly so, but has to be implemented and maintained inside a complex program, and every
+optimization must keep the record correct. In the comparisons reported by Koopmann the black box
+approach is competitive with glass box implementations \cite{explain}.
+
+\subsection{Pinpointing inside a tableau}
+
+\subsubsection{Labels}
+The glass box idea for tableaux is to label every assertion in the completion graph with the axioms
+it rests on. A clash then names a set of axioms. With several branches and several ways to derive the
+same assertion, one set is not enough; the label becomes a propositional formula over one variable
+$p_i$ per axiom $(i)$, and the closed tableau yields a \emph{pinpointing formula} $\phi$ with the
+property that $\{(i) : p_i \text{ true}\}$ entails $\alpha$ exactly when that valuation satisfies $\phi$
+\cite{baaderpenaloza2010}. The minimal satisfying valuations of $\phi$ are the justifications.
+
+\begin{example}
+To show that $\mathit{Penguin}$ is unsatisfiable, start with $x:\mathit{Penguin}$, label $\top$. Axiom
+(1) adds $x:\mathit{Bird}$ with label $p_1$; axiom (2) adds $x:\mathit{Flies}$ with label $p_1\wedge
+p_2$. Axiom (3) adds $x:\neg\mathit{Flies}$ with label $p_3$. Axiom (5) also derives $x:\mathit{Flies}$,
+with label $p_5$; the assertion now carries $(p_1\wedge p_2)\vee p_5$. The clash between
+$\mathit{Flies}$ and $\neg\mathit{Flies}$ gives
+$\phi = p_3\wedge\big((p_1\wedge p_2)\vee p_5\big)$,
+whose minimal models are $\{1,2,3\}$ and $\{3,5\}$.
+\end{example}
+
+\subsubsection{What goes wrong}
+Extending a tableau like this is not routine. A rule that in the ordinary tableau does nothing, because
+its conclusion is already there, must now fire again if it adds a new way to reach it (here: axiom (5)
+after axiom (2)). This can destroy termination: Baader and Pe\~naloza show that termination does not in
+general carry over from a tableau to its pinpointing extension, and give conditions under which it does
+\cite{baaderpenaloza2010}. Blocking has to be reconsidered for the same reason, because a node blocked
+with respect to one set of axioms need not be blocked under another. In a real reasoner there is a
+further obstacle: preprocessing (lecture 6) splits, merges, absorbs and simplifies axioms, and
+optimizations such as caching (lecture 9) reuse results without their reasons. Glass box explanation
+usually means turning some of this off.
+
+\subsection{All justifications}
+
+\subsubsection{Repairs and hitting sets}
+To get rid of an unwanted consequence one must remove at least one axiom from \emph{every}
+justification. A set of axioms $R$ is a \emph{repair} if $O\setminus R\not\models\alpha$, and a
+repair is minimal if no proper subset of it is one. A set $H$ is a \emph{hitting set} of a family of sets
+if it meets each of them.
+
+\begin{example}
+For the five axioms the minimal repairs are $\{3\}$, $\{1,5\}$ and $\{2,5\}$: exactly the minimal
+hitting sets of $\{\{1,2,3\},\{3,5\}\}$.
+\end{example}
+
+This is no accident. $O\setminus R\models\alpha$ holds iff some justification survives in $O\setminus R$,
+that is, avoids $R$. So $R$ is a repair iff it hits every justification. Dually, a set is a minimal
+hitting set of all minimal repairs iff it is a justification \cite{glimmkazakov}. This \emph{hitting set
+duality} is what the algorithms below exploit.
+
+\subsubsection{Reiter's hitting set tree}
+Compute one justification $J$. To find a different one we must lose at least one axiom of $J$, so for
+each $\beta\in J$ open a branch in which $\beta$ is removed, and compute a new justification there. A
+branch ends when $\alpha$ is no longer entailed. The result is a tree whose nodes are labeled with
+justifications, whose edges are labeled with removed axioms, and whose leaves are repairs
+\cite{reiter1987,glimmkazakov}.
+\begin{verbatim}
+  AllJustifications(O, alpha):
+      S := {}                      # justifications found
+      Q := { {} }                  # sets H of removed axioms
+      while Q not empty:
+          take H from Q
+          if O \ H entails alpha:
+              J := an element of S disjoint from H, if there is one,
+                   else Minimize(O \ H, alpha)
+              add J to S
+              for beta in J: add H + {beta} to Q
+          else: H is a repair
+      return S
+\end{verbatim}
+\begin{center}
+\input{../common/figures/l15-hstree.tex}
+\end{center}
+In the figure the root is $\{3,5\}$. Removing 3 ends the branch at once: what is left does not entail
+$\mathit{Penguin}\sq\bot$, so $\{3\}$ is a repair. Removing 5 gives $\{1,2,3\}$, and removing any of its
+axioms ends those branches. The four leaves are the repairs $\{3\}$, $\{1,5\}$, $\{2,5\}$ and
+$\{3,5\}$; the last is not minimal, since $\{3\}$ alone suffices.
+
+\paragraph{Why it finds everything.} Let $J'$ be any justification. Follow a path from the root that
+removes only axioms outside $J'$: then $J'\subseteq O\setminus H$, so $\alpha$ is still entailed and the
+path cannot end. If the label of the current node is a justification $J\ne J'$, then $J\not\subseteq J'$
+(both are minimal), so $J$ contains an axiom outside $J'$, and the path can be extended along it. The
+ontology is finite, so the path cannot be extended forever; it therefore reaches a node labeled $J'$
+\cite{glimmkazakov}.
+
+\paragraph{Improvements.} Three reductions cost little. \emph{Reuse}: if a known justification avoids
+$H$, use it as the label and skip the computation. \emph{Early termination}: if $H$ contains a set $H'$
+already known to be a repair, then $O\setminus H$ entails nothing that $O\setminus H'$ does not, so the
+node is a leaf without a test. \emph{Depth-first order}: one set $H$ at a time needs only the current
+path, whose length is at most $|O|$ \cite{glimmkazakov}. None of them changes what is found.
+
+\subsubsection{Why the tree can be much too large}
+Consider the $2n$ axioms $\beta_i = A\sq B\n D_i$ and $\gamma_i = B\sq C\n D_i$, for $i=1,\dots,n$, and
+$\alpha = A\sq C$. The justifications are the $n^2$ pairs $\{\beta_i,\gamma_j\}$, and there are only two
+minimal repairs, all the $\beta_i$ or all the $\gamma_j$. Every leaf of the tree is a repair, so it lies
+at depth at least $n$; every inner node has two children, one for $\beta_i$ and one for $\gamma_j$. The
+tree therefore has at least $2^n$ leaves, although there are only $n^2$ justifications
+\cite{glimmkazakov}. The waste is that the tree visits the same subsets of $O$ again and again along
+different paths.
+
+\subsubsection{Enumeration with a SAT solver}
+Use duality to avoid repetition. Keep two collections: $S$, the justifications found, and $P$, the
+minimal repairs found. A new justification must meet every repair in $P$ and miss some axiom of every
+justification in $S$. So introduce a propositional variable $p_\beta$ per axiom and keep a formula
+\[
+F \;=\; \bigwedge_{J\in S}\;\bigvee_{\beta\in J}\neg p_\beta \;\;\wedge\;\;
+\bigwedge_{R\in P}\;\bigvee_{\beta\in R} p_\beta .
+\]
+A model of $F$ picks a subset $M$ of axioms not yet explained. Test it. If $M\models\alpha$, shrink it to
+a justification with \texttt{Minimize} and add the clause that forbids all its supersets. If not, grow it
+greedily to a maximal subset $N$ that still does not entail $\alpha$; then $O\setminus N$ is a minimal
+repair, and its clause forbids all subsets of $N$.
+\begin{verbatim}
+  Enumerate(O, alpha):
+      S := {}; F := true
+      while F is satisfiable:
+          M := the axioms true in a model of F
+          if M entails alpha:
+              J := Minimize(M, alpha);  add J to S
+              F := F and OR { not p_b : b in J }
+          else:
+              N := Maximize(O, M, alpha)
+              F := F and OR { p_b : b in O \ N }
+      return S
+\end{verbatim}
+Every round adds a clause that the current model falsifies, so no subset is examined twice. When $F$
+becomes unsatisfiable, all justifications and all minimal repairs have been found: a missing
+justification $J$ would itself be a model of $F$, as would the complement of a missing repair
+\cite{glimmkazakov}. The number of rounds is $|S|+|P|$, on the example of the previous paragraph
+$n^2+2$ instead of more than $2^n$. The price is that $|P|$ itself can be exponential.
+
+\begin{example}
+On the five axioms: the first model of $F=\mathit{true}$ might be $M=\emptyset$. It does not entail
+$\alpha$; growing it yields, say, $N=\{1,2,4,5\}$, so the repair $\{3\}$ and the clause $p_3$. The next
+model contains axiom 3; if $M=\{3,5\}$ it entails $\alpha$, giving $J_2$ and the clause
+$\neg p_3\vee\neg p_5$. A few more rounds give $J_1$ and the repairs $\{1,5\}$ and $\{2,5\}$, after which
+$F$ is unsatisfiable.
+\end{example}
+
+\subsubsection{Resolution and recorded inferences}
+If the reasoner can emit the inferences it performed (a consequence-based procedure does so naturally),
+justifications can be enumerated from this record alone, with no further calls, by a SAT solver or by a
+resolution procedure over the inferences \cite{kazakov2018resolution,glimmkazakov}.
+
+\subsection{Beyond axiom sets}
+
+\subsubsection{Superfluous parts and masking}
+A justification is minimal as a set of axioms, not as a set of information. In
+$J=\{A\sq B\n C,\; B\sq\bot\}$ the conjunct $C$ plays no part. A \emph{laconic} justification weakens
+the axioms until no part is superfluous; here it would be $\{A\sq B,\;B\sq\bot\}$. Coarse granularity
+also \emph{masks} reasons: the single axiom $A\sq B\n\neg B\n C\n\neg C$ is one justification of
+$A\sq\bot$ although it contains two independent reasons. Horridge analyzes both effects and computes
+laconic justifications by rewriting the ontology into small axioms first \cite{horridge2011}. Note that
+a repair that deletes a whole axiom may delete more than necessary.
+
+\subsubsection{Root and derived unsatisfiable classes}
+One modeling error often makes many classes unsatisfiable: if $D$ is unsatisfiable and $C\sq\ex rD$, then
+$C$ is unsatisfiable too. Such a $C$ is \emph{derived}; a class whose unsatisfiability does not depend on
+another unsatisfiable class is a \emph{root}. Explaining roots first, and reclassifying after a repair,
+can reduce hundreds of complaints to a few \cite{kalyanpur2005}. A sufficient test for being derived is
+that some justification of $C\sq\bot$ strictly contains a justification of $D\sq\bot$.
 
 \subsection{Proofs}
-A justification says \emph{which} axioms, not \emph{how}. A \emph{proof} is a directed acyclic graph of
-small inference steps from the axioms to $\alpha$ \cite{explain}. Consequence-based procedures
-(lecture 13) give one for free if each conclusion remembers its premises; for $\{3,5\}$:
-$\mathit{Penguin}$ is in $\mathit{Flies}$ by (5), it is in $\neg\mathit{Flies}$ by (3), hence it is in
-$\bot$. There are usually many proofs. One can ask for the smallest one: for the EL calculus a proof of
-minimal tree size can be computed in polynomial time, while for minimal number of inference steps the
-decision problem is NP-complete \cite{explain}. The recorded inferences also serve to
-enumerate justifications without calling the reasoner again, with a SAT solver or by resolution
-\cite{glimmkazakov,kazakov2018resolution}. Storing all inferences can cost as much memory as the
-consequences themselves; tracing only those needed for a given goal reduces this \cite{glimmkazakov}.
+A justification says \emph{which} axioms, not \emph{how}. For six axioms of a medical ontology the
+reader may still not see the argument. A \emph{proof} is a directed acyclic graph of small, sound
+inference steps that leads from axioms of $O$ to $\alpha$ \cite{explain}. Formally it is a set of
+inferences $\frac{\eta_1\ \dots\ \eta_m}{\eta}$, such that every premise is an axiom of $O$ or the
+conclusion of another inference, no conclusion is derived twice, and there are no cycles.
 
-A tableau is less helpful here: a positive entailment means that the search for a countermodel failed,
-in all branches. The failed search can be written down as a refutation, but it follows the calculus,
-with negated goals and case splits, not the way a person argues.
+\begin{example}
+From $A\sq B$, $B\sq\ex rC$, $C\sq D$ and $\ex rD\sq E$ follows $A\sq E$. In the completion rules for
+$\mathcal{EL}$ (lecture 13):
+\begin{center}
+\input{../common/figures/l15-proof.tex}
+\end{center}
+First $A\sq\ex rC$ by composing the first two axioms. Then, since $C\sq D$, the successor is in $D$, so
+$A\sq\ex rD$ and hence $A\sq E$.
+\end{example}
+
+\subsubsection{Where proofs come from}
+Consequence-based procedures (lecture 13) give proofs almost for free: record, with each derived axiom,
+the premises used to derive it. ELK offers such proofs in Prot\'eg\'e \cite{explain,elk}. For our
+penguins, one proof from $\{3,5\}$ is: by (5) $\mathit{Penguin}\sq\mathit{Flies}$, by (3)
+$\mathit{Penguin}\sq\neg\mathit{Flies}$, hence $\mathit{Penguin}\sq\bot$. Keeping every inference can cost
+as much memory as the consequences themselves; tracing only those needed for a given goal, on demand,
+reduces this \cite{glimmkazakov}. A tableau is less helpful: a positive entailment means that the search
+for a countermodel failed in every branch. The failed search can be written down as a refutation, but it
+follows the calculus, with a negated goal and case splits, not the way a person argues.
+
+\subsubsection{Which proof}
+There are usually many proofs, and a tool must choose. Two natural measures are the \emph{size} of a
+proof (the number of inferences, counting a reused lemma once) and its \emph{tree size} (the number of
+nodes of the unraveled tree, counting reuse again). Deciding whether a proof of size at most $k$ exists
+is NP-complete already for the $\mathcal{EL}$ calculus of ELK, when $k$ is written in unary, while a
+proof of minimal tree size can be computed in polynomial time when the set of possible inferences is
+polynomial \cite{explain}. The algorithm is Dijkstra's shortest path, generalized to hyperedges:
+\begin{verbatim}
+  cost(eta) := 0 for eta in O, infinity otherwise
+  repeat:
+      take the unfinished eta with the smallest cost; finish it
+      for every inference  (premises P) / c  whose premises are all finished:
+          v := 1 + sum of cost(p) for p in P
+          if v < cost(c): cost(c) := v; best(c) := this inference
+  until alpha is finished
+\end{verbatim}
+It is correct because the cost of a conclusion is at least the cost of each premise, so the smallest
+unfinished cost can never decrease later. The proof is read back by following \texttt{best}. For plain
+size the sum is wrong, because shared premises are counted twice, and that is precisely what makes the
+problem hard. Experiments reported in \cite{explain} indicate that proofs in practice rarely exceed some
+twenty inferences, so exhaustive optimization is often feasible even when the worst case is not.
+
+\subsubsection{Why does it not follow?}
+For a \emph{non}-entailment the natural explanation is a counter-model: an interpretation satisfying $O$
+and not $\alpha$ (lecture 16). A counter-model explains what could be the case, not what is missing. The
+converse question, which axioms would have to be \emph{added} to make $\alpha$ follow, is
+\emph{abduction}; without restrictions it has trivial answers ($\alpha$ itself), so the hypotheses are
+restricted to a signature or to certain forms \cite{explain}.
 
 \subsection{Implementation traps}
 \begin{itemize}
@@ -80,10 +391,14 @@ with negated goals and case splits, not the way a person argues.
 map back.
 \item A test that times out is not ``not entailed''. Keeping the axiom preserves $J\models\alpha$ but not
 minimality, and the report must say so.
-\item Unsatisfiable classes propagate: explain the \emph{root} ones first, those whose unsatisfiability
-does not depend on another unsatisfiable class.
-\item A long axiom in a justification may matter only in part; axiom level is coarse.
+\item An incomplete reasoner yields a set that entails $\alpha$ but may not be minimal, or it finds no
+justification although one exists.
 \item Entailments that are tautologies have the empty justification.
+\item The entailment tests of one justification computation are similar to each other; reusing caches
+across them helps, but a cache filled with one axiom set is not valid for a smaller one
+(lecture 9).
+\item Show the reader the axioms in an order that follows the argument, with the names defined before
+they are used. A correct justification in random order is hard to read.
 \end{itemize}
 
 \subsection{Case study: Dali}
@@ -97,22 +412,49 @@ jump are used by the search only and are not trusted.
 This is not yet an explanation. The tree refers to the absorbed TBox, not to the original axioms, it
 contains the steps the search happened to take, and nothing minimizes it. A black box justification
 would fit the certifying design well: the answer for $J$ would be a refutation, and minimality could be
-witnessed by one checked countermodel for each $J\setminus\{\beta\}$. That is our design remark, not an
-implemented feature, and it has gaps: a finite countermodel need not exist or be found, and the
-translation from the user's axioms into the knowledge base is not proved.
+witnessed by one checked countermodel for each $J\setminus\{\beta\}$. Note the role of the second kind of
+certificate: it turns ``this set is minimal'' from a claim about the search into $|J|$ small objects that
+anyone can evaluate. That is our design remark, not an implemented feature, and it has gaps: a finite
+countermodel need not exist or be found, and the translation from the user's axioms into the knowledge
+base is not proved.
 
 The other direction is already visible to a user. Since version 0.40 the command line prints, with a
 ``no'', the checked counter-model: an interpretation that satisfies every axiom and in which the statement
 fails, which explains why it does not follow. An entailment still gets only the word ``proved''.
+
+\subsection{Summary}
+A justification is a minimal set of axioms that entails the consequence; a repair is a hitting set of all
+justifications. One justification costs $n$ entailment tests by deletion, far fewer by divide and
+conquer when it is small. All justifications can be exponentially many; Reiter's tree finds them but may
+revisit, and a SAT solver avoids that. Glass box methods record reasons inside the reasoner and must cope
+with blocking, preprocessing and caching. Proofs show how, not only which; for consequence-based
+procedures they are almost free, and the smallest one in tree size is computable efficiently.
 
 \subsection{Exercises}
 \begin{exercise} Run the deletion algorithm on the five axioms in the order 3, 1, 2, 4, 5. What is the
 result? Why can axiom 3 never be dropped, in any order? \end{exercise}
 \begin{exercise} Draw the complete hitting set tree of the example with root label $\{1,2,3\}$ and read
 off the repairs at its leaves. Which are minimal? \end{exercise}
-\begin{exercise} Give an ontology with $n$ pairs of axioms whose entailment has $2^n$ justifications.
-\end{exercise}
+\begin{exercise} Run the divide-and-conquer algorithm on the five axioms with the order reversed
+(5, 4, 3, 2, 1). Which justification does it find, and after how many tests? \end{exercise}
+\begin{exercise} Give an ontology with $n$ pairs of axioms whose entailment has $2^n$ justifications,
+and say what its minimal repairs are. \end{exercise}
+\begin{exercise} Prove that every minimal repair is a minimal hitting set of the set of all
+justifications, using only monotonicity and finiteness. \end{exercise}
+\begin{exercise} Label the tableau for $\{A\sq B\U C,\; B\sq\bot,\; C\sq\bot,\; A\sq B\}$ and concept $A$
+with formulas, compute the pinpointing formula, and list the justifications. \end{exercise}
 \begin{exercise} Implement deletion and divide-and-conquer around your prover. Count entailment tests on
-a justification of size 3 in an ontology of 1,000 axioms. \end{exercise}
+a justification of size 3 in an ontology of 1{,}000 axioms, for several positions of the three axioms.
+\end{exercise}
+\begin{exercise} (Harder.) Give an inference set in which the proof of minimal tree size is not a proof of
+minimal size. \end{exercise}
 
-\paragraph{Reading.} \cite{glimmkazakov}, section 4; \cite{explain}, sections 3 and 4.
+\paragraph{Further reading.}
+Glimm and Kazakov \cite{glimmkazakov}, section 4, give the algorithms with worked runs and exercises
+(\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2019/GliKaz19Classical.pdf}).
+Koopmann's tutorial \cite{explain} covers proofs, interpolation and abduction. Horridge's thesis
+\cite{horridge2011} is the long study of justifications for people, including laconic ones and masking.
+Reiter \cite{reiter1987} is the origin of the hitting set tree, and Baader and Pe\~naloza
+\cite{baaderpenaloza2010} of the general theory of pinpointing tableaux. For a shorter lecture-style
+view of debugging, see the slides of Dragisic and Liu (Link\"oping,
+\url{https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf}).

@@ -1,100 +1,277 @@
 \section{Classification and realization}
 
-\subsection{The problem}
-\emph{Classification} finds, for all class names $A,B$ of an ontology, whether $\T\models A\sq B$.
-\emph{Realization} finds, for every individual, the most specific classes it belongs to. Both reduce to
-satisfiability: $A\sq B$ holds iff $A\n\neg B$ is unsatisfiable. With $n$ names there are about $n^2$
-pairs, and most answers are ``no''. At 1\,ms per test, 2000 names take over an hour
-\cite{steigmiller-phd}. A classifier is good if it asks few questions, and answers them cheaply.
-
-\subsection{Told subsumers and traversal}
-Some answers can be read from the axioms. If $A\sq C_1\n C_2$ or $A\equiv C_1\n C_2$ is an axiom, $C_1$
-and $C_2$ are \emph{told subsumers} of $A$, and so are their told subsumers; dually, from
-$C_1\U C_2\sq D$ follow $C_1\sq D$ and $C_2\sq D$ \cite{horrocks-ch9,thp2007}. \emph{Told disjoints}
-($A\sq\neg B\n C$) give negative answers \cite{thp2007}. Told subsumption cycles must be merged first.
-
-\emph{Enhanced traversal} inserts the names into a growing hierarchy one at a time
-\cite{baader1994,thp2007}:
+\paragraph{Goals.} After this lecture you should be able to
 \begin{itemize}
-\item \emph{top search}: walk down from $\top$ to find the most specific subsumers of $A$. Ask $A\sq B$
-only if $A$ is below every parent of $B$; if $A\not\sq B$, nothing below $B$ is asked.
-\item \emph{bottom search}: walk up from $\bot$, symmetrically, to find the most general subsumees,
-restricted to names below all subsumers just found.
+\item define classification, realization and the taxonomy, and count the cost of the naive method;
+\item run enhanced traversal by hand, and explain why each pruning step is correct;
+\item use told information, model summaries and deterministic labels to avoid tests;
+\item say under which conditions each shortcut is unsound, and give counterexamples;
+\item build a classifier that never claims more than it has proved.
 \end{itemize}
-Both prunings are transitivity: from $A\not\sq B$ and $B'\sq B$ follows $A\not\sq B'$. Insert names in
-\emph{definition order}, told subsumers first. In an unfoldable TBox a primitive name then subsumes only
-its told subsumees, and its bottom search can be skipped. With general axioms this is wrong: in
-$\{A\sq\ex rC,\ \ex rC\sq B\}$ nothing tells that $A\sq B$ \cite{horrocks-ch9}.
 
+\subsection{Background and motivation}
+An ontology editor asks a reasoner one question above all: \emph{what is below what?} The modeler writes
+definitions such as ``a viral pneumonia is a pneumonia caused by a virus'', and the reasoner computes the
+class hierarchy that follows, including edges that nobody stated and classes that turn out to be empty.
+This service, \emph{classification}, is what users see, and it is the usual measure of reasoner
+performance, for instance in the ORE competitions \cite{ore2015}.
+
+The problem is older than OWL. Classifiers were a feature of the early terminological representation
+systems, and by the early 1990s their implementers already measured how many subsumption tests different
+strategies need \cite{baader1994}. The techniques of this lecture come from there and from the tableau
+reasoners FaCT, RACER and FaCT++ \cite{thp2007,horrocks-ch9}, and later from HermiT and Konclude
+\cite{glimm2012,konclude}.
+
+A satisfiability test can take microseconds or minutes; classification multiplies it. With $n$ class
+names there are $n(n-1)$ ordered pairs. At 1\,ms per test, 2000 names take over an hour
+\cite{steigmiller-phd}; 100{,}000 names would take months. Yet most pairs are not subsumptions: a real
+hierarchy is sparse, and in most ontologies the answer to ``$A\sq B$?'' is ``no''. A classifier is good if
+it asks few questions and answers the remaining ones cheaply. All the ideas here attack one of the two.
+
+\subsection{Definitions}
+Let $\T$ be a TBox (with role axioms) and $N$ its set of class names. $\T\models A\sq B$ means
+$A^\I\subseteq B^\I$ in every model $\I$ of $\T$. Note the reduction to satisfiability:
+$\T\models A\sq B$ iff $A\n\neg B$ is unsatisfiable w.r.t.\ $\T$.
+
+\begin{description}
+\item[Classification] computes all pairs $A,B\in N\cup\{\top,\bot\}$ with $\T\models A\sq B$.
+\item[The taxonomy] is this preorder with equivalent names collected into one node, and each node linked
+only to its \emph{direct} (immediate) superclasses: a Hasse diagram.
+\item[Realization] finds, for every individual $a$ of the ABox, the most specific names $A$ with
+$\mathcal K\models A(a)$.
+\end{description}
+Unsatisfiable names are equivalent to $\bot$ and subsumed by everything, so they are found first and set
+aside.
+
+\paragraph{The naive method} tests every ordered pair: $n(n-1)$ tests. The rest of this lecture brings
+this number down, ideally close to the number of \emph{edges} in the taxonomy.
+
+\subsection{Told subsumers}
+Some answers can be read from the axioms, before any reasoning. From the axiom $A\sq C_1\n C_2$ (or
+$A\equiv C_1\n C_2$) the names $C_1$, $C_2$ are \emph{told subsumers} of $A$, and so are their told
+subsumers; dually, from $C_1\U C_2\sq D$ follow $C_1\sq D$ and $C_2\sq D$ \cite{horrocks-ch9,thp2007}.
+Told information is sound because every such pair follows from the axiom that states it, by
+elementary semantics. It is a closure computation on a graph of names, so it costs almost nothing.
+
+\emph{Told disjoints} give the negative answers: from $A\sq\neg B\n C$ one knows that $A$ and $B$ are
+disjoint, so $A\not\sq B$ provided $A$ is satisfiable \cite{thp2007}.
+
+\paragraph{Cycles.} $A\sq B$ and $B\sq A$ make the two names equivalent; merge such cycles into one node
+first, otherwise a traversal that wants ``all told subsumers before $A$'' has no order to follow.
+
+\subsection{Enhanced traversal}
+Instead of testing all pairs, \emph{insert the names one at a time} into a growing hierarchy
+\cite{baader1994,thp2007}. To insert $X$, find its most specific subsumers (\emph{top search}) and its most
+general subsumees (\emph{bottom search}).
+
+\paragraph{Top search.} Walk down from $\top$. A child $B$ of a node known to subsume $X$ can subsume $X$
+only if \emph{all} parents of $B$ subsume $X$, so ask ``$X\sq B$?'' only then. If $X\not\sq B$, nothing below
+$B$ needs a test.
+\begin{quote}\ttfamily\small
+top(X):\quad marked := \{$\top$\}; no := \{\}\\
+\hspace*{1em}visit nodes breadth first from $\top$:\\
+\hspace*{2em}for each child B of a marked node:\\
+\hspace*{3em}if every parent of B is marked and B is not in no:\\
+\hspace*{4em}if B is a told subsumer of X or test(X $\sqsubseteq$ B):
+ mark B\\
+\hspace*{4em}else add B and everything below B to no\\
+\hspace*{1em}parents(X) := the marked nodes with no marked child
+\end{quote}
+\paragraph{Why it is correct.} Both prunings are transitivity. If $X\not\sq B$ and $B'\sq B$, then
+$X\not\sq B'$, since $X\sq B'$ would give $X\sq B$. And if $X\sq B$ then $X$ is below every superclass of
+$B$, so a node with an unmarked parent cannot subsume $X$. The second rule assumes the hierarchy built so
+far is complete for the names already in it, which holds by induction.
+
+\paragraph{Bottom search.} Symmetrically, walk up from $\bot$ to find subsumees of $X$. It is restricted
+to names below \emph{all} subsumers found by the top search, since a subsumee of $X$ is below every
+subsumer of $X$; and if $B\not\sq X$, nothing above $B$ is below $X$ either.
+
+\begin{example}
+The hierarchy built so far is $\top\supset C$, with $C$ above $B$ and $D$, $A$ below $B$ and $F$ below
+$D$. We insert $X$, defined by $X\equiv B\n D$.
+\begin{center}
+\input{../common/figures/l11-hierarchy.tex}
+\end{center}
+Told subsumers give $B$, $D$, and through them $C$: no test needed. The top search then asks only
+$X\sq A$ and $X\sq F$, both ``no''; so the parents of $X$ are $B$ and $D$. The bottom search considers names
+below both $B$ and $D$: there are none besides $\bot$ ($A$ is not below $D$, $F$ not below $B$, which the
+hierarchy already shows). So the insertion costs 2 tests, against 10 for the naive method (five old names,
+both directions), and 5 for top search without told subsumers ($X\sq C,B,D,A,F$).
+\end{example}
+
+\subsubsection{Insertion order}
+The order of insertion changes the cost. Insert in \emph{definition order}: a name after the names its
+definition uses, told subsumers first. Then when $X$ arrives, what it is built from is already in place.
+For a purely definitional (unfoldable) TBox there is more: when inserted in definition order, a
+\emph{primitive} name can only subsume its told subsumees, so its bottom search can be skipped, as Baader
+and others observed \cite{baader1994,thp2007}.
+
+This is wrong with general axioms. Take $\{C_1\sq D,\; C_2\sq D,\; \top\sq C_1\U C_2\}$: here $D$ is
+equivalent to $\top$, but nothing in the definition of $D$ says so; without the bottom search $D$ gets the
+wrong position \cite{thp2007}. A variant that ignores references under quantifiers (``quasi-definition
+order'') lets more bottom searches be skipped, but it is unsound with inverse roles: from
+$C\sq D$ and $D\sq\ex r{\all{r^-}{C}}$ follows $D\sq C$, so $C\equiv D$, while the order would place $D$
+strictly above $C$ \cite{thp2007}. (An element of $D$ has an $r$-successor $y$ with $y\in\all{r^-}C$, and
+the element is an $r^-$-successor of $y$, so it is in $C$.)
+
+\subsubsection{Wide hierarchies and completely defined names}
 Flat hierarchies defeat traversal: a node with hundreds of children costs hundreds of failed tests.
-\emph{Clustering} puts a virtual class $D_1\U\cdots\U D_k$ above a group of children; one test
-$A\not\sq D_1\U\cdots\U D_k$ discards the group \cite{thp2007}. \emph{Completely defined} names---primitive
-names whose definition $A\sq B_1\n\cdots\n B_k$ uses only names of the same kind---need no test at all in an
-acyclic TBox without general axioms;
-this cut the time for the NCI thesaurus about twentyfold, and did nothing for Galen \cite{thp2007}.
+\emph{Clustering} inserts a virtual class $D_1\U\cdots\U D_k$ above a group of children; one test
+$X\not\sq D_1\U\cdots\U D_k$ discards the whole group \cite{thp2007}. When the $D_i$ are primitive this
+one test is cheap, because a model summary (below) usually settles it.
+
+A primitive name $C$ is \emph{completely defined} (CD) if its axiom is $C\sq C_1\n\cdots\n C_k$ with all
+$C_i$ primitive and none a told subsumer of another. In an acyclic TBox of CD names and no general axioms,
+the told subsumers \emph{are} the hierarchy: no test is needed \cite{thp2007}. FaCT++ uses this to classify
+the CD part first, then the rest. Tsarkov, Horrocks and Patel-Schneider measured it (FaCT++ 0.99.6, a
+2.2\,GHz Pentium 4) \cite{thp2007}:
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule ontology & CD names & other names & time without (s) & with (s)\\ \midrule
+NCI thesaurus & 15{,}195 & 12{,}457 & 49.27 & 2.06\\
+Gene Ontology & 11{,}718 & 2{,}211 & 4.06 & 1.48\\
+SNOMED & 200{,}295 & 179{,}396 & 5{,}816 & 4{,}523\\
+GALEN & 546 & 2{,}201 & 102.44 & 101.56\\
+\bottomrule
+\end{tabular}
+\end{center}
+The effect depends entirely on the shape of the ontology: a factor of 20 on NCI, nothing on GALEN. The
+same paper notes that for NCI all subsumption tests are answered cheaply from cached models.
 
 \subsection{Using models}
-A satisfiability test that succeeds has built a model. It answers far more than the question asked.
+A satisfiability test that succeeds has built (a representation of) a model. It answers far more than the
+question asked.
 
-\paragraph{Pseudo-model merging.} Keep, for $A$ and for $\neg B$, a summary of the root node: its names
-and the roles of its existentials, universals and number restrictions. If the two summaries cannot
-interact --- no complementary names, no $\exists r$ or ${\geq}n\,r$ on one side meeting a $\forall r$ or
-${\leq}m\,r$ on the other (sub-roles included), and no axiom triggered only by the two sides together ---
-then the two models can be joined at the root, so $A\n\neg B$ is satisfiable and $A\not\sq B$. A failed
-merge says nothing. With nominals the two models can also interact through a named node, and the test
-must give up \cite{thp2007}.
+\subsubsection{Pseudo-model merging}
+Keep, for $A$ and for $\neg B$, a summary of the root node: its names, and the roles of its existential,
+universal and number restrictions. If the two summaries cannot interact --- no complementary names, no
+$\exists r$ or ${\geq}n\,r$ on one side meeting a $\forall s$ or ${\leq}m\,s$ on the other with $r\sq^* s$, and
+no axiom triggered only by the two sides together --- then the two models can be glued at their roots: the
+union is a model of $A\n\neg B$, hence $A\not\sq B$ \cite{thp2007}. The argument needs that the models
+interact only at the root, which holds for tree-shaped models.
+\begin{center}
+\input{../common/figures/l11-pseudo.tex}
+\end{center}
+In the figure, $A$'s summary has $\ex rC$ and $\neg B$'s has $\all sD$ with $r\not\sq s$: no interaction,
+so the union is a model and $A\not\sq B$. If $r\sq s$, the successor $y$ would also need $D$ and the merge
+fails. A failed merge says \emph{nothing}: the two particular models may be unsuitable although others
+exist. With nominals the two models can also interact through a named node, and the test must give up:
+FaCT++ abandons it if more than one of the models used a nominal \cite{thp2007}. The test costs time linear
+in the two summaries, against a tableau run.
 
-\paragraph{Known and possible subsumers.} Instead of building the hierarchy directly, keep a set $K$ of
-proved pairs and a set $P$ of pairs still open, and shrink $P$ until it is empty \cite{glimm2012}. One
-pre-model for $A$ tells:
+\subsubsection{Known and possible subsumers}
+Instead of building the hierarchy top down, keep a set $K$ of proved pairs and a set $P$ of pairs still
+open, initially all pairs not decided by told information, and shrink $P$ until it is empty
+\cite{glimm2012}. A pre-model built for $A$ tells:
 \begin{itemize}
-\item a name $B$ added to the root \emph{deterministically} is a \emph{known} subsumer: it holds in
-every model;
-\item a node labeled $D$ but not $E$ can remove $E$ from the possible subsumers of $D$: that node is a
-counterexample. This also works for names whose satisfiability was never tested.
+\item a name $B$ added to the root \emph{deterministically}, without any choice, is a \emph{known}
+subsumer: it holds in every model of $A$;
+\item a node labeled $D$ but not $E$ (in a suitable sense of ``not'') removes $E$ from the possible
+subsumers of $D$: that node is a counterexample. This also covers names whose satisfiability was never
+tested.
 \end{itemize}
-The second rule needs care. With lazy unfolding, a defined name $E$ may be true at a node without being
-in its label. Take $E\equiv B$ and $A\sq B$: a graph for $A$ labels the root $A$ and $B$, not $E$, yet
-$A\sq E$. So absence may be trusted only for primitive names (names without a definition, in an unfoldable
-TBox), unless the calculus guarantees it for all names \cite{glimm2012}.
 
-Transitivity propagates both kinds of answer. In particular, from $C\sq D$, $E\sq F$ and $C\not\sq F$
-follows $D\not\sq E$ \cite{glimm2012}. Names left in $P$ are tested with a variant of top search over
-the possible subsumers only. In HermiT this replaced enhanced traversal; on the FMA 2.0 class hierarchy
-the number of tests fell from 49,851 to 11,001 and the time from 6,786\,s to 659\,s, part of it from
-not testing unsatisfiable classes again and again \cite{glimm2012}. When models are very
-non-deterministic, $P$ can stay close to quadratic in size, and traversal may then be better
-\cite{steigmiller-phd}.
+\paragraph{The trap.} With lazy unfolding, a defined name $E$ may be \emph{true} at a node without being in
+its label. Take $A\sq B\n\ex rD$, $D\sq C$, $E\equiv B\n\ex rC$. The graph for $A$ labels the root $A$,
+$B$, $\ex rD$ and a successor $D$, $C$; it does not add $E$ to the root, because unfolding $E$ only happens
+when $E$ is in a label. Yet $A\sq E$ holds. So absence from a label may be trusted only for names whose
+truth is forced into labels: primitive names in an unfoldable TBox, or all names if the calculus
+guarantees it \cite{glimm2012}. Otherwise evaluate the definition in the model before removing $E$.
+
+\begin{example}
+Take $A\sq B\n\ex rD$, $D\sq C$, $E\equiv B\n\ex rC$ with the names $A,\ldots,E$: 20 ordered pairs, of
+which told information gives $A\sq B$, $D\sq C$ and $E\sq B$. Test the five names for satisfiability.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule test & pre-model (root; successor) & what it decides\\ \midrule
+$A$ & $\{A,B,\ex rD\}$; $\{D,C\}$ & $A\not\sq C,D$; $D\not\sq A,B,E$; $C\not\sq A,B,E$\\
+$B$ & $\{B\}$ & $B\not\sq A,C,D,E$\\
+$C$ & $\{C\}$ & $C\not\sq A,B,D,E$\\
+$D$ & $\{D,C\}$ & $D\not\sq A,B,E$\\
+$E$ & $\{E,B,\ex rC\}$; $\{C\}$ & $E\not\sq A,C,D$\\
+\bottomrule
+\end{tabular}
+\end{center}
+In the graph of $A$ the root lacks $E$, but evaluating $E$'s definition there gives ``true'' ($B$ holds
+and the successor is in $C$), so $A\sq E$ stays possible. One pair remains open, $A\sq E$; one subsumption
+test proves it. That is 6 satisfiability tests in total instead of $20$ subsumption tests plus 5.
+\end{example}
+
+\paragraph{Propagation.} Transitivity propagates both kinds of answer. From $C\sq D$ follow all
+consequences for names above $D$; and from $C\sq D$, $E\sq F$ and $C\not\sq F$ follows $D\not\sq E$
+\cite{glimm2012}. (If $D\sq E$, then $C\sq D\sq E\sq F$.) The names left in $P$ are then tested with a
+variant of the top search over the possible subsumers only.
+
+\paragraph{Effect.} In HermiT this replaced enhanced traversal; on the FMA 2.0 class hierarchy the number
+of tests fell from 49{,}851 to 11{,}001 and the time from 6{,}786\,s to 659\,s, part of it from not testing
+unsatisfiable classes again and again \cite{glimm2012}. When models are very non-deterministic, $P$ can
+stay close to quadratic in size, and traversal may then be better \cite{steigmiller-phd}.
 
 \subsection{Realization and properties}
-Realization uses the same pattern: one consistency check yields a model in which the deterministic
-types of each individual are known, the absent ones impossible, and only the rest must be tested
-\cite{steigmiller-phd}. The caveat about defined names applies here too. Property hierarchies are not just the closure of the asserted inclusions:
-existentials and functionality can imply more. They can be reduced to class classification with fresh
-names \cite{glimm2012}.
+Realization uses the same pattern. One consistency check yields a model of the whole knowledge base. The
+types of each individual that were added deterministically are known, types absent from the node are
+impossible (with the caveat on defined names), and only the rest need a test, each asking whether
+$\mathcal K\cup\{\neg A(a)\}$ is inconsistent \cite{steigmiller-phd}. Test the most general candidates
+first: if $a\notin A$ then $a$ is in no subclass of $A$. Lecture 12 looks at the data side.
+
+Property hierarchies are not just the closure of the asserted inclusions: existentials and functionality
+can imply more. They can be reduced to class classification with a fresh name $X$: $r\sq s$ iff
+$\ex rX\sq\ex sX$ \cite{glimm2012}. (If some model has $r(a,b)$ but not $s(a,b)$, interpreting the fresh
+$X$ as $\{b\}$ gives a counterexample.)
+
+\subsection{A classifier, end to end}
+Putting the pieces together gives the outline that most classifiers follow, whatever engine does the
+tests.
+\begin{quote}\ttfamily\small
+classify(T):\\
+\hspace*{1em}normalize T; compute told subsumers and disjoints; merge told cycles\\
+\hspace*{1em}check consistency of T\\
+\hspace*{1em}for each name A (definition order): test A; if unsatisfiable put it at $\bot$\\
+\hspace*{2em}otherwise record the model: known and possible subsumers\\
+\hspace*{1em}while some pair is open:\\
+\hspace*{2em}pick a name and its possible subsumers, most general first\\
+\hspace*{2em}test; on ``yes'' propagate; on ``no'' use the counter-model to remove more pairs\\
+\hspace*{1em}collapse equivalent names; reduce the preorder to the taxonomy
+\end{quote}
+Three design choices remain open and matter in practice: the order of the pairs (a proof found high in
+the hierarchy saves more tests than one low down), how much to cache from each model (memory against
+tests), and what to do with a test that runs out of time. The last one is a matter of honesty, not only of
+speed: a classifier that stops waiting and reports ``not a subsumer'' produces a hierarchy with missing
+edges that no user can distinguish from a correct one.
+
+\subsection{Cost, and when it does not help}
+Traversal pays off on deep, narrow hierarchies and does little on flat ones; CD names help taxonomies
+of primitive inclusions; model-based methods help when tests produce informative and reusable models, and
+less when every model depends on many choices. All of them have bookkeeping costs: for large $n$ a
+quadratic table of pairs costs more memory than the reasoning. When almost all the time is in one hard
+satisfiability test, no classification technique helps: the test itself has to get faster.
 
 \subsection{Implementation traps}
 \begin{itemize}
-\item Test satisfiability of each name first; an unsatisfiable name is below everything.
-\item A timeout is not a ``no''. Keep ``unknown'' as a third value and do not propagate from it.
-\item Distinguish deterministic from guessed labels, or a known subsumer will be wrong after
+\item Test each name for satisfiability first; an unsatisfiable name is below everything.
+\item A timeout is not a ``no''. Keep ``unknown'' as a third value and never propagate from it.
+\item Distinguish deterministic from guessed labels, or a ``known'' subsumer will be wrong after
 backtracking.
 \item The loop over all pairs can cost more than the tests: index which names are in which label.
+\item Equivalent names: build the taxonomy from the preorder, then collapse cycles; a naive transitive
+reduction removes all edges between equivalent names.
 \end{itemize}
 
 \subsection{Case study: Dali}
 Dali keeps candidate subsumers per name. A name is tested for satisfiability unless an earlier model
-already contains it. Each model that passes the checker clears, at every node, the candidates not true
-there; the name list is read off the labels through an index. The checker recomputes defined names, so
-the lazy unfolding problem above does not arise. Every ``yes'' carries a proof and every ``no'' a
-checked countermodel. Rows with few candidates are done first, and proving $A\sq B$ adds all known
-subsumers of $B$ to $A$: the part of enhanced traversal that keeps answers certified by transitivity.
-On one ORE 2015 ontology this needs 75 subsumption tests instead of 8,576.
+already contains it. Each model that passes the checker clears, at every node, the candidates that are not
+true there; the names true at a node are read off its labels through an index. The checker recomputes
+defined names, so the lazy unfolding trap above does not arise. Every ``yes'' carries a proof and every
+``no'' a checked counter-model, so a wrong pruning rule cannot produce a wrong answer. Rows with few
+candidates (high in the hierarchy) are done first, and proving $A\sq B$ adds all known subsumers of $B$ to
+$A$: the part of enhanced traversal that keeps every answer certified by transitivity. On one ORE 2015
+ontology this needs 75 subsumption tests instead of 8{,}576.
 
-Dali has no full top and bottom search, no clustering, no told disjoints, no completely defined names,
-no property classification and no realization service; told subsumers are only a syntactic check before
-a test, and it does not take known subsumers from deterministic labels. For small inputs it overlays two
-models at their roots, a form of model merging whose result is accepted only if the checker accepts it.
+Dali has no full top and bottom search, no clustering, no told disjoints, no completely defined names, no
+property classification and no realization service; told subsumers are only a syntactic check before a
+test, and it does not take known subsumers from deterministic labels. For small inputs (at most 64 axioms,
+graphs of at most 16 nodes together) it overlays two models at their roots, a form of model merging whose
+result is accepted only if the checker accepts it, so it needs no completeness argument.
 
 \begin{center}
 \begin{tabular}{@{}lrr@{}}
@@ -105,16 +282,42 @@ told subsumers & 1.04 & 0.97\\
 \bottomrule
 \end{tabular}
 \end{center}
-The numbers are CPU time relative to all optimizations on, over the inputs both solve. Once models
-prune the candidates, little is left for the other two on these inputs.
+The numbers are CPU time relative to all optimizations on, over the inputs both solve. Once models prune
+the candidates, little is left for the other two on these inputs. The effects are not additive: each
+measures what one technique adds when all others are present.
+
+\subsection{Summary}
+Classification is a quadratic question with a sparse answer. Told information answers for free what the
+axioms state; enhanced traversal asks only where transitivity leaves a doubt; models answer many questions
+at once, negatively everywhere and positively for deterministic consequences. Each shortcut has a
+precondition --- general axioms, inverse roles, nominals, lazy unfolding --- and a classifier is correct
+only if it respects them or checks its conclusions.
 
 \subsection{Exercises}
-\begin{exercise} Run enhanced traversal on $A\sq B$, $B\sq C$, $D\sq C$, $E\equiv B\n D$, inserting in
-definition order. Count the tests with and without told subsumers. \end{exercise}
-\begin{exercise} Prove the rule: from $C\sq D$, $E\sq F$ and $C\not\sq F$ follows $D\not\sq E$. \end{exercise}
-\begin{exercise} Give $A$, $B$ with $A\not\sq B$ for which the root summaries of $A$ and $\neg B$ cannot be merged. \end{exercise}
-\begin{exercise} Add model-based pruning to your prover. Report the number of tests on an ontology of
-your choice, before and after. \end{exercise}
+\begin{exercise} (easy) Write the told subsumers of every name for $A\sq B\n\neg C$, $B\sq D$,
+$E\U F\sq A$. Which told disjoints are there? \end{exercise}
+\begin{exercise} (easy) Run enhanced traversal on $A\sq B$, $B\sq C$, $D\sq C$, $E\equiv B\n D$, inserting
+in definition order. Count the tests with and without told subsumers. \end{exercise}
+\begin{exercise} (medium) Prove: from $C\sq D$, $E\sq F$ and $C\not\sq F$ follows $D\not\sq E$. \end{exercise}
+\begin{exercise} (medium) Give $A$, $B$ with $A\not\sq B$ for which the root summaries of $A$ and $\neg B$
+cannot be merged. \end{exercise}
+\begin{exercise} (medium) Build a TBox with a general axiom where skipping the bottom search of a primitive
+name is wrong, different from the one in the text. \end{exercise}
+\begin{exercise} (harder) Show that $\T\models r\sq s$ iff $\T\models\ex rX\sq\ex sX$ for a fresh $X$,
+in $\mathcal{ALCH}$. \end{exercise}
+\begin{exercise} (project) Add model-based pruning to your prover. Report the number of tests on an
+ontology of your choice, before and after. \end{exercise}
 
-\paragraph{Reading.} \cite{glimm2012}; \cite{thp2007}, section 5; \cite{baader1994} for the origin of
-the traversal; \cite{steigmiller-phd}, section 3.1.3.
+\subsection{Further reading}
+\begin{itemize}
+\item \cite{baader1994}: the origin of enhanced traversal, with measurements.
+\item \cite{thp2007}, section 5: taxonomy order, told information, pseudo-models, clustering and completely
+defined names, with the table above.
+\item \cite{glimm2012}: known and possible subsumers; read it for the proofs of the pruning conditions.
+\item \cite{steigmiller-phd}, section 3.1.3: a comparison of the strategies in Konclude.
+\item B. Parsia's ESSLLI 2013 slides on classification
+(\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2013/Parsia13EssliClassification.pdf})
+and the University of Freiburg lecture on semantic networks and description logics
+(\url{https://gki.informatik.uni-freiburg.de/teaching/ws0506/krr/krr15.pdf}), which draws the traversal
+step by step and also describes insertion into chains.
+\end{itemize}

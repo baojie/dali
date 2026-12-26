@@ -1,52 +1,235 @@
 \section{Correctness: testing and certificates}
 
+\subsubsection*{Learning goals}
+After this lecture you should be able to
+\begin{itemize}
+\item say what kinds of errors a reasoner can make and which of them a user can notice;
+\item design conformance, differential, random and metamorphic tests, and say what each cannot find;
+\item explain what a certifying algorithm is, and what the certificate for each answer of a description
+logic reasoner looks like;
+\item write a model checker and a proof checker, and bound their cost;
+\item compare certification with verification, and say exactly where a guarantee ends;
+\item reduce a disagreement to a small input and decide who is right.
+\end{itemize}
+
+\subsection{The problem}
+
 A reasoner that crashes is annoying. A reasoner that answers wrongly is worse, because its answers look
 like all other answers. Optimizations are where such errors come from: each one is an argument that some
 work need not be done, and the argument can be wrong. This lecture is about finding out.
 
-\subsection{A wrong answer that looks normal}
-Recall the absorption trap of lecture 6. The TBox has $A\equiv\neg B$ and $A\sq\bot$, so $\neg B$ is
-unsatisfiable. A reasoner that absorbs the second axiom into the defined name $A$ tests $\neg B$, never
-meets $A$, and answers ``satisfiable''. It terminates quickly, reports no error, and on ontologies
-without such a pair of axioms it is right every time.
+\subsubsection{Why reasoners are hard to get right}
+A description logic reasoner for an expressive language is one of the more intricate pieces of software
+that exists: a search procedure with blocking and merging rules, several rewriting passes in front of it,
+caches and heuristics inside it. The decision problem is 2NExpTime-complete for OWL~2~DL (lecture 3),
+so any usable implementation is mostly shortcuts. Each shortcut has preconditions, and interactions
+between shortcuts are exactly the cases nobody thought about. At the same time the answers are used
+without inspection. Nobody reads through a class hierarchy of 100{,}000 classes to see whether every edge
+is right.
+
+Disagreements between mature systems are not hypothetical. In the ORE 2015 competition the classification
+results of the participants differed often enough that the organizers had to resolve them by voting, and
+some competitors are marked with dozens of wrong results in the report's tables \cite{ore2015}.
+
+\subsubsection{Four kinds of failure}
+\begin{description}
+\item[Unsound:] the reasoner says that a consequence holds which does not. In a tableau this typically
+means that a branch was closed although it had a model: a lost alternative, a wrong clash, a wrong
+backjump.
+\item[Incomplete:] it fails to report a consequence that does hold. Typically a rule was not applied:
+blocking too early, a missed propagation through a transitive or inverse role.
+\item[Unknown:] it gives up, by time, memory or an unsupported feature. This is not an error, provided it
+is reported as such.
+\item[Crash:] loud, and therefore the least harmful.
+\end{description}
+Which of the two wrong answers is worse depends on the use. For a clinical terminology a missing
+subsumption may mean that a patient is not selected for a study; a spurious one may select the wrong
+patient.
+
+\subsubsection{A wrong answer that looks normal}
+Recall the absorption trap of lecture 6. The TBox has $A\equiv\neg B$ and $A\sq\bot$, so
+$\neg B$, which is $A$, is unsatisfiable. A reasoner that absorbs the second axiom into the defined name
+$A$ (``when $A$ occurs, add $\bot$'') and also unfolds definitions lazily tests $\neg B$, never meets $A$,
+and answers ``satisfiable''. It terminates quickly, reports no error, and on ontologies without such a
+pair of axioms it is right every time. A test suite of realistic ontologies can pass completely.
 
 \subsection{Testing}
-\paragraph{Conformance tests} are inputs with expected answers, such as the W3C OWL~2 test cases. They
-cover each construct at least once, on small inputs, and say little about combinations of
-optimizations. Expected answers can themselves be wrong.
 
-\paragraph{Differential testing} runs two reasoners, or two configurations of one, on the same input. It
-needs no expected answer and it scales to real ontologies. It finds disagreements, not errors: someone
-has to decide who is right. In ORE 2015 a majority vote decided, which the organizers call
-unsatisfactory: incomplete reasoners vote too, and systems that share code can be wrong together. In
-DL classification 13 cases ended in a tie \cite{ore2015}.
+\subsubsection{Conformance tests}
+These are inputs with expected answers, such as the W3C OWL~2 test cases. They cover each construct at
+least once, on small inputs, and say little about combinations of optimizations. Expected answers can
+themselves be wrong (we will meet two such cases below). Such a suite is the first thing to run and
+the last thing to rely on: passing all of them shows that the obvious cases work.
 
-\paragraph{Random testing} generates many small inputs. It is effective on interactions that real
-ontologies rarely contain. Its limit is the generator: fragments it does not produce are not tested.
+\subsubsection{Differential testing}
+Run two reasoners, or two configurations of one, on the same input, and compare \cite{mckeeman1998}. No
+expected answer is needed, and it scales to real ontologies. For classification one compares the two
+reduced hierarchies, after mapping names and putting equivalent classes together. Gardiner, Tsarkov and
+Horrocks built a framework for automated comparison of description logic reasoners along these lines
+\cite{gardiner2006}. Differential testing finds disagreements, not errors: someone has to decide who is
+right. In ORE 2015 a majority vote decided, which the organizers call unsatisfactory: incomplete
+reasoners vote too, and systems that share code can be wrong together; in DL classification 13 cases ended
+in a tie \cite{ore2015}.
 
-\paragraph{Metamorphic testing} compares the answers to two inputs that must agree for logical reasons:
-rename all names; add an axiom about fresh names only; write $\ex rC$ as ${\geq}1\,r.C$; turn an ABox
-with three assertions into the concept that says the same. No second reasoner is needed, and a
-rewriting can force a different code path.
+A better referee is evidence. Lee and co-authors take each disputed subsumption, ask a reasoner that
+asserts it for a \emph{justification} (lecture 15), and then test that small set with all reasoners and,
+if needed, by hand \cite{leemultireasoner2015}. A dispute over an ontology with thousands of axioms
+becomes a dispute over a handful. In the talk slides of the same group, four reasoners classified 190
+ontologies from BioPortal and agreed on 181; the disagreements traced back to problems with datatypes and
+with axioms that had silently been dropped.
+
+The trap is that two configurations of one program are not independent. They catch errors in the switched
+optimization, not errors in the parser or in the rules both use.
+
+\subsubsection{Random testing}
+Generate many small random inputs: concepts to a chosen depth, a few role names, inclusions, assertions.
+Small inputs are enough, because most defects concern the interaction of two or three constructs; a
+report on the reasoner KM says that a generator of a few dozen lines of random TBoxes found wrong answers
+in its default route on about one ontology in eight, when its large real corpus showed none \cite{km}
+(the author's own claim, in a preprint). The limit is the generator: fragments it does not produce are
+not tested. A generator for $\mathcal{ALC}$ never finds a bug about inverse roles. It is therefore worth
+writing several generators, each forcing a construct, and, after each repaired defect, one that aims at
+its shape. Two practical points: fix the random seed, so that a failure can be replayed, and keep the
+distribution interesting. Purely random TBoxes are often trivially unsatisfiable or trivially
+satisfiable, and then nothing is exercised.
+
+\subsubsection{Metamorphic testing}
+Compare the answers to two inputs that must agree for logical reasons, without knowing the right answer
+\cite{chen1998metamorphic}. Examples:
+\begin{itemize}
+\item rename all names, or permute the axioms: nothing may change;
+\item add an axiom about fresh names only: answers about old names may not change (a conservative
+extension);
+\item add an axiom already entailed: nothing may change;
+\item add any axiom: nothing entailed before may be lost (monotonicity);
+\item write $\ex rC$ as ${\geq}1\,r.C$ and $\all rC$ as ${\leq}0\,r.\neg C$: same answers;
+\item replace an ABox $\{a:C,\; b:D,\; (a,b):r\}$ by the concept $C\n\ex rD$: consistent iff satisfiable.
+\end{itemize}
+A rewriting is valuable when it forces a different code path: the number restriction rules are not the
+existential rules.
+
+\begin{example}
+The monotonicity relation catches the absorption bug above without a second reasoner. With the axiom
+$A\sq\bot$ alone, $A$ is unsatisfiable. With the definition $A\equiv\neg B$ added it must remain so, and
+the buggy reasoner, which now reads the definition first, may stop reporting it.
+\end{example}
+
+\subsubsection{Shrinking a failure}
+A failing random input is rarely readable and a failing real ontology never. \emph{Delta debugging}
+reduces it automatically: remove half of the axioms, keep the removal if the failure persists, otherwise
+try smaller pieces, until no single axiom can be removed \cite{zeller2002dd}. This is the same structure
+as computing a justification (lecture 15), with ``still disagrees'' in place of ``still entails''. The
+condition is not monotonic, so only a local minimum is guaranteed, which in practice is small.
+The reduced input is what goes into the bug report and into the regression suite.
 
 \subsection{Certifying algorithms}
+
+\subsubsection{The idea}
 A \emph{certifying algorithm} returns with each answer a witness that a small program, the
 \emph{checker}, can verify \cite{certalg}. The standard small example is bipartiteness: ``yes'' comes
-with a 2-coloring, ``no'' with a cycle of odd length, and checking either takes a few lines. One need
-not trust the algorithm, only the checker. Reasoning fits the pattern, with an asymmetry.
+with a 2-coloring, ``no'' with a cycle of odd length, and checking either takes a few lines. The idea
+occurs throughout computer science: a greatest common divisor $g$ can come with integers $x,y$ such that
+$g=ax+by$; a maximum flow with a cut of the same value. One need not trust the algorithm, only the
+checker, and the checker is so simple that one can inspect it or prove it correct.
 \begin{center}
-\begin{tabular}{@{}p{3.2cm}p{5cm}p{6cm}@{}}
+\input{../common/figures/l16-certify.tex}
+\end{center}
+The figure shows the shape: the input goes both to the complex solver $S$ and to the checker $C$; the
+solver returns an answer $y$ and a witness $w$; the checker either confirms $y$ or says that it cannot.
+The checker need not know how $w$ was found.
+
+The guarantee is precise. If the checker accepts, then $y$ is right for this input, however buggy the
+solver. If it rejects, one learns that something is wrong, not what, and not that the opposite answer
+holds.
+
+\subsubsection{Certificates for reasoning}
+Reasoning fits the pattern, with an asymmetry.
+\begin{center}
+\begin{tabular}{@{}p{3.2cm}p{4cm}p{6.6cm}@{}}
 \toprule answer & witness & checking\\ \midrule
 satisfiable, not entailed & a model & evaluate every axiom in it\\
 unsatisfiable, entailed & a proof or a closed tableau & verify each step; the proof may be exponentially large\\
 \bottomrule
 \end{tabular}
 \end{center}
-A check that fails does not say that the answer is wrong, only that it is not established. Some
-satisfiable inputs have no finite model (lecture 2), so the first kind of witness does not always exist
-in this simple form. For a class hierarchy, certificates on both sides give more than soundness: if
-every pair of classes has a proof or a countermodel, the hierarchy is complete, whatever the search
-did to find it.
+\begin{example}
+Is $A$ satisfiable with respect to $\T=\{A\sq\ex rB,\; B\sq\ex rA\}$? A certificate for ``yes'' is the
+two-element model $x\in A^{\I}$, $y\in B^{\I}$, $r^{\I}=\{(x,y),(y,x)\}$ (left of the figure). Every axiom
+is true in it: $x$ has an $r$-successor in $B$ and $y$ one in $A$.
+
+Is $A$ satisfiable with respect to $\{A\sq\ex rB,\; B\sq C\U D,\; C\sq\bot,\; D\sq\bot\}$? No. The
+certificate is the tree on the right: from $x:A$ the successor $y:B$ is forced; its label contains
+$C\U D$; both branches end in $\bot$.
+\begin{center}
+\input{../common/figures/l16-models.tex}
+\end{center}
+\end{example}
+
+\subsubsection{Checking a model}
+For a finite interpretation $\I$ one computes, for every subconcept $C$ of the knowledge base, the set
+$C^{\I}$ bottom-up, and then checks every axiom.
+\begin{verbatim}
+  ext(C, I):                        # the set of elements in C
+      case C of
+        A            -> I(A)
+        not D        -> all \ ext(D)
+        D and E      -> ext(D) ∩ ext(E)
+        D or E       -> ext(D) ∪ ext(E)
+        exists r. D  -> { x | some (x,y) in I(r) with y in ext(D) }
+        forall r. D  -> { x | all (x,y) in I(r) have y in ext(D) }
+        >= n r. D    -> { x | at least n such y }
+  check(I, K):  for each C sq D in K: ext(C) ⊆ ext(D)
+                for each role axiom and assertion: test it on I
+\end{verbatim}
+With $n$ elements and $m$ role pairs, each subconcept costs $O(n+m)$ and the whole check is linear in the
+size of the knowledge base times the size of the model. Nothing is searched, no choice is made: the
+checker is a few dozen lines, and one can see that it is right. This is the reason to certify a
+``satisfiable'' answer: finding the model may take exponential time, verifying it is cheap. The model may
+of course itself be exponentially large (a TBox can force $2^n$ elements by counting in binary), and some
+satisfiable inputs have no finite model (lecture 2). Then a finite certificate must be something else, such as a
+completion graph with blocking and a proof that it unravels into a model.
+
+\subsubsection{Checking a proof}
+A ``no'' answer needs an argument that no model exists. A closed tableau is one: a tree whose nodes record
+rule applications and whose leaves are clashes. The checker replays each step on the current graph and
+refuses a step whose precondition does not hold.
+\begin{verbatim}
+  verify(G, tree):
+      case tree of
+        clash-leaf      -> G contains the clash named
+        step(a, t)      -> the precondition of a holds in G
+                           and verify(apply(a, G), t)
+        split(x, t1,t2) -> x is a disjunction in G
+                           and verify(G + left,  t1)
+                           and verify(G + right, t2)
+\end{verbatim}
+\paragraph{Why a passing proof is right.} Show by induction over the tree that no model $\I$ of the
+knowledge base can realize the graph $G$ (map its nodes to elements so that all labels and edges hold).
+A clash leaf: no element is both $A$ and $\neg A$. A deterministic step: every realization of $G$ is a
+realization of the extended graph, because the rule's conclusion follows from its precondition. A split:
+a realization satisfies one disjunct, so it realizes one of the two children, both impossible by
+induction. At the root the graph is $\{x:C\}$, so $C$ is unsatisfiable. The induction uses nothing about
+how the tree was found, so heuristics, blocking decisions and rule order need no proof.
+
+\paragraph{Cost.} A proof may be exponentially large, and it must be: deciding satisfiability with respect
+to a general TBox is ExpTime-complete already for $\mathcal{ALC}$, so if every ``unsatisfiable'' answer
+had a certificate of polynomial size that is checked in polynomial time, ExpTime would be contained in NP.
+Checking time is proportional to the size of the certificate. Sharing (a proof as a graph, not a tree) and
+only keeping what each clash used are the usual economies.
+
+\subsubsection{Certificates for classification}
+A class hierarchy is a set of claims, and it can be certified as a whole. For each reported
+$A\sq B$ give a refutation of $A\n\neg B$; for each pair not reported give a model with an element in
+$A\n\neg B$. Then not only is every answer sound, the hierarchy is also \emph{complete}, whatever the
+search did to find it: a missing subsumption would need a model that does not exist. Completeness of the
+\emph{algorithm} has not been shown, but for this input the output is established on both sides. In
+practice one model serves thousands of non-subsumptions, and the transitivity of $\sq$ saves most of the
+proofs (lecture 11).
+
+\subsubsection{What a failed check means}
+A check that fails does not say that the answer is wrong, only that it is not established. A certifying
+reasoner answers ``unknown'' then. This turns a soundness bug into a completeness problem: much less
+dangerous, and measurable, because it shows up in the number of unknown answers.
 
 \subsection{Verified reasoners}
 The alternative is to prove once that the program is right on every input. A tableau algorithm for
@@ -55,41 +238,72 @@ hardest to prove \cite{verifiedalc}. VEL is a subsumption checker for $\mathcal{
 behind OWL~2~EL, verified in Coq; its authors report that the mechanization found two errors in the
 published completeness proof of the underlying algorithm, which led to changes of the algorithm, and
 they leave open whether the original algorithm is in fact incomplete (\cite{vel}, a preprint).
-Verification proves completeness once for all inputs; certificates can only confirm the answers
-obtained on the inputs actually run.
-Its price is that every optimization must be proved before it can be used, and in the listed work the
-verified logics are far smaller than $\mathcal{SROIQ}$.
+\begin{center}
+\begin{tabular}{@{}p{3.6cm}p{5cm}p{5cm}@{}}
+\toprule & certification & verification\\ \midrule
+proved & the checker & the whole reasoner\\
+holds for & the answers obtained on the inputs run & all inputs\\
+optimizations & free, if their results are checked & each must be proved first\\
+completeness & only for hierarchies with both kinds of certificate & a theorem\\
+run-time cost & checking, plus producing certificates & none\\
+\bottomrule
+\end{tabular}
+\end{center}
+The price of verification is that every optimization must be proved before it can be used, and in the
+listed work the verified logics are far smaller than $\mathcal{SROIQ}$. Certification moves the proof
+effort to the checker, which does not change when the search is improved. The two can be combined: verify
+the checker, certify the search.
 
 \subsection{Where the guarantee ends}
 A proof or a check covers a statement. Whether that is the statement the user cares about is a separate
 question. Between the file and the theorem stand a parser, a translation into logic, sometimes a
-normalization; between the theorem and the running program stands a compiler. A preprint about KM, an
-OWL reasoner written by coding agents, describes this concretely: its theorems were about certificates
-over clause sets, while defects lay in the code between ontology and clauses, and some Lean definitions
-used in proofs differed from the Rust code they were meant to model \cite{km}. These are the author's own
-claims, in a preprint. The questions to ask of any ``verified'' system are: which statement, about which objects,
-and is the proved code the code that runs?
+normalization; between the theorem and the running program stands a compiler.
+\begin{center}
+file $\to$ syntax tree $\to$ axioms $\to$ normal form $\to$ search $\to$ certificate $\to$ answer
+\end{center}
+A checker that works on the normal form says nothing about the translation before it. A preprint about KM,
+an OWL reasoner written by coding agents, describes this concretely \cite{km}: a Lean development without
+admitted proofs coexisted with wrong answers because the theorems were about certificates over clause
+sets while defects lay in the code between ontology and clauses; some Lean definitions used in proofs
+differed from the Rust code they were meant to model; and releases reported as certified had not enabled
+the checkers in the benchmark. These are the author's own claims, in a preprint. The questions to ask of
+any ``verified'' system are: \emph{which statement}, \emph{about which objects}, and is the proved code the
+code that \emph{runs}?
 
 \subsection{Implementation traps}
 \begin{itemize}
-\item A checker that shares code or data structures with the search can share its bugs.
-\item Test the checker with forged certificates; a checker that accepts everything passes all other
-tests.
+\item A checker that shares code or data structures with the search can share its bugs. If both use the
+same function to normalize a concept, a bug in it passes the check.
+\item Test the checker with forged certificates: a model with one axiom violated, a proof with a step
+whose precondition does not hold, a split with one branch missing. A checker that accepts everything passes
+all other tests.
 \item The checker is itself hot code. Optimizing it is fine if the fast version is proved equal to the
 plain one.
 \item Keep ``unknown'' distinct from both answers, all the way to the output and the statistics.
-\item Test the harness too: a comparison script can lose names or misread a timeout.
+\item Test the harness too: a comparison script can lose names, merge distinct classes that share a local
+name, or count an empty output of a crashed reasoner as ``no consequences''.
 \end{itemize}
 
 \subsection{Case study: Dali}
 Dali is certifying, with the checker in Lean. Its search applies \emph{actions} to a completion graph,
 each with a justification; one function, \texttt{exec}, applies an action only if the justification
 holds, and the theorem \texttt{run\_sound} says that a run that ends in ``unsatisfiable'' refutes the
-input \emph{for every rule-finding function}; the search used by default, with backjumping and learning,
-has its own theorem of the same kind, \texttt{runLearn\_sound}. A ``satisfiable'' answer requires a finite graph that
-passes \texttt{Graph.check}, and \texttt{Graph.check\_sound} says that a graph that passes is a model of
-the knowledge base. Everything else (heuristics, blocking, model construction) is unproved. A faster,
-indexed version of the checker is proved equal to the plain one.
+input \emph{for every rule-finding function}:
+\begin{verbatim}
+  def run (K) (T) (find : CG → Act) : Nat → CG → GRes
+    | n+1, g => match exec K T g (find g) with
+      | .clash     => .unsat
+      | .one g'    => run K T find n g'
+      | .two g1 g2 => ... both must be unsatisfiable
+      | .done      => .sat g      -- checked separately
+      | .bad       => .unknown
+\end{verbatim}
+The argument \texttt{find} is the whole search strategy, and the theorem quantifies over it. The search
+used by default, with backjumping and learning, has its own theorem of the same kind,
+\texttt{runLearn\_sound}. A ``satisfiable'' answer requires a finite graph that passes
+\texttt{Graph.check}, and \texttt{Graph.check\_sound} says that a graph that passes is a model of the
+knowledge base. Everything else (heuristics, blocking, model construction) is unproved. A faster, indexed
+version of the checker is proved equal to the plain one.
 
 \paragraph{What this has caught.}
 \begin{center}
@@ -116,15 +330,26 @@ runs out of budget. The main theorems use only Lean's three standard axioms.
 \paragraph{Testing on top.} Certificates do not remove the need for tests; they change what tests are
 for, from finding wrong answers to finding missing ones. Dali's random test program has nine groups of
 3000 cases, several of them differential or metamorphic: two engines against each other; $\exists,
-\forall$ against ${\geq}1,{\leq}0$; an ABox against the equivalent concept; two blocking strategies,
-selected by adding an unused inverse role. A change in any count has to be explained. Other tests hand
-\texttt{exec} and the proof checker forged steps, which must be rejected.
+\forall$ against ${\geq}1,{\leq}0$; an ABox against the equivalent concept; two blocking strategies. A
+change in any count has to be explained. Other tests hand \texttt{exec} and the proof checker forged
+steps, which must be rejected.
 
-\paragraph{Wrong expectations.} Dali also met expected answers that are wrong: two WebOnt tests and two
-reference hierarchies of the DL'98 benchmark. A runner reports such a case as an \emph{erratum}, never
-as a pass, and only after further checked evidence, such as proofs of both inclusions or a second model
-that does not rely on the first encoding. Here
-certificates settle what a vote cannot: one checked countermodel outweighs any number of reasoners.
+\paragraph{Wrong expectations.} Dali also met expected answers that are wrong. In the DL'98 benchmark, the
+reference hierarchy of one knowledge base treats LICENSED-VEHICLE and VEHICLE as different classes, although
+the first is defined as VEHICLE with at least one license, and VEHICLE already requires one; both
+inclusions are proved, so they are equivalent, and six hierarchy entries differ for this one reason. A
+similar case concerns three classes that the axioms force to be equal. Two tests of the W3C WebOnt suite
+expect an entailment, resp.\ an inconsistency, that does not hold, and Dali counts them only after a
+second checked model that does not rely on the first encoding. A runner reports such a case as an
+\emph{erratum}, never as a pass. Here certificates settle what a vote cannot: one checked countermodel
+outweighs any number of reasoners.
+
+\subsection{Summary}
+Reasoners can be unsound or incomplete, and both look like ordinary answers. Testing finds errors in the
+cases tried: conformance suites against expected answers, differential testing against another program,
+random generators against the unexpected, metamorphic relations against logic itself. Certification
+checks each answer with a small program: a model for ``satisfiable'', a proof for ``unsatisfiable''.
+Verification proves the program once. Every guarantee ends somewhere, and it is worth writing down where.
 
 \subsection{Exercises}
 \begin{exercise} Design a certificate for ``the ontology is consistent'' in $\mathcal{EL}$ and one for
@@ -133,10 +358,22 @@ certificates settle what a vote cannot: one checked countermodel outweighs any n
 size of the model and of the axioms? \end{exercise}
 \begin{exercise} Give three metamorphic relations for classification. For each, name a kind of bug it
 can find and one it cannot. \end{exercise}
+\begin{exercise} Give a TBox of size polynomial in $n$ whose models of $A_0$ all have at least $2^n$
+elements. \end{exercise}
+\begin{exercise} A vote among five reasoners says that $A\sq B$; one reasoner gives a checked
+countermodel. Who is right? What if the countermodel was checked against the normalized axioms only?
+\end{exercise}
 \begin{exercise} Add to your prover from lecture 4 a record of each closed branch and a separate function
 that checks it. Then plant a bug in blocking and one in backtracking. Which does the checker catch?
 \end{exercise}
+\begin{exercise} Write a delta-debugging reducer for a disagreement between two reasoners, and apply it
+to a disagreement that you create by planting a bug. How small is the result? \end{exercise}
 
-\paragraph{Reading.} \cite{certalg}, the introduction and the first examples; \cite{verifiedalc} and
-\cite{vel} for verification; \cite{ore2015} on adjudicating disagreements; \cite{km} as a recent report,
-read critically.
+\paragraph{Further reading.}
+McConnell, Mehlhorn, N\"aher and Schweitzer \cite{certalg}, the introduction and the first examples, is the
+source on certifying algorithms; Brodal's short Aarhus lecture slides
+(\url{https://cs.au.dk/~gerth/ae17/slides/certifying.pdf}) give a gentle tour with many graph examples.
+For verification see \cite{verifiedalc} and \cite{vel}; \cite{ore2015} on adjudicating disagreements;
+\cite{leemultireasoner2015} on using justifications for it; Lee, Sattler and Parsia's slides
+(\url{https://ce.ncl.ac.uk/media/sites/conferencewebsites/ukon2016/6-Reasoner_Verification.pdf}) for a
+short version; \cite{zeller2002dd} for delta debugging; \cite{km} as a recent report, read critically.

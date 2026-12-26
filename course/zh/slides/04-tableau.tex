@@ -7,140 +7,426 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{一个测试支撑所有任务}
+\begin{frame}{学习目标}
+学完本讲，你应当能够：
 \begin{itemize}
-\item $C \sq_\T D$ 当且仅当 $C\n\neg D$ 关于 $\T$ 不可满足
-\item 分类、实例检测、一致性都归约到可满足性
-\item 思路：尝试\emph{构造一个模型}
-\item 从否定范式（NNF）出发
+\item 把推理任务归约为可满足性，并使用否定范式；
+\item 手工执行 tableau 规则，分清 completion graph 与搜索树；
+\item 证明 $\mathcal{ALC}$ 上的可靠性、完备性和可终止性；
+\item 说清各种逻辑需要哪种阻塞条件及原因；
+\item 处理逆角色和数量限制；
+\item 指出朴素实现的时间花在哪里。
 \end{itemize}
 \end{frame}
-\begin{frame}{$\mathcal{ALC}$ 的规则}
-\begin{tabular}{lll}\toprule 规则 & 条件 & 动作\\ \midrule
-$\n$ & $D\n E\in\Lab(x)$ & 两者都加\\
-$\U$ & $D\U E\in\Lab(x)$ & 加 $D$ \emph{或} $E$\\
-$\exists$ & $\ex rD\in\Lab(x)$ & 新建带 $D$ 的后继\\
-$\forall$ & $\all rD\in\Lab(x)$, $r(x,y)$ & 把 $D$ 加到 $y$\\ \bottomrule\end{tabular}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 历史：从结构比较到模型构造
+\item $\mathcal{ALC}$：规则、例子、过程
+\item 可靠性、完备性、可终止性、复杂度
+\item 一般 TBox 与阻塞
+\item 逆角色
+\item 数量限制
+\item 代价与 Dali 案例
+\end{enumerate}
+\end{frame}
+\section{历史}
+\begin{frame}{tableau 之前：结构化包含判定}
+\begin{itemize}
+\item 承袭语义网络和框架的早期系统（如 \textsc{kl-one}）把概念描述规范化后比较成分。
+\item 很快，但只对很弱的语言完备：语言一强，结论被悄悄漏掉。
+\item \textsc{kl-one} 语言中的包含问题不可判定（Schmidt-Schau\ss{}，1989）。
+\end{itemize}
+\end{frame}
+\begin{frame}{用模型代替结构}
+\begin{itemize}
+\item 1991：Schmidt-Schau\ss{} 与 Smolka 给出 $\mathcal{ALC}$ 的 tableau 式算法；可满足性 PSpace 完全。
+\item 1991：Schild 指出 $\mathcal{ALC}$ 就是多模态逻辑 $K$；模态逻辑已有这类 tableau。
+\item 限定数量随后加入（Hollunder 与 Baader）；\textsc{Kris}、\textsc{Crack} 表明实践表现可以接受。
+\item 1990 年代后期：FaCT、DLP、Racer，重度优化。
+\item 之后：$\mathcal{SHIQ}$、$\mathcal{SHOIQ}$、hypertableau（HermiT）。
+\end{itemize}
+\end{frame}
+\section{ALC}
+\begin{frame}{一个测试顶所有}
+\begin{itemize}
+\item $C \sq_\T D$ 当且仅当 $C\n\neg D$ 关于 $\T$ 不可满足：后者的模型就是反例。
+\item 分类、实例检测、一致性都归约为可满足性。
+\item 问题变成：有没有 $\T$ 的模型，其中某元素属于 $C$？
+\item tableau 的想法：试着\emph{造}一个。
+\end{itemize}
+\end{frame}
+\begin{frame}{否定范式}
+\begin{tabular}{ll@{\qquad}ll}\toprule 概念 & 步骤 & 概念 & 步骤\\ \midrule
+$\neg\neg C$ & $C$ & $\neg\ex rC$ & $\all r{\neg C}$\\
+$\neg(C\n D)$ & $\neg C\U\neg D$ & $\neg\all rC$ & $\ex r{\neg C}$\\
+$\neg(C\U D)$ & $\neg C\n\neg D$ & $\neg{\geq}(n{+}1)\,r.C$ & ${\leq}n\,r.C$\\
+$\neg\top$ & $\bot$ & $\neg{\leq}n\,r.C$ & ${\geq}(n{+}1)\,r.C$\\ \bottomrule\end{tabular}
 \medskip
 
-冲突：同一标记中有 $\bot$，或同时有 $A$ 与 $\neg A$。
+线性时间。要检验 $\ex r{(A\n B)}\sq\ex rA$，就判定 $\ex r{(A\n B)}\n\all r{\neg A}$。
+\end{frame}
+\begin{frame}{completion graph}
+\begin{itemize}
+\item 节点是抽象个体；每个有一个\emph{标记}：必须对它成立的概念。
+\item 边带角色名；从 $x$ 到 $y$ 的 $r$ 边使 $y$ 成为 $x$ 的 $r$-后继。
+\item 开始：节点 $x_0$，$\Lab(x_0)=\{C\}$。应用规则直到无可用。
+\item \textbf{冲突}：标记中有 $\bot$，或同时有 $A$ 和 $\neg A$。\textbf{完成}：无规则可用。
+\item 可满足，当且仅当某些选择得到完成且无冲突的图。
+\end{itemize}
+\end{frame}
+\begin{frame}{$\mathcal{ALC}$ 规则}
+\begin{tabular}{lll}\toprule 规则 & 条件 & 动作\\ \midrule
+$\n$ & $D\n E\in\Lab(x)$ & 两个都加\\
+$\U$ & $D\U E\in\Lab(x)$，两项都不在 & 加 $D$ \emph{或} $E$\\
+$\exists$ & $\ex rD\in\Lab(x)$，没有这样的后继 & 新建带 $D$ 的 $r$-后继\\
+$\forall$ & $\all rD\in\Lab(x)$，$y$ 是 $r$-后继 & 把 $D$ 加给 $y$\\ \bottomrule\end{tabular}
+\medskip
+
+条件使规则不会在自己的输出上反复触发。只有 $\U$ 涉及选择。
 \end{frame}
 \begin{frame}{例：不可满足}
 \[\ex rA \n \all r{(\neg A\U B)} \n \all r{\neg B}\]
 \begin{itemize}
-\item $\exists$ 新建带 $A$ 的 $y$
-\item $\forall$ 把 $\neg A\U B$、$\neg B$ 加到 $y$
-\item 选 $\neg A$ 与 $A$ 冲突，选 $B$ 与 $\neg B$ 冲突
-\item 没有别的选择
+\item $\exists$ 建带 $A$ 的 $y$。
+\item $\forall$ 把 $\neg A\U B$ 和 $\neg B$ 加给 $y$。
+\item 选 $\neg A$ 与 $A$ 冲突；选 $B$ 与 $\neg B$ 冲突。
+\item 没有别的选择了。
 \end{itemize}
 \end{frame}
-\begin{frame}{展开过程}
+\begin{frame}{展开的图示}
 \begin{center}
 \input{../../common/figures/tab-unsat.tex}
 \end{center}
+“不可满足”的理由是整棵树；单个冲突可能只是错误选择造成的。
 \end{frame}
 \begin{frame}{例：可满足}
 \[C=\ex rA\n\ex rB\n\all r{(\neg A\U\neg B)}\]
 \begin{itemize}
-\item $\n$：$x_0$ 上得到三个概念
-\item $\exists$、$\exists$：后继 $y$ 与 $z$
-\item $\forall$：析取传到两者
-\item $\U$：唯一需要做选择的地方
+\item $\n$：$x_0$ 上三个概念。
+\item 两次 $\exists$：带 $A$ 的 $y$，带 $B$ 的 $z$。
+\item $\forall$：析取传到两个后继。
+\item $\U$：唯一的选择；$y$ 上第一次选择失败。
 \end{itemize}
-\end{frame}
-\begin{frame}{第 1 步：建后继}
-\begin{center}
-\input{../../common/figures/tab-step1.tex}
-\end{center}
 \end{frame}
 \begin{frame}{第 2 步：应用 $\forall$}
 \begin{center}
 \input{../../common/figures/tab-step2.tex}
 \end{center}
+每个 $r$-后继收到值限制的内容。
 \end{frame}
 \begin{frame}{第 3 步：搜索}
 \begin{center}
 \input{../../common/figures/tab-search.tex}
 \end{center}
-
-completion graph 是与分支，搜索树是或分支。
+这是\emph{搜索树}（或分支）：节点是整张图的状态。completion graph 则是与分支。
 \end{frame}
 \begin{frame}{第 4 步：读出模型}
 \begin{center}
 \input{../../common/figures/tab-model.tex}
 \end{center}
+节点是元素，标记说明哪些概念名成立，边就是角色。
+\end{frame}
+\begin{frame}{藏在深处的冲突}
+$\ex r{(A\n\ex rB)}\n\all r{(\neg A\U\all r{\neg B})}$
+\begin{center}
+\input{../../common/figures/l04-deep.tex}
+\end{center}
+$y$ 处的错误选择到 $z$ 才暴露。回溯还要撤销传到 $z$ 的东西。
+\end{frame}
+\begin{frame}{无关紧要的选择}
+$(B_1\U C_1)\n(B_2\U C_2)\n\ex rA\n\all r{\neg A}$
+\begin{center}
+\input{../../common/figures/l04-thrash.tex}
+\end{center}
+同一冲突出现四次；$n$ 个析取就是 $2^n$ 次。补救：先建后继，以及回跳（第 7 讲）。
+\end{frame}
+\begin{frame}[fragile]{过程}
+\relax
+{\small
+\begin{verbatim}
+expand(G):
+    只要还能加东西，就应用 and、forall
+    若 G 有冲突:                 返回 "不可满足"
+    若 x 上有未展开的析取 D or E:
+        若 expand(G 的副本, x 加 D) 找到模型: 返回它
+        返回 expand(G, x 加 E)
+    若某个未被阻塞的 x 上有未满足的 exists:
+        添加后继; 返回 expand(G)
+    返回从 G 读出的模型
+\end{verbatim}}
 \end{frame}
 \begin{frame}{两种非确定性}
 \begin{itemize}
-\item \emph{Don't care}：下一条用哪个规则——任何顺序都行
-\item \emph{Don't know}：选哪个析取项——全部失败才能答“不可满足”
-\item 只有后者需要保存和撤销
+\item \emph{don't care}：先用哪条规则。任何顺序都能扩展完成。
+\item \emph{don't know}：选哪个析取项。全部失败才能判“不可满足”。
+\item 只有后者需要保存和撤销：复制图，或记录轨迹。
+\item 语义分支：先试 $D$，再试 $\neg D$ 与 $E$，不重复尝试 $D$。
 \end{itemize}
 \end{frame}
-\begin{frame}{答案为什么对}
+\section{答案为什么对}
+\begin{frame}{可靠性}
+论域：节点。$A^\I$：含 $A$ 的节点。$r^\I$：$r$ 边。
+
+\medskip
+\textbf{断言}：$D\in\Lab(x)$ 蕴涵 $x\in D^\I$。对 $D$ 归纳：
 \begin{itemize}
-\item \textbf{可靠性}：完成且无冲突的图就是模型
-\item \textbf{完备性}：模型可以指引选择
-\item \textbf{可终止性}：量词深度递减
-\item 图仍可能是指数大小
+\item $\neg A$：无冲突，故 $A\notin\Lab(x)$。
+\item $\n$、$\U$：规则不可用，所以组成部分在标记中。
+\item $\ex rE$：有带 $E$ 的后继。$\all rE$：每个后继都带 $E$。
+\end{itemize}
+每个情形恰好用到某条规则不可用。
+\end{frame}
+\begin{frame}{完备性}
+设 $\I$ 是模型，$d_0\in C^\I$。维护从节点到 $\Delta^\I$ 的映射 $\pi$：
+\[D\in\Lab(x)\Rightarrow\pi(x)\in D^\I,\qquad x\stackrel{r}{\to}y\Rightarrow(\pi(x),\pi(y))\in r^\I.\]
+\begin{itemize}
+\item $\U$：选在 $\pi(x)$ 处为真的析取项。
+\item $\exists$：新节点映到 $\I$ 中的见证。
+\item 冲突意味着 $A$ 与 $\neg A$ 在同一元素上为真。
+\end{itemize}
+所以某次运行得到完成且无冲突的图。反过来读，就是“不可满足”的证书依据。
+\end{frame}
+\begin{frame}{可终止性}
+\begin{itemize}
+\item 标记中的概念都是 $C$ 的子概念。
+\item 后继的概念来自 $\exists$ 或 $\forall$ 内部：量词深度严格递减。
+\item 深度不超过 $C$，每节点至多 $n$ 个后继、$n$ 个概念。
+\item 所以终止，但节点可达 $n^n$ 个。
 \end{itemize}
 \end{frame}
-\begin{frame}{一般 TBox}
+\begin{frame}{指数大的树无法避免}
+$C_1=\ex rA\n\ex r{\neg A}$，$C_{k+1}=C_1\n\all r{C_k}$：长度线性，节点 $2^{k+1}-1$ 个。
+\begin{center}
+\input{../../common/figures/l04-tree.tex}
+\end{center}
+\end{frame}
+\begin{frame}{trace 技术}
 \begin{itemize}
-\item 对每条 $C\sq D$，把 $\neg C\U D$ 加到每个节点
-\item $A\sq\ex rA$：后继没有尽头
-\item \textbf{阻塞}：更早的 $w$ 满足 $\Lab(y)\subseteq\Lab(w)$ 时不扩展 $y$
-\item 标记会增长，阻塞可能解除
+\item $\mathcal{ALC}$ 中子树只取决于根的标记：没有东西向上回流。
+\item 深度优先：展开一个后继，检查，丢掉。内存里只有一条路径。
+\item 加上 Savitch 定理：可满足性在 PSpace 中，且 PSpace 完全。
+\item 实践中问题是时间而非空间。有逆角色时这项技术失效。
+\end{itemize}
+\end{frame}
+\section{一般 TBox}
+\begin{frame}{TBox 规则}
+\begin{itemize}
+\item $C\sq D$ 即 $\top\sq\neg C\U D$：每个元素都满足 $\neg C\U D$。
+\item 把它的 NNF 加到每个节点。
+\item 可靠性、完备性证明不变。
+\item 终止性失效：后继又收到这些公理。
+\item $\{A\sq\ex rA\}$ 与 $A$：后继无穷无尽。
 \end{itemize}
 \end{frame}
 \begin{frame}{阻塞}
+\begin{itemize}
+\item 新节点要求的东西，早先节点若都提供了，就用早先节点代替。
+\item 对 $\mathcal{ALC}$：若更早且未被阻塞的 $w$ 满足 $\Lab(y)\subseteq\Lab(w)$，不扩展 $y$。
+\item 标记会增长，被阻塞节点可能解除阻塞。
+\item 模型中指向 $y$ 的边改指向 $w$。
+\item 阻塞者：祖先，或\emph{任何更早的}节点（anywhere 阻塞，模型更小）。
+\end{itemize}
+\end{frame}
+\begin{frame}{阻塞图示}
 \begin{center}
 \input{../../common/figures/tab-blocking.tex}
 \end{center}
 \end{frame}
-\begin{frame}{阻塞条件取决于逻辑}
+\begin{frame}{$\mathcal{ALC}$ 为什么“包含”就够}
+\begin{itemize}
+\item 模型：未阻塞节点；指向被阻塞 $y$ 的边改指向阻塞者 $w$。
+\item $\all rE$：$\forall$ 已把 $E$ 放进 $\Lab(y)\subseteq\Lab(w)$。
+\item $\ex rE$：$E\in\Lab(y)\subseteq\Lab(w)$。
+\item 不要求 $w$ 的内容\emph{不多于} $y$。一旦概念谈论前驱，这就不成立了。
+\end{itemize}
+\end{frame}
+\begin{frame}{带阻塞的终止性与复杂度}
+\begin{itemize}
+\item 标记是 $n$ 个子概念之集的子集：至多 $2^n$ 种。
+\item 任何路径上未阻塞节点不超过 $2^n$ 个。
+\item 朴素过程可能耗时双指数。
+\item 问题本身 ExpTime 完全：最优过程在分支间重用结果（缓存，第 9 讲）。
+\end{itemize}
+\end{frame}
+\begin{frame}{例：成环的 TBox}
+$\T=\{A\sq\ex rB,\ B\sq\ex rA,\ A\sq\neg B\}$，检验 $A$（标记中省略公理）。
+\begin{center}
+\input{../../common/figures/l04-cycle.tex}
+\end{center}
+$x_2$ 重复了 $x_0$：阻塞；模型是两个元素的环。
+\end{frame}
+\section{逆角色}
+\begin{frame}{邻居，而不只是后继}
+\begin{itemize}
+\item $(x,y)\in r^\I$ 当且仅当 $(y,x)\in(r^-)^\I$：父节点是 $r^-$ 邻居。
+\item $\forall$ 也要向前驱加概念；$\exists$ 能由父节点满足就不建。
+\item 节点在后继建好后仍可能变化。
+\end{itemize}
+\end{frame}
+\begin{frame}{信息向上传}
+$\ex r{(\all{r^-}B)}\n\neg B$ 不可满足。
+\begin{center}
+\input{../../common/figures/l04-inverse.tex}
+\end{center}
+从不回头看已处理节点的过程会漏掉这个冲突。
+\end{frame}
+\begin{frame}{子集阻塞现在是错的}
+$\T=\{\top\sq\ex rA\}$，$C=A\n\all{r^-}\bot$
+\begin{center}
+\input{../../common/figures/tab-subset.tex}
+\end{center}
+$x_0$ 上的自环给了它一个前驱。这里相等阻塞是对的。
+\end{frame}
+\begin{frame}{相等阻塞与动态阻塞}
+\begin{itemize}
+\item 模型在 $y$ 处放 $w$ 的副本。标记相等时，$w$ 对父节点的要求 $y$ 也提过。
+\item 单向包含时，$w$ 可能提出 $y$ 的父节点从未收到的要求。
+\item 标记可从下方增长：阻塞须重查，也可能撤销。
+\end{itemize}
+\end{frame}
+\section{数量限制}
+\begin{frame}{新规则}
+\begin{tabular}{lp{0.7\textwidth}}\toprule 规则 & 动作\\ \midrule
+$\geq$ & ${\geq}n\,r.C$：建 $n$ 个带 $C$ 的后继，两两标记\emph{不同}\\
+choose & ${\leq}n\,r.C$：每个 $r$-邻居取 $C$ 或 $\neg C$\\
+$\leq$ & 带 $C$ 的邻居多于 $n$：\emph{合并}两个未标记不同的\\ \bottomrule\end{tabular}
+\medskip
+
+新冲突：${\leq}n\,r.C$ 下有 $n{+}1$ 个两两不同的带 $C$ 邻居。合并：并标记、改边、删子树。
+\end{frame}
+\begin{frame}{合并}
+\begin{center}
+\input{../../common/figures/tab-merge.tex}
+\end{center}
+有 $A\sq\neg B$ 时合并节点冲突。${\geq}2\,r.A\n{\leq}1\,r.\top$ 立即冲突：不同的后继不能合并。
+\end{frame}
+\begin{frame}{合并哪一对}
+${\leq}2\,r.\top\n\ex rA\n\ex rB\n\ex r{\neg A}$
+\begin{center}
+\input{../../common/figures/l04-pairs.tex}
+\end{center}
+don't-know 选择：$k(k-1)/2$ 对；没有算术推理，大数字毫无希望（第 10 讲）。
+\end{frame}
+\begin{frame}{为什么要 choose 规则}
+\begin{center}
+\input{../../common/figures/l04-choose.tex}
+\end{center}
+没有它：两个后继标记中都无 $\neg A$，读出的模型里它们却都属于 $\neg A$。表态后要么合并（冲突），要么其中一个取 $A$。
+\end{frame}
+\begin{frame}{没有有限模型的情形}
+\begin{itemize}
+\item $\top\sq\ex f\top$、$\top\sq{\leq}1\,f^-.\top$，根带 $\all{f^-}\bot$：所有模型无限。
+\item 把被阻塞节点折回，会给阻塞者第二个前驱。
+\item 成对阻塞：父为 $y'$ 的 $y$ 被父为 $w'$ 的 $w$ 阻塞，须 $\Lab(y)=\Lab(w)$、$\Lab(y')=\Lab(w')$ 且边相同。
+\item 模型靠\emph{展开}得到：不断复制阻塞者。
+\item 要比较父节点，因为副本保留 $y$ 的父节点，却得到 $w$ 的后继。
+\end{itemize}
+\end{frame}
+\begin{frame}{展开}
+\begin{center}
+\input{../../common/figures/l04-unravel.tex}
+\end{center}
+上：图，$x_3$ 被阻塞。中：折叠是错的。下：无限模型。Dali 只接受有限模型，回答“未知”。
+\end{frame}
+\begin{frame}{条件取决于逻辑}
 \begin{tabular}{lll}\toprule 构造子 & 阻塞 & 比较\\ \midrule
 $\mathcal{ALC}$ + TBox & 子集 & 标记\\
 + 逆角色 & 相等 & 标记\\
 + 数量限制 & 成对 & 节点、父节点、边\\ \bottomrule\end{tabular}
 \medskip
 
-条件太弱就会答错。
+条件太弱给出错误答案；条件越强，图越大。
 \end{frame}
-\begin{frame}{逆角色需要相等阻塞}
-\begin{center}
-\input{../../common/figures/tab-subset.tex}
-\end{center}
-$\T=\{\top\sq\ex rA\}$，$C=A\n\all{r^-}\bot$
-\end{frame}
-\begin{frame}{数量限制引起合并}
-\begin{center}
-\input{../../common/figures/tab-merge.tex}
-\end{center}
-
-合并哪一对又是一个选择。
-\end{frame}
-\begin{frame}{时间花在哪里}
+\begin{frame}{传递性、层次、nominal}
 \begin{itemize}
-\item or-branching：每个节点每个析取一次选择
-\item and-branching：节点数量
-\item 查找规则、判断阻塞
-\item 状态保存与恢复
+\item $r\sq s$：$r$-后继同时收到 $\forall s$ 概念。
+\item $\forall^+$ 规则：$t$ 传递，$r\sq t\sq s$，$\all sE$：后继得到 $E$ 和 $\all tE$。
+\item nominal 破坏树形；同一 nominal 的节点合并，不参与阻塞。
+\item $\mathcal{SHOIQ}$、$\mathcal{SROIQ}$：Horrocks 与 Sattler；角色链编译成自动机。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali}
+\section{实现}
+\begin{frame}{时间花在哪里}
 \begin{itemize}
-\item 搜索不证明；每一步带依据并接受检查
-\item 模型通过带证明的检查器才答“可满足”
-\item 一个阻塞 bug 表现为“unknown”而非错误答案
-\item 随机测试漏掉了它：全都用了逆角色
+\item or-branching：每节点每析取一次选择，含全部 TBox 公理（第 6、7 讲）。
+\item and-branching：节点数量（第 8 讲）。
+\item 找可用规则、判阻塞（第 5 讲）。
+\item 保存与恢复状态；跨问题重复工作（第 9、11 讲）。
+\item $10^4$ 条复杂公理即每节点 $10^4$ 个析取：先做吸收。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{案例：Dali 的小 tableau}
+\relax
+{\scriptsize
+\begin{verbatim}
+def tab : Nat → List Concept → List Concept → Result
+  | 0, _, _ => .unknown
+  | n+1, .and c d :: todo, done => tab n (c :: d :: todo) done
+  | n+1, .or c d :: todo, done =>
+    match tab n (c :: todo) done with
+    | .unsat => tab n (d :: todo) done
+    | r => r
+  | n+1, c :: todo, done => tab n todo (c :: done)
+  | n+1, [], done =>
+    if clash done then .unsat
+    else combine done ((exsOf done).map fun (r, c) => (r, tab n (c :: allsOf r done) []))
+\end{verbatim}}
+\end{frame}
+\begin{frame}{读这段代码}
+\begin{itemize}
+\item \texttt{todo}：节点上未处理的概念；\texttt{done}：文字与 $\exists$/$\forall$；\texttt{n}：燃料。
+\item 析取：左支不可满足才试右支。
+\item 节点完成：查冲突，再为每个 $\exists$ 开新节点，带上匹配的 $\forall$：即 trace 技术。
+\item 定理 \texttt{tab\_sound}：“不可满足”意味着任何地方都没有元素满足该标记。
+\end{itemize}
+\end{frame}
+\begin{frame}{Dali 的图引擎}
+\begin{itemize}
+\item 有 TBox、逆角色、数量时，状态是整张图。
+\item 每步是带依据的\emph{动作}，\texttt{exec} 检查它；\texttt{run\_sound} 对任何规则选择都成立。
+\item 有限模型通过经证明的检查器，才回答“可满足”。
+\item 阻塞、规则顺序、完成判定：不证明。
+\item 合并是“同一元素”（复制事实）与“不同”两个分支：易证。
+\end{itemize}
+\end{frame}
+\begin{frame}{一个阻塞 bug}
+\begin{itemize}
+\item Dali 0.24：对无逆角色和角色链的知识库做 anywhere 子集阻塞。
+\item 被阻塞节点复制阻塞者的全部边；多出的边违反 domain 公理。
+\item 检查器拒绝模型：是“unknown”，不是错误答案。
+\item 随机测试漏掉了：生成器都用了逆角色。
+\item 消融：关掉 anywhere blocking，14 个 ORE 2015 任务 CPU 时间为 1.67 倍。
+\end{itemize}
+\end{frame}
+\section{总结}
+\begin{frame}{小结}
+\begin{itemize}
+\item 规则照语义写；只有 $\U$、choose、合并涉及真正的选择。
+\item 可靠性：完成无冲突图即模型。完备性：模型为选择指路。
+\item TBox 需要阻塞：随逻辑增强为子集、相等、成对。
+\item 无限模型用展开描述。
+\item 代价在 or-branching 与 and-branching。
 \end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item 求 $\neg(\ex r{(A\U\all sB)}\n\neg{\leq}2\,r.C)$ 的 NNF。
+\item $\ex r{(A\n B)}\sq\ex rA\n\ex rB$ 成立吗？反方向呢？
+\item 对 $\ex r{A}\n\ex r{\neg A}\n\all r{(B\U C)}\n{\leq}1\,r.\top$ 运行规则。
+\item 有逆角色时，找子集阻塞答错的例子。
+\item 迫使相等阻塞被撤销。
+\item 把成环例子中的 $A\sq\neg B$ 换成 $A\sq{\leq}1\,r.\top$。
+\item 证明展开模型的可靠性；各条件用在哪里？
+\item 实现带子集阻塞的规则；统计节点与选择点。保留程序，后续讲次在它上面优化。
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 实现这些规则和子集阻塞
-\item 在随机输入上统计节点数和选择点
-\item 后面各讲在它上面做优化
+\item Glimm 与 Kazakov，Reasoning Web 2019，第 3 节：完整证明。
+\item Baader 与 Sattler，\emph{An Overview of Tableau Algorithms for DLs}，2001。
+\item TU Dresden，\emph{Foundations of Semantic Web Technologies} 的 tableau 讲次。
+\item Horrocks、Sattler、Tobies 2000（$\mathcal{SHIQ}$）；Horrocks、Sattler 2007（$\mathcal{SHOIQ}$）。
+\item Motik、Shearer、Horrocks 2009：hypertableau。
 \end{itemize}
 \end{frame}
 \end{document}

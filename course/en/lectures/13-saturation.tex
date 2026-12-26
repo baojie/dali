@@ -1,22 +1,50 @@
 \section{Consequence-based reasoning and saturation}
 
-\subsection{The problem}
-A tableau reasoner answers one question at a time: is $C$ satisfiable? Classification of $n$ names asks
-up to $n^2$ such questions, and each one builds a model. For large medical ontologies both numbers are
-bad. SNOMED CT has hundreds of thousands of classes but entails only about 5 million subsumptions, less
-than 0.01\% of all pairs, and cyclic axioms can make the model for a single test very large
-\cite{elk}. \emph{Saturation} turns the question around: apply inference rules to the axioms until
-nothing new follows, then read all subsumptions off the result at once. No model is built, nothing is
-guessed, and nothing is undone. In the measurements of \cite{elk} (their machine and versions), ELK
-classified SNOMED CT in 5 seconds, FaCT++ in 425 seconds, and HermiT exceeded the time limit.
+\paragraph{Goals.} After this lecture you should be able to
+\begin{itemize}
+\item explain why classification by tableau is wasteful for large ontologies;
+\item apply the completion rules of $\mathcal{EL}$ and read the taxonomy from the result;
+\item prove the rules sound and complete with a canonical model, and say why they terminate in polynomial
+time;
+\item explain how the idea extends beyond Horn logics, and how it can be combined with a tableau;
+\item implement saturation with a queue and indexes.
+\end{itemize}
+
+\subsection{Background and motivation}
+A tableau reasoner answers one question at a time: is $C$ satisfiable? Classification of $n$ names asks up
+to $n^2$ such questions, and each one builds a model. For large medical ontologies both numbers are bad.
+SNOMED CT describes about 300{,}000 concepts; testing all pairs at 1\,ms each would take some 25{,}000 hours,
+over 2.8 years, although it entails only about 5 million subsumptions, less than 0.01\% of all pairs
+\cite{elk}. Cyclic axioms can make the model for a \emph{single} test very large. \emph{Saturation} turns the
+question around: apply inference rules to the axioms until nothing new follows, then read all
+subsumptions off the result at once. No model is built, nothing is guessed, and nothing is undone. The
+reasoner never looks at a pair that is not a subsumption.
+
+The history runs through the description logic $\mathcal{EL}$, which has only $\top$, $\n$ and $\exists$. Small
+as it is, it covers most of what the large biomedical ontologies use. In 2005
+Baader, Brandt and Lutz showed that subsumption stays polynomial when bottom, role inclusions, role chains
+and more are added, and identified which extensions make it intractable \cite{baader2005el}; completion
+procedures of this kind are what the reasoners CEL, jcel, Snorocket and, since 2011, ELK implement \cite{elk}. The core
+of the OWL 2 EL profile is this family \cite{owl2profiles}. Kazakov extended the method to
+Horn-$\mathcal{SHIQ}$ in 2009 \cite{kazakov2009horn}; later work went beyond Horn logics, to all of
+$\mathcal{SROIQ}$ \cite{simancik2011alch,sroiqcb,tenacucala2021sroiq}. These methods are called
+\emph{consequence-based}.
+
+\subsection{Normal form}
+Many presentations first bring the TBox into a normal form with only the shapes
+\[A_1\n A_2\sq B,\qquad A\sq\ex rB,\qquad \ex rA\sq B,\qquad A\sq B,\]
+where $A,B$ are names or $\top$. A complex subconcept is replaced by a fresh name, with a defining axiom in
+the needed direction: $A\sq\ex r{(B\n C)}$ becomes $A\sq\ex rX$, $X\sq B$, $X\sq C$. Every model of the old
+TBox extends to the new one (interpret $X$ as $(B\n C)^\I$), so the subsumptions between old names do not
+change: the new TBox is a \emph{conservative extension}. The rules below do not require normalization; they
+work on the concepts that occur in the axioms, as ELK does \cite{elk}.
 
 \subsection{Completion rules for EL}
-The logic $\mathcal{EL}$ has $\top$, $\n$ and $\exists$. Its extensions with $\bot$ and role inclusions
-$r\sq s$ and $r_1\circ r_2\sq s$ still have polynomial-time classification \cite{baader2005el}; they are
-the core of OWL 2 EL. The rules below follow ELK \cite{elk}, simplified. They derive subsumptions
-$C\sq D$ and \emph{links} $C\stackrel{r}{\to}D$ (``every $C$ has an $r$-successor that is a $D$''), and
-the marker $\mathrm{init}(C)$ (``we are interested in $C$''). A concept \emph{occurs negatively} if it
-is part of the left side of an axiom. Start with $\mathrm{init}(A)$ for every name $A$.
+The rules derive subsumptions $C\sq D$ and \emph{links} $C\stackrel{r}{\to}D$ (``every $C$ has an
+$r$-successor that is a $D$''), and the marker $\mathrm{init}(C)$ (``we are interested in $C$''). Here
+$\sq^*$ is the reflexive-transitive closure of the role inclusions, computed beforehand. A concept
+\emph{occurs negatively} if it is part of the left side of an axiom. Start with $\mathrm{init}(A)$ for every
+name $A$. The rules follow ELK \cite{elk}, simplified.
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule rule & premises & conclusion\\ \midrule
@@ -28,15 +56,15 @@ $\exists^-$ & $C\sq\ex rD$ & $C\stackrel{r}{\to}D$\\
 reach & $C\stackrel{r}{\to}D$ & $\mathrm{init}(D)$\\
 $\exists^+$ & $C\stackrel{r}{\to}D$, $D\sq E$, $r\sq^* s$ & $C\sq\ex sE$, if it occurs negatively\\
 $\bot$ & $C\stackrel{r}{\to}D$, $D\sq\bot$ & $C\sq\bot$\\
-chain & $C\stackrel{r_1}{\to}D$, $D\stackrel{r_2}{\to}E$ & $C\stackrel{s}{\to}E$, if $r_i\sq^*s_i$ and $s_1\circ s_2\sq s$\\
+chain & $C\stackrel{r_1}{\to}D$, $D\stackrel{r_2}{\to}E$ & $C\stackrel{s}{\to}E$, if $r_i\sq^*s_i$ and
+$s_1\circ s_2\sq s$\\
 \bottomrule
 \end{tabular}
 \end{center}
-Here $\sq^*$ is the reflexive and transitive closure of the role inclusions, computed beforehand.
-
+The side conditions ``occurs negatively'' matter: they keep the rules from building ever larger concepts.
 \begin{example}
-Axioms: (1) $A\sq\ex rB$, (2) $B\sq C$, (3) $\ex rC\sq D$, (4) $D\n A\sq E$. The concepts $\ex rC$ and
-$D\n A$ occur negatively. From $\mathrm{init}(A)$:
+Axioms: (1) $A\sq\ex rB$, (2) $B\sq C$, (3) $\ex rC\sq D$, (4) $D\n A\sq E$. The concepts $\ex rC$ and $D\n A$
+occur negatively. From $\mathrm{init}(A)$:
 \begin{center}
 \begin{tabular}{@{}ll@{}}
 $A\sq A$ & start\\
@@ -49,92 +77,240 @@ $A\sq D\n A$, then $A\sq E$ & $\n^+$, told (4)
 \end{center}
 \end{example}
 Note what did not happen: no rule invented a concept that is not in the input, and the context $B$ was
-processed once however many concepts link to it. A cycle such as $A\sq\ex rA$ gives one link from $A$
-to itself; no blocking is needed.
+processed once however many concepts link to it. A cycle such as $A\sq\ex rA$ gives one link from $A$ to
+itself; no blocking is needed.
 
-\subsection{Why it is correct}
-\emph{Sound}: the conclusion of every rule holds in every model in which its premises and axioms hold.
-\emph{Complete}: after saturation take one element $x_C$ for every initialized $C$ with $C\sq\bot$ not
-derived, put $x_C\in A$ if $C\sq A$ was derived, and $(x_C,x_D)\in r$ if a link
-$C\stackrel{s}{\to}D$ with $s\sq^*r$ was derived. One shows that this \emph{canonical model} satisfies
-all axioms \cite{elk}. So if $A\sq B$ was not derived (and $A\sq\bot$ neither), $x_A$ is an element of
-$A$ outside $B$. One model refutes all non-subsumptions together.
-\emph{Terminating and polynomial}: all $C$, $D$ and $r$ in conclusions come from the input, so there are
-polynomially many possible conclusions, each derived at most once.
+\begin{example}
+Roles and bottom. Let $\mathit{partOf}\circ\mathit{partOf}\sq\mathit{partOf}$, and
+\[\mathit{Valve}\sq\ex{\mathit{partOf}}{\mathit{Heart}},\quad \mathit{Heart}\sq\ex{\mathit{partOf}}{\mathit{Body}},
+\quad\ex{\mathit{partOf}}{\mathit{Body}}\sq\mathit{BodyPart}.\]
+From $\mathrm{init}(\mathit{Valve})$: $\exists^-$ gives $\mathit{Valve}\stackrel{p}{\to}\mathit{Heart}$
+($p=\mathit{partOf}$) and, in context $\mathit{Heart}$, $\mathit{Heart}\stackrel{p}{\to}\mathit{Body}$. The chain
+rule composes them to $\mathit{Valve}\stackrel{p}{\to}\mathit{Body}$. $\exists^+$, with
+$\mathit{Body}\sq\mathit{Body}$, gives $\mathit{Valve}\sq\ex p{\mathit{Body}}$, and the third axiom gives
+$\mathit{Valve}\sq\mathit{BodyPart}$. This pattern, a part of a part, is the reason medical ontologies need role
+chains. Now add $\mathit{Body}\sq\bot$ (an absurd axiom, to see the rule): the $\bot$ rule sends
+$\bot$ backwards along the links, so $\mathit{Heart}$ and $\mathit{Valve}$ become unsatisfiable.
+\end{example}
 
-\paragraph{When it is not.} The canonical model exists because no rule ever has to choose. Outside EL,
-soundness survives but completeness does not. Take $A\sq\ex rB$, $A\sq\all rC$, $\ex rC\sq D$. Then
-$A\sq D$ follows, since the successor in $B$ is also in $C$; rules that skip the axiom with $\forall$
-never derive it. A reasoner that saturates ``the EL part'' of an ontology may trust what it derives, but
-not what it fails to derive.
+\subsection{Why the rules are correct}
+\paragraph{Soundness.} The conclusion of every rule holds in every model in which its premises and the axioms
+hold. For instance for $\exists^+$: if every $C$ has an $r$-successor that is a $D$, every $D$ is an $E$ and
+$r\sq s$ holds, then every $C$ has an $s$-successor that is an $E$. Induction over the derivation gives
+soundness of all conclusions.
+
+\paragraph{Completeness.} After saturation build the \emph{canonical model} $\I$. Its elements are $x_C$, one
+for every initialized $C$ for which $C\sq\bot$ was not derived. Set $x_C\in A^\I$ iff $C\sq A$ was derived,
+and $(x_C,x_D)\in r^\I$ iff a link $C\stackrel{s}{\to}D$ with $s\sq^*r$ was derived. (The target of a link from
+an element of $\I$ is not unsatisfiable, by the $\bot$ rule.) Two facts make it work \cite{elk}:
+\begin{enumerate}
+\item if $C\sq D$ was derived then $x_C\in D^\I$ (induction on $D$: for $D_1\n D_2$ use $\n^-$; for $\ex rE$ use
+$\exists^-$ and reach, then $E\sq E$ from start gives $x_E\in E^\I$);
+\item if $x_C\in D^\I$ and $D$ occurs negatively then $C\sq D$ was derived (induction on $D$: for a
+conjunction use $\n^+$; for $\ex sE$, the successor is $x_F$ with a link $C\stackrel{r}{\to}F$, $r\sq^*s$,
+and $F\sq E$ by induction, so $\exists^+$ applies).
+\end{enumerate}
+Then every axiom $D\sq E$ holds: $x_C\in D^\I$ gives $C\sq D$ by 2, then $C\sq E$ by told, then $x_C\in E^\I$
+by 1. Role inclusions hold by definition and role chains by the chain rule. So $\I$ is a model. If $A\sq B$
+was not derived and $A$ is satisfiable, then $x_A$ is an element of $A$ outside $B$. \emph{One model refutes
+all non-subsumptions together.} For the example it looks like this; it refutes $A\sq B$, $A\sq C$, $B\sq A$,
+and so on, all at once:
+\begin{center}
+\input{../common/figures/l13-canonical.tex}
+\end{center}
+
+\paragraph{Termination and complexity.} All $C$, $D$ and $r$ in conclusions come from the input, so there are
+polynomially many possible conclusions, and each is derived at most once. The procedure is polynomial in the
+size of the TBox. A tableau has no such guarantee: on cyclic terminologies it can build very large models
+even though the logic is easy.
+
+\paragraph{When it is not.} The canonical model exists because no rule ever has to choose. Outside
+$\mathcal{EL}$, soundness survives but completeness does not. Take $A\sq\ex rB$, $A\sq\all rC$, $\ex rC\sq D$.
+Then $A\sq D$ follows, since the successor in $B$ is also in $C$; rules that skip the axiom with $\forall$
+never derive it. A reasoner that saturates ``the EL part'' of an ontology may trust what it derives, but not
+what it fails to derive.
+
+\subsection{Implementing saturation}
+The rules leave open the order of application. The standard scheme processes one conclusion at a time:
+\begin{quote}\ttfamily\small
+closed := \{\}; todo := \{init(A) for every name A\}\\
+while todo is not empty:\\
+\hspace*{1em}take e from todo; if e is in closed: continue\\
+\hspace*{1em}add e to closed\\
+\hspace*{1em}for each rule with e as one premise:\\
+\hspace*{2em}find the other premises in closed (and in the axiom indexes)\\
+\hspace*{2em}put the conclusions into todo
+\end{quote}
+Because a new conclusion is joined only with those already closed, every pair of premises is used exactly
+when the second one arrives. The cost is in finding partners, so ELK indexes the input: for each concept the
+axioms whose left side it is, and for each concept that occurs negatively the conjunctions and existentials
+it is part of, and it indexes links by their target \cite{elk}.
+
+\paragraph{Contexts and concurrency.} ELK groups the conclusions by the concept they are about: $C\sq D$, the
+links into $C$ and $\mathrm{init}(C)$ belong to the \emph{context} of $C$. Each context has its own to-do queue,
+and there is a shared queue of contexts that have work. A thread takes an active context and processes its
+queue; a rule whose conclusion belongs to another context only appends to that context's queue. Since at most
+one thread works on a context at a time, the closed sets need no locks \cite{elk}. Lecture 14 returns to
+parallelism; saturation is the case where it is easy.
+
+\paragraph{Order does not matter.} The rules only add conclusions, and a conclusion once derivable stays
+derivable. Every fair order therefore reaches the same closure. This is why the queue can be a stack, a FIFO
+or one queue per thread, and why the result can be checked against a naive implementation that just applies
+all rules to everything until nothing changes.
+
+\paragraph{Redundancy.} Some conclusions can be skipped. If $C\sq\ex sE$ was produced by $\exists^+$, applying
+$\exists^-$ to it would only create a weaker link than the one that was used, so ELK does not; similarly it
+does not decompose conjunctions it built. On SNOMED CT the existential variant alone reduced time from 26.3\,s
+to 19.8\,s and halved the links \cite{elk}.
+
+\paragraph{From subsumptions to taxonomy.} The result is every subsumption; users want the hierarchy. The
+obvious algorithm --- $C$ is a direct subsumer of $A$ if there is no $B$ between them --- finds no direct
+subsumers when $A$ has two equivalent ones. ELK collects equivalences first and compares each candidate only
+with the direct subsumers found so far \cite{elk}.
+
+\paragraph{Speed.} The effect is large. In the measurements of \cite{elk} (their machine and versions, class
+hierarchy only, seconds):
+\begin{center}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule ontology & ELK & jcel & Snorocket & FaCT++ & HermiT & Pellet\\ \midrule
+SNOMED CT & 5.1 & 651.4 & 25.8 & 425.2 & time & mem\\
+GALEN-OWL & 1.2 & 30.0 & 2.9 & time & time & mem\\
+FMA & 1.0 & 16.4 & 7.1 & 5.6 & 20.7 & 736.4\\
+\bottomrule
+\end{tabular}
+\end{center}
+(``time'' and ``mem'' are runs that exceeded the limit.) On the small simple ontologies the tableau
+reasoners are competitive; the gap opens with size and cycles.
 
 \subsection{Beyond Horn}
-Kazakov extended the method to Horn-$\mathcal{SHIQ}$, which has inverse roles and functionality but no
-disjunction, and classified a large version of Galen that, to his knowledge, no other reasoner could at the
-time \cite{kazakov2009horn}. Disjunction is harder: from $A\sq B\U C$ neither $A\sq B$ nor $A\sq C$ follows.
-The calculus for $\mathcal{ALCH}$ of \cite{simancik2011alch} therefore derives \emph{clauses}
-$H\sq M$ and $H\sq M\U\ex rK$, where $H$ and $K$ are conjunctions of literals ($H$ is the
-\emph{context}) and $M$ a disjunction of names, and combines them as resolution does:
-\[
-A\sq B\U C,\quad B\sq D \;\Rightarrow\; A\sq D\U C,\qquad\text{then with } C\sq D:\quad A\sq D.
-\]
-There is still no backtracking. The calculus is only refutationally complete: if $H\sq\bot$ is entailed it
-is derived, but not every entailed clause is, so $A\sq B$ is decided by saturating the context
-$A\n\neg B$. In the worst case it takes exponential time, which fits an ExpTime-complete problem; an
-order on the names restricts which literal may be resolved on, and on
-EL input the procedure does little more than the EL rules. Number restrictions add equality reasoning
-\cite{sroiqcb}, and nominals together with inverses and counting make the problem NExpTime-hard;
-\cite{tenacucala2021sroiq} gives a calculus that covers OWL 2 DL except datatypes.
+In \emph{Horn} logics there is one canonical model for each context, and no disjunction ever has to be split. Kazakov extended the method to Horn-$\mathcal{SHIQ}$, which has inverse roles and functionality
+but no disjunction, and classified a large version of GALEN that, to his knowledge, no other reasoner could
+at the time \cite{kazakov2009horn}.
+
+\paragraph{How a Horn rule looks.} Two more rules show the idea (simplified, without the number restrictions).
+If every $C$ has an $r$-successor that is a $D$, all $s$-successors of $C$ are in $E$, and $r\sq^*s$, then that
+successor is also in $E$:
+\[C\stackrel{r}{\to}D,\quad C\sq\all sE\quad\Rightarrow\quad C\stackrel{r}{\to}(D\n E).\]
+And if the successor says something about its predecessor through an inverse role, the predecessor learns it:
+\[C\stackrel{r}{\to}D,\quad D\sq\all{r^-}E\quad\Rightarrow\quad C\sq E.\]
+\begin{example}
+$\mathit{Kidney}\sq\ex{\mathit{has}}{\mathit{Stone}}$, $\mathit{Kidney}\sq\all{\mathit{has}}{\mathit{Object}}$,
+$\mathit{Stone}\n\mathit{Object}\sq\all{\mathit{has}^-}{\mathit{Affected}}$. The first axiom gives the link
+$\mathit{Kidney}\to\mathit{Stone}$; the first rule strengthens its target to $\mathit{Stone}\n\mathit{Object}$,
+a new context; there the third axiom applies; the second rule gives $\mathit{Kidney}\sq\mathit{Affected}$. No
+$\mathcal{EL}$ rule derives it. The contexts are now conjunctions, so there can be exponentially many of them:
+Horn-$\mathcal{SHIQ}$ is ExpTime-complete, but only the conjunctions that actually arise are built.
+\end{example}
+
+Disjunction is harder: from $A\sq B\U C$ neither $A\sq B$ nor $A\sq C$ follows. The calculus of
+\cite{simancik2011alch} for $\mathcal{ALCH}$ works with a \emph{context} $H$, a conjunction of literals that
+stands for a type of element, and derives clauses $H\sq M$ with $M$ a disjunction of names, possibly
+with an existential $\ex rK$. Clauses are combined as in resolution:
+\[A\sq B\U C,\quad B\sq D\;\Rightarrow\; A\sq D\U C,\qquad\text{then with }C\sq D:\quad A\sq D.\]
+For an existential, the successor is a new context $K$; a universal $A\sq\all rC$ on the predecessor adds $C$
+to the successor, giving the context $B\n C$ in our incomplete example. Then $\ex rC\sq D$ applies and
+$A\sq D$ is derived:
+\begin{center}
+\input{../common/figures/l13-contexts.tex}
+\end{center}
+There is still no backtracking. The calculus is only refutationally complete: if $H\sq\bot$ is entailed it is
+derived, but not every entailed clause is, so $A\sq B$ is decided by saturating the context $A\n\neg B$. In
+the worst case it takes exponential time, which fits an ExpTime-complete problem. An order on the names
+restricts which literal may be resolved on, and on $\mathcal{EL}$ input the procedure does little more than
+the $\mathcal{EL}$ rules: \emph{pay as you go}. Number restrictions add equality reasoning \cite{sroiqcb},
+and nominals together with inverses and counting make the problem NExpTime-hard; \cite{tenacucala2021sroiq}
+gives a calculus that covers OWL 2 DL except datatypes.
+
+\subsection{Saturation and tableau side by side}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule & tableau & saturation\\ \midrule
+question & one: is $C$ satisfiable? & all subsumptions at once\\
+direction & builds a model (refutation) & derives consequences\\
+non-determinism & branching and backtracking & none for Horn; clauses otherwise\\
+termination & needs blocking & finitely many conclusions\\
+non-subsumption & a model, per pair or per class & nothing derived, after completeness proof\\
+strong at & disjunction, counting, nominals & large, mostly simple ontologies\\
+\bottomrule
+\end{tabular}
+\end{center}
+The two read the same axioms in opposite directions. A tableau starts from the negation of what it wants to
+prove and looks for a way for it to be true; saturation starts from the axioms and lists what must be true.
+This also shows what each can certify cheaply: a tableau has a model for every ``no'', saturation has a
+derivation for every ``yes''. A certifying reasoner would like both.
 
 \subsection{Coupling with tableaux}
-Most ontologies are mostly EL, with a few axioms outside. Steigmiller and Glimm run a saturation inside
-a tableau reasoner, on data structures that look like completion graphs, with one node per concept
+Most ontologies are mostly $\mathcal{EL}$, with a few axioms outside. Steigmiller and Glimm run a saturation
+inside a tableau reasoner, on data structures that look like completion graphs, with one node per concept
 that is reused as successor wherever that concept is needed \cite{coupling}. The saturation handles the
 expressive constructors only partly. It then marks the \emph{critical} nodes, where it may have missed
-something: an unprocessed disjunction, an at-most restriction that may force a merge, some interactions
-with nominals, and whatever depends on such a node. For the other nodes the result is complete. The
-tableau uses the rest too: consequences of a concept are added at once, a clash found by saturation is
-reused, and subsumers can be read off. The work spent depends on how much of the ontology is outside
-EL (``pay as you go'').
+something: an unprocessed disjunction, an at-most restriction that may force a merge, some interactions with
+nominals, and whatever depends on such a node. For the other nodes the result is complete. The tableau uses
+the rest too: consequences of a concept are added at once, a clash found by saturation is reused, and
+subsumers can be read off. The work spent depends on how much of the ontology is outside $\mathcal{EL}$.
+
+\subsection{Cost, and when it does not help}
+Saturation is polynomial on $\mathcal{EL}$ but not free: the number of subsumptions can itself be quadratic,
+and memory holds them all. Outside Horn logics the number of clauses can grow exponentially, and then a
+tableau that searches may win. A small number of expensive non-$\mathcal{EL}$ axioms can destroy the
+advantage if the method must be complete; this is what coupling and modules (lecture 14) address.
 
 \subsection{Implementation traps}
 \begin{itemize}
-\item Index the axioms by the concept on the left, and the negative occurrences by their parts, so that
-a new conclusion finds its partners without scanning \cite{elk}.
-\item Process each conclusion once: keep a to-do queue and a closed set, and join a new conclusion only
-with those already closed.
+\item Index the axioms by the concept on the left, and the negative occurrences by their parts, so that a new
+conclusion finds its partners without scanning \cite{elk}.
+\item Process each conclusion once: keep a to-do queue and a closed set.
 \item Without the ``occurs negatively'' conditions the rules build ever larger concepts and do not stop.
-\item With role inclusions use them in the side condition of $\exists^+$ instead of copying every link
-to all super-roles \cite{elk}.
-\item The result is all subsumptions; a hierarchy needs transitive reduction, and the obvious algorithm
-is wrong when there are equivalent classes \cite{elk}.
-\item Unsatisfiable classes are subsumed by everything: treat them separately.
+\item With role inclusions use them in the side condition of $\exists^+$ instead of copying every link to all
+super-roles \cite{elk}.
+\item Transitive reduction with equivalent classes; unsatisfiable classes are subsumed by everything.
 \item The logic check must be exact. One ignored axiom turns a complete procedure into a lower bound.
 \end{itemize}
 
 \subsection{Case study: Dali}
-Dali has no saturation and no coupling; this is its largest known gap. It classifies with one tableau
-test per candidate subsumption that pruning cannot decide. Under the protocol of the ORE 2015
-competition, version 0.35.0 solved 184 of 298 EL ontologies, while ELK on the same machine solved all
-298. By size the picture is sharper: of the 58 EL ontologies with more than 100,000 logical axioms Dali
-solved none, HermiT 33 and ELK 58. No tuning of the tableau is expected to close this.
+Dali has no saturation and no coupling; this is its largest known gap. It classifies with one tableau test
+per candidate subsumption that pruning cannot decide. Under the protocol of the ORE 2015 competition,
+version 0.35.0 solved 184 of 298 EL ontologies, while ELK on the same machine solved all 298. By size the
+picture is sharper: of the 58 EL ontologies with more than 100{,}000 logical axioms Dali solved none,
+HermiT 33 and ELK 58. No tuning of the tableau is expected to close this.
 
-The planned design keeps the rule that soundness lives in checking. The EL rules would be proved sound
-once in Lean, so that each derived subsumption comes with a derivation; and the canonical model would be
-built and given to the existing model checker, which certifies all non-subsumptions at once. Neither
-part is written. For an ontology outside EL the derived subsumptions would still be valid, and could
-serve as told subsumers for the tableau classifier.
+The planned design keeps the rule that soundness lives in checking. The $\mathcal{EL}$ rules would be proved
+sound once in Lean, so that each derived subsumption comes with a derivation; and the canonical model would be
+built and given to the existing model checker, which certifies all non-subsumptions at once. Neither part is
+written. The proofs above are what would have to be formalized: soundness rule by rule, and for
+certification of non-subsumption only the model check, not the completeness theorem. For an ontology outside
+$\mathcal{EL}$ the derived subsumptions would still be valid, and could serve as told subsumers for the tableau
+classifier.
+
+\subsection{Summary}
+Saturation computes what follows instead of testing what might follow. For $\mathcal{EL}$ a handful of rules,
+a queue and a few indexes classify ontologies with hundreds of thousands of classes in seconds; the canonical
+model proves them complete. The method extends beyond Horn by deriving clauses in contexts, and combines
+with a tableau by marking the places where it may have missed something.
 
 \subsection{Exercises}
-\begin{exercise} Saturate $A\sq\ex r{(B\n C)}$, $B\sq\ex sD$, $\ex sD\sq E$,
-$\ex r{(C\n E)}\sq F$. Which subsumers of $A$ are derived? Which concepts occur negatively? \end{exercise}
-\begin{exercise} Draw the canonical model of the example in this lecture and check all four axioms in
+\begin{exercise} (easy) Saturate $A\sq\ex r{(B\n C)}$, $B\sq\ex sD$, $\ex sD\sq E$, $\ex r{(C\n E)}\sq F$. Which
+subsumers of $A$ are derived? Which concepts occur negatively? \end{exercise}
+\begin{exercise} (easy) Normalize the axiom $\ex r{(A\n B)}\sq C\n D$. \end{exercise}
+\begin{exercise} (medium) Draw the canonical model of the example in this lecture and check all four axioms in
 it. Why does it refute $A\sq B$? \end{exercise}
-\begin{exercise} Extend the example of the incomplete case: give an EL-shaped non-subsumption reported
-by saturation that is wrong because one axiom was skipped. Then give a condition on the skipped axioms
-under which the report would be safe. \end{exercise}
-\begin{exercise} Implement the rules for $\n$ and $\exists$ with a to-do queue and indexes. Compare
+\begin{exercise} (medium) Extend the example of the incomplete case: give a non-subsumption reported by
+saturation that is wrong because one axiom was skipped. Then give a condition on the skipped axioms under
+which the report would be safe. \end{exercise}
+\begin{exercise} (harder) Add the rules for role chains to your proof of completeness and show fact 2 still
+holds. \end{exercise}
+\begin{exercise} (project) Implement the rules for $\n$ and $\exists$ with a to-do queue and indexes. Compare
 classification time with your tableau prover on a TBox made of chains $A_i\sq\ex r{A_{i+1}}$. \end{exercise}
 
-\paragraph{Reading.} \cite{elk}, sections 3--5; \cite{simancik2011alch}; \cite{coupling}, section 3;
-\cite{baader2005el} and the introduction of \cite{tenacucala2021sroiq} for background.
+\subsection{Further reading}
+\begin{itemize}
+\item \cite{elk}, sections 3--5: rules, proofs and implementation, very readable.
+\item \cite{baader2005el}: the polynomial fragment and its limits.
+\item \cite{kazakov2009horn}, \cite{simancik2011alch}: beyond $\mathcal{EL}$; \cite{cb15} surveys 15 years of
+consequence-based reasoning.
+\item \cite{coupling}, section 3: coupling with tableaux.
+\item Lecture slides: M. Bourgaux and M. Thomazo, \emph{Reasoning in EL}
+(\url{https://www.di.ens.fr/~mthomazo/3-EL.pdf}), with normalization and the canonical model step by step;
+M. Bienvenu's two-page handout with the rules
+(\url{https://www.labri.fr/perso/meghyn/teaching/enseirb2022/handout-el.pdf}).
+\end{itemize}

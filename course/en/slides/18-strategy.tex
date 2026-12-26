@@ -7,62 +7,267 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
+\begin{frame}{Goals}
+\begin{itemize}
+\item State the algorithm selection problem; virtual best and single best
+\item Choose between rules, portfolios and predictors
+\item Prove bounds for time slicing and restart schedules
+\item Judge a published result on learned selection
+\item Keep a selector from changing answers
+\end{itemize}
+\end{frame}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item No configuration is best
+\item Fixed rules and portfolios
+\item Prediction
+\item Reasoners: prediction and learned heuristics
+\item Correctness, traps, Dali, capstone
+\end{enumerate}
+\end{frame}
+\section{The problem}
 \begin{frame}{No configuration is best everywhere}
 \begin{tabular}{lrrrr}\toprule & in 1 & in 2 & in 3 & total\\ \midrule
 A & 1 & 100 & 2 & 103\\ B & 100 & 1 & 3 & 104\\ virtual best & 1 & 1 & 2 & 4\\ \bottomrule\end{tabular}
 
-\medskip The gap to the virtual best is what choosing is worth
+\medskip FaCT++: disjunct orders differing by more than three orders of magnitude, no known way to choose consistently.
 \end{frame}
-\begin{frame}{Three ways}
+\begin{frame}{Virtual best and single best}
 \begin{itemize}
-\item Fixed rules: fragment, module, coupling
-\item Portfolio: in parallel, or time-sliced: at most $k$ times the virtual best
-\item Prediction from features
+\item \textbf{VBS}: an oracle that always picks the best strategy per input.
+\item \textbf{SBS}: the one strategy best over all inputs (here A).
+\item The gap between them is what choosing can be worth.
+\item If the gap is small, build no selector.
 \end{itemize}
 \end{frame}
-\begin{frame}{Predicting performance}
+\begin{frame}{Where the course's choices are}
 \begin{itemize}
-\item 91 metrics, 451 ontologies, 6 reasoners
-\item Random forests: $R^2$ 0.83 to 0.93 on log times
-\item Timeouts over 20,000 s excluded
+\item Disjunct and rule order; what to absorb.
+\item Caching; blocking condition; classification algorithm.
+\item Saturate first; extract a module.
+\item Some are heuristics, some are valid only under conditions.
 \end{itemize}
 \end{frame}
-\begin{frame}{Learning rule order}
+\begin{frame}{Algorithm selection: history}
 \begin{itemize}
-\item 7 candidate orders, one classifier each
-\item About 100 times faster than the \emph{worst} order
-\item Against the default: some timeouts solved, some inputs a bit slower
-\item Insensitive inputs were removed from the data
+\item Rice 1976: map instance features to the algorithm that performs best.
+\item Huberman, Lukose, Hogg 1997: portfolios of algorithms, as of investments.
+\item Gomes and Selman 2001: when portfolios pay.
+\item SATzilla: per-instance selection, strong in SAT competitions.
 \end{itemize}
 \end{frame}
+\section{Fixed rules and portfolios}
+\begin{frame}{Fixed rules}
+\begin{itemize}
+\item Fragment reasoner for EL, or for the EL module (MORe).
+\item Saturation handing over to the tableau (Konclude).
+\item Cheap, understandable.
+\item Some are correctness conditions, not free to change.
+\item Thresholds are guesses.
+\end{itemize}
+\end{frame}
+\begin{frame}{Three kinds of portfolio}
+\begin{center}
+\input{../../common/figures/l18-sched.tex}
+\end{center}
+Parallel (top), time-sliced (middle), restarts with growing limits (bottom).
+\end{frame}
+\begin{frame}{Parallel portfolio}
+\begin{itemize}
+\item $k$ cores, $k$ strategies, first answer wins.
+\item Time: the virtual best among the $k$.
+\item Cost: $k$ times the work and the memory.
+\item Do not share mutable state unless proved safe.
+\end{itemize}
+\end{frame}
+\begin{frame}{Time slicing: a factor $k$}
+Each strategy gets a $1/k$ share of one core.
+\begin{itemize}
+\item The best strategy needs $t^\ast$; it finishes by $k\,t^\ast$.
+\item So at most $k$ times the VBS, on every input.
+\item In the table: at most 2, 2 and 4 seconds.
+\item Needs suspend and resume, or processes, and memory for all.
+\end{itemize}
+\end{frame}
+\begin{frame}{Restarts with doubling limits}
+Limit 1 for all, then 2, then 4, \dots\ For VBS time $t^\ast\ge1$, round $J=\lceil\log_2t^\ast\rceil$ succeeds:
+\[k(1+2+\dots+2^J) < k\,2^{J+1} < 4k\,t^\ast.\]
+No knowledge of the input needed. For one randomized strategy a universal sequence is within a logarithmic factor (Luby et al.).
+\end{frame}
+\begin{frame}[fragile]{Building a schedule from data}
+\relax
+{\footnotesize
+\begin{verbatim}
+schedule(times, strategies, budget):
+  S := empty; U := training inputs; used := 0
+  while U not empty:
+    choose (a,t) with used+t <= budget
+      maximizing |{x in U : times[a][x] <= t}| / t
+    if nothing new is solved: break
+    append (a,t) to S; used += t; remove solved from U
+  return S
+\end{verbatim}
+}
+Greedy covering: simple, not optimal.
+\end{frame}
+\begin{frame}{Schedules versus slicing}
+\begin{itemize}
+\item A sequential schedule discards the work of failed attempts.
+\item Time slicing keeps it, but holds all searches in memory.
+\item A schedule can give each step its own memory limit.
+\end{itemize}
+\end{frame}
+\begin{frame}{A greedy schedule: example}
+\begin{tabular}{lrrrrr}\toprule & $x_1$ & $x_2$ & $x_3$ & $x_4$ & $x_5$\\ \midrule A & 1 & 1 & 30 & 30 & 12\\ B & 50 & 40 & 4 & 5 & 50\\ \bottomrule\end{tabular}
+
+\medskip Budget 20\,s: (A,1) solves $x_1,x_2$; (B,5) solves $x_3,x_4$; (A,12) solves $x_5$. Total 18\,s: all five.
+\end{frame}
+\section{Prediction}
+\begin{frame}{Features}
+\begin{itemize}
+\item Counts of names, axioms, constructors: linear time.
+\item Features that run a search are not free.
+\item Feature cost must be small compared with solving.
+\end{itemize}
+\end{frame}
+\begin{frame}{Regression or classification}
+\begin{itemize}
+\item \textbf{Regression}: predict (log) run time per strategy, pick the smallest.
+\item \textbf{Classification}: predict the winner, often pairwise with a vote.
+\item Cost-sensitive: weigh a mistake by the time lost (SATzilla since 2011).
+\end{itemize}
+\end{frame}
+\begin{frame}{A complete selector: SATzilla}
+\begin{enumerate}
+\item Run presolvers for a few seconds: easy inputs done.
+\item Compute features.
+\item Pick by the model.
+\item If features fail: a backup solver.
+\end{enumerate}
+
+\medskip Each part answers a practical problem.
+\end{frame}
+\begin{frame}{A worked selector: data}
+\begin{tabular}{lrrrrrrr}\toprule input & 1 & 2 & 3 & 4 & 5 & 6 & total\\ \midrule
+$d$ & 0 & 2 & 4 & 6 & 10 & 15 & \\ A & 1 & 2 & 9 & 4 & 60 & 90 & 166\\ B & 4 & 5 & 3 & 5 & 2 & 6 & 25\\ VBS & 1 & 2 & 3 & 4 & 2 & 6 & 18\\ \bottomrule\end{tabular}
+
+\medskip $d$: disjunctive inclusions left after absorption. B is the single best.
+\end{frame}
+\begin{frame}{A decision stump}
+Use A if $d\le\theta$, else B.
+\begin{itemize}
+\item $\theta=2$: total $1+2+3+5+2+6=19$.
+\item $\theta=6$: total $1+2+9+4+2+6=24$.
+\item Both are right on 5 of 6 inputs: same accuracy, different cost.
+\item Fit to the time lost, and test on unseen inputs.
+\end{itemize}
+\end{frame}
+\begin{frame}{How good is a selector?}
+\[\frac{\mathrm{SBS}-\mathrm{selector}}{\mathrm{SBS}-\mathrm{VBS}}\]
+\begin{itemize}
+\item 1: the oracle; 0: always the single best; negative: harm.
+\item $\theta=2$: $6/7\approx0.86$; $\theta=6$: $1/7$.
+\item A strategy's worth: VBS with and without it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Configuring parameters}
+\begin{itemize}
+\item Search the space of parameter settings on a training set.
+\item Local search: ParamILS. Model-based: SMAC.
+\item Separate training and test; keep timeouts; report the default.
+\item Ablation says which switches are worth searching.
+\end{itemize}
+\end{frame}
+\section{Reasoners}
+\begin{frame}{Predicting classification time}
+\begin{itemize}
+\item 91 metrics, 451 ontologies, 6 reasoners (Kang et al.).
+\item Random forests: $R^2$ 0.83--0.93 on held out sets, log times.
+\item Times over 20,000\,s excluded.
+\item Also finds \emph{hotspots}: axioms whose removal speeds up.
+\end{itemize}
+\end{frame}
+\begin{frame}{Reading such results}
+\begin{itemize}
+\item An error on a log scale is a factor, not seconds.
+\item A high $R^2$ allows factors of two or more.
+\item Excluded timeouts are what users want predicted.
+\end{itemize}
+\end{frame}
+\begin{frame}{Learning a rule order}
+\begin{itemize}
+\item JFact to-do list: seven candidate priority orders.
+\item One SVM per order: good (under about 2 minutes) or not.
+\item 40 ontologies from ORE 2014 for testing.
+\end{itemize}
+\end{frame}
+\begin{frame}{Against which baseline?}
+\begin{itemize}
+\item About 100 times faster than the \emph{worst} order.
+\item Against the default: some timeouts solved, few inputs slower.
+\item Ontologies insensitive to the order or all timing out were removed.
+\item Journal version: also disjunction heuristics (abstract only read).
+\end{itemize}
+\end{frame}
+\begin{frame}{Questions to ask of any selector}
+\begin{itemize}
+\item Compared with worst, default, single best, virtual best?
+\item On which inputs; which were removed?
+\item Is feature cost included?
+\item Was the test data unseen, by family?
+\end{itemize}
+\end{frame}
+\section{Correctness and practice}
 \begin{frame}{What keeps it correct}
 \begin{itemize}
-\item Selection changes time, not answers, if members are complete on the input
-\item Certified answers: any heuristic may propose
+\item Selection changes time, not answers, if members are complete on the input.
+\item EL saturation on a non-EL ontology loses subsumptions.
+\item Membership in a fragment is checked, never predicted.
+\item With certificates: any heuristic may propose.
 \end{itemize}
 \end{frame}
 \begin{frame}{Implementation traps}
 \begin{itemize}
-\item Compare with default and virtual best
-\item Split data by ontology family
-\item Count feature cost; keep timeouts
-\item Retrain after every optimization
+\item Compare with default and virtual best.
+\item Split data by ontology family.
+\item Count feature cost; keep timeouts.
+\item Do not learn labels from noise.
+\item A portfolio multiplies memory; retrain after each optimization.
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali's ablation}
+\section{Case study: Dali}
+\begin{frame}{Choices in Dali today}
+\begin{itemize}
+\item One retry with plain disjunct order: a schedule of two.
+\item Pre-model reuse from 16 nominals, ABox not set aside: a hand-set threshold.
+\item Omitting the ABox: a condition of a theorem.
+\item No portfolio, no prediction, no learning.
+\end{itemize}
+\end{frame}
+\begin{frame}{The ablation, again}
 \begin{tabular}{lrr}\toprule switched off (CPU time factor) & ORE & DL'98\\ \midrule
-model pruning & 10 & 72\\
-backjumping & 1.00 & 1.60\\
+model pruning & 10 (3) & 72 (21)\\
+scan memory & 1.29 & 6.00 (28)\\
+backjumping & 1.00 & 1.60 (25)\\
 anywhere blocking & 1.67 & 1.00\\
 conflict learning & 1.00 & 1.04\\ \bottomrule\end{tabular}
 
-\medskip ``No effect'' is a statement about a set of inputs; some ratios cover only solved ones
+\medskip In parentheses: solved, where some are lost.
 \end{frame}
-\begin{frame}{Choices in Dali today}
+\begin{frame}{What it suggests}
 \begin{itemize}
-\item One retry with plain disjunct order
-\item Pre-model reuse from 16 nominals (ABox not set aside): a hand-set threshold
-\item No portfolio, no prediction
+\item Backjumping: nothing on ORE, essential on DL'98; anywhere blocking the reverse.
+\item ``No effect'' is about a set of inputs.
+\item Semantic branching was tried and left off.
+\item Data for a selector, but none has been built.
+\end{itemize}
+\end{frame}
+\begin{frame}{Summary}
+\begin{itemize}
+\item VBS minus SBS: what selection can give.
+\item Rules: separate correctness from speed.
+\item Time slicing within $k$; doubling restarts within $4k$.
+\item Learned selectors: unseen families, right baselines, feature cost.
 \end{itemize}
 \end{frame}
 \begin{frame}{Capstone project}
@@ -74,10 +279,26 @@ conflict learning & 1.00 & 1.04\\ \bottomrule\end{tabular}
 \item Where is it useless or harmful?
 \end{enumerate}
 \end{frame}
-\begin{frame}{Exercise}
+\begin{frame}{Exercises}
+\begin{enumerate}
+\item With a 10\,s limit: VBS and SBS solved counts; a schedule solving all three.
+\item Inputs where slicing is exactly $k$ times slower than the VBS.
+\item Growth factor $g$ instead of 2: bound and best $g$.
+\item An input set where the greedy schedule is not optimal.
+\end{enumerate}
+\end{frame}
+\begin{frame}{More exercises}
+\begin{enumerate}
+\setcounter{enumi}{4}
+\item Two disjunct orders, 50 TBoxes: single and virtual best; a one-feature selector, 25 to fit and 25 to test.
+\item Which choices in your prover are heuristics, which correctness conditions?
+\end{enumerate}
+\end{frame}
+\begin{frame}{Reading}
 \begin{itemize}
-\item Two disjunct orders, 50 TBoxes: single best and virtual best
-\item Fit a one-feature selector on half; test on the other half
+\item Kotthoff, survey of algorithm selection.
+\item Xu et al., SATzilla; Hoos and Hutter, IJCAI-13 tutorial.
+\item Tsarkov et al.; Kang et al.; Mehri et al.
 \end{itemize}
 \end{frame}
 \end{document}

@@ -7,89 +7,337 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{The problem}
+\begin{frame}{Learning goals}
+After this lecture you should be able to
 \begin{itemize}
-\item Every general axiom is a disjunction on every node
-\item 10 nodes $\times$ 10 axioms: up to $2^{100}$ expansions
-\item Galen has over a thousand general axioms
-\item Rewrite once, gain in every test
+\item explain why a general axiom is expensive;
+\item normalize concepts so that obvious clashes need no expansion;
+\item state when lazy unfolding is correct, and why;
+\item run absorption by hand, including role, nominal and binary absorption;
+\item recognize unsound rewritings.
 \end{itemize}
 \end{frame}
-\begin{frame}{Normalization and simplification}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item The cost of general axioms
+\item Normalization and simplification
+\item Lazy unfolding and its correctness
+\item Absorption and its variants
+\item Other rewritings
+\item Case study: Dali
+\end{enumerate}
+\end{frame}
+\section{The problem}
+\begin{frame}{Axioms become disjunctions}
 \begin{itemize}
-\item Same meaning, same syntax, more often
-\item $C\n\top\equiv C$, $C\n\neg C\equiv\bot$, $\all r\top\equiv\top$
-\item Store each concept once; compare numbers
-\item Trap: eager NNF hides clashes
+\item $C\sq D$ says that every element satisfies $\neg C\U D$.
+\item \emph{Internalization} adds $\neg C\U D$ to every node.
+\item Correct, and on a large TBox hopeless: most disjunctions are irrelevant to the node that carries them.
 \end{itemize}
 \end{frame}
-\begin{frame}{Lazy unfolding}
-\begin{tabular}{lll}\toprule axiom & label has & add\\ \midrule
+\begin{frame}{Counting the damage}
+\begin{itemize}
+\item 10 nodes and 10 general axioms: 100 disjunctions, up to $2^{100}$ expansions.
+\item The Galen medical ontology has 1{,}214 general axioms.
+\item An axiom about kidneys is split on a node that describes a finger.
+\end{itemize}
+\end{frame}
+\begin{frame}{Two axioms, four leaves}
+\begin{center}
+\input{../../common/figures/l06-gci.tex}
+\end{center}
+Nothing at the node mentions $A_1$ or $A_2$, yet every clash below is searched for in every leaf.
+\end{frame}
+\begin{frame}{History}
+\begin{itemize}
+\item Early tableau systems: terminologies of definitions, expanded lazily.
+\item Medical ontologies have axioms that are not definitions.
+\item FaCT: absorption. Later: correctness theory, binary absorption, hypertableau clauses.
+\end{itemize}
+\end{frame}
+\begin{frame}{Galen}
+\begin{block}{Reported in the Description Logic Handbook}
+Without absorption, FaCT and DLP could not show the Galen TBox satisfiable after several weeks of CPU time. With absorption, the time was too small to measure.
+\end{block}
+Preprocessing is done once and pays off in every test.
+\end{frame}
+\section{Normalization}
+\begin{frame}{The problem of hidden clashes}
+\begin{itemize}
+\item $A\n B$ and $\neg(B\n A)$ contradict each other.
+\item A test that looks only for $A$ and $\neg A$ expands both and then searches.
+\item Remedy: the same meaning should give the same syntax, more often.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{A normal form}
+\relax
+{\small
+\begin{verbatim}
+norm(not C)     = simp(not norm(C))
+norm(C1 and...) = simp(AND {norm(C1), ...})   -- a set
+norm(C1 or ...) = norm(not (not C1 and ...))
+norm(exists r.C)= norm(not forall r.not C)
+simp(not not C) = C
+simp(AND S)     = bottom  if bottom in S, or C and not C in S
+simp(forall r.top) = top
+\end{verbatim}
+}
+\end{frame}
+\begin{frame}{Store each form once}
+\begin{itemize}
+\item Each distinct normal form gets a number.
+\item Equality is an integer comparison.
+\item A clash between complex concepts is visible without expansion.
+\item Cost: linear or $n\log n$, once per knowledge base.
+\end{itemize}
+\end{frame}
+\begin{frame}{Example: order matters}
+$(C\n D)\n(\neg D\U\neg C)$
+\begin{itemize}
+\item Named conjunction first: $\{\n\{C,D\},\neg\n\{C,D\}\}$ is an immediate clash.
+\item Flattening first: $\{C,D,\neg\n\{C,D\}\}$, and the complement is gone.
+\end{itemize}
+\end{frame}
+\begin{frame}{Traps and limits}
+\begin{itemize}
+\item Eager NNF hides clashes such as $(A\n B)\n(\neg A\U\neg B)$.
+\item Helps most on generated inputs; on hand-written ontologies mainly by sharing.
+\item Some rewritings pay only inside general and absorbed axioms.
+\end{itemize}
+\end{frame}
+\section{Lazy unfolding}
+\begin{frame}{Two parts of a TBox}
+\begin{itemize}
+\item \emph{Unfoldable} $\T_u$: $A\sq C$ and $A\equiv C$, one definition per name, no name with both, no definitional cycles.
+\item \emph{General} $\T_g$: everything else; only this part is internalized.
+\end{itemize}
+\end{frame}
+\begin{frame}{The three rules}
+\begin{center}\begin{tabular}{@{}lll@{}}\toprule axiom & label has & add\\ \midrule
 $A\sq C$ & $A$ & $C$\\
 $A\equiv C$ & $A$ & $C$\\
-$A\equiv C$ & $\neg A$ & $\neg C$\\ \bottomrule\end{tabular}
-\medskip
-
+$A\equiv C$ & $\neg A$ & $\neg C$\\ \bottomrule\end{tabular}\end{center}
 \begin{itemize}
-\item One definition per name; no cycles through definitions
-\item Keep the name: names clash early
+\item No choice is introduced by the axiom itself.
+\item Keep the name in the label: clashes between names save the expansion.
 \end{itemize}
 \end{frame}
-\begin{frame}{Absorption}
-Read $C\sq D$ as $S=\{C,\neg D\}$: no element satisfies all of $S$.
+\begin{frame}{Example}
+$\T_u=\{A\sq B\U D,\ C\sq\ex sD,\ E\sq F,\ F\sq\bot\}$, test $A\n\ex rC$.
+\begin{center}
+\input{../../common/figures/l06-unfold.tex}
+\end{center}
+One choice point; the axioms about $E$, $F$ are never looked at. Internalization puts four disjunctions on each node.
+\end{frame}
+\begin{frame}{Why it is correct: the model}
 \begin{itemize}
-\item Flatten conjunctions
-\item Primitive $A\in S$: emit $A\sq\neg\bigsqcap(S\setminus\{A\})$
-\item Unfold definitions; split disjunctions
-\item Otherwise: it stays a general axiom
+\item Take a complete clash-free graph in which the lazy rules were applied.
+\item Elements are nodes; roles come from edges.
+\item A \emph{primitive} name holds exactly at the nodes labelled with it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Primitive inclusions}
+\begin{itemize}
+\item If $x\in A^\I$ then $A\in\Lab(x)$.
+\item So $C$ was added to $\Lab(x)$.
+\item By induction over concepts, $x\in C^\I$. Hence $A\sq C$ holds.
+\end{itemize}
+\end{frame}
+\begin{frame}{Definitions}
+\begin{itemize}
+\item Acyclicity: order the defined names so each uses only earlier ones.
+\item Set $A^\I:=C^\I$ in that order: $A\equiv C$ holds by construction.
+\item Labels stay true: $A\in\Lab(x)$ gives $C\in\Lab(x)$; $\neg A\in\Lab(x)$ gives $\neg C\in\Lab(x)$.
+\item Uniqueness: two definitions could demand two extensions.
+\end{itemize}
+\end{frame}
+\begin{frame}{Cycles}
+\begin{itemize}
+\item $A\sq\ex rA$ may stay in $\T_u$: blocking stops it.
+\item $A\equiv\neg A$ may not: the TBox has no model, but a concept without $A$ would be reported satisfiable.
+\end{itemize}
+\end{frame}
+\begin{frame}{Limits}
+\begin{itemize}
+\item Left sides that are not names are untouched.
+\item In $A\equiv C$, the direction $C\sq A$ works only through $\neg A$, which appears only if somebody asserts it.
+\end{itemize}
+\end{frame}
+\section{Absorption}
+\begin{frame}{The idea}
+\begin{itemize}
+\item Read $C\sq D$ as $S=\{C,\neg D\}$: no element satisfies all of $S$.
+\item Any member of $S$ that can serve as a trigger moves to the left of an inclusion.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{The algorithm}
+\relax
+{\small
+\begin{verbatim}
+absorb(S):
+  if (C1 and C2) in S:   absorb(S - it + C1 + C2)
+  else if primitive name A in S:  Tu += [A sub not AND(S - A)]
+  else if A or not A in S, A == E:  absorb(S with E for A)
+  else if (C1 or C2) in S:  absorb(S-it+C1); absorb(S-it+C2)
+  else                     Tg += [top sub not AND(S)]
+\end{verbatim}
+}
+\end{frame}
+\begin{frame}{Example: three angles}
+\begin{itemize}
+\item $F\n\ex a{T}\sq\ex s{T}$: figure, three angles, three sides.
+\item $S=\{F,\ex a{T},\neg\ex s{T}\}$.
+\item Absorbed: $F\sq\all a{\neg T}\U\ex s{T}$.
+\item A disjunction remains, but only on figures.
+\end{itemize}
+\end{frame}
+\begin{frame}{Example: partial success}
+\begin{itemize}
+\item $B\U\ex rC\sq D$ with $B$ primitive.
+\item Split: $\{B,\neg D\}$ gives $B\sq D$.
+\item $\{\ex rC,\neg D\}$ has no name; it stays general unless role absorption takes it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Correctness is more than equivalence}
+\begin{itemize}
+\item Every step keeps $\T_u\cup\T_g$ equivalent to the original TBox.
+\item But the lazy rules read $\T_u$ in one direction only.
+\item \emph{Correct absorption}: every complete clash-free graph with the rules applied gives a model of the whole TBox.
+\end{itemize}
+\end{frame}
+\begin{frame}{Two facts that make it work}
+\begin{itemize}
+\item Adding general axioms to $\T_g$ preserves correctness.
+\item Adding $A\sq C$ to $\T_u$ preserves it if $A$ has no definition in $\T_u$: its extension comes from the labels.
 \end{itemize}
 \end{frame}
 \begin{frame}{When it is wrong}
-$\T_u=\{A\equiv\neg B\}$, and $A\sq\bot$ absorbed into $A$.
+$\T_u=\{A\equiv\neg B\}$, and $A\sq\bot$ also absorbed into $A$.
 \begin{itemize}
-\item Test $\neg B$: no rule mentions $A$, answer ``satisfiable\'\'
-\item But $\neg B$ is in $A$ and $A$ is empty
-\item Absorb only into \emph{primitive} names
+\item Test $\neg B$: no rule mentions $A$; answer ``satisfiable''.
+\item But every element outside $B$ is in $A$, and $A$ is empty.
+\item Absorb only into primitive names.
 \end{itemize}
 \end{frame}
-\begin{frame}{Variants}
+\begin{frame}{Domain and range}
 \begin{itemize}
-\item Role (domain): $\ex r\top\sq D$
-\item Nominal: $\{o_1,\ldots,o_n\}\sq D$
-\item Binary: $A\n B\sq C$
-\item Hypertableau clauses cover these variants
+\item $\ex r\top\sq D$: add $D$ when a node gets an $r$-edge. No disjunction.
+\item $\top\sq\all rC$: apply along edges.
+\item $\ex rC$ or ${\geq}n\,r.C$ in $S$: every node with an $r$-successor gets $\neg\bigsqcap S$.
 \end{itemize}
 \end{frame}
-\begin{frame}{Other rewritings}
+\begin{frame}{Move the trigger to the other end}
+\[X\n\ex rC\sq\bot\iff C\n\ex{r^-}X\sq\bot\]
+\begin{center}
+\input{../../common/figures/l06-rolepush.tex}
+\end{center}
+If $C$ contains a name, the right-hand form can be absorbed.
+\end{frame}
+\begin{frame}{Nominal absorption}
 \begin{itemize}
-\item Synonym replacement; told cycle elimination
-\item Redundant subsumption elimination
-\item Definition recovery
+\item $\{o_1,\ldots,o_n\}\sq D$ adds $D$ to the nominal nodes.
+\item ABox assertions written as $\{a\}\sq C$ would otherwise be a disjunction on every node each.
 \end{itemize}
 \end{frame}
-\begin{frame}{Implementation traps}
+\begin{frame}{Binary absorption}
 \begin{itemize}
-\item Index the triggers; never scan the axiom list
-\item Once per knowledge base, not per test
-\item For classification, preserve more than satisfiability
-\item Remove told cycles before absorbing
+\item $A\n B\sq C$: ordinary absorption gives $A\sq\neg B\U C$, a disjunction at every $A$ node.
+\item Binary rule: add $C$ only when both names are present; deterministic.
+\item Price: an index keyed on pairs.
+\item Hypertableau goes further: clauses with arbitrary bodies (lecture 8).
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali}
-\begin{tabular}{lrr}\toprule small ABox example & time & memory\\ \midrule
-no complex absorption & 210 s & 7.4 GB\\
-with absorption & 7.2 s & 0.75 GB\\ \bottomrule\end{tabular}
-\medskip
+\begin{frame}{Which name?}
+\begin{itemize}
+\item $A\n B\sq C$: $A\sq\neg B\U C$ or $B\sq\neg A\U C$.
+\item If $A$ is \emph{Person} and $B$ is rare, the second creates far fewer disjunctions.
+\item No notion of a best absorption is known.
+\end{itemize}
+\end{frame}
+\begin{frame}{Heuristics}
+\begin{itemize}
+\item Prefer deterministic results over disjunctive ones.
+\item Prefer specific names over general ones.
+\item Keep as many definitions unfoldable as possible.
+\item Count disjunctions actually created, not axioms left over.
+\end{itemize}
+\end{frame}
+\section{Other rewritings}
+\begin{frame}{More rewritings}
+\begin{itemize}
+\item Synonym replacement: $A\equiv B$, keep one name.
+\item Told cycle elimination: merge names that obviously subsume each other.
+\item Redundant subsumption: a top-level $A$ inside $C$ in $A\sq C$ is $\top$.
+\item Definition recovery: $A\sq C$ and $C\sq A$ give $A\equiv C$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Keeping the original question}
+\begin{itemize}
+\item Every model of the rewritten KB must give a model of the original, and back, with asked names unchanged.
+\item Satisfiability of the whole TBox alone is not enough for classification.
+\item Order: eliminate told cycles before absorbing, or the rewriting may not terminate.
+\end{itemize}
+\end{frame}
+\section{Case study: Dali}
+\begin{frame}{Unproved strategy, proved steps}
+\begin{itemize}
+\item The order of moves follows Pellet's absorption.
+\item A heuristic proposes each move; a checked function performs it.
+\item So the result is entailed whatever the heuristic does.
+\item ``Satisfiable'' answers are checked against the original axioms.
+\end{itemize}
+\end{frame}
+\begin{frame}{Size of the effect}
+\relax
+{\small\begin{tabular}{@{}lrr@{}}\toprule version 0.5 (kernel proofs) & time & memory\\ \midrule
+no absorption (first draft) & did not finish & over 200 GB\\
+nominal absorption & 78 s & 7.5 GB\\
+TBox rewritten by hand & 3.5 s & 0.8 GB\\ \bottomrule\end{tabular}}
 
+\medskip
+{\small\begin{tabular}{@{}lrr@{}}\toprule version 0.6, ABox example & time & memory\\ \midrule
+complex left sides not absorbed & 210 s & 7.4 GB\\
+with absorption & 7.2 s & 0.75 GB\\
+rewritten by hand & 6.8 s & 0.74 GB\\ \bottomrule\end{tabular}}
+\end{frame}
+\begin{frame}{Two findings}
 \begin{itemize}
-\item Ablation: 3.70 times (ORE, 13 of 14) and 5.69 times (DL'98, 30 of 31) without
-\item Heuristic proposes, checked function performs
+\item Absorbing $\ex rC$ with a proper subrole of $r^-$ is sound but loses $r$-edges: eight models failed the check.
+\item Splitting every disjunction made a case time out; a split is kept only if both halves absorb.
 \end{itemize}
 \end{frame}
-\begin{frame}{Exercise}
+\begin{frame}{Ablation}
 \begin{itemize}
-\item Add lazy unfolding and concept absorption to your prover
-\item Count choice points on many axioms $A\n B\sq C$
+\item Absorption beyond atomic left sides off: CPU time $\times 3.70$ on 14 ORE tasks (13 solved), $\times 5.69$ on DL'98 (30 of 31).
+\item Definition recovery off: 12 of 14 ORE tasks solved, 7 fewer OWL~2 tests passed.
+\end{itemize}
+\end{frame}
+\section{Wrap-up}
+\begin{frame}{Summary}
+\begin{itemize}
+\item A general axiom costs a disjunction on every node.
+\item Normalize, then unfold lazily, then absorb what remains.
+\item Correctness is a model construction, not just equivalence.
+\item No best absorption is known: measure.
+\end{itemize}
+\end{frame}
+\begin{frame}{Exercises}
+\begin{enumerate}
+\item Normalize $\neg\ex r{(A\n B)}\n\ex r{(B\n A)}$. Is a tableau rule needed?
+\item Absorb $A\n\ex r{B}\sq C$ and $\ex r{B}\sq C$.
+\item Give a TBox where two absorption orders give very different search trees.
+\item Show that synonym replacement preserves satisfiability.
+\item Add lazy unfolding, absorption and binary absorption to your prover; count choice points.
+\item Where is acyclicity used in the proof? Give a counterexample without it.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
+\begin{itemize}
+\item Horrocks, Handbook chapter 9: normalization, unfolding, absorption.
+\item Horrocks and Tobies 2000: when absorption is correct.
+\item Tsarkov et al. 2007, section 3: preprocessing in FaCT++.
+\item Motik et al. 2009, section 3: beyond absorption.
+\item TU Dresden \emph{Deduction Systems}: tableau optimizations.
 \end{itemize}
 \end{frame}
 \end{document}

@@ -7,89 +7,289 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{The problem}
+\begin{frame}{Goals}
+After this lecture you can
 \begin{itemize}
-\item Classification by tableau: up to $n^2$ tests, one model each
-\item SNOMED CT: about 5 million subsumptions, under 0.01\% of all pairs
-\item Saturation: apply rules until nothing new follows
-\item No model, no guessing, no backtracking
+\item say why tableau classification wastes work on large ontologies;
+\item apply the $\mathcal{EL}$ completion rules;
+\item prove them sound, complete and polynomial;
+\item explain the extensions beyond Horn and coupling with tableaux.
 \end{itemize}
 \end{frame}
-\begin{frame}{EL completion rules}
-\begin{tabular}{ll}\toprule premises & conclusion\\ \midrule
-$C\sq D$, axiom $D\sq E$ & $C\sq E$\\
-$C\sq D_1\n D_2$ & $C\sq D_1$, $C\sq D_2$\\
-$C\sq D_1$, $C\sq D_2$ & $C\sq D_1\n D_2$ *\\
-$C\sq\ex rD$ & link $C\stackrel{r}{\to}D$\\
-$C\stackrel{r}{\to}D$, $D\sq E$ & $C\sq\ex rE$ *\\
-$C\stackrel{r}{\to}D$, $D\sq\bot$ & $C\sq\bot$\\ \bottomrule\end{tabular}
-
-\medskip * only if the concept occurs on the left side of an axiom
-\end{frame}
-\begin{frame}{Example}
-$A\sq\ex rB$, $B\sq C$, $\ex rC\sq D$, $D\n A\sq E$
+\begin{frame}{Outline}
 \begin{enumerate}
-\item $A\sq A$, \quad $A\stackrel{r}{\to}B$
-\item $B\sq B$, \quad $B\sq C$
-\item $A\sq\ex rC$, \quad $A\sq D$
-\item $A\sq D\n A$, \quad $A\sq E$
+\item The problem and history
+\item EL, normal form, completion rules
+\item A worked example
+\item Soundness, completeness, complexity
+\item Implementation; speed
+\item Beyond Horn; coupling; Dali
 \end{enumerate}
 \end{frame}
-\begin{frame}{Why it is correct}
+\section{Background}
+\begin{frame}{One question at a time}
 \begin{itemize}
-\item Sound: each rule is a valid inference
-\item Complete: one element $x_C$ per concept, read from the conclusions
-\item That canonical model refutes every underived $A\sq B$
-\item Polynomially many conclusions
+\item Classification by tableau: up to $n^2$ tests, one model each.
+\item SNOMED CT: about 300{,}000 concepts; 25{,}000 hours at 1\,ms per pair.
+\item Only about 5 million subsumptions: under 0.01\% of pairs.
 \end{itemize}
 \end{frame}
-\begin{frame}{When it is not complete}
+\begin{frame}{Saturation}
+\begin{itemize}
+\item Apply rules to the axioms until nothing new follows.
+\item Read all subsumptions off the result at once.
+\item No model, no guessing, no backtracking; non-subsumptions are never looked at.
+\end{itemize}
+\end{frame}
+\begin{frame}{History}
+\begin{itemize}
+\item $\mathcal{EL}$: only $\top$, $\n$, $\exists$; yet most large biomedical ontologies stay near it.
+\item 2005: Baader, Brandt, Lutz show which extensions stay polynomial.
+\item CEL, jcel, Snorocket, ELK (since 2011). OWL 2 EL.
+\item 2009 onwards: Horn-$\mathcal{SHIQ}$, then beyond Horn to $\mathcal{SROIQ}$.
+\end{itemize}
+\end{frame}
+\section{The calculus}
+\begin{frame}{Normal form}
+\[A_1\n A_2\sq B,\quad A\sq\ex rB,\quad \ex rA\sq B,\quad A\sq B\]
+\begin{itemize}
+\item $A\sq\ex r{(B\n C)}$ becomes $A\sq\ex rX$, $X\sq B$, $X\sq C$.
+\item A conservative extension: old subsumptions unchanged.
+\item ELK works on the occurring concepts without it.
+\end{itemize}
+\end{frame}
+\begin{frame}{What is derived}
+\begin{itemize}
+\item Subsumptions $C\sq D$.
+\item Links $C\stackrel{r}{\to}D$: every $C$ has an $r$-successor that is $D$.
+\item $\mathrm{init}(C)$: we are interested in $C$. Start with every name.
+\end{itemize}
+\end{frame}
+\begin{frame}{Rules (1)}
+\begin{center}\small
+\begin{tabular}{lll}\toprule rule & premises & conclusion\\ \midrule
+start & $\mathrm{init}(C)$ & $C\sq C$ (and $C\sq\top$ *)\\
+told & $C\sq D$, axiom $D\sq E$ & $C\sq E$\\
+$\n^-$ & $C\sq D_1\n D_2$ & $C\sq D_1$, $C\sq D_2$\\
+$\n^+$ & $C\sq D_1$, $C\sq D_2$ & $C\sq D_1\n D_2$ *\\ \bottomrule\end{tabular}
+\end{center}
+* if the concept occurs negatively (in the left side of an axiom)
+\end{frame}
+\begin{frame}{Rules (2)}
+\begin{center}\small
+\begin{tabular}{lll}\toprule rule & premises & conclusion\\ \midrule
+$\exists^-$ & $C\sq\ex rD$ & $C\stackrel{r}{\to}D$\\
+reach & $C\stackrel{r}{\to}D$ & $\mathrm{init}(D)$\\
+$\exists^+$ & $C\stackrel{r}{\to}D$, $D\sq E$, $r\sq^*s$ & $C\sq\ex sE$ *\\
+$\bot$ & $C\stackrel{r}{\to}D$, $D\sq\bot$ & $C\sq\bot$\\
+chain & $C\stackrel{r_1}{\to}D$, $D\stackrel{r_2}{\to}E$, $r_1\circ r_2\sq s$ & $C\stackrel{s}{\to}E$\\ \bottomrule\end{tabular}
+\end{center}
+The side conditions keep concepts from growing.
+\end{frame}
+\begin{frame}{Example: axioms}
+(1) $A\sq\ex rB$ \quad (2) $B\sq C$ \quad (3) $\ex rC\sq D$ \quad (4) $D\n A\sq E$
+\begin{itemize}
+\item Negative occurrences: $\ex rC$, $D\n A$.
+\item Start: $\mathrm{init}(A)$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Example: step 1}
+\begin{itemize}
+\item $A\sq A$ (start).
+\item $A\sq\ex rB$ (told, 1), link $A\stackrel{r}{\to}B$ ($\exists^-$), $\mathrm{init}(B)$.
+\item $B\sq B$, then $B\sq C$ (told, 2).
+\end{itemize}
+\end{frame}
+\begin{frame}{Example: step 2}
+\begin{itemize}
+\item $A\sq\ex rC$ ($\exists^+$ on the link and $B\sq C$).
+\item $A\sq D$ (told, 3).
+\item $A\sq D\n A$ ($\n^+$), then $A\sq E$ (told, 4).
+\item Nothing outside the input was created; context $B$ was processed once.
+\end{itemize}
+\end{frame}
+\begin{frame}{Cycles need no blocking}
+\begin{itemize}
+\item $A\sq\ex rA$ gives one link from $A$ to itself.
+\item The tableau needs blocking; saturation just stops.
+\end{itemize}
+\end{frame}
+\section{Correctness}
+\begin{frame}{Soundness}
+\begin{itemize}
+\item Each rule is a valid inference in every model of its premises and the axioms.
+\item $\exists^+$: every $C$ has a $D$-successor, $D\sq E$, $r\sq s$: so every $C$ has an $E$ $s$-successor.
+\item Induction on derivations.
+\end{itemize}
+\end{frame}
+\begin{frame}{The canonical model}
+\begin{itemize}
+\item One element $x_C$ per initialized $C$ without $C\sq\bot$.
+\item $x_C\in A$ iff $C\sq A$ derived.
+\item $(x_C,x_D)\in r$ iff a link $C\stackrel{s}{\to}D$ with $s\sq^*r$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Two facts}
+\begin{enumerate}
+\item $C\sq D$ derived $\Rightarrow x_C\in D$ (use $\n^-$, $\exists^-$, start).
+\item $x_C\in D$ and $D$ negative $\Rightarrow C\sq D$ derived (use $\n^+$, $\exists^+$).
+\end{enumerate}
+\end{frame}
+\begin{frame}{Completeness}
+\begin{itemize}
+\item $x_C\in D$ with axiom $D\sq E$: $C\sq D$, then $C\sq E$, then $x_C\in E$.
+\item So the canonical model is a model.
+\item If $A\sq B$ was not derived, $x_A$ is in $A$ and not in $B$.
+\end{itemize}
+\end{frame}
+\begin{frame}{One model refutes everything}
+\begin{center}
+\input{../../common/figures/l13-canonical.tex}
+\end{center}
+It refutes $A\sq B$, $A\sq C$, $B\sq A$, \ldots\ all at once.
+\end{frame}
+\begin{frame}{Complexity}
+\begin{itemize}
+\item All concepts and roles in conclusions come from the input.
+\item Polynomially many conclusions, each derived once.
+\item A tableau has no such guarantee on cyclic terminologies.
+\end{itemize}
+\end{frame}
+\begin{frame}{Outside EL: incomplete}
 $A\sq\ex rB$, \quad $A\sq\all rC$, \quad $\ex rC\sq D$
 \begin{itemize}
-\item $A\sq D$ follows
-\item Skip the $\forall$ axiom and it is never derived
-\item Derived results: trust. Missing results: do not.
+\item $A\sq D$ follows.
+\item Skip the $\forall$ axiom and it is never derived.
+\item Trust what is derived, not what is missing.
 \end{itemize}
 \end{frame}
-\begin{frame}{Beyond Horn}
-\[A\sq B\U C,\; B\sq D,\; C\sq D\;\Rightarrow\; A\sq D\]
+\section{Implementation}
+\begin{frame}[fragile]{The main loop}
+\begin{verbatim}
+todo := {init(A)}; closed := {}
+while todo not empty:
+  e := take(todo); if e in closed: continue
+  add e to closed
+  for each rule with premise e:
+    find partners in closed and indexes
+    put conclusions into todo
+\end{verbatim}
+\end{frame}
+\begin{frame}{Indexing and redundancy}
 \begin{itemize}
-\item Derive clauses in contexts; combine as resolution does
-\item $\mathcal{ALCH}$; then counting (equality reasoning); then nominals
-\item No backtracking; exponentially many clauses in the worst case
+\item Index axioms by left side, negative conjunctions and existentials by their parts, links by target.
+\item Do not decompose what $\exists^+$ or $\n^+$ has just built.
+\item SNOMED CT: 26.3\,s $\to$ 19.8\,s with the existential case.
 \end{itemize}
 \end{frame}
-\begin{frame}{Coupling with tableaux}
+\begin{frame}{From subsumptions to a taxonomy}
 \begin{itemize}
-\item Saturate inside the reasoner: one reusable node per concept
-\item Mark \emph{critical} nodes where the result may be incomplete
-\item The rest is complete; the tableau reuses clashes and subsumers
-\item Pay as you go
+\item The naive direct-subsumer test fails with two equivalent subsumers.
+\item Collect equivalences first; compare each candidate with the direct subsumers found so far.
+\end{itemize}
+\end{frame}
+\begin{frame}{Measured speed}
+\begin{center}
+\begin{tabular}{lrrrrr}\toprule ontology (s) & ELK & Snorocket & FaCT++ & HermiT & Pellet\\ \midrule
+SNOMED CT & 5.1 & 25.8 & 425.2 & time & mem\\
+GALEN-OWL & 1.2 & 2.9 & time & time & mem\\
+FMA & 1.0 & 7.1 & 5.6 & 20.7 & 736.4\\ \bottomrule\end{tabular}
+\end{center}
+From Kazakov et al.; their machine and versions, classification only.
+\end{frame}
+\section{Beyond EL}
+\begin{frame}{Horn-SHIQ}
+\begin{itemize}
+\item No disjunction: each context still has one canonical model.
+\item Inverses and functionality; a large GALEN version no other reasoner could classify then.
+\end{itemize}
+\end{frame}
+\begin{frame}{Disjunction}
+\[A\sq B\U C,\; B\sq D\;\Rightarrow\; A\sq D\U C;\qquad C\sq D\;\Rightarrow\; A\sq D\]
+\begin{itemize}
+\item Clauses in contexts, combined as in resolution.
+\item Only refutationally complete: decide $A\sq B$ with context $A\n\neg B$.
+\item Worst case exponential; on $\mathcal{EL}$ input, the $\mathcal{EL}$ rules.
+\end{itemize}
+\end{frame}
+\begin{frame}{Universals propagate into contexts}
+\begin{center}
+\input{../../common/figures/l13-contexts.tex}
+\end{center}
+$A\sq\all rC$ adds $C$ to the successor context; then $\ex rC\sq D$ applies.
+\end{frame}
+\begin{frame}{Further: counting and nominals}
+\begin{itemize}
+\item Number restrictions need equality reasoning.
+\item Nominals with inverses and counting: NExpTime-hard.
+\item Tena Cucala et al.: a calculus for OWL 2 DL without datatypes.
+\end{itemize}
+\end{frame}
+\section{Coupling}
+\begin{frame}{Saturation inside a tableau}
+\begin{itemize}
+\item One reusable node per concept, data structures like completion graphs.
+\item Expressive constructors only partly handled.
+\end{itemize}
+\end{frame}
+\begin{frame}{Critical nodes}
+\begin{itemize}
+\item Mark where something may be missing: an unprocessed disjunction, an at-most that may merge, nominal interactions, and dependents.
+\item Other nodes: complete. Reuse consequences, clashes, subsumers.
+\item Pay as you go.
+\end{itemize}
+\end{frame}
+\begin{frame}{Cost and limits}
+\begin{itemize}
+\item Subsumptions can be quadratic: memory.
+\item Beyond Horn: clauses can grow exponentially; search may win.
+\item A few expensive axioms can spoil a complete method: coupling, modules.
 \end{itemize}
 \end{frame}
 \begin{frame}{Implementation traps}
 \begin{itemize}
-\item Index premises; process each conclusion once
-\item Negative-occurrence conditions give termination
-\item Transitive reduction with equivalent classes
-\item An ignored axiom makes the result a lower bound
+\item Index premises; process each conclusion once.
+\item Negative-occurrence conditions give termination.
+\item Equivalent classes in transitive reduction.
+\item An ignored axiom leaves only a lower bound.
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali has no saturation}
+\section{Case study}
+\begin{frame}{Dali has no saturation}
+\begin{center}
 \begin{tabular}{lrrr}\toprule ORE 2015 EL, 180 s & Dali 0.35 & HermiT & ELK\\ \midrule
-all 298 & 184 & 272 & 298\\
-over 100,000 axioms (58) & 0 & 33 & 58\\ \bottomrule\end{tabular}
-
-\medskip
+all (298) & 184 & 272 & 298\\
+over 100{,}000 axioms (58) & 0 & 33 & 58\\ \bottomrule\end{tabular}
+\end{center}
+Its largest known gap.
+\end{frame}
+\begin{frame}{Dali: the planned design}
 \begin{itemize}
-\item Plan: derivations from proved rules; the canonical model goes to the checker
-\item Not written yet
+\item Prove the $\mathcal{EL}$ rules sound once in Lean: each subsumption has a derivation.
+\item Build the canonical model and give it to the model checker: all non-subsumptions at once.
+\item Not written yet.
 \end{itemize}
 \end{frame}
-\begin{frame}{Exercise}
+\begin{frame}{Summary}
 \begin{itemize}
-\item Implement the $\n$ and $\exists$ rules with a to-do queue
-\item Compare with your tableau prover on long chains $A_i\sq\ex r{A_{i+1}}$
+\item Saturation computes what follows instead of testing what might.
+\item EL: rules, a queue, indexes; the canonical model proves completeness.
+\item Clauses in contexts beyond Horn; coupling with tableaux.
+\end{itemize}
+\end{frame}
+\begin{frame}{Exercises}
+\begin{enumerate}
+\item Saturate $A\sq\ex r{(B\n C)}$, $B\sq\ex sD$, $\ex sD\sq E$, $\ex r{(C\n E)}\sq F$.
+\item Normalize $\ex r{(A\n B)}\sq C\n D$.
+\item Check all axioms in the canonical model of the example.
+\item Implement the rules with a to-do queue; compare with your tableau on long chains.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
+\begin{itemize}
+\item Kazakov, Krötzsch, Simančík, The Incredible ELK.
+\item Baader, Brandt, Lutz (2005); Kazakov (2009); Simančík et al.\ (2011); Steigmiller and Glimm (2015).
+\item Slides of Bourgaux and Thomazo (ENS), handout of Bienvenu (links in the notes).
 \end{itemize}
 \end{frame}
 \end{document}

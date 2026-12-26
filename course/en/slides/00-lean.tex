@@ -7,41 +7,82 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{Why Lean}
+\begin{frame}{Learning goals}
+After this lecture you should be able to
 \begin{itemize}
-\item One language for the program and its proofs
-\item The case studies of this course are Lean code
-\item Core only: no extra library needed here
+\item read data types and functions defined by pattern matching, and say why they terminate;
+\item tell a statement (\texttt{Prop}) from a computed truth value (\texttt{Bool});
+\item read a theorem and follow a short proof, including induction on concepts;
+\item explain the certifying pattern for ``unsatisfiable'' and for ``satisfiable'';
+\item say what still has to be trusted when a program comes with proofs.
 \end{itemize}
 \end{frame}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item Background: why programs with proofs
+\item Values, functions, inductive types, lists
+\item Semantics as a function
+\item Statements, proofs, induction
+\item Two certificate checkers and their soundness theorems
+\item What is trusted; traps; where to look in Dali
+\end{enumerate}
+\end{frame}
+\section{Background}
+\begin{frame}{A reasoner must be right}
+\begin{itemize}
+\item Its answers are used because they follow from the axioms: authors change ontologies, software acts on them.
+\item A reasoner is also a large, heavily optimized program.
+\item Errors hide in optimizations: a cache that forgets a condition, a rule that prunes one branch too many.
+\item Testing finds many of them, but speaks only about the inputs tried.
+\end{itemize}
+\end{frame}
+\begin{frame}{Two ways to a stronger guarantee}
+\begin{description}
+\item[Verify the program] Prove once that every run is right. Verified reasoners exist for $\mathcal{ALC}$ and OWL EL. The proof is tied to the code.
+\item[Certify each answer] The program returns a certificate with each answer; a small checker decides whether it supports the answer. Only the checker must be right.
+\end{description}
+\medskip
+Dali takes the second route and proves its checkers in Lean.
+\end{frame}
+\begin{frame}{Proof assistants}
+\begin{itemize}
+\item A proof assistant checks definitions, statements and proofs written in it.
+\item The idea goes back to de Bruijn's Automath; today: Isabelle, Coq, Lean, among others.
+\item Design principle of several of them: a small \emph{kernel} rechecks what clever tools build.
+\item That is the certifying pattern, one level up.
+\end{itemize}
+\end{frame}
+\begin{frame}{Lean}
+\begin{itemize}
+\item Developed by Leonardo de Moura and others since 2012.
+\item Lean 4 is also a practical programming language that compiles to efficient code.
+\item So one file can hold a reasoner that is fast enough to use, and theorems about it.
+\item Toolchain: \texttt{elan} installs versions; \texttt{lean File.lean} checks a file; \texttt{lake build} builds a project.
+\end{itemize}
+\end{frame}
+\section{Programs}
 \begin{frame}{Values, types, functions: the idea}
 \begin{itemize}
-\item Every expression has a type: \texttt{21 : Nat}
-\item \texttt{def} names a value or a function
-\item \texttt{double 21}: apply without parentheses
-\item \texttt{\#eval} computes, \texttt{\#check} shows a type
+\item Every expression has a type: \texttt{21 : Nat}.
+\item \texttt{def} names a value or a function.
+\item Apply a function without parentheses: \texttt{double 21}.
+\item Commands start with \texttt{\#}: \texttt{\#eval} computes, \texttt{\#check} shows a type.
+\item \texttt{Nat -> Nat -> Nat} reads from the right; \texttt{f 2 3} is \texttt{(f 2) 3}.
 \end{itemize}
 \end{frame}
 \begin{frame}[fragile]{Values, types, functions}
 \relax
-{\scriptsize
+{\small
 \begin{verbatim}
 def double (n : Nat) : Nat := n + n
 
 #eval double 21
 \end{verbatim}}
+\texttt{\#eval} prints 42. There is no assignment: where an imperative program updates a variable, a functional one passes the new value on.
 \end{frame}
-\begin{frame}{Inductive types and recursion: the idea}
-\begin{itemize}
-\item Concepts are trees; each \texttt{|} is one way to build one
-\item Functions are written by cases, one per constructor
-\item Recursion on parts only, so it terminates; Lean checks
-\item One role here: \texttt{ex c} is $\ex rC$
-\end{itemize}
-\end{frame}
-\begin{frame}[fragile]{Inductive types and recursion}
+\begin{frame}[fragile]{Inductive types: concepts are trees}
 \relax
-{\scriptsize
+{\small
 \begin{verbatim}
 inductive Concept where
   | atom (name : Nat)
@@ -50,7 +91,19 @@ inductive Concept where
   | or (c d : Concept)
   | ex (c : Concept)
   | all (c : Concept)
-
+\end{verbatim}}
+Each line with \texttt{|} is a \emph{constructor}: one way to build a concept, and there is no other. One role only: \texttt{ex c} is $\ex rC$.
+\end{frame}
+\begin{frame}{A concept as a tree}
+The concept $A\n\neg A$, with $A$ numbered 0, is the value \texttt{.and (.atom 0) (.not (.atom 0))}.
+\begin{center}
+\input{../../common/figures/l00-tree.tex}
+\end{center}
+\end{frame}
+\begin{frame}[fragile]{Functions by cases}
+\relax
+{\small
+\begin{verbatim}
 def Concept.size : Concept -> Nat
   | .atom _  => 1
   | .not c   => c.size + 1
@@ -58,14 +111,57 @@ def Concept.size : Concept -> Nat
   | .or c d  => c.size + d.size + 1
   | .ex c    => c.size + 1
   | .all c   => c.size + 1
+
+#eval (Concept.and (.atom 0) (.not (.atom 0))).size
+\end{verbatim}}
+One case per constructor; the pattern \texttt{.and c d} names the two parts; \texttt{\_} ignores one. The command prints 4.
+\end{frame}
+\begin{frame}{Why it terminates}
+\begin{itemize}
+\item \texttt{Concept.size} calls itself only on \emph{parts} of its argument: structural recursion.
+\item A value is a finite tree, so this ends; Lean checks it.
+\item A function that might loop is rejected unless marked \texttt{partial}, because a loop could ``prove'' anything.
+\item A tableau creates new nodes, so it needs its own termination argument (lecture 4); Dali counts down \emph{fuel}.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Lists and missing values}
+\relax
+{\scriptsize
+\begin{verbatim}
+def second (l : List Nat) : Option Nat :=
+  match l with
+  | _ :: y :: _ => some y
+  | _ => none
+
+#eval second [10, 20, 30]
+#eval second [10]
+
+def names : Concept -> List Nat
+  | .atom a  => [a]
+  | .not c   => names c
+  | .and c d => names c ++ names d
+  | .or c d  => names c ++ names d
+  | .ex c    => names c
+  | .all c   => names c
+
+#eval names (.and (.atom 0) (.ex (.atom 1)))
 \end{verbatim}}
 \end{frame}
-\begin{frame}{Semantics as a function: the idea}
+\begin{frame}{Lists and \texttt{Option}: what happened}
 \begin{itemize}
-\item An interpretation: domain, names, role
-\item \texttt{Prop} is the type of statements
-\item \texttt{c.sem I x}: ``x belongs to C''
-\item It defines what is right; it does not compute it
+\item A list is \texttt{[]} or \texttt{x :: rest}; functions on lists are written by cases.
+\item \texttt{Option} is \texttt{some v} or \texttt{none}: no null, no exception. Both cases must be handled.
+\item The three commands print \texttt{some 20}, \texttt{none} and \texttt{[0, 1]}.
+\item Dali also uses \texttt{map}, \texttt{filterMap}, \texttt{any}, \texttt{all}, \texttt{contains}.
+\end{itemize}
+\end{frame}
+\section{Semantics}
+\begin{frame}{What an interpretation is}
+\begin{itemize}
+\item A domain; for each concept name, which elements belong; for the role, which pairs are related.
+\item A \texttt{structure} bundles these; \texttt{I.D} is the domain of \texttt{I}.
+\item \texttt{Prop} is the type of statements: \texttt{atom a x} states ``\texttt{x} belongs to name \texttt{a}''.
+\item \texttt{fun y => e} is the function that maps \texttt{y} to \texttt{e}.
 \end{itemize}
 \end{frame}
 \begin{frame}[fragile]{Semantics as a function}
@@ -86,15 +182,27 @@ def Concept.sem (I : Interp) : Concept -> I.D -> Prop
   | .all c,   x => forall y, I.role x y -> c.sem I y
 \end{verbatim}}
 \end{frame}
-\begin{frame}{Propositions as types: the idea}
+\begin{frame}{Reading the semantics}
+\begin{tabular}{lll}\toprule concept & Lean & meaning\\ \midrule
+$C\n D$ & \texttt{/\char`\\} & both\\
+$C\U D$ & \texttt{\char`\\/} & at least one\\
+$\ex rC$ & \texttt{Exists fun y => ...} & some successor is in $C$\\
+$\all rC$ & \texttt{forall y, ...} & every successor is in $C$\\ \bottomrule\end{tabular}
+\medskip
+
+It cannot be \emph{run}: a domain may be infinite. It defines what we want to be right about.
+\end{frame}
+\section{Proofs}
+\begin{frame}{Propositions as types}
 \begin{itemize}
-\item A statement is a type, a proof is a value
-\item Checking a proof is type checking
-\item Term proofs, or tactics after \texttt{by}
-\item \texttt{intro}, \texttt{cases}, \texttt{exact}
+\item A statement is a type; a proof is a value of that type (Curry--Howard).
+\item ``$p$ and $q$'': a pair of proofs. ``$p$ implies $q$'': a function from proofs to proofs.
+\item ``There is $y$ with $P$'': a value together with a proof that it has $P$.
+\item Checking a proof is type checking.
+\item Two styles: build the term directly, or give tactics after \texttt{by}.
 \end{itemize}
 \end{frame}
-\begin{frame}[fragile]{Propositions as types}
+\begin{frame}[fragile]{Theorems}
 \relax
 {\scriptsize
 \begin{verbatim}
@@ -105,20 +213,51 @@ theorem and_swap' (p q : Prop) : p /\ q -> q /\ p := by
   intro h
   cases h with
   | intro hp hq => exact And.intro hq hp
+
+theorem sem_and_comm (I : Interp) (x : I.D) (c d : Concept)
+    (h : (Concept.and c d).sem I x) : (Concept.and d c).sem I x := by
+  simp only [Concept.sem] at h
+  exact And.intro h.right h.left
 \end{verbatim}}
 \end{frame}
-\begin{frame}{Induction: the idea}
+\begin{frame}{Reading the three proofs}
 \begin{itemize}
-\item One case per constructor
-\item \texttt{ih}: the fact for a part
-\item \texttt{rfl}, \texttt{simp}, \texttt{omega}
-\item No case can be skipped
+\item \texttt{h.left}, \texttt{h.right}: the two halves of the pair; \texttt{And.intro} makes a new pair.
+\item \texttt{intro h}: assume the premise. \texttt{cases h}: split it into \texttt{hp}, \texttt{hq}.
+\item \texttt{exact t}: the goal is what \texttt{t} proves.
+\item \texttt{simp only [Concept.sem] at h}: replace the semantics of $\n$ by its definition.
+\item The last theorem is our first DL fact: $C\n D\sq D\n C$.
 \end{itemize}
 \end{frame}
-\begin{frame}[fragile]{Induction}
+\begin{frame}[fragile]{\texttt{Prop} and \texttt{Bool}}
+\relax
+{\small
+\begin{verbatim}
+example : double 21 = 42 := rfl
+example : second [10, 20, 30] = some 20 := by decide
+\end{verbatim}}
+\texttt{Bool} is computed; \texttt{Prop} is stated. A statement is \emph{decidable} if a program computes its truth: \texttt{rfl} and \texttt{decide} let the kernel compute. Dali forbids \texttt{native\_decide}.
+\end{frame}
+\section{Induction}
+\begin{frame}{Induction on concepts}
+\begin{itemize}
+\item To prove a fact about \emph{every} concept: prove it for atoms, and for each constructor assuming it for the parts.
+\item The assumption for a part is the \emph{induction hypothesis}, \texttt{ih}.
+\item Example: \texttt{mirror} swaps operands; we show that it keeps the size.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Induction: the proof}
 \relax
 {\scriptsize
 \begin{verbatim}
+def mirror : Concept -> Concept
+  | .atom a  => .atom a
+  | .not c   => .not (mirror c)
+  | .and c d => .and (mirror d) (mirror c)
+  | .or c d  => .or (mirror d) (mirror c)
+  | .ex c    => .ex (mirror c)
+  | .all c   => .all (mirror c)
+
 theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
   induction c with
   | atom a => rfl
@@ -129,15 +268,23 @@ theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
   | all c ih => simp [mirror, Concept.size, ih]
 \end{verbatim}}
 \end{frame}
-\begin{frame}{Certificate and checker: the idea}
+\begin{frame}{Reading the \texttt{and} case}
 \begin{itemize}
-\item Finding a reason is hard, checking it is easy
-\item Certificate: plain data
-\item Checker: a \texttt{Bool} function
-\item Theorem: what \texttt{true} means
+\item Goal: \texttt{(mirror (.and c d)).size = (Concept.and c d).size}.
+\item Hypotheses: \texttt{ihc : (mirror c).size = c.size}, and \texttt{ihd} for \texttt{d}.
+\item \texttt{simp} unfolds and rewrites; what remains is $d+c+1=c+d+1$.
+\item \texttt{omega} decides linear arithmetic. \texttt{rfl}: both sides compute to the same.
+\item A forgotten constructor is an error: proofs cannot skip cases.
 \end{itemize}
 \end{frame}
-\begin{frame}[fragile]{Certificate and checker}
+\section{Certifying: unsatisfiable}
+\begin{frame}{Finding a reason versus checking it}
+\begin{center}
+\input{../../common/figures/l00-certify.tex}
+\end{center}
+Search produces a \emph{certificate}, plain data; a checker returns \texttt{true} or \texttt{false}; a theorem says what \texttt{true} means.
+\end{frame}
+\begin{frame}[fragile]{The certificate and the checker}
 \relax
 {\scriptsize
 \begin{verbatim}
@@ -157,7 +304,31 @@ def check (label : List Concept) (k : Clash) : Bool :=
   | _, _ => false
 \end{verbatim}}
 \end{frame}
-\begin{frame}[fragile]{What the check means}
+\begin{frame}{What the checker does}
+\begin{itemize}
+\item \texttt{Clash}: the positions of an atom and of its negation in a label.
+\item \texttt{label[k.pos]?} returns \texttt{none} outside the list, so a bad certificate is rejected.
+\item The checker alone promises nothing.
+\item The promise: \emph{if} it returns \texttt{true}, \emph{no} element of any interpretation is in all concepts of the label.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Soundness of the pair test}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
+    (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
+  unfold isAtomPair at h
+  split at h
+  next a b =>
+    simp only [Concept.sem] at hc hd
+    have hab : a = b := by simpa using h
+    exact hd (hab ▸ hc)
+  next => contradiction
+\end{verbatim}}
+\texttt{split at h} follows the branches of the \texttt{match}; only the branch that can return \texttt{true} needs an argument.
+\end{frame}
+\begin{frame}[fragile]{Soundness of the checker}
 \relax
 {\scriptsize
 \begin{verbatim}
@@ -172,6 +343,7 @@ theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true
       (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
   next => contradiction
 \end{verbatim}}
+\texttt{hall}: \texttt{x} is in every concept of the label; the two lookups found members of it. \textbf{Read the statement}: that is what you trust.
 \end{frame}
 \begin{frame}[fragile]{The search needs no proof}
 \relax
@@ -184,27 +356,194 @@ partial def findClash (label : List Concept) : Option Clash := Id.run do
       if check label { pos := i, neg := j } then
         return some { pos := i, neg := j }
   return none
+
+#eval (findClash [.atom 0, .ex (.atom 1), .not (.atom 0)]).map fun k => (k.pos, k.neg)
+
+#print axioms check_sound
 \end{verbatim}}
 \end{frame}
-\begin{frame}{What is trusted}
+\begin{frame}{Untrusted search}
 \begin{itemize}
-\item \texttt{\#print axioms} shows what a theorem rests on
-\item \texttt{sorry} is visible there
-\item Trust the kernel; read the statement
+\item \texttt{Id.run do} allows loops and \texttt{return}; it is notation for functional code.
+\item The command prints \texttt{some (0, 2)}.
+\item \texttt{partial}: no theorem speaks about it. It may use heuristics or be wrong.
+\item A hash table instead of two loops would change no theorem.
 \end{itemize}
 \end{frame}
-\begin{frame}{Traps when writing a reasoner in Lean}
+\section{Certifying: satisfiable}
+\begin{frame}{A model is a certificate}
 \begin{itemize}
-\item A second reference to an array turns updates into copies
-\item \texttt{decide} in the kernel is slow and memory hungry
-\item \texttt{partial} belongs on the untrusted side
+\item For ``satisfiable'' the natural reason is a model.
+\item The relations of an interpretation are statements, so it cannot be passed around as data.
+\item A \emph{finite} one can: a list of memberships and a list of edges.
+\item Then membership is computable, and a checker can be written.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Finite models as data}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- A finite interpretation as plain data -/
+structure FinModel where
+  atoms : List (Nat × Nat)   -- (name, element)
+  edges : List (Nat × Nat)   -- (from, to)
+
+def FinModel.toInterp (m : FinModel) : Interp where
+  D := Nat
+  atom a x := (a, x) ∈ m.atoms
+  role x y := (x, y) ∈ m.edges
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{The model checker}
+\relax
+{\scriptsize
+\begin{verbatim}
+def holds (m : FinModel) : Concept -> Nat -> Bool
+  | .atom a,  x => decide ((a, x) ∈ m.atoms)
+  | .not c,   x => !(holds m c x)
+  | .and c d, x => holds m c x && holds m d x
+  | .or c d,  x => holds m c x || holds m d x
+  | .ex c,    x => m.edges.any fun e => e.1 == x && holds m c e.2
+  | .all c,   x => m.edges.all fun e => e.1 != x || holds m c e.2
+
+/-- ∃r.A ⊓ ∃r.¬A, and a model of it -/
+def twoSucc : Concept := .and (.ex (.atom 0)) (.ex (.not (.atom 0)))
+def witness : FinModel := { atoms := [(0, 1)], edges := [(0, 1), (0, 2)] }
+
+#eval holds witness twoSucc 0
+#eval holds witness twoSucc 1
+\end{verbatim}}
+\end{frame}
+\begin{frame}{The witness}
+\begin{center}
+\input{../../common/figures/l00-model.tex}
+\end{center}
+A model of $\ex rA\n\ex r{\neg A}$: element 0 has a successor in $A$ and one outside. \texttt{holds} returns \texttt{true} at 0 and \texttt{false} at 1.
+\end{frame}
+\begin{frame}[fragile]{The theorem: easy cases}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem holds_iff (m : FinModel) (c : Concept) :
+    forall x : Nat, holds m c x = true <-> c.sem m.toInterp x := by
+  induction c with
+  | atom a => intro x; simp [holds, Concept.sem, FinModel.toInterp]
+  | not c ih => intro x; simp [holds, Concept.sem, <- ih x]
+  | and c d ihc ihd => intro x; simp [holds, Concept.sem, ihc x, ihd x]
+  | or c d ihc ihd => intro x; simp [holds, Concept.sem, ihc x, ihd x]
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{The theorem: successors}
+\relax
+{\tiny
+\begin{verbatim}
+  | ex c ih =>
+    intro x
+    simp only [holds, Concept.sem, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · intro ⟨e, he, hx, hc⟩
+      exact ⟨e.2, hx ▸ he, (ih e.2).1 hc⟩
+    · intro ⟨y, hr, hc⟩
+      exact ⟨(x, y), hr, rfl, (ih y).2 hc⟩
+  | all c ih =>
+    intro x
+    simp only [holds, Concept.sem, List.all_eq_true, Bool.or_eq_true, bne_iff_ne]
+    constructor
+    · intro h y hr
+      cases h (x, y) hr with
+      | inl hne => exact absurd rfl hne
+      | inr hc => exact (ih y).1 hc
+    · intro h e he
+      by_cases hx : e.1 = x
+      · exact Or.inr ((ih e.2).2 (h e.2 (hx ▸ he)))
+      · exact Or.inl hx
+\end{verbatim}}
+\end{frame}
+\begin{frame}{Why induction for all elements}
+\begin{itemize}
+\item \texttt{forall x} is part of the goal: the hypothesis is used at a \emph{successor}, not at \texttt{x}.
+\item Booleans \texttt{\&\&}, \texttt{||}, \texttt{!} match the connectives; \texttt{simp} knows it.
+\item $\exists$: the edge found by \texttt{any} gives the witness, and the witness gives the edge.
+\item $\forall$: the dual.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{A proof of satisfiability}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- A checked model proves satisfiability -/
+theorem sat_of_holds (m : FinModel) (c : Concept) (x : Nat) (h : holds m c x = true) :
+    Exists fun I : Interp => Exists fun y : I.D => c.sem I y :=
+  ⟨m.toInterp, x, (holds_iff m c x).1 h⟩
+
+theorem twoSucc_sat : Exists fun I : Interp => Exists fun y : I.D => twoSucc.sem I y :=
+  sat_of_holds witness twoSucc 0 (by decide)
+
+#print axioms twoSucc_sat
+\end{verbatim}}
+This is the shape of \texttt{Graph.check\_sound} in Dali: the search builds the graph, the checker runs, the theorem turns \texttt{true} into knowledge.
+\end{frame}
+\begin{frame}{Two certificates, not symmetric}
+\begin{itemize}
+\item Satisfiable: one object, a model.
+\item Unsatisfiable: the reason must cover all ways a model could be built.
+\item With disjunctions it is a tree of cases; our single clash is one leaf of such a tree (lecture 4).
+\end{itemize}
+\end{frame}
+\section{Trust}
+\begin{frame}{What is trusted}
+\begin{itemize}
+\item \texttt{\#print axioms}: here \texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}; \texttt{sorry} would show as \texttt{sorryAx}.
+\item Lean's kernel; compiler and hardware for checks run at run time.
+\item The \emph{statements}: a wrong semantics of $\forall$ would still let every theorem check.
+\item Everything before the logic, such as reading files.
+\end{itemize}
+\end{frame}
+\begin{frame}{Traps in writing a reasoner}
+\begin{itemize}
+\item Arrays are updated in place only with a single reference. Dali once copied a table at every fact and was quadratic.
+\item \texttt{decide} in the kernel is slow and can need many gigabytes.
+\item \texttt{partial} functions cannot be reasoned about: keep them untrusted.
+\item Data structures in a checker must be proved; in the search they need not be.
+\end{itemize}
+\end{frame}
+\begin{frame}{Where to look in Dali}
+\begin{description}
+\item[Dali/Syntax.lean, Semantics.lean] the full definitions: roles, numbers, nominals, data.
+\item[Dali/Tableau.lean] a short $\mathcal{ALC}$ tableau with its soundness theorem (lecture 4).
+\item[Dali/Graph.lean] finite models and their checker.
+\end{description}
+\end{frame}
+\section{Wrap-up}
+\begin{frame}{Summary}
+\begin{itemize}
+\item Inductive types describe data; structural recursion over them terminates.
+\item Statements are types, proofs are values, a small kernel checks them.
+\item Certifying: search freely, verify the checker.
+\item ``Unsatisfiable'' from a checked reason, ``satisfiable'' from a checked model.
 \end{itemize}
 \end{frame}
 \begin{frame}{Exercises}
+\begin{enumerate}
+\item Write \texttt{depth}, the nesting of \texttt{ex} and \texttt{all}.
+\item Add \texttt{top} and \texttt{bot}. What stops compiling?
+\item Prove \texttt{(mirror c).sem I x <-> c.sem I x}.
+\item Write negation normal form and prove it preserves the semantics.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Harder exercises}
+\begin{enumerate}\setcounter{enumi}{4}
+\item Give a \texttt{FinModel} for $\ex r{(A\n\ex rA)}\n\neg A$ and prove satisfiability.
+\item Let the certificate split a conjunction first; prove the new checker.
+\item Define tree certificates that split disjunctions; prove their checker sound.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
 \begin{itemize}
-\item Add \texttt{top} and \texttt{bot} to \texttt{Concept}, and extend \texttt{size}, \texttt{sem} and \texttt{size\_mirror}.
-\item Prove \texttt{(mirror c).sem I x <-> c.sem I x}. Which cases need the induction hypothesis for every element?
-\item Write a negation normal form function and prove that it preserves the semantics.
+\item Avigad et al., \emph{Theorem Proving in Lean 4}: proofs.
+\item \emph{Functional Programming in Lean} (lean-lang.org): programming.
+\item Baanen et al., \emph{The Hitchhiker's Guide to Logical Verification}: a university course in Lean.
+\item McConnell et al., \emph{Certifying Algorithms}, 2011: the pattern in general.
 \end{itemize}
 \end{frame}
 \end{document}

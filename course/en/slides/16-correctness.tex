@@ -7,79 +7,347 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{A wrong answer looks normal}
+\begin{frame}{Goals}
 \begin{itemize}
-\item $A\equiv\neg B$, $A\sq\bot$: so $\neg B$ is unsatisfiable
-\item Absorb into the defined $A$: ``satisfiable''
-\item Fast, no error, right on most ontologies
+\item Know the kinds of wrong answers and which ones a user can notice
+\item Design conformance, differential, random and metamorphic tests
+\item Understand certifying algorithms and the certificates of a reasoner
+\item Write a model checker and a proof checker and bound their cost
+\item Say exactly where a guarantee ends
 \end{itemize}
 \end{frame}
-\begin{frame}{Testing}
-\begin{tabular}{ll}\toprule kind & limit\\ \midrule
-conformance suites & small; expectations can be wrong\\
-differential & who is right?\\
-random & only what the generator makes\\
-metamorphic & only the chosen relations\\ \bottomrule\end{tabular}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item Why reasoners go wrong
+\item Testing: four kinds and their limits
+\item Certifying algorithms
+\item Verification, and where guarantees end
+\item Dali as a case study
+\end{enumerate}
 \end{frame}
-\begin{frame}{Voting}
+\section{Why reasoners go wrong}
+\begin{frame}{Wrong answers look like right ones}
+A crash is annoying. A wrong answer is worse: it looks like every other answer.
+
+\medskip Optimizations are where errors come from: each is an argument that some work need not be done, and the argument can be wrong.
+\end{frame}
+\begin{frame}{Why this software is hard}
 \begin{itemize}
-\item ORE 2015: majority vote among competitors
-\item Incomplete reasoners vote; shared code votes twice
-\item 13 ties in DL classification
+\item OWL 2 DL reasoning is 2NExpTime-complete: a usable system is mostly shortcuts.
+\item Every shortcut has preconditions; their interactions are what nobody thought about.
+\item Answers are used unread: nobody checks a hierarchy of 100,000 classes.
+\item ORE 2015 had to resolve disagreements by voting.
 \end{itemize}
 \end{frame}
-\begin{frame}{Certifying algorithms}
+\begin{frame}{Four kinds of failure}
+\begin{description}
+\item[Unsound] reports a consequence that does not hold (a lost alternative, a wrong clash).
+\item[Incomplete] misses a consequence (blocking too early, a missed propagation).
+\item[Unknown] gives up, and says so. Not an error.
+\item[Crash] loud, so least harmful.
+\end{description}
+\end{frame}
+\begin{frame}{A wrong answer that looks normal}
+TBox $\{A\equiv\neg B,\ A\sq\bot\}$: then $\neg B$, which is $A$, is unsatisfiable.
 \begin{itemize}
-\item Answer plus witness; trust only the checker
-\item Satisfiable: a model
-\item Unsatisfiable: a proof
-\item Failed check: unknown, not wrong
-\item Proofs and countermodels for all pairs: complete hierarchy
+\item Absorb $A\sq\bot$ into the defined name $A$, and unfold lazily.
+\item Test $\neg B$: $A$ never appears, the answer is ``satisfiable''.
+\item Fast, no error message, and right on every ontology without such a pair.
 \end{itemize}
 \end{frame}
+\section{Testing}
+\begin{frame}{Conformance tests}
+\begin{itemize}
+\item Inputs with expected answers, such as the W3C OWL 2 test cases.
+\item Each construct at least once, on small inputs.
+\item Little about combinations of optimizations.
+\item Expected answers can be wrong.
+\item First thing to run, last thing to rely on.
+\end{itemize}
+\end{frame}
+\begin{frame}{Differential testing}
+\begin{itemize}
+\item Two reasoners, or two configurations, on the same input.
+\item No expected answer needed; scales to real ontologies.
+\item Finds \emph{disagreements}, not errors: who is right?
+\item Two configurations of one program are not independent.
+\end{itemize}
+\end{frame}
+\begin{frame}{Voting as referee}
+\begin{itemize}
+\item ORE 2015: majority vote among the competitors.
+\item Incomplete reasoners vote; systems sharing code vote twice.
+\item 13 ties in DL classification.
+\item The organizers call the method unsatisfactory.
+\end{itemize}
+\end{frame}
+\begin{frame}{Justifications as referee}
+\begin{itemize}
+\item Ask a reasoner that claims $A\sq B$ for a justification.
+\item Test that small set with every reasoner, then by hand.
+\item A dispute over thousands of axioms becomes one over a handful (Lee et al.).
+\item Their slides: 4 reasoners, 190 ontologies, 181 agreeing hierarchies.
+\end{itemize}
+\end{frame}
+\begin{frame}{Random testing}
+\begin{itemize}
+\item Many small random inputs find interactions real ontologies lack.
+\item A report on the reasoner KM (preprint): a short generator found wrong answers on about one ontology in eight that its real corpus did not show.
+\item Limit: what the generator cannot produce is never tested.
+\item Force constructs; fix seeds; avoid trivially satisfiable distributions.
+\end{itemize}
+\end{frame}
+\begin{frame}{Metamorphic testing}
+Two inputs that must agree for logical reasons:
+\begin{itemize}
+\item rename names, permute axioms, add axioms about fresh names;
+\item add an entailed axiom; adding any axiom loses no consequence;
+\item $\ex rC$ as ${\geq}1\,r.C$, $\all rC$ as ${\leq}0\,r.\neg C$;
+\item an ABox $\{a:C, b:D, (a,b):r\}$ versus the concept $C\n\ex rD$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Example: monotonicity catches the bug}
+\begin{itemize}
+\item With $A\sq\bot$ alone, $A$ is unsatisfiable.
+\item Adding $A\equiv\neg B$ cannot make it satisfiable.
+\item The buggy reasoner, which now reads the definition first, may stop saying so.
+\item No second reasoner is needed.
+\end{itemize}
+\end{frame}
+\begin{frame}{Shrinking a failure: delta debugging}
+\begin{itemize}
+\item Remove half of the axioms; keep the removal if the failure persists.
+\item Otherwise try smaller pieces, until no single axiom can be removed.
+\item Same structure as computing a justification (lecture 15), but not monotonic: a local minimum.
+\item The reduced input goes into the bug report and the regression suite.
+\end{itemize}
+\end{frame}
+\section{Certifying algorithms}
+\begin{frame}{The idea}
+A \textbf{certifying algorithm} returns with each answer a witness that a small \textbf{checker} verifies.
+\begin{itemize}
+\item Bipartite: a 2-coloring, or an odd cycle.
+\item $\gcd(a,b)=g$: integers with $g=ax+by$.
+\item Maximum flow: a cut of equal value.
+\end{itemize}
+\end{frame}
+\begin{frame}{The shape}
+\begin{center}
+\input{../../common/figures/l16-certify.tex}
+\end{center}
+Trust the checker, not the solver. A rejection says ``not established'', not ``the opposite''.
+\end{frame}
+\begin{frame}{Certificates for reasoning}
+\begin{tabular}{lll}\toprule answer & witness & checking\\ \midrule
+satisfiable, not entailed & a model & evaluate every axiom\\
+unsatisfiable, entailed & a closed tableau or proof & verify each step\\ \bottomrule\end{tabular}
+
+\medskip Asymmetry: checking a model is cheap; a proof may be exponentially large.
+\end{frame}
+\begin{frame}{Example: a model and a refutation}
+\small Left: a model of $\{A\sq\ex rB,\ B\sq\ex rA\}$. Right: a closed tableau for $\{A\sq\ex rB,\ B\sq C\U D,\ C\sq\bot,\ D\sq\bot\}$.
+\begin{center}
+\input{../../common/figures/l16-models.tex}
+\end{center}
+\end{frame}
+\begin{frame}[fragile]{Checking a model}
+\relax
+{\footnotesize
+\begin{verbatim}
+ext(A)          = I(A)
+ext(not D)      = all \ ext(D)
+ext(D and E)    = ext(D) ∩ ext(E)
+ext(exists r.D) = { x | some (x,y) in I(r), y in ext(D) }
+ext(forall r.D) = { x | every (x,y) in I(r) has y in ext(D) }
+ext(>= n r.D)   = { x | at least n such y }
+check: for each C sq D in K, ext(C) is a subset of ext(D)
+       for each role axiom and assertion, test it on I
+\end{verbatim}
+}
+No search, no choices: $O(|K|\cdot(n+m))$ for $n$ elements and $m$ pairs.
+\end{frame}
+\begin{frame}{Limits of model certificates}
+\begin{itemize}
+\item A TBox can force $2^n$ elements (counting in binary).
+\item Some satisfiable inputs have no finite model (lecture 2).
+\item Then the certificate must be something else: a blocked graph plus a proof that it unravels.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Checking a proof}
+\relax
+{\footnotesize
+\begin{verbatim}
+verify(G, tree):
+  clash-leaf      : G contains the named clash
+  step(a, t)      : precondition of a holds in G
+                    and verify(apply(a, G), t)
+  split(x, t1,t2) : x is a disjunction in G
+                    and verify(G + left,  t1)
+                    and verify(G + right, t2)
+\end{verbatim}
+}
+Each step is replayed; a step whose precondition fails is refused.
+\end{frame}
+\begin{frame}{Why an accepted proof is right}
+Induction: no model of $K$ realizes $G$.
+\begin{itemize}
+\item Clash leaf: no element is in $A$ and $\neg A$.
+\item Deterministic step: a realization of $G$ realizes the extension.
+\item Split: a realization picks one disjunct, both children are impossible.
+\item Nothing is used about \emph{how} the tree was found.
+\end{itemize}
+\end{frame}
+\begin{frame}{How big can a proof be?}
+\begin{itemize}
+\item Satisfiability w.r.t. a general TBox is ExpTime-complete for $\mathcal{ALC}$.
+\item Polynomial certificates checked in polynomial time would give ExpTime $\subseteq$ NP.
+\item Economies: share subproofs; keep only what a clash used.
+\end{itemize}
+\end{frame}
+\begin{frame}{Certifying a whole hierarchy}
+\begin{itemize}
+\item Every $A\sq B$ reported: a refutation of $A\n\neg B$.
+\item Every pair not reported: a model with an element of $A\n\neg B$.
+\item Then the hierarchy is sound \emph{and complete}, whatever the search did.
+\item One model serves many non-subsumptions; transitivity saves proofs.
+\end{itemize}
+\end{frame}
+\begin{frame}{A failed check}
+\begin{itemize}
+\item It does not say that the answer is wrong.
+\item It says the answer is not established: report \textbf{unknown}.
+\item A soundness bug becomes a completeness loss, visible in the counts.
+\end{itemize}
+\end{frame}
+\section{Verification and its limits}
 \begin{frame}{Verified reasoners}
 \begin{itemize}
-\item $\mathcal{ALC}$ tableau in PVS
-\item VEL: $\mathcal{EL}^{++}$ in Coq; reports two errors in a published proof (preprint)
-\item Gives completeness; every optimization needs proof
+\item $\mathcal{ALC}$ tableau verified in PVS; termination was the hardest property.
+\item VEL: $\mathcal{EL}^{++}$ in Coq. Its authors report two errors in a published completeness proof (preprint).
+\item Whether the original algorithm is incomplete is left open.
 \end{itemize}
+\end{frame}
+\begin{frame}{Certification versus verification}
+\begin{tabular}{lll}\toprule & certification & verification\\ \midrule
+proved & the checker & the whole reasoner\\
+holds for & answers obtained & all inputs\\
+optimizations & free if checked & proved first\\
+completeness & with both certificates & theorem\\
+run time & checking costs & none\\ \bottomrule\end{tabular}
 \end{frame}
 \begin{frame}{Where the guarantee ends}
+\begin{center}file $\to$ axioms $\to$ normal form $\to$ search $\to$ certificate $\to$ answer\end{center}
 \begin{itemize}
-\item Parser and translation
-\item Compiler
-\item Proved model versus code that runs
-\item Ask: which statement, about which objects?
+\item A checker on the normal form says nothing about the translation.
+\item The compiler stands between theorem and program.
+\item Ask: which statement, about which objects, and does the proved code run?
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali}
+\begin{frame}{A cautionary report}
+KM, an OWL reasoner written by coding agents (preprint, author's claims):
 \begin{itemize}
-\item \texttt{exec} applies only justified actions; \texttt{run\_sound} for any rule finder
-\item \texttt{Graph.check\_sound}: a passing graph is a model
-\item Heuristics, blocking, model construction: unproved
+\item A Lean development without admitted proofs coexisted with wrong answers.
+\item The theorems concerned clause sets; defects lay between ontology and clauses.
+\item Some Lean definitions differed from the Rust code they modeled.
+\item Releases reported as certified had not enabled the checkers in the benchmark.
 \end{itemize}
 \end{frame}
-\begin{frame}{Bugs became ``unknown''}
+\begin{frame}{Implementation traps}
 \begin{itemize}
-\item Inverse of a transitive role
-\item Absorption into the wrong role; into a defined name
-\item Anywhere blocking copying too many edges
-\item A recorded wrong answer was in a reader
+\item A checker sharing code with the search can share its bugs.
+\item Test the checker with forged certificates.
+\item The checker is hot code: optimize it, but prove the fast version equal.
+\item Keep ``unknown'' distinct all the way to the statistics.
+\item Test the harness: lost names, merged classes, empty output read as ``no''.
 \end{itemize}
 \end{frame}
-\begin{frame}{Tests on top}
+\section{Case study: Dali}
+\begin{frame}[fragile]{The search and the theorem}
+\relax
+{\footnotesize
+\begin{verbatim}
+def run (K) (T) (find : CG -> Act) : Nat -> CG -> GRes
+  | n+1, g => match exec K T g (find g) with
+    | .clash     => .unsat
+    | .one g'    => run K T find n g'
+    | .two g1 g2 => ... both must be unsatisfiable
+    | .done      => .sat g      -- checked separately
+    | .bad       => .unknown
+\end{verbatim}
+}
+\texttt{run\_sound}: an \texttt{unsat} run refutes the input, for \emph{every} \texttt{find}.
+\end{frame}
+\begin{frame}{Where the guarantees are}
 \begin{itemize}
-\item Nine groups of 3000 random cases
-\item Forged certificates must be rejected
-\item Wrong expected answers: erratum only after more checked evidence
+\item \texttt{exec} applies only justified actions (\texttt{run\_sound}, \texttt{runLearn\_sound}).
+\item \texttt{Graph.check\_sound}: a passing graph is a model.
+\item Heuristics, blocking, model construction: unproved.
+\item Indexed checker proved equal to the plain one.
+\end{itemize}
+\end{frame}
+\begin{frame}{Bugs that became ``unknown''}
+\begin{tabular}{ll}\toprule error in the unproved part & seen as\\ \midrule
+inverse of a transitive role & 17 models failed\\
+absorption into a role below $r^-$ & 8 models failed\\
+definition not unfolded on absorbing & one model failed\\
+anywhere blocking copied too many edges & models failed\\ \bottomrule\end{tabular}
+
+\medskip None became a wrong answer.
+\end{frame}
+\begin{frame}{What is not covered}
+\begin{itemize}
+\item Readers of OWL are unproved Python: proofs speak about translated axioms.
+\item A recorded wrong answer arose there (an ontology header).
+\item Proofs are erased at run time: the Lean compiler is trusted.
+\item No completeness or termination theorem.
+\end{itemize}
+\end{frame}
+\begin{frame}{Testing on top of certificates}
+\begin{itemize}
+\item Tests now look for \emph{missing} answers.
+\item Nine groups of 3000 random cases, several differential or metamorphic.
+\item Any change in a count must be explained.
+\item Forged steps must be rejected.
+\end{itemize}
+\end{frame}
+\begin{frame}{Wrong expected answers}
+\begin{itemize}
+\item DL'98: LICENSED-VEHICLE and VEHICLE are equivalent; the reference tree separates them.
+\item Two WebOnt tests expect what does not hold.
+\item Counted as \emph{erratum}, never as pass, after checked evidence.
+\item One checked countermodel outweighs any number of votes.
+\end{itemize}
+\end{frame}
+\begin{frame}{Summary}
+\begin{itemize}
+\item Unsound and incomplete answers look like ordinary ones.
+\item Testing covers the cases tried; metamorphic relations need no oracle.
+\item Certification checks each answer; verification proves the program.
+\item Every guarantee ends somewhere: write down where.
 \end{itemize}
 \end{frame}
 \begin{frame}{Exercises}
+\begin{enumerate}
+\item Certificates for consistency and non-subsumption in $\mathcal{EL}$; their size?
+\item A model checker for $\mathcal{ALCQ}$; running time?
+\item Three metamorphic relations for classification, and a bug each misses.
+\item A polynomial TBox whose models of $A_0$ need $2^n$ elements.
+\end{enumerate}
+\end{frame}
+\begin{frame}{More exercises}
+\begin{enumerate}
+\setcounter{enumi}{4}
+\item Five reasoners vote for $A\sq B$, one gives a checked countermodel: who is right? What if it was checked against normalized axioms only?
+\item Add proof records to your prover; plant bugs in blocking and backtracking. What is caught?
+\item Write a delta-debugging reducer for a disagreement; how small is the result?
+\end{enumerate}
+\end{frame}
+\begin{frame}{Reading}
 \begin{itemize}
-\item Certificates for $\mathcal{EL}$
-\item A model checker for $\mathcal{ALCQ}$
-\item Metamorphic relations for classification
-\item Plant bugs; see what the checker catches
+\item McConnell et al., \emph{Certifying algorithms}; Brodal's Aarhus slides.
+\item Verification: Hidalgo-Doblado et al.; VEL.
+\item ORE 2015 report; Lee et al.\ on justifications for correctness.
+\item Zeller and Hildebrandt on delta debugging.
 \end{itemize}
 \end{frame}
 \end{document}

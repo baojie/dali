@@ -7,79 +7,286 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{The same subproblem again}
-$A_i\sq\ex r{A_{i+1}}\n\ex s{A_{i+1}}$
+\begin{frame}{Learning goals}
+After this lecture you should be able to
 \begin{itemize}
-\item About $2^n$ nodes, $n$ labels
-\item Also between the tests of a classification
-\item Cache answers; reuse models
+\item say when a label determines the answer, and prove it for $\mathcal{ALC}$;
+\item show why blocking and inverses break naive caching;
+\item apply pseudo-model merging;
+\item describe blocking caches and completion graph reuse;
+\item decide what may be cached for a given logic.
 \end{itemize}
 \end{frame}
-\begin{frame}{Status caching}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item Why cache
+\item Satisfiability status of labels
+\item Two pitfalls
+\item Precise unsatisfiability caching
+\item Reusing models
+\item Pseudo-model merging and saturation
+\item Case study: Dali
+\end{enumerate}
+\end{frame}
+\section{The problem}
+\begin{frame}{The same subproblem, many times}
+$A_i\sq\ex r{A_{i+1}}\n\ex s{A_{i+1}}$: a tree with $2^n$ nodes and $n$ labels.
+\begin{center}
+\input{../../common/figures/l09-dag.tex}
+\end{center}
+\end{frame}
+\begin{frame}{Across tests too}
 \begin{itemize}
-\item No inverses, number restrictions or nominals: a label is an independent problem
-\item Superset of unsatisfiable: unsatisfiable
-\item Subset of satisfiable: satisfiable
-\item A hit gives no dependencies
+\item Classification asks thousands of questions about one TBox.
+\item Each test rebuilds the successors of the root.
+\item Ancestor blocking does not help: no label repeats on a path.
 \end{itemize}
 \end{frame}
-\begin{frame}{Pitfall: blocking}
-$A\sq\ex rB\n\ex rD$,\ $B\sq\ex rA$,\ $D\sq\bot$
+\begin{frame}{History}
 \begin{itemize}
-\item $B$-successor finished thanks to a block to the root
-\item Cache: ``$B$ satisfiable''
-\item Then the $D$-successor clashes: $A$ and $B$ are unsatisfiable
+\item FaCT and DLP: status caches, then pseudo-models.
+\item FaCT on GALEN: tests reduced from 122{,}695 to 23{,}492 by caching.
+\item Later: completion graph reuse, blocking caches, precise entries, saturation.
 \end{itemize}
 \end{frame}
-\begin{frame}{Pitfall: inverses and nominals}
+\section{Status caching}
+\begin{frame}{When is a label enough?}
 \begin{itemize}
-\item $\all{r^-}B$ is harmless alone, fatal below $\neg B$
-\item Cache pairs or back-propagation; nominals harder
-\item Precise caching: the small set that caused the clash
+\item No inverses, number restrictions or nominals.
+\item Generating rules last: the successor has received everything.
+\item Then its initial label is an independent problem.
 \end{itemize}
 \end{frame}
-\begin{frame}{Reusing models}
+\begin{frame}[fragile]{The scheme}
+\relax
+{\small
+\begin{verbatim}
+sat(L):
+  if L in cache:                 return cache[L]
+  if L is on the current path:   return SAT, depending on L
+  r := expand(L)                 -- calls sat on successor labels
+  if r depends on no node above: cache[L] := r
+  return r
+\end{verbatim}
+}
+\end{frame}
+\begin{frame}{Why it is correct}
 \begin{itemize}
-\item No nominals: disjoint union of models is a model
-\item Earlier nodes block in later tests (HermiT)
-\item Start from the consistency-test graph (Konclude)
-\item Deterministic part is safe; choices need care
+\item A successor imposes nothing on its predecessor in $\mathcal{ALC}$.
+\item Any model of $\bigsqcap L$ can be attached below the predecessor: disjoint union.
+\item A model of the predecessor contains a model of $\bigsqcap L$.
+\item So the answer depends on $L$ and $\T$ only.
 \end{itemize}
 \end{frame}
-\begin{frame}{Pseudo-model merging}
+\begin{frame}{Subsets and supersets}
 \begin{itemize}
-\item Summaries of models of $C$ and $\neg D$
-\item No interaction: $C\not\sq D$ without a test
-\item ``Cannot merge'' says nothing
-\item Sound only without nominals
+\item Unsatisfiable $\Rightarrow$ all supersets unsatisfiable.
+\item Satisfiable $\Rightarrow$ all subsets satisfiable.
+\item Needs an index over sets, for instance a set-trie over concept numbers.
+\item Costs much more than a hash lookup: measure hits.
+\end{itemize}
+\end{frame}
+\begin{frame}{Caching versus backjumping}
+\begin{itemize}
+\item A hit on ``unsatisfiable'' says nothing about why.
+\item Use the union of all dependencies of the label: safe, weaker.
+\item A cache can save a subtree and lose a jump.
+\end{itemize}
+\end{frame}
+\section{Pitfalls}
+\begin{frame}{Pitfall 1: blocking}
+$\T=\{A\sq\ex rB\n\ex rD,\ B\sq\ex rA,\ D\sq\bot\}$; test $A$.
+\begin{center}
+\input{../../common/figures/l09-cycle.tex}
+\end{center}
+\end{frame}
+\begin{frame}{What goes wrong}
+\begin{enumerate}
+\item $y$ (label $B$) is finished: its successor is blocked by $x$.
+\item A naive cache records ``$B$ satisfiable''.
+\item Then $w$ clashes: $A$ is unsatisfiable.
+\item Hence so is $B$. The cache entry is false.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Remedies}
+\begin{itemize}
+\item Do not cache what depends on an ancestor block.
+\item Or record the assumption; confirm or delete the entry when it is settled.
+\item Unsatisfiability found using a block needs no such care.
+\end{itemize}
+\end{frame}
+\begin{frame}{Pitfall 2: inverses and nominals}
+\begin{itemize}
+\item $\{\all{r^-}B\}$ is satisfiable alone and fatal under a root with $\neg B$.
+\item With nominals, any node affects any other.
+\item Cache pairs of labels, or remember what a subtree sends upwards.
+\item Compromise: cache only subtrees that never went up or used a nominal.
+\end{itemize}
+\end{frame}
+\begin{frame}{Precise unsatisfiability caching}
+\begin{itemize}
+\item Trace a clash back until all facts are concepts on one node.
+\item Store that small set, with its dependencies.
+\item Hits whenever a later label contains it; gives exact backjump information.
+\end{itemize}
+\end{frame}
+\begin{frame}{Label versus precise}
+\begin{itemize}
+\item The successor fails because of $\ex s{(A\n B)}$ and $\all s{\neg A}$.
+\item Label caching stores everything, with all dependencies.
+\item Precise caching stores two concepts: a longer jump.
+\item Reported: up to two orders of magnitude fewer alternatives on some tests (Konclude).
+\end{itemize}
+\end{frame}
+\section{Reusing models}
+\begin{frame}{Models answer questions}
+\begin{itemize}
+\item An element in $A$ and not $B$ refutes $A\sq B$ without a test.
+\end{itemize}
+\end{frame}
+\begin{frame}{Blocking caches}
+\begin{itemize}
+\item No nominals: disjoint unions of models are models.
+\item So unblocked nodes of earlier tests can block later ones.
+\item On GALEN one HermiT test builds a large part of the model; later ones reuse it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why the union is a model}
+\begin{itemize}
+\item Each element keeps its neighbors, so it satisfies the same concepts.
+\item Every axiom still holds.
+\item With $\{o\}$ there would be two elements: the argument fails.
+\end{itemize}
+\end{frame}
+\begin{frame}{Completion graph reuse}
+\begin{itemize}
+\item Keep the graph of the consistency test.
+\item The deterministic part holds in every model.
+\item Choice-dependent parts may have to be undone.
+\item Konclude checks node by node when the cache still applies.
+\end{itemize}
+\end{frame}
+\section{Merging and saturation}
+\begin{frame}[fragile]{Pseudo-models}
+Keep per concept: root literals, roles used by $\exists$ and by $\forall$.
+{\small
+\begin{verbatim}
+mergeable(M1, M2):
+  no A in M1.literals with not-A in M2.literals
+  and M1.exists disjoint from M2.forall
+  and M2.exists disjoint from M1.forall
+\end{verbatim}
+}
+\end{frame}
+\begin{frame}{Example}
+\begin{center}
+\input{../../common/figures/l09-merge.tex}
+\end{center}
+$A\n\ex r{C'}$ and $\neg B\n\ex sE$ merge: the subsumption fails.
+\end{frame}
+\begin{frame}{When it gives up}
+\begin{itemize}
+\item With $\neg B\n\all r{\neg C'}$ the role $r$ occurs on both sides.
+\item ``Cannot merge'' proves nothing: run the test.
+\item With hierarchies and inverses, ``same role'' means interacting roles.
+\item With nominals FaCT++ gives up if more than one model uses them.
 \end{itemize}
 \end{frame}
 \begin{frame}{Saturation as a cache}
 \begin{itemize}
-\item Deterministic consequences added to labels
-\item Known clashes; fewer successors; subsumers
-\item Possibly incomplete nodes are marked
+\item A consequence-based pass computes consequences of every name.
+\item Added to labels, clashes reported at once, some successors skipped, subsumers read off.
+\item Where it may be incomplete, the tableau does the work: pay as you go.
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali}
+\begin{frame}{What may be cached}
+\relax
+{\small\begin{tabular}{@{}lll@{}}\toprule cache & valid when & otherwise\\ \midrule
+label status & simple logic, no assumption & no dependencies\\
+unsat sets & self-contained on a node & ---\\
+pseudo-models & no interaction & run the test\\
+blocking cache & no nominals & expand\\
+completion graph & not disturbed & undo\\ \bottomrule\end{tabular}}
+\end{frame}
+\begin{frame}{A small classification run}
+$A\sq\ex rC$, $B\sq\ex sE$, $D\sq\all r{\neg C}$: which names subsume which?
+{\small\begin{tabular}{@{}llll@{}}\toprule name & literals & $\exists$ & $\forall$\\ \midrule
+$A$ & $A$ & $r$ & ---\\ $B$ & $B$ & $s$ & ---\\ $D$ & $D$ & --- & $r$\\ \bottomrule\end{tabular}}
+
+\medskip
+To refute $X\sq Y$, merge the summaries of $X$ and $\neg Y$.
+\end{frame}
+\begin{frame}{Six pairs, no extra test}
 \begin{itemize}
-\item No label cache, blocking cache or saturation
-\item Learned conflicts replayed before use
-\item Model pruning off: 10 times (ORE, 3 of 14), 72 times (DL'98, 21 of 31)
-\item Run-time union of models: 48\,s to over 300\,s; replaced by a proof
+\item Each $\neg Y$ has the summary $(\{\neg Y\},\emptyset,\emptyset)$: it interacts only with $Y$.
+\item All six merges succeed: six non-subsumptions.
+\item Only the tests that built the summaries were run.
+\item With definitions the summaries of negations carry roles, and some merges fail.
 \end{itemize}
 \end{frame}
-\begin{frame}{Starting from the consistency check}
+\begin{frame}{Cost and benefit of merging}
 \begin{itemize}
-\item Version 0.38; only checked models are used
-\item A clash proves nothing: rerun
-\item 108 of 143 tests; 180\,s timeout to 21\,s with two other changes
+\item One test for each name and one for its negation, once.
+\item A merge check is a few set operations.
+\item In broad, shallow hierarchies most pairs are non-subsumptions, and most merge.
+\item Combined with told subsumers and traversal, most pairs are never considered.
 \end{itemize}
 \end{frame}
-\begin{frame}{Exercise}
+\begin{frame}{Assumptions, discharged}
 \begin{itemize}
-\item Cache naively in your prover
-\item Find an input where the answers differ
+\item Keep a pending entry with the labels it assumes.
+\item Assumed label satisfiable: confirm the entry.
+\item Unsatisfiable: delete it, and what rests on it.
+\item The same discipline as tabling in logic programming.
+\end{itemize}
+\end{frame}
+\section{Case study: Dali}
+\begin{frame}{Dali reuses only what it checks}
+\begin{itemize}
+\item No label tables, no cross-test blocking cache, no saturation.
+\item Learned conflicts keep their refutations, replayed before a final proof uses them.
+\item Checked models of earlier tests refute subsumptions.
+\end{itemize}
+\end{frame}
+\begin{frame}{Ablation}
+\begin{itemize}
+\item Pruning candidates with models off: 10 times more CPU on ORE (3 of 14 finish), 72 times on DL'98 (21 of 31).
+\item Overlaying two models off: no measurable change. The checker replaces the merge conditions.
+\end{itemize}
+\end{frame}
+\begin{frame}{Two experiments}
+\begin{itemize}
+\item Checking the union of ABox model and counter-model: one ontology 48\,s to over 300\,s; replaced by a theorem.
+\item Starting tests from the consistency graph: 108 of 143 tests on one ontology; 180\,s timeout to 21\,s together with two other changes.
+\end{itemize}
+\end{frame}
+\section{Wrap-up}
+\begin{frame}{Summary}
+\begin{itemize}
+\item Cache only under the conditions that make the answer valid.
+\item Blocking makes satisfiability conditional.
+\item Small unsatisfiable sets hit more and jump further.
+\item Models answer many questions for free.
+\end{itemize}
+\end{frame}
+\begin{frame}{Exercises}
+\begin{enumerate}
+\item Node counts for the binary tree with and without caching.
+\item Make a wrong cache entry change an answer in one test.
+\item Two pseudo-models without shared names that are jointly unsatisfiable.
+\item Add caching to an $\mathcal{ALC}$ prover; find a disagreement.
+\item Implement merging for classification.
+\item Prove caching correct for $\mathcal{ALC}$ with a TBox.
+\item State the merge condition with hierarchies and inverses.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
+\begin{itemize}
+\item Horrocks, Handbook chapter 9.
+\item Tsarkov et al. 2007, sections 4.7 and 5.3.
+\item Steigmiller, Liebig, Glimm 2012.
+\item Motik, Shearer, Horrocks 2009.
+\item Steigmiller, Glimm 2015: tableau and saturation.
 \end{itemize}
 \end{frame}
 \end{document}

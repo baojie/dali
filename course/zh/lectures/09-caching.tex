@@ -1,21 +1,64 @@
 \section{缓存与复用}
 
+推理机会把同一个子问题解很多次：在一次测试之内，在不同分支和不同节点上；在不同测试之间，因为分类要对同一个
+TBox 问成千上万个问题。本讲讨论如何记住答案和模型。这也是优化最容易变成 bug 的一讲。
+
+\subsection{学习目标}
+学完本讲，应当能够
+\begin{itemize}
+\item 说出节点何时可以单凭标记下结论，并对 $\mathcal{ALC}$ 证明它；
+\item 用例子解释为什么阻塞和逆角色使朴素缓存不可靠；
+\item 应用伪模型合并，并说出合并失败意味着什么；
+\item 描述阻塞缓存和 completion graph 的复用以及各自的条件；
+\item 针对给定逻辑判断什么可以缓存、什么必须检查。
+\end{itemize}
+
 \subsection{问题}
 \begin{example}\label{ex:tree}
 设 $A_i\sq\ex r{A_{i+1}}\n\ex s{A_{i+1}}$（$i<n$）。测试 $A_1$ 会建出约 $2^n$ 个节点的二叉树，而不同的
 标记只有 $n$ 种。祖先阻塞帮不上忙：任何一条路径上都没有重复的标记。（第 8 讲的 anywhere 阻塞在这一次
 测试内部能起作用。）
 \end{example}
+\begin{center}
+\input{../common/figures/l09-dag.tex}
+\end{center}
+左边的树和右边的小图描述的是同一情形：没有必要把“$A_3$”这个问题解四次。分类在更高一层重复这个模式：对许多
+概念对测试 $A\sq B$ 时，$A$ 的根节点的后继每次都要重建。
 
-同样的子问题还会在不同测试之间重复出现：分类要对同一个 TBox 问成千上万个问题（第 11 讲）。缓存保存子
-问题的答案，复用保存模型的一部分。当节点能单凭标记下结论时两者都很简单，难处在于通常做不到。
+两种复用在节点能单凭标记下结论时都很简单，难处在于通常做不到。
+
+\subsubsection{背景}
+缓存随 1990 年代后期的 FaCT 和 DLP 进入描述逻辑推理机 \cite{horrocks-phd,hps1999}：先是可满足性状态表，
+后来是\emph{伪模型}，用来不经测试就证明非包含关系 \cite{horrocks-ch9}。效果很大：缓存使 FaCT 分类 GALEN
+所做的可满足性测试从 122{,}695 次减到 23{,}492 次 \cite{horrocks-ch9}。后来的系统把复用扩展到个体处理
+（completion graph 复用）、跨测试的阻塞 \cite{msh2009}、精确的不可满足条目 \cite{slg2012merging}，以及基于
+推论的饱和结果 \cite{coupling}。
 
 \subsection{缓存可满足性状态}
-没有逆角色、数量限制和 nominal，且生成规则最后应用时，新后继已经从前驱那里收到了一切，它的初始标记是一个独立
-问题 \cite{horrocks-ch9,thp2007}。维护一张从标记到“可满足”或“不可满足”的表，扩展之前先查。不可满足
-集合的超集都不可满足，可满足集合的子集都可满足；要利用这一点需要对集合建索引
-\cite{horrocks-ch9,thp2007}。缓存命中“不可满足”时没有依赖信息；回跳仍可用整个标记依赖的并集，只是剪枝
-更少 \cite{thp2007,horrocks-ch9}。
+\subsubsection{基本方案}
+没有逆角色、数量限制和 nominal，且生成规则最后应用时，新后继已经从前驱那里收到了一切，它的初始标记是一个
+独立问题 \cite{horrocks-ch9,thp2007}。维护一张从标记到“可满足”或“不可满足”的表，扩展之前先查。
+\begin{verbatim}
+sat(L):                      -- L: initial label of a successor
+  if L in cache:             return cache[L]
+  if L is on the current path:  return SAT, depending on L        -- blocking
+  r := expand(L)             -- calls sat for each successor label
+  if r does not depend on a node above L:  cache[L] := r
+  return r
+\end{verbatim}
+
+\paragraph{为什么正确。}设 $L$ 是某后继的初始标记。在 $\mathcal{ALC}$ 中，$\bigsqcap L$（相对 TBox）的任何
+模型都能接在发下 $L$ 的前驱之下，因为后继对前驱没有任何要求；模型的不交并还是模型。反过来，前驱的模型包含
+$\bigsqcap L$ 的一个模型。所以答案只取决于 $L$ 和 TBox。
+
+\subsubsection{子集与超集}
+不可满足集合的超集都不可满足，可满足集合的子集都可满足 \cite{horrocks-ch9,thp2007}。利用这一点需要支持集合
+查询的数据结构：“有没有已存的、包含于 $L$ 的不可满足集合？”按概念编号排序建字典树（\emph{set-trie}），只沿
+元素出现在 $L$ 中的分支走即可回答。这比哈希查找贵得多，划不划算取决于命中率。
+
+\subsubsection{缓存对回跳的影响}
+命中“不可满足”时没有\emph{为什么}的信息。回跳仍可用整个标记中所有概念依赖的并集，安全但剪枝少
+\cite{thp2007,horrocks-ch9}。所以激进的缓存可能让搜索变大：省了一棵子树，丢了一次跳跃。
 
 \subsection{陷阱一：阻塞}
 \begin{example}\label{ex:cache}
@@ -24,77 +67,177 @@ $y$ 的后继与 $x$ 标记相同，被阻塞。$y$ 完成且无冲突，朴素�
 发生冲突：$A$ 不可满足。那么 $B$ 也不可满足，因为它要求一个属于 $A$ 的 $r$-后继。缓存错了，以后测试 $B$
 会回答“可满足”。
 \end{example}
-
+\begin{center}
+\input{../common/figures/l09-cycle.tex}
+\end{center}
 $y$ 的结论依赖“$x$ 可满足”这个假设 \cite{thp2007,horrocks-ch9}。要么不缓存依赖于祖先阻塞的结果，要么记下
-假设，在它确定之前把状态记作“未知” \cite{horrocks-ch9}。
+假设，在它确定之前把状态记作“未知” \cite{horrocks-ch9}。第二种设计里，每个待定条目列出它假设的标记；当
+被假设的标记证实可满足时条目确认，证实不可满足时条目删除。这就是任何带记忆化的搜索处理环的办法，例如带表
+计算（tabling）的逻辑程序。
+
+\paragraph{不对称性。}借助阻塞发现的不可满足性在这方面不需要小心：阻塞只是假设可满足，不可满足的结论并不
+依赖这个假设为真。
 
 \subsection{陷阱二：逆角色与 nominal}
-有逆角色时，后继会给前驱添加概念：标记 $\{\all{r^-}B\}$ 单独看可满足，挂在带 $\neg B$ 的根下面就致命。有
-nominal 时，任何节点都可能影响任何节点 \cite{thp2007}。在逆角色下做可靠的缓存，必须记住子树向上传递了
-什么，或缓存成对的标记；有 nominal 时更难 \cite{slg2012merging,steigmiller-phd}。
+有逆角色时后继会给前驱添概念：标记 $\{\all{r^-}B\}$ 单独可满足，挂在带 $\neg B$ 的根下则致命。有 nominal
+时任何节点都能影响任何节点 \cite{thp2007}。有逆角色时可靠的缓存必须记住子树向上传了什么，或缓存标记对
+（本节点与前驱的）；有 nominal 时更难 \cite{slg2012merging,steigmiller-phd}。常见折中：只缓存从未向上使用过
+逆边、也没用过 nominal 的子树，并给用过的节点打标记。
 
-\paragraph{精确的不可满足缓存。}沿冲突的依赖向回追踪，直到涉及的事实都是同一节点上的概念；缓存项是这个
-通常很小的集合，而不是整个标记。它命中更多，并给回跳提供精确的依赖 \cite{slg2012merging}。如果依赖经由逆角色
-或 nominal 离开了该节点，可能根本生成不了缓存项 \cite{slg2012merging}。
+\subsection{精确的不可满足缓存}
+把失败节点的整个标记存下来，得到的条目很少再次出现。沿冲突的依赖向回追踪，直到所有相关事实都是同一节点上的
+概念；这个通常很小的集合，而不是整个标记，才是缓存条目。只要后来的标记包含它就命中，命中时给出精确的回跳
+依赖 \cite{slg2012merging}。
+\begin{example}
+节点带 $\{(D_1\n\all r{\all s{\neg A}})\U D_2,\ \ex r{(\ex s{(A\n B)}\n E)}\}$。后继因 $\ex s{(A\n B)}$ 和
+$\all s{\neg A}$ 失败。标记缓存存下后继的整个标记和全部依赖，包括与冲突无关概念的依赖；精确缓存只存这两个
+概念及其依赖集，回跳能跳得更远。
+\end{example}
+作者报告，在 Konclude 上，与标记缓存相比，精确缓存使部分测试用例处理的非确定性分支数最多减少两个数量级
+\cite{slg2012merging}。代价在记账上：追踪要记录每个事实是怎样推出的。依赖若经逆角色或 nominal 离开本节点，
+可能根本造不出条目 \cite{slg2012merging}。
 
 \subsection{复用模型}
-\paragraph{阻塞缓存。}TBox 没有 nominal 时，两个模型的不交并仍是模型。所以早先完成的测试中未被阻塞的
-节点，可以在之后的测试里当阻塞者 \cite{msh2009}。HermiT 的作者报告，在 GALEN 上一个测试建出模型的很大
-一部分，之后的测试都复用它 \cite{msh2009}。这就是跨测试的 anywhere 阻塞，只需保留阻塞所比较的那些标记。
+模型比一个“是”更有价值：它告诉我们哪些别的问题已经有答案。若 $\T$ 的某模型里有个元素属于 $A$ 而不属于
+$B$，则 $A\not\sq B$，不必测试（第 11 讲）。
 
-\paragraph{completion graph 复用。}有个体时，每个测试都要把整个 ABox 重新扩展一遍。可以保留最初一致性
-测试的图，从它开始。其中确定性的部分可以原样复用。依赖选择的部分，当新断言与之冲突时可能需要撤销；
-Konclude 逐节点检查缓存的扩展在什么条件下仍然适用 \cite{steigmiller-phd,konclude}。
+\subsubsection{阻塞缓存}
+若 TBox 没有 nominal，两个模型的不交并仍是模型。所以早先完成的测试里未被阻塞的节点，可以在以后的测试中充当
+阻塞者 \cite{msh2009}。
+\paragraph{为什么正确。}设 $\I_1$、$\I_2$ 是 $\T$ 的模型且论域不交。在论域之并上定义 $\I$，每个名字和角色
+的外延取并。对概念做简单归纳可知，每个元素在 $\I$ 中满足的东西与在原模型中完全相同，因为它的邻居没变；所以
+每条公理仍成立。有 nominal 时论证失败：$\{o\}$ 会有两个元素。那时后来的测试就不能直接阻塞在早先测试的节点上。
+
+HermiT 的作者报告，在 GALEN 上，一个测试建出模型的很大一部分，之后所有测试都复用它 \cite{msh2009}。这就是
+跨测试的 anywhere 阻塞；只需保留阻塞所比较的标记。
+
+\subsubsection{completion graph 复用}
+有个体时，每个测试都要重新展开整个 ABox。可以保留初始一致性测试的图，从它出发。它的确定性部分不经任何选择
+建成，在所有模型中成立，可以原样复用。依赖选择的部分，当新断言与之冲突时可能要撤销。Konclude 逐节点检查缓存
+的展开仍然适用的条件 \cite{steigmiller-phd,konclude}。HermiT 的评测指出，具备这种复用的系统在含 nominal 的
+本体上优于 HermiT，因为 HermiT 每次测试都要对整个 ABox 重新应用规则 \cite{msh2009}。
 
 \subsection{伪模型合并}
-要否定 $C\sq D$，需要 $C\n\neg D$ 的模型。为每个概念保存它某个模型的摘要：根标记中的名字，以及量词和
-数量限制用到的角色。如果 $C$ 和 $\neg D$ 的摘要不可能相互作用（没有互补的名字，一边的 $\exists$ 不会碰上
-另一边的 $\forall$；数量限制需要类似的检查），两个模型可以在根上拼接，无需任何测试即得
-$C\not\sq D$ \cite{thp2007,horrocks-ch9}。没有 nominal 时这个判定可靠，但不完备：“不能合并”什么也说明不了。有 nominal 时模型可能在根以外相互作用，FaCT++ 在参与
-合并的模型中超过一个用到 nominal 时就放弃 \cite{thp2007}。
+\subsubsection{测试本身}
+要反驳 $C\sq D$，需要 $C\n\neg D$ 的模型。为每个概念保存它某个模型的简要摘要：根标记中的文字，以及存在和全称
+限制用到的角色。
+\begin{verbatim}
+mergeable(M1, M2):          -- M = (literals, exists-roles, forall-roles)
+  return no A with A in M1.literals and not-A in M2.literals
+     and M1.exists disjoint from M2.forall
+     and M2.exists disjoint from M1.forall
+\end{verbatim}
+若 $C$ 和 $\neg D$ 的摘要无法相互作用，两个模型可以在根上拼接，于是 $C\not\sq D$，不需任何测试
+\cite{thp2007,horrocks-ch9}。数量限制需要类似检查，因为两边的后继这时要合计。
+\begin{center}
+\input{../common/figures/l09-merge.tex}
+\end{center}
+\begin{example}
+$C=A\n\ex r{C'}$，$\neg D=\neg B\n\ex sE$。文字集合 $\{A\}$ 与 $\{\neg B\}$ 不冲突，两边都没有全称限制。根
+合成一个，带两个后继：这是 $C\n\neg D$ 的模型，故 $C\not\sq D$。如果 $\neg D$ 是 $\neg B\n\all r{\neg C'}$，
+角色 $r$ 在两边都出现，合并测试放弃；这两个概念确实联合不可满足。
+\end{example}
+\paragraph{为什么可靠。}条件成立时拼出的图完备无冲突：根上没有文字冲突，一边的全称限制看不到来自另一边的新
+后继。没有角色层次和逆角色时，别无可变；有的话，“同一角色”要读作“会相互作用的角色”。
+\paragraph{不完备。}“不能合并”什么也没说明，推理机接着跑测试。有一般公理时，伪模型必须是相对 $\T$ 的 $C$ 的
+模型，根标记里已含有推论。有 nominal 时模型可能在远离根处相互作用，若有一个以上用到 nominal，FaCT++ 就放弃
+\cite{thp2007}。
+
+\paragraph{代价与收益。}每个命名概念需要为自身和否定各做一次测试；合并检查只是几个集合运算。宽而浅的层次里
+大多数概念对是非包含关系，其中大多数能合并 \cite{horrocks-ch9}。
+
+\subsection{一次分类运行的推演}
+取 TBox $A\sq\ex rC$、$B\sq\ex sE$、$D\sq\all r{\neg C}$，问 $A,B,D$ 之间谁包含谁。有六个有序对。每个名字做一次
+测试得到一个模型，根的摘要为：
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule 名字 & 文字 & $\exists$ 角色 & $\forall$ 角色\\ \midrule
+$A$ & $A$ & $r$ & ---\\
+$B$ & $B$ & $s$ & ---\\
+$D$ & $D$ & --- & $r$\\
+\bottomrule
+\end{tabular}
+\end{center}
+要反驳 $X\sq Y$，把 $X$ 的摘要与 $\neg Y$ 的摘要合并。这里每个名字只有原子包含，所以 $\neg Y$ 的摘要是
+$(\{\neg Y\},\emptyset,\emptyset)$，除了文字 $Y$ 不与任何东西作用。对不同的 $X,Y$，六次合并全部成功：六个
+非包含关系，除建摘要的六个测试（名字三个、否定三个）之外不需要别的测试。例子故意简单；名字有定义时才有意思。
+取 $D\equiv\all r{\neg C}$，则 $\neg D$ 的摘要有存在角色 $r$。$B\sq D$ 的合并仍成功；$A\sq D$ 中 $A$ 与
+$\neg D$ 的摘要只用存在角色，也能合并，这是对的：$A\sq\ex rC$ 没有理由推出 $\all r{\neg C}$。$D\sq A$ 中文字
+$\neg A$ 与 $D$ 的摘要也不冲突。合并不经任何搜索就反驳了所有这些；只有摘要以两种不相容方式共享角色、或在名字上
+冲突的对才需要 tableau。
+
+实际的分类器还会结合 told 包含者和第 11 讲的遍历，使大多数对根本不被考虑。
 
 \subsection{把饱和结果当缓存}
-基于推论的过程（第 13 讲）不做搜索就能算出每个命名概念的后承。Konclude 先运行它，数据结构与 tableau
-共享，并把它当缓存用：推出的概念作为确定性后承加进 tableau 标记，已知冲突立即报告，部分节点的后继不必
-展开，父类直接读出 \cite{coupling}。饱和可能不完备或依赖 nominal 的节点会被标记出来，交给 tableau 处理
-\cite{coupling}。
+基于推论的过程（第 13 讲）不经搜索地算出每个命名概念的推论。Konclude 先在与 tableau 共享的数据结构上运行它，
+并把结果当缓存使用：推出的概念作为确定性推论加进 tableau 标记，已知的冲突立即报告，某些节点的后继不必扩展，
+包含者直接读出 \cite{coupling}。饱和可能不完备或依赖 nominal 的地方打上标记，由 tableau 处理
+\cite{coupling}。这就是“按需付费”（pay-as-you-go）的想法：本体中容易的部分只花专门过程会花的代价。
+
+\subsection{什么可以缓存：小结表}
+\begin{center}
+\begin{tabular}{@{}lp{4.6cm}p{4.6cm}@{}}
+\toprule 缓存 & 何时有效 & 不成立时\\ \midrule
+标记 $\to$ 状态 & 标记决定答案（无逆角色、nominal）；无未决假设 & 没有依赖信息\\
+不可满足集合 & 集合在单节点上自身即不可满足 & 依赖精确\\
+伪模型 & 两个摘要互不作用 & 跑测试\\
+阻塞缓存 & 无 nominal & 阻塞不成立，扩展\\
+completion graph & 新断言不扰动它 & 撤销后扩展\\
+\bottomrule
+\end{tabular}
+\end{center}
 
 \subsection{实现中的陷阱}
 \begin{itemize}
-\item 键必须包含答案所依赖的一切：标记，以及在更强的逻辑中的边、前驱标记或关于阻塞者的假设。
-\item 来自后来被放弃分支的缓存项，必须脱离该分支仍然成立。
-\item 缓存在内存和查找上的开销可能超过收益 \cite{horrocks-ch9}；要测命中率。
-\item 复用的模型和其他结论一样只是一个断言。如果有便宜的检查办法，就检查它。
+\item 键必须包含答案依赖的一切：标记，在更强的逻辑里还包括边、前驱标记或关于阻塞者的假设。
+\item 来自后来被放弃分支的条目，必须在没有那个分支时依然成立。
+\item 一个知识库的条目在知识库改变后不能存活。
+\item 缓存在内存和查找时间上可能花掉比省下更多 \cite{horrocks-ch9}；要测命中率。
+\item 复用的模型和别的断言一样只是一个主张；有廉价的检查就做。
 \end{itemize}
 
 \subsection{案例：Dali}
-Dali 没有可满足或不可满足节点标记的表，没有跨测试的阻塞缓存，也没有饱和。它复用的东西都经过检查。
+Dali 没有节点标记的可满足/不可满足表，没有跨测试的阻塞缓存，也没有饱和。它复用的东西都经过检查。
 
-\paragraph{不可满足集合。}学到的冲突（第 7 讲）是小图，任何包含它的后续图都可直接关闭。每条都带反驳
-证明，最终证明引用它之前先回放。
+\paragraph{不可满足集合。}学到的冲突（第 7 讲）是一些小图，能关闭任何后来包含它们的图。每个都带着反驳，最终
+证明使用它之前要重放。
 
-\paragraph{模型。}分类保留先前测试中检查过的模型：出现在某个节点上的名字是可满足的，带 $C$ 而不带 $D$
-的节点否定 $C\sq D$。用模型剪掉候选父类是消融实验中最大的一项：没有它，ORE 上 CPU 时间是 10 倍（14 个
-任务只完成 3 个），DL'98 上是 72 倍（31 个完成 21 个）。在小输入上 Dali 还可能叠加两个模型，检查器通过
-才接受；关掉这一项测不出任何变化。
+\paragraph{模型。}分类保留早先测试中检查过的模型：标在某节点上的名字可满足；有 $C$ 无 $D$ 的节点反驳
+$C\sq D$。用模型剪掉候选包含者是消融实验中最大的一项：没有它，ORE 上 CPU 时间高 10 倍（14 个任务只完成 3
+个），DL'98 上高 72 倍（31 个完成 21 个）。在小输入上，Dali 还可能把两个模型叠合，且仅当检查器接受时才采用；
+关掉它没有可测的变化。叠合就是去掉语法条件的伪模型合并：检查器代替了“条件充分”的证明。
 
-\paragraph{代价过高的证书。}为了不带 ABox 做分类，最初的尝试是把 ABox 模型与每个 TBox 反模型拼起来并
-检查并集。它是可靠的，却让一个本体从 48\,s 变成超过 300\,s。后来换成一条一次性证明的定理：TBox 没有
-nominal 时并集总是模型。
+\paragraph{一张太贵的证书。}为了不带 ABox 做分类，最初的尝试是把 ABox 模型与每个 TBox 反模型拼起来再检查。
+它可靠，但让一个本体从 48\,s 变成超过 300\,s。后来换成一次证明的定理：TBox 没有 nominal 时，并集总是模型
+——就是上面的不交并论证。
 
-\paragraph{从一致性检查出发。}当 ABox 不能撇开且知识库至少有 16 个 nominal 时，0.38 版让测试
-从一致性检查的最终图开始。只有通过检查器的模型才被采用；冲突什么也证明不了，因为图里含有选择，这时从头
-重做测试。在一个 ORE 本体上，143 个测试中有 108 个这样回答。该本体从 180\,s 超时降到 21\,s，但这是与另外
-两个改动合在一起的结果：直接连边到已有的 nominal 节点而不是合并，以及更快地检查断言。
+\paragraph{从一致性检查出发。}0.38 版在 ABox 无法搁置且知识库至少有 16 个 nominal 时，从一致性检查的最终图
+出发做测试。只采用通过检查器的模型；冲突什么也证明不了，因为图里含有选择，此时从头重做。在一个 ORE 本体上，
+143 个测试中 108 个这样得到回答。该本体从 180\,s 超时变为 21\,s，但只有与另两项改动一起：用指向已有 nominal
+的边代替合并，以及更快的断言检查。
+
+\subsection{小结}
+记住解过的东西，但只在使解成立的条件下。只有简单逻辑里标记才决定答案，阻塞把可满足性结论变成有条件的。
+自足的不可满足集合是安全的；小集合命中更多、跳得更远。模型免费回答许多问题：伪模型合并、阻塞缓存、
+completion graph 复用和饱和，都是复用已知事实的形式。
 
 \subsection{练习}
-\begin{exercise} 对例~\ref{ex:tree}，不用和使用可满足性缓存时 tableau 各建多少个节点？\end{exercise}
-\begin{exercise} 修改例~\ref{ex:cache}，使错误的缓存项在同一次测试中就被使用，并让被测概念的答案出错。
+\begin{exercise} （热身）对例~\ref{ex:tree}，不用和使用可满足性缓存时，tableau 分别建多少节点？
 \end{exercise}
-\begin{exercise} 给出两个没有公共名字和角色、但由于一般公理或 nominal 而联合不可满足的伪模型。合并判定或它之前的
-预处理应当怎样处理你的例子？\end{exercise}
-\begin{exercise} 给你的 $\mathcal{ALC}$ 证明器加可满足性缓存。先做朴素缓存，找出一个与无缓存版本结果不同的
-随机输入。\end{exercise}
+\begin{exercise} 修改例~\ref{ex:cache}，使错误条目在同一测试内被使用，并使被测概念的答案变错。\end{exercise}
+\begin{exercise} 给出两个不共享名字和角色、但因一般公理或 nominal 而联合不可满足的概念的伪模型。合并测试或
+为它供料的预处理应当怎样处理你的例子？\end{exercise}
+\begin{exercise} 给 $\mathcal{ALC}$ 证明器加可满足性缓存。先做朴素缓存，找出与无缓存版本不一致的随机输入。
+\end{exercise}
+\begin{exercise} 为分类实现伪模型合并，报告它省掉的非包含测试比例。\end{exercise}
+\begin{exercise} （较难）证明带 TBox 的 $\mathcal{ALC}$ 上缓存的正确性，说明未决假设如何兑现。\end{exercise}
+\begin{exercise} （较难）有角色层次和逆角色时，写出合并两个伪模型的相互作用条件并论证。\end{exercise}
 
-\paragraph{阅读。}\cite{horrocks-ch9} 缓存可满足性状态部分；\cite{thp2007} 第 4.7、5.3 节；
-\cite{slg2012merging}；\cite{coupling}；\cite{steigmiller-phd} 第 7 章。
+\subsection{延伸阅读}
+\begin{itemize}
+\item \cite{horrocks-ch9}：可满足性状态缓存与模型合并，附图。
+\item \cite{thp2007} 第 4.7、5.3 节：FaCT++ 的缓存与伪模型。
+\item \cite{slg2012merging}：精确的不可满足缓存。
+\item \cite{msh2009}：阻塞缓存及其条件。
+\item \cite{coupling}：饱和与 tableau 结合；\cite{steigmiller-phd} 第 7 章。
+\end{itemize}

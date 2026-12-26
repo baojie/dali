@@ -1,95 +1,295 @@
 \documentclass[aspectratio=169]{ctexbeamer}
 \input{../../common/slides.tex}
-\title{第 13 讲：基于推论的推理与饱和}
+\title{第 13 讲：基于后果的推理与饱和}
 \subtitle{本体推理机优化技术}
 \author{Jie Bao}
 \institute{CC BY 4.0}
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{问题}
+\begin{frame}{学习目标}
+学完本讲，你能够
 \begin{itemize}
-\item 用 tableau 做分类：最多 $n^2$ 次测试，每次一个模型
-\item SNOMED CT：约 500 万条包含关系，不到全部类对的 0.01\%
-\item 饱和：应用规则直到推不出新结论
-\item 不建模型，不猜测，不回溯
+\item 说出 tableau 分类在大本体上为何浪费；
+\item 运用 $\mathcal{EL}$ 补全规则；
+\item 证明其可靠、完备且多项式；
+\item 解释超越 Horn 的扩展与 tableau 耦合。
 \end{itemize}
 \end{frame}
-\begin{frame}{EL 补全规则}
-\begin{tabular}{ll}\toprule 前提 & 结论\\ \midrule
-$C\sq D$，公理 $D\sq E$ & $C\sq E$\\
-$C\sq D_1\n D_2$ & $C\sq D_1$，$C\sq D_2$\\
-$C\sq D_1$，$C\sq D_2$ & $C\sq D_1\n D_2$ *\\
-$C\sq\ex rD$ & 链接 $C\stackrel{r}{\to}D$\\
-$C\stackrel{r}{\to}D$，$D\sq E$ & $C\sq\ex rE$ *\\
-$C\stackrel{r}{\to}D$，$D\sq\bot$ & $C\sq\bot$\\ \bottomrule\end{tabular}
-
-\medskip * 仅当该概念出现在某条公理左边
-\end{frame}
-\begin{frame}{例子}
-$A\sq\ex rB$，$B\sq C$，$\ex rC\sq D$，$D\n A\sq E$
+\begin{frame}{提纲}
 \begin{enumerate}
-\item $A\sq A$，\quad $A\stackrel{r}{\to}B$
-\item $B\sq B$，\quad $B\sq C$
-\item $A\sq\ex rC$，\quad $A\sq D$
-\item $A\sq D\n A$，\quad $A\sq E$
+\item 问题与历史
+\item EL、范式、补全规则
+\item 例题
+\item 可靠、完备、复杂度
+\item 实现与速度
+\item 超越 Horn；耦合；Dali
 \end{enumerate}
 \end{frame}
-\begin{frame}{为什么正确}
+\section{背景}
+\begin{frame}{一次一个问题}
 \begin{itemize}
-\item 可靠：每条规则都是有效推理
-\item 完备：每个概念一个元素 $x_C$，按结论解释
-\item 这个典范模型否定每个没推出的 $A\sq B$
-\item 可能的结论只有多项式多个
+\item tableau 分类：多达 $n^2$ 次测试，每次一个模型。
+\item SNOMED CT：约 300{,}000 概念；每对 1 毫秒要 25{,}000 小时。
+\item 包含关系仅约 500 万：不到 0.01\%。
 \end{itemize}
 \end{frame}
-\begin{frame}{何时不完备}
+\begin{frame}{饱和}
+\begin{itemize}
+\item 对公理应用规则直到没有新结论。
+\item 一次读出全部包含关系。
+\item 无模型、无猜测、无回溯；从不考察非包含。
+\end{itemize}
+\end{frame}
+\begin{frame}{历史}
+\begin{itemize}
+\item $\mathcal{EL}$：只有 $\top$、$\n$、$\exists$，却覆盖大型生物医学本体的大部分。
+\item 2005：Baader、Brandt、Lutz 划出仍为多项式的扩展。
+\item CEL、jcel、Snorocket、ELK（2011 起）。OWL 2 EL。
+\item 2009 起：Horn-$\mathcal{SHIQ}$，再到超越 Horn 的 $\mathcal{SROIQ}$。
+\end{itemize}
+\end{frame}
+\section{演算}
+\begin{frame}{范式}
+\[A_1\n A_2\sq B,\quad A\sq\ex rB,\quad \ex rA\sq B,\quad A\sq B\]
+\begin{itemize}
+\item $A\sq\ex r{(B\n C)}$ 变为 $A\sq\ex rX$、$X\sq B$、$X\sq C$。
+\item 保守扩张：原有包含关系不变。
+\item ELK 不需要它，直接处理出现的概念。
+\end{itemize}
+\end{frame}
+\begin{frame}{推出什么}
+\begin{itemize}
+\item 包含关系 $C\sq D$。
+\item 链接 $C\stackrel{r}{\to}D$：每个 $C$ 有一个属于 $D$ 的 $r$-后继。
+\item $\mathrm{init}(C)$：我们关心 $C$。从每个名字开始。
+\end{itemize}
+\end{frame}
+\begin{frame}{规则（1）}
+\begin{center}\small
+\begin{tabular}{lll}\toprule 规则 & 前提 & 结论\\ \midrule
+start & $\mathrm{init}(C)$ & $C\sq C$ (and $C\sq\top$ *)\\
+told & $C\sq D$, axiom $D\sq E$ & $C\sq E$\\
+$\n^-$ & $C\sq D_1\n D_2$ & $C\sq D_1$, $C\sq D_2$\\
+$\n^+$ & $C\sq D_1$, $C\sq D_2$ & $C\sq D_1\n D_2$ *\\ \bottomrule\end{tabular}
+\end{center}
+* 仅当该概念负出现（在某公理左边）
+\end{frame}
+\begin{frame}{规则（2）}
+\begin{center}\small
+\begin{tabular}{lll}\toprule 规则 & 前提 & 结论\\ \midrule
+$\exists^-$ & $C\sq\ex rD$ & $C\stackrel{r}{\to}D$\\
+reach & $C\stackrel{r}{\to}D$ & $\mathrm{init}(D)$\\
+$\exists^+$ & $C\stackrel{r}{\to}D$, $D\sq E$, $r\sq^*s$ & $C\sq\ex sE$ *\\
+$\bot$ & $C\stackrel{r}{\to}D$, $D\sq\bot$ & $C\sq\bot$\\
+chain & $C\stackrel{r_1}{\to}D$, $D\stackrel{r_2}{\to}E$, $r_1\circ r_2\sq s$ & $C\stackrel{s}{\to}E$\\ \bottomrule\end{tabular}
+\end{center}
+附带条件使概念不会增长。
+\end{frame}
+\begin{frame}{例题：公理}
+(1) $A\sq\ex rB$ \quad (2) $B\sq C$ \quad (3) $\ex rC\sq D$ \quad (4) $D\n A\sq E$
+\begin{itemize}
+\item 负出现：$\ex rC$、$D\n A$。
+\item 起点：$\mathrm{init}(A)$。
+\end{itemize}
+\end{frame}
+\begin{frame}{例题：第 1 步}
+\begin{itemize}
+\item $A\sq A$（start）。
+\item $A\sq\ex rB$（told，1），链接 $A\stackrel{r}{\to}B$（$\exists^-$），$\mathrm{init}(B)$。
+\item $B\sq B$，然后 $B\sq C$（told，2）。
+\end{itemize}
+\end{frame}
+\begin{frame}{例题：第 2 步}
+\begin{itemize}
+\item $A\sq\ex rC$（对链接和 $B\sq C$ 用 $\exists^+$）。
+\item $A\sq D$（told，3）。
+\item $A\sq D\n A$（$\n^+$），然后 $A\sq E$（told，4）。
+\item 没有造出输入之外的东西；上下文 $B$ 只处理一次。
+\end{itemize}
+\end{frame}
+\begin{frame}{循环不需要阻塞}
+\begin{itemize}
+\item $A\sq\ex rA$ 只给出从 $A$ 到自身的一条链接。
+\item tableau 要阻塞；饱和自然停下。
+\end{itemize}
+\end{frame}
+\section{正确性}
+\begin{frame}{可靠性}
+\begin{itemize}
+\item 每条规则在其前提与公理的模型中都是有效推理。
+\item $\exists^+$：每个 $C$ 有 $D$ 后继，$D\sq E$，$r\sq s$：故每个 $C$ 有 $E$ 的 $s$-后继。
+\item 对推导归纳。
+\end{itemize}
+\end{frame}
+\begin{frame}{典范模型}
+\begin{itemize}
+\item 每个已初始化且无 $C\sq\bot$ 的 $C$ 一个元素 $x_C$。
+\item $x_C\in A$ 当且仅当推出 $C\sq A$。
+\item $(x_C,x_D)\in r$ 当且仅当有链接 $C\stackrel{s}{\to}D$，$s\sq^*r$。
+\end{itemize}
+\end{frame}
+\begin{frame}{两个事实}
+\begin{enumerate}
+\item 推出 $C\sq D$ $\Rightarrow x_C\in D$（用 $\n^-$、$\exists^-$、start）。
+\item $x_C\in D$ 且 $D$ 负出现 $\Rightarrow$ 推出 $C\sq D$（用 $\n^+$、$\exists^+$）。
+\end{enumerate}
+\end{frame}
+\begin{frame}{完备性}
+\begin{itemize}
+\item $x_C\in D$ 且有公理 $D\sq E$：得 $C\sq D$，进而 $C\sq E$，进而 $x_C\in E$。
+\item 所以典范模型是模型。
+\item 若 $A\sq B$ 未推出，则 $x_A$ 在 $A$ 中而不在 $B$ 中。
+\end{itemize}
+\end{frame}
+\begin{frame}{一个模型否决一切}
+\begin{center}
+\input{../../common/figures/l13-canonical.tex}
+\end{center}
+它一次否决 $A\sq B$、$A\sq C$、$B\sq A$ 等等。
+\end{frame}
+\begin{frame}{复杂度}
+\begin{itemize}
+\item 结论中的概念和角色都来自输入。
+\item 结论只有多项式多个，各推一次。
+\item tableau 在循环术语表上没有这种保证。
+\end{itemize}
+\end{frame}
+\begin{frame}{超出 EL：不完备}
 $A\sq\ex rB$，\quad $A\sq\all rC$，\quad $\ex rC\sq D$
 \begin{itemize}
-\item $A\sq D$ 成立
-\item 跳过含 $\forall$ 的公理就永远推不出
-\item 推出的可以信；没推出的不能信
+\item $A\sq D$ 成立。
+\item 跳过 $\forall$ 公理就推不出。
+\item 相信推出的，不相信没推出的。
 \end{itemize}
 \end{frame}
-\begin{frame}{超出 Horn}
-\[A\sq B\U C,\; B\sq D,\; C\sq D\;\Rightarrow\; A\sq D\]
+\section{实现}
+\begin{frame}[fragile]{主循环}
+\begin{verbatim}
+todo := {init(A)}; closed := {}
+while todo not empty:
+  e := take(todo); if e in closed: continue
+  add e to closed
+  for each rule with premise e:
+    find partners in closed and indexes
+    put conclusions into todo
+\end{verbatim}
+\end{frame}
+\begin{frame}{索引与冗余}
 \begin{itemize}
-\item 在上下文中推导子句，像归结那样组合
-\item $\mathcal{ALCH}$；再加计数（等词推理）；再加 nominal
-\item 不回溯；最坏情况子句数指数级
+\item 按左边索引公理，按组成部分索引负出现的合取和存在限制，链接按目标索引。
+\item 不分解 $\exists^+$ 或 $\n^+$ 刚构造的东西。
+\item SNOMED CT：存在限制一项 26.3 秒 $\to$ 19.8 秒。
 \end{itemize}
 \end{frame}
-\begin{frame}{与 tableau 耦合}
+\begin{frame}{从包含到层次}
 \begin{itemize}
-\item 在推理机内部饱和：每个概念一个可复用节点
-\item 标出结果可能不完备的\emph{关键节点}
-\item 其余是完备的；tableau 复用冲突与父类
-\item pay as you go
+\item 朴素的直接包含者判定在有两个等价包含者时失败。
+\item 先收集等价类；每个候选与已找到的直接包含者比较。
 \end{itemize}
 \end{frame}
-\begin{frame}{实现陷阱}
+\begin{frame}{实测速度}
+\begin{center}
+\begin{tabular}{lrrrrr}\toprule 本体 (s) & ELK & Snorocket & FaCT++ & HermiT & Pellet\\ \midrule
+SNOMED CT & 5.1 & 25.8 & 425.2 & time & mem\\
+GALEN-OWL & 1.2 & 2.9 & time & time & mem\\
+FMA & 1.0 & 7.1 & 5.6 & 20.7 & 736.4\\ \bottomrule\end{tabular}
+\end{center}
+出自 Kazakov 等；其机器与版本，仅分类。
+\end{frame}
+\section{超越 EL}
+\begin{frame}{Horn-SHIQ}
 \begin{itemize}
-\item 为前提建索引；每个结论处理一次
-\item “负出现”条件保证终止
-\item 有等价类时的传递约简
-\item 忽略一条公理，结果就只是下界
+\item 没有析取：每个上下文仍有一个典范模型。
+\item 含逆角色与函数性；分类了当时别家做不到的大型 GALEN。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali 没有饱和}
-\begin{tabular}{lrrr}\toprule ORE 2015 EL，180 秒 & Dali 0.35 & HermiT & ELK\\ \midrule
-全部 298 个 & 184 & 272 & 298\\
-超过 10 万公理（58 个） & 0 & 33 & 58\\ \bottomrule\end{tabular}
-
-\medskip
+\begin{frame}{析取}
+\[A\sq B\U C,\; B\sq D\;\Rightarrow\; A\sq D\U C;\qquad C\sq D\;\Rightarrow\; A\sq D\]
 \begin{itemize}
-\item 计划：由已证明的规则给出推导；典范模型交给检查器
-\item 尚未实现
+\item 上下文中的子句，像归结一样组合。
+\item 只是反驳完备：用上下文 $A\n\neg B$ 判定 $A\sq B$。
+\item 最坏指数；$\mathcal{EL}$ 输入上就是 $\mathcal{EL}$ 规则。
+\end{itemize}
+\end{frame}
+\begin{frame}{全称量词传入上下文}
+\begin{center}
+\input{../../common/figures/l13-contexts.tex}
+\end{center}
+$A\sq\all rC$ 把 $C$ 加进后继上下文；于是 $\ex rC\sq D$ 可用。
+\end{frame}
+\begin{frame}{再进一步：计数与 nominal}
+\begin{itemize}
+\item 数量限制需要等式推理。
+\item nominal 加逆角色和计数：NExpTime-hard。
+\item Tena Cucala 等：覆盖除数据类型外 OWL 2 DL 的演算。
+\end{itemize}
+\end{frame}
+\section{耦合}
+\begin{frame}{tableau 内的饱和}
+\begin{itemize}
+\item 每个概念一个可复用节点，数据结构像补全图。
+\item 表达力强的构造子只部分处理。
+\end{itemize}
+\end{frame}
+\begin{frame}{关键节点}
+\begin{itemize}
+\item 标出可能漏掉处：未处理的析取、可能合并的至多限制、nominal 相互作用及其依赖者。
+\item 其余节点完备。复用后果、冲突、包含者。
+\item pay as you go。
+\end{itemize}
+\end{frame}
+\begin{frame}{代价与限度}
+\begin{itemize}
+\item 包含关系可达平方量级：内存。
+\item Horn 之外子句可能指数增长；搜索可能胜出。
+\item 少量昂贵公理可毁掉完备方法：耦合、模块。
+\end{itemize}
+\end{frame}
+\begin{frame}{实现中的陷阱}
+\begin{itemize}
+\item 索引前提；每个结论处理一次。
+\item 负出现条件保证终止。
+\item 传递约简中的等价类。
+\item 忽略一条公理就只剩下界。
+\end{itemize}
+\end{frame}
+\section{案例}
+\begin{frame}{Dali 没有饱和}
+\begin{center}
+\begin{tabular}{lrrr}\toprule ORE 2015 EL, 180 s & Dali 0.35 & HermiT & ELK\\ \midrule
+全部 (298) & 184 & 272 & 298\\
+超过 100{,}000 公理 (58) & 0 & 33 & 58\\ \bottomrule\end{tabular}
+\end{center}
+这是已知最大的缺口。
+\end{frame}
+\begin{frame}{Dali：计划的设计}
+\begin{itemize}
+\item 在 Lean 中证明 $\mathcal{EL}$ 规则可靠：每个包含带推导。
+\item 构造典范模型交给模型检查器：一次认证全部非包含。
+\item 尚未编写。
+\end{itemize}
+\end{frame}
+\begin{frame}{小结}
+\begin{itemize}
+\item 饱和计算推出什么，而非测试可能推出什么。
+\item EL：规则、队列、索引；典范模型证明完备。
+\item 超越 Horn 用上下文中的子句；与 tableau 耦合。
 \end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item 对 $A\sq\ex r{(B\n C)}$、$B\sq\ex sD$、$\ex sD\sq E$、$\ex r{(C\n E)}\sq F$ 做饱和。
+\item 把 $\ex r{(A\n B)}\sq C\n D$ 化为范式。
+\item 在例题典范模型中检查全部公理。
+\item 用待办队列实现规则；在长链上与你的 tableau 比较。
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 用待办队列实现 $\n$ 与 $\exists$ 规则
-\item 在长链 $A_i\sq\ex r{A_{i+1}}$ 上与 tableau 证明器比较
+\item Kazakov、Krötzsch、Simančík，The Incredible ELK。
+\item Baader、Brandt、Lutz（2005）；Kazakov（2009）；Simančík 等（2011）；Steigmiller 与 Glimm（2015）。
+\item Bourgaux 与 Thomazo（ENS）的课件，Bienvenu 的讲义（链接见讲义）。
 \end{itemize}
 \end{frame}
 \end{document}

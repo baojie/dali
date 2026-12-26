@@ -7,7 +7,46 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
+\begin{frame}{Learning goals}
+After this lecture you should be able to
+\begin{itemize}
+\item read an axiom in three syntaxes and draw its triples;
+\item translate OWL constructs and a small ontology to description logic;
+\item explain declarations, imports, anonymous individuals, global restrictions;
+\item explain keys and datatypes; check profile membership;
+\item say what can go wrong in the reader and how to test it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item Background, syntaxes, triples
+\item Declarations and imports
+\item Semantics and translation, worked
+\item Anonymous individuals and global restrictions
+\item Keys, datatypes, profiles
+\item Dali's readers
+\end{enumerate}
+\end{frame}
+\section{Background}
+\begin{frame}{From RDF to OWL}
+\begin{itemize}
+\item RDF: triples \emph{subject, predicate, object}, IRIs as global names; RDF Schema adds classes and subclass.
+\item Not enough to define a term.
+\item OWL is derived from DAML+OIL.
+\item W3C Recommendation in February 2004; used today: the 2009 version, second edition 2012.
+\end{itemize}
+\end{frame}
+\begin{frame}{Two masters}
+\begin{itemize}
+\item Authors and reasoners want a clear, decidable logic.
+\item The Web wants every ontology to be an RDF graph.
+\item Result: one abstract structure, several syntaxes, a mapping to RDF, two semantics.
+\end{itemize}
+\end{frame}
+\section{Syntaxes}
 \begin{frame}[fragile]{One axiom, several syntaxes}
+\relax
+{\small
 \begin{verbatim}
 SubClassOf(:A ObjectSomeValuesFrom(:r :B))
 
@@ -15,71 +54,278 @@ Class: :A
     SubClassOf: :r some :B
 
 :A rdfs:subClassOf [ a owl:Restriction ;
-      owl:onProperty :r ; owl:someValuesFrom :B ] .
-\end{verbatim}
-RDF/XML is the only mandatory one
+    owl:onProperty :r ; owl:someValuesFrom :B ] .
+\end{verbatim}}
+Functional, Manchester, Turtle.
 \end{frame}
-\begin{frame}{Two semantics}
+\begin{frame}{Five syntaxes}
 \begin{itemize}
-\item Chains, keys, qualified cardinality, new property axioms, datatypes
-\item Direct Semantics: $\mathcal{SROIQ}(\mathcal{D})$, for OWL 2 DL
-\item RDF-Based Semantics: any graph, undecidable
+\item RDF/XML: the only one every conforming tool must support.
+\item Functional-style: defines the language.
+\item OWL/XML, Manchester: optional W3C formats. Turtle: optional RDF serialization.
+\item Structural specification: entities, literals, expressions, axioms.
 \end{itemize}
 \end{frame}
-\begin{frame}{Constructs are mostly shorthand}
-\begin{tabular}{ll}\toprule OWL & DL\\ \midrule
-domain $C$ of $r$ & $\ex r\top\sq C$\\
-range $C$ of $r$ & $\top\sq\all rC$\\
-functional $r$ & $\top\sq{\leq}1\,r.\top$\\
-symmetric $r$ & $r\sq r^-$\\
-disjoint $C$, $D$ & $C\n D\sq\bot$\\ \bottomrule\end{tabular}
+\begin{frame}{An axiom as triples}
+\begin{center}
+\input{../../common/figures/l03-triples.tex}
+\end{center}
+A complex expression needs a \emph{blank node}. Namespaces omitted.
 \end{frame}
-\begin{frame}{Traps}
+\begin{frame}{Lists}
+\begin{center}
+\input{../../common/figures/l03-list.tex}
+\end{center}
+\texttt{ObjectIntersectionOf(:B :C)}: six triples.
+\end{frame}
+\begin{frame}{Reading triples back}
 \begin{itemize}
-\item Domain infers, it does not check
-\item Punning: same name, unrelated class and individual
-\item Annotations mean nothing; annotated axioms do
-\item Keys apply to named individuals only
+\item Triples come in any order: index first.
+\item Reject looping lists and shared tails.
+\item Left-over triples: not an OWL 2 DL ontology.
+\item Annotated axioms are reified: a node stands for the triple.
+\end{itemize}
+\end{frame}
+\section{Declarations}
+\begin{frame}{Declarations and imports}
+\begin{itemize}
+\item Triples do not say what kind of property \texttt{:r} is: \texttt{Declaration(ObjectProperty(:r))}.
+\item It may follow the use, or be in an imported ontology.
+\item Import closure: all reachable ontologies; cycles allowed.
+\item Canonical parsing: collect all declarations first.
+\end{itemize}
+\end{frame}
+\begin{frame}{Consequences for a reasoner}
+\begin{itemize}
+\item Typing constraints: no IRI both object and data property, or class and datatype.
+\item A missing import silently changes answers.
+\item Dali's command line does not follow imports, and says so.
+\item Its conformance harness uses local copies, never the network.
+\end{itemize}
+\end{frame}
+\section{Semantics}
+\begin{frame}{Two semantics}
+\begin{description}
+\item[Direct] the ontology is a $\mathcal{SROIQ}(\mathcal{D})$ knowledge base; applies to OWL 2 DL.
+\item[RDF-Based] any RDF graph has a meaning (OWL Full); undecidable.
+\end{description}
+This course uses the Direct Semantics.
+\end{frame}
+\begin{frame}{Constructs are mostly shorthand}
+\begin{tabular}{ll}\toprule functional & logic\\ \midrule
+\texttt{ObjectSomeValuesFrom(r C)} & $\ex rC$\\
+\texttt{ObjectMinCardinality(n r C)} & ${\geq}n\,r.C$\\
+\texttt{ObjectHasValue(r a)} & $\ex r{\{a\}}$\\
+\texttt{DisjointClasses(C D)} & $C\n D\sq\bot$\\
+\texttt{ObjectPropertyDomain(r C)} & $\ex r\top\sq C$\\
+\texttt{FunctionalObjectProperty(r)} & $\top\sq{\leq}1\,r.\top$\\
+\texttt{SymmetricObjectProperty(r)} & $r\sq r^-$\\ \bottomrule\end{tabular}
+\medskip
+
+First optimization of any reasoner: a small core.
+\end{frame}
+\begin{frame}[fragile]{Example: a small ontology}
+\relax
+{\scriptsize
+\begin{verbatim}
+EquivalentClasses(:Teacher
+  ObjectIntersectionOf(:Person ObjectSomeValuesFrom(:teaches :Course)))
+SubClassOf(:Student :Person)
+ObjectPropertyDomain(:attends :Student)
+DisjointClasses(:Person :Course)
+InverseObjectProperties(:teaches :taughtBy)
+SubClassOf(:Course ObjectMaxCardinality(1 :taughtBy))
+ClassAssertion(:Person :ann)    ClassAssertion(:Course :logic)
+ObjectPropertyAssertion(:teaches :ann :logic)
+ObjectPropertyAssertion(:teaches :carl :logic)
+ObjectPropertyAssertion(:attends :bob :logic)
+\end{verbatim}}
+\end{frame}
+\begin{frame}{In description logic}
+\[\begin{array}{l}
+T\equiv P\n\ex{teaches}{C}\qquad S\sq P\qquad \ex{attends}{\top}\sq S\qquad P\n C\sq\bot\\
+\mathit{taughtBy}\equiv\mathit{teaches}^-\qquad C\sq{\leq}1\,\mathit{taughtBy}\\
+P(ann),\ C(logic),\ \mathit{teaches}(ann,logic),\\
+\mathit{teaches}(carl,logic),\ \mathit{attends}(bob,logic)
+\end{array}\]
+What follows?
+\end{frame}
+\begin{frame}{What follows}
+\begin{itemize}
+\item $T(ann)$.
+\item $S(bob)$, hence $P(bob)$: the domain axiom classifies, it does not check.
+\item $ann\approx carl$: one course, at most one teacher. Hence $T(carl)$.
+\item Not entailed: $T(bob)$, $bob\not\approx ann$.
+\item Add $ann\not\approx carl$: inconsistent.
+\end{itemize}
+\end{frame}
+\begin{frame}{Three traps}
+\begin{itemize}
+\item A domain is not a constraint: an airplane with a \emph{hasWing} becomes a Bird.
+\item Punning: a name as class and individual; unrelated under the Direct Semantics.
+\item Annotations mean nothing logically, but an annotated axiom is still an axiom.
+\end{itemize}
+\end{frame}
+\section{Restrictions}
+\begin{frame}{Anonymous individuals}
+\begin{itemize}
+\item A blank node as data: an existential variable, local to its ontology.
+\item Among themselves they must form trees.
+\item Not allowed in (in)equality, negative assertions, enumerations.
+\end{itemize}
+\end{frame}
+\begin{frame}{Trees can be rolled up}
+\begin{center}
+\input{../../common/figures/l03-anon.tex}
+\end{center}
+Left: $a\in\ex r{(\ex r\top\n\ex r\top)}$. Right: a cycle cannot be written as a concept.
+\end{frame}
+\begin{frame}{Global restrictions}
+\begin{itemize}
+\item Typing constraints.
+\item Simple properties in number restrictions etc.; regular chains.
+\item Tree-shaped anonymous individuals; acyclic datatype definitions.
+\item Top data property only as super-property.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Two violations}
+\relax
+{\scriptsize
+\begin{verbatim}
+TransitiveObjectProperty(:partOf)
+SubClassOf(:Hand ObjectMaxCardinality(1 :partOf :Arm))  # not simple
+
+SubObjectPropertyOf(ObjectPropertyChain(:r :s) :t)
+SubObjectPropertyOf(ObjectPropertyChain(:t :s) :r)      # not regular
+\end{verbatim}}
+Each axiom alone is harmless.
+\end{frame}
+\section{Keys, datatypes, profiles}
+\begin{frame}{Keys}
+\begin{itemize}
+\item \texttt{HasKey(C (r) (d))}: instances of $C$ sharing values are the same.
+\item Only for individuals \emph{named} in the ontology.
+\item This DL-safety keeps decidability.
+\item With \texttt{hasSSN}: two names, one number, one person.
+\end{itemize}
+\end{frame}
+\begin{frame}{Datatypes}
+\begin{itemize}
+\item Fixed datatype map: numbers, strings, booleans, binary, URIs, times, XML.
+\item Facets: ``integers from 0 to 150''.
+\item \texttt{float} and decimals: disjoint value spaces.
+\item Three distinct booleans: no model.
 \end{itemize}
 \end{frame}
 \begin{frame}{Profiles}
 \begin{tabular}{llll}\toprule & EL & QL & RL\\ \midrule
-basis & $\mathcal{EL}^{++}$ & DL-Lite & rules\\
-complexity & PTime & NLogSpace & PTime\\
-method & saturation & query rewriting & forward chaining\\ \bottomrule\end{tabular}
+basis & $\mathcal{EL}^{++}$ & DL-Lite$_R$ & rules\\
+subsumption & PTime & NLogSpace & PTime\\
+data & PTime & AC$^0$ & PTime\\
+algorithm & saturation & rewriting & chaining\\ \bottomrule\end{tabular}
 \medskip
 
-For class names; none contains another
+Subsumption of class names. None contains another.
 \end{frame}
 \begin{frame}{Position matters}
 \begin{tabular}{lccc}\toprule axiom & EL & QL & RL\\ \midrule
 $A\sq\ex rB$ & yes & yes & no\\
 $\ex rB\sq A$ & yes & no & yes\\
 $A\sq\all rB$ & no & no & yes\\
+$A\sq{\leq}1\,r.B$ & no & no & yes\\
 $A\sq B\U C$ & no & no & no\\
 $\mathrm{Tra}(r)$ & yes & no & yes\\
 $r\equiv s^-$ & no & yes & yes\\ \bottomrule\end{tabular}
 \end{frame}
-\begin{frame}{Case study: Dali readers}
+\begin{frame}{Why each is cheap}
+\begin{description}
+\item[EL] no case distinctions, nothing flows back: saturate.
+\item[QL] rewrite the query; the data is untouched.
+\item[RL] rules over existing individuals: polynomially many facts.
+\end{description}
+The teacher ontology is in none of them.
+\end{frame}
+\begin{frame}{Rewriting in QL}
+With $\mathit{Professor}\sq\mathit{Teacher}\sq\ex{teaches}\top$:
+\begin{quote}
+``Who teaches something?'' becomes ``who teaches something, or is a teacher, or is a professor?''
+\end{quote}
 \begin{itemize}
-\item Five syntaxes, two translations, one small core
-\item Keys: one inclusion per pair of named individuals
-\item Unverified: proofs cover the translated KB
-\item Tested against W3C tests and OWL API renderings
+\item Applying RL rules outside RL: correct, maybe incomplete.
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: two findings}
+\begin{frame}[fragile]{A reader in outline}
+\relax
+{\scriptsize
+\begin{verbatim}
+index the triples by subject and predicate
+collect declarations
+for each axiom triple (s, p, o):
+    translate s and o recursively (name or blank node)
+    mark every triple used
+if some logical triple is unused: report it
+\end{verbatim}}
+\end{frame}
+\begin{frame}{Testing a reader}
 \begin{itemize}
-\item Dropping the ontology header of a conclusion was wrong: a W3C test showed it
-\item Drop $r\sq$ top property: part of 180 s to 54 s on one ontology
+\item Skipping what is not understood answers about a weaker ontology: ``yes'' stays right, ``no'' and ``consistent'' may be wrong.
+\item W3C conformance tests.
+\item Differential testing across syntaxes.
+\item Comparison with other reasoners on real ontologies.
+\end{itemize}
+\end{frame}
+\section{Dali}
+\begin{frame}{Five readers, two translations}
+\begin{center}
+\input{../../common/figures/l03-readers.tex}
+\end{center}
+Keys become one inclusion per pair of named individuals. The Lean core knows no OWL.
+\end{frame}
+\begin{frame}{The unverified part}
+\begin{itemize}
+\item A wrong translation: a certified answer to the wrong question.
+\item Tests: W3C Turtle and N-Triples; OWL API renderings in other syntaxes, comparing trees and answers.
+\item Found: the ontology header dropped from conclusions everywhere; one W3C test answered ``wrong''.
+\end{itemize}
+\end{frame}
+\begin{frame}{Readers also optimize}
+\begin{itemize}
+\item Inclusion in the top property holds everywhere.
+\item Literally translated, it put a universal role into every test.
+\item Dropped: one ORE ontology went from about 180 to 54 s (other changes not separated).
+\item Justified by argument, not by a Lean proof.
+\end{itemize}
+\end{frame}
+\section{Wrap-up}
+\begin{frame}{Summary}
+\begin{itemize}
+\item One structure, several syntaxes, a mapping to triples.
+\item Direct Semantics: $\mathcal{SROIQ}(\mathcal{D})$; most constructs are shorthand.
+\item Declarations, imports, global restrictions, profiles.
+\item An error in the reader is an error in the answers.
 \end{itemize}
 \end{frame}
 \begin{frame}{Exercises}
+\begin{enumerate}
+\item Turtle triples of \texttt{:A} $\sqsubseteq$ all \texttt{:r} (\texttt{:B} or \texttt{:C}). How many?
+\item Prove $ann\approx carl$ from the semantics.
+\item Translate \texttt{DisjointUnion} and \texttt{InverseFunctionalObjectProperty}.
+\item For each ``no'' under EL: what threatens a polynomial algorithm?
+\end{enumerate}
+\end{frame}
+\begin{frame}{More exercises}
+\begin{enumerate}\setcounter{enumi}{4}
+\item A key ontology where an unnamed individual would be merged if keys applied to it.
+\item Write a reader for class axioms with $\n$, $\exists$; classify with your prover from lecture 4.
+\item Which axioms of the teacher ontology belong to RL?
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
 \begin{itemize}
-\item Translate DisjointUnion and inverse functionality
-\item Why each axiom leaves EL
-\item Keys and unnamed individuals
-\item A small functional-syntax reader
+\item W3C, OWL 2 Document Overview; Profiles.
+\item Structural Specification; Mapping to RDF Graphs.
+\item A Description Logic Primer.
+\item TU Dresden, \emph{Foundations of Semantic Web Technologies}.
 \end{itemize}
 \end{frame}
 \end{document}

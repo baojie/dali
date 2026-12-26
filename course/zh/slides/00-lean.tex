@@ -7,41 +7,82 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{为什么用 Lean}
+\begin{frame}{学习目标}
+学完本讲，你应当能够：
 \begin{itemize}
-\item 程序和证明用同一种语言
-\item 本课程的案例是 Lean 代码
-\item 只用核心库
+\item 读懂按模式匹配定义的数据类型和函数，并说明它们为什么终止；
+\item 区分命题（\texttt{Prop}）和计算出的真值（\texttt{Bool}）；
+\item 读懂定理、跟得上简短证明，包括对概念的归纳；
+\item 解释“不可满足”和“可满足”两种答案上的带证书模式；
+\item 指出程序附带证明时还要信任什么。
 \end{itemize}
 \end{frame}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 背景：为什么要带证明的程序
+\item 值、函数、归纳类型、列表
+\item 用函数表达语义
+\item 命题、证明、归纳
+\item 两个证书检查器及其可靠性定理
+\item 需要信任什么；陷阱；在 Dali 里看哪里
+\end{enumerate}
+\end{frame}
+\section{背景}
+\begin{frame}{推理机必须是对的}
+\begin{itemize}
+\item 人们用它的答案，是因为答案由公理必然推出：作者据此改本体，软件据此行动。
+\item 推理机又是一个庞大、重度优化的程序。
+\item 错误藏在优化里：漏掉条件的缓存，多剪一个分支的规则。
+\item 测试能发现很多错误，但只能说明试过的输入。
+\end{itemize}
+\end{frame}
+\begin{frame}{得到更强保证的两条路}
+\begin{description}
+\item[验证程序] 一次性证明每次运行都正确。$\mathcal{ALC}$ 和 OWL EL 有经过验证的推理机。证明与代码绑在一起。
+\item[给每个答案发证书] 程序随答案返回证书，由小检查器判断它是否支持答案。只有检查器需要正确。
+\end{description}
+\medskip
+Dali 走第二条路，用 Lean 证明检查器。
+\end{frame}
+\begin{frame}{证明助手}
+\begin{itemize}
+\item 证明助手检查在其中写下的定义、命题和证明。
+\item 想法可追溯到 de Bruijn 的 Automath；今天有 Isabelle、Coq、Lean 等。
+\item 其中好几个系统的设计原则：巧妙工具构造的结果由很小的\emph{内核}重新检查。
+\item 这就是高一层的带证书模式。
+\end{itemize}
+\end{frame}
+\begin{frame}{Lean}
+\begin{itemize}
+\item 由 Leonardo de Moura 等人从 2012 年开始开发。
+\item Lean 4 同时是一门能编译成高效代码的实用编程语言。
+\item 于是一个文件里可以放下快到能用的推理机，以及关于它的定理。
+\item 工具链：\texttt{elan} 安装版本；\texttt{lean File.lean} 检查文件；\texttt{lake build} 构建项目。
+\end{itemize}
+\end{frame}
+\section{程序}
 \begin{frame}{值、类型、函数：要点}
 \begin{itemize}
-\item 每个表达式都有类型：\texttt{21 : Nat}
-\item \texttt{def} 给值或函数命名
-\item \texttt{double 21}：调用不用括号
-\item \texttt{\#eval} 计算，\texttt{\#check} 看类型
+\item 每个表达式都有类型：\texttt{21 : Nat}。
+\item \texttt{def} 给值或函数命名。
+\item 函数调用不加括号：\texttt{double 21}。
+\item 以 \texttt{\#} 开头的是命令：\texttt{\#eval} 计算，\texttt{\#check} 显示类型。
+\item \texttt{Nat -> Nat -> Nat} 从右读起；\texttt{f 2 3} 即 \texttt{(f 2) 3}。
 \end{itemize}
 \end{frame}
 \begin{frame}[fragile]{值、类型、函数}
 \relax
-{\scriptsize
+{\small
 \begin{verbatim}
 def double (n : Nat) : Nat := n + n
 
 #eval double 21
 \end{verbatim}}
+\texttt{\#eval} 打印 42。语言里没有赋值：命令式程序更新变量的地方，函数式程序把新值传下去。
 \end{frame}
-\begin{frame}{归纳类型与递归：要点}
-\begin{itemize}
-\item 概念是树；每个 \texttt{|} 是一种构造方式
-\item 函数分情形写，每个构造子一个
-\item 只对组成部分递归，因此终止；Lean 会检查
-\item 这里只有一个角色：\texttt{ex c} 即 $\ex rC$
-\end{itemize}
-\end{frame}
-\begin{frame}[fragile]{归纳类型与递归}
+\begin{frame}[fragile]{归纳类型：概念是树}
 \relax
-{\scriptsize
+{\small
 \begin{verbatim}
 inductive Concept where
   | atom (name : Nat)
@@ -50,7 +91,19 @@ inductive Concept where
   | or (c d : Concept)
   | ex (c : Concept)
   | all (c : Concept)
-
+\end{verbatim}}
+每个带 \texttt{|} 的行是一个\emph{构造子}：构造概念的一种方式，此外没有别的。只有一个角色：\texttt{ex c} 即 $\ex rC$。
+\end{frame}
+\begin{frame}{作为树的概念}
+把 $A$ 编号为 0，概念 $A\n\neg A$ 就是值 \texttt{.and (.atom 0) (.not (.atom 0))}。
+\begin{center}
+\input{../../common/figures/l00-tree.tex}
+\end{center}
+\end{frame}
+\begin{frame}[fragile]{分情形定义函数}
+\relax
+{\small
+\begin{verbatim}
 def Concept.size : Concept -> Nat
   | .atom _  => 1
   | .not c   => c.size + 1
@@ -58,17 +111,60 @@ def Concept.size : Concept -> Nat
   | .or c d  => c.size + d.size + 1
   | .ex c    => c.size + 1
   | .all c   => c.size + 1
+
+#eval (Concept.and (.atom 0) (.not (.atom 0))).size
 \end{verbatim}}
+每个构造子一个情形；模式 \texttt{.and c d} 给两部分命名；\texttt{\_} 忽略一部分。命令打印 4。
 \end{frame}
-\begin{frame}{用函数表达语义：要点}
+\begin{frame}{为什么终止}
 \begin{itemize}
-\item 解释：论域、概念名、角色
-\item \texttt{Prop} 是命题的类型
-\item \texttt{c.sem I x}：“x 属于 C”
-\item 它定义什么是对的，并不计算出真假
+\item \texttt{Concept.size} 只在参数的\emph{组成部分}上调用自身：结构递归。
+\item 值是有限的树，所以会结束；Lean 检查这一点。
+\item 可能死循环的函数会被拒绝（除非标记 \texttt{partial}），因为死循环能“证明”任何东西。
+\item tableau 不断建新节点，需要单独的终止性论证（第 4 讲）；Dali 靠递减的\emph{燃料}。
 \end{itemize}
 \end{frame}
-\begin{frame}[fragile]{把语义写成函数}
+\begin{frame}[fragile]{列表与缺失值}
+\relax
+{\scriptsize
+\begin{verbatim}
+def second (l : List Nat) : Option Nat :=
+  match l with
+  | _ :: y :: _ => some y
+  | _ => none
+
+#eval second [10, 20, 30]
+#eval second [10]
+
+def names : Concept -> List Nat
+  | .atom a  => [a]
+  | .not c   => names c
+  | .and c d => names c ++ names d
+  | .or c d  => names c ++ names d
+  | .ex c    => names c
+  | .all c   => names c
+
+#eval names (.and (.atom 0) (.ex (.atom 1)))
+\end{verbatim}}
+\end{frame}
+\begin{frame}{列表与 \texttt{Option}：发生了什么}
+\begin{itemize}
+\item 列表要么是 \texttt{[]}，要么是 \texttt{x :: rest}；列表上的函数按分情形来写。
+\item \texttt{Option} 是 \texttt{some v} 或 \texttt{none}：没有空指针和异常，两种情况都必须处理。
+\item 三条命令打印 \texttt{some 20}、\texttt{none} 和 \texttt{[0, 1]}。
+\item Dali 还常用 \texttt{map}、\texttt{filterMap}、\texttt{any}、\texttt{all}、\texttt{contains}。
+\end{itemize}
+\end{frame}
+\section{语义}
+\begin{frame}{什么是解释}
+\begin{itemize}
+\item 一个论域；每个概念名有哪些元素；角色联系哪些元素对。
+\item \texttt{structure} 把它们打包；\texttt{I.D} 是 \texttt{I} 的论域。
+\item \texttt{Prop} 是命题类型：\texttt{atom a x} 是命题“\texttt{x} 属于名字 \texttt{a}”。
+\item \texttt{fun y => e} 是把 \texttt{y} 映到 \texttt{e} 的函数。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{用函数表达语义}
 \relax
 {\scriptsize
 \begin{verbatim}
@@ -86,15 +182,27 @@ def Concept.sem (I : Interp) : Concept -> I.D -> Prop
   | .all c,   x => forall y, I.role x y -> c.sem I y
 \end{verbatim}}
 \end{frame}
-\begin{frame}{命题即类型：要点}
+\begin{frame}{读语义}
+\begin{tabular}{lll}\toprule 概念 & Lean & 含义\\ \midrule
+$C\n D$ & \texttt{/\char`\\} & 两者都成立\\
+$C\U D$ & \texttt{\char`\\/} & 至少一个成立\\
+$\ex rC$ & \texttt{Exists fun y => ...} & 某个后继属于 $C$\\
+$\all rC$ & \texttt{forall y, ...} & 每个后继都属于 $C$\\ \bottomrule\end{tabular}
+\medskip
+
+它不能\emph{运行}：论域可能无限。它定义的是“我们要对什么负责”。
+\end{frame}
+\section{证明}
+\begin{frame}{命题即类型}
 \begin{itemize}
-\item 命题是类型，证明是值
-\item 检查证明就是类型检查
-\item 项式证明，或 \texttt{by} 之后的策略
-\item \texttt{intro}、\texttt{cases}、\texttt{exact}
+\item 命题是类型；证明是该类型的值（Curry--Howard 对应）。
+\item “$p$ 且 $q$”：两个证明的对子。“$p$ 蕴涵 $q$”：从证明到证明的函数。
+\item “存在 $y$ 使 $P$”：一个值连同它满足 $P$ 的证明。
+\item 检查证明就是类型检查。
+\item 两种写法：直接构造项，或在 \texttt{by} 之后写策略。
 \end{itemize}
 \end{frame}
-\begin{frame}[fragile]{命题即类型}
+\begin{frame}[fragile]{定理}
 \relax
 {\scriptsize
 \begin{verbatim}
@@ -105,20 +213,51 @@ theorem and_swap' (p q : Prop) : p /\ q -> q /\ p := by
   intro h
   cases h with
   | intro hp hq => exact And.intro hq hp
+
+theorem sem_and_comm (I : Interp) (x : I.D) (c d : Concept)
+    (h : (Concept.and c d).sem I x) : (Concept.and d c).sem I x := by
+  simp only [Concept.sem] at h
+  exact And.intro h.right h.left
 \end{verbatim}}
 \end{frame}
-\begin{frame}{归纳证明：要点}
+\begin{frame}{读这三个证明}
 \begin{itemize}
-\item 每个构造子一个情形
-\item \texttt{ih}：组成部分上的事实
-\item \texttt{rfl}、\texttt{simp}、\texttt{omega}
-\item 漏掉情形会报错
+\item \texttt{h.left}、\texttt{h.right}：对子的两半；\texttt{And.intro} 造新对子。
+\item \texttt{intro h}：引入前提。\texttt{cases h}：拆成 \texttt{hp}、\texttt{hq}。
+\item \texttt{exact t}：目标正是 \texttt{t} 所证。
+\item \texttt{simp only [Concept.sem] at h}：把 $\n$ 的语义换成定义。
+\item 最后一条是第一个 DL 事实：$C\n D\sq D\n C$。
 \end{itemize}
 \end{frame}
-\begin{frame}[fragile]{归纳法}
+\begin{frame}[fragile]{\texttt{Prop} 与 \texttt{Bool}}
+\relax
+{\small
+\begin{verbatim}
+example : double 21 = 42 := rfl
+example : second [10, 20, 30] = some 20 := by decide
+\end{verbatim}}
+\texttt{Bool} 是算出来的；\texttt{Prop} 是陈述的。能用程序算出真假的命题叫\emph{可判定}的：\texttt{rfl} 与 \texttt{decide} 让内核做计算。Dali 禁用 \texttt{native\_decide}。
+\end{frame}
+\section{归纳}
+\begin{frame}{对概念做归纳}
+\begin{itemize}
+\item 要证关于\emph{任意}概念的事实：对原子证，对每个构造子在“部分已成立”的假设下证。
+\item 关于部分的假设叫\emph{归纳假设} \texttt{ih}。
+\item 例子：\texttt{mirror} 交换运算数；证明它保持大小。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{归纳：证明}
 \relax
 {\scriptsize
 \begin{verbatim}
+def mirror : Concept -> Concept
+  | .atom a  => .atom a
+  | .not c   => .not (mirror c)
+  | .and c d => .and (mirror d) (mirror c)
+  | .or c d  => .or (mirror d) (mirror c)
+  | .ex c    => .ex (mirror c)
+  | .all c   => .all (mirror c)
+
 theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
   induction c with
   | atom a => rfl
@@ -129,13 +268,21 @@ theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
   | all c ih => simp [mirror, Concept.size, ih]
 \end{verbatim}}
 \end{frame}
-\begin{frame}{证书与检查器：要点}
+\begin{frame}{读 \texttt{and} 情形}
 \begin{itemize}
-\item 找理由难，查理由易
-\item 证书：纯数据
-\item 检查器：返回 \texttt{Bool} 的函数
-\item 定理：\texttt{true} 意味着什么
+\item 目标：\texttt{(mirror (.and c d)).size = (Concept.and c d).size}。
+\item 假设：\texttt{ihc : (mirror c).size = c.size}，\texttt{d} 上是 \texttt{ihd}。
+\item \texttt{simp} 展开并改写；剩下 $d+c+1=c+d+1$。
+\item \texttt{omega} 判定线性算术。\texttt{rfl}：两边算出相同结果。
+\item 漏掉构造子是错误：证明不能跳过情形。
 \end{itemize}
+\end{frame}
+\section{证书：不可满足}
+\begin{frame}{找理由与查理由}
+\begin{center}
+\input{../../common/figures/l00-certify.tex}
+\end{center}
+搜索产生\emph{证书}（纯数据）；检查器返回 \texttt{true} 或 \texttt{false}；定理说明 \texttt{true} 意味着什么。
 \end{frame}
 \begin{frame}[fragile]{证书与检查器}
 \relax
@@ -157,7 +304,31 @@ def check (label : List Concept) (k : Clash) : Bool :=
   | _, _ => false
 \end{verbatim}}
 \end{frame}
-\begin{frame}[fragile]{检查通过意味着什么}
+\begin{frame}{检查器做什么}
+\begin{itemize}
+\item \texttt{Clash}：标记中某原子与其否定的位置。
+\item \texttt{label[k.pos]?} 越界返回 \texttt{none}，坏证书直接被拒绝。
+\item 检查器本身什么也不保证。
+\item 保证是：\emph{若}返回 \texttt{true}，则任何解释中\emph{没有}元素属于标记的全部概念。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{成对检查的可靠性}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
+    (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
+  unfold isAtomPair at h
+  split at h
+  next a b =>
+    simp only [Concept.sem] at hc hd
+    have hab : a = b := by simpa using h
+    exact hd (hab ▸ hc)
+  next => contradiction
+\end{verbatim}}
+\texttt{split at h} 沿 \texttt{match} 的分支走；只有能返回 \texttt{true} 的分支需要论证。
+\end{frame}
+\begin{frame}[fragile]{检查器的可靠性}
 \relax
 {\scriptsize
 \begin{verbatim}
@@ -172,6 +343,7 @@ theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true
       (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
   next => contradiction
 \end{verbatim}}
+\texttt{hall}：\texttt{x} 属于标记中每个概念；两次查找得到的都是成员。\textbf{读定理陈述}：你信任的正是它。
 \end{frame}
 \begin{frame}[fragile]{搜索不需要证明}
 \relax
@@ -184,27 +356,194 @@ partial def findClash (label : List Concept) : Option Clash := Id.run do
       if check label { pos := i, neg := j } then
         return some { pos := i, neg := j }
   return none
+
+#eval (findClash [.atom 0, .ex (.atom 1), .not (.atom 0)]).map fun k => (k.pos, k.neg)
+
+#print axioms check_sound
 \end{verbatim}}
 \end{frame}
-\begin{frame}{需要信任什么}
+\begin{frame}{不受信任的搜索}
 \begin{itemize}
-\item \texttt{\#print axioms} 显示定理依赖什么
-\item \texttt{sorry} 在那里可见
-\item 信任内核；读清定理陈述
+\item \texttt{Id.run do} 允许循环和 \texttt{return}；它是函数式代码的记法。
+\item 命令打印 \texttt{some (0, 2)}。
+\item \texttt{partial}：没有定理谈论它。它可以用启发式，也可以出错。
+\item 用哈希表代替两层循环，不改任何定理。
 \end{itemize}
 \end{frame}
-\begin{frame}{用 Lean 写推理机的陷阱}
+\section{证书：可满足}
+\begin{frame}{模型就是证书}
 \begin{itemize}
-\item 数组多一个引用，更新就变成复制
-\item 内核中的 \texttt{decide} 又慢又吃内存
-\item \texttt{partial} 放在不受信任的一侧
+\item “可满足”的自然理由是一个模型。
+\item 解释的关系是命题，不能当数据传递。
+\item \emph{有限}解释可以：成员关系表加边表。
+\item 这样成员关系可计算，检查器就能写出来。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{作为数据的有限模型}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- A finite interpretation as plain data -/
+structure FinModel where
+  atoms : List (Nat × Nat)   -- (name, element)
+  edges : List (Nat × Nat)   -- (from, to)
+
+def FinModel.toInterp (m : FinModel) : Interp where
+  D := Nat
+  atom a x := (a, x) ∈ m.atoms
+  role x y := (x, y) ∈ m.edges
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{模型检查器}
+\relax
+{\scriptsize
+\begin{verbatim}
+def holds (m : FinModel) : Concept -> Nat -> Bool
+  | .atom a,  x => decide ((a, x) ∈ m.atoms)
+  | .not c,   x => !(holds m c x)
+  | .and c d, x => holds m c x && holds m d x
+  | .or c d,  x => holds m c x || holds m d x
+  | .ex c,    x => m.edges.any fun e => e.1 == x && holds m c e.2
+  | .all c,   x => m.edges.all fun e => e.1 != x || holds m c e.2
+
+/-- ∃r.A ⊓ ∃r.¬A, and a model of it -/
+def twoSucc : Concept := .and (.ex (.atom 0)) (.ex (.not (.atom 0)))
+def witness : FinModel := { atoms := [(0, 1)], edges := [(0, 1), (0, 2)] }
+
+#eval holds witness twoSucc 0
+#eval holds witness twoSucc 1
+\end{verbatim}}
+\end{frame}
+\begin{frame}{见证模型}
+\begin{center}
+\input{../../common/figures/l00-model.tex}
+\end{center}
+$\ex rA\n\ex r{\neg A}$ 的模型：元素 0 有一个属于 $A$ 的后继和一个不属于的。\texttt{holds} 在 0 处返回 \texttt{true}，在 1 处返回 \texttt{false}。
+\end{frame}
+\begin{frame}[fragile]{定理：简单情形}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem holds_iff (m : FinModel) (c : Concept) :
+    forall x : Nat, holds m c x = true <-> c.sem m.toInterp x := by
+  induction c with
+  | atom a => intro x; simp [holds, Concept.sem, FinModel.toInterp]
+  | not c ih => intro x; simp [holds, Concept.sem, <- ih x]
+  | and c d ihc ihd => intro x; simp [holds, Concept.sem, ihc x, ihd x]
+  | or c d ihc ihd => intro x; simp [holds, Concept.sem, ihc x, ihd x]
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{定理：后继}
+\relax
+{\tiny
+\begin{verbatim}
+  | ex c ih =>
+    intro x
+    simp only [holds, Concept.sem, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · intro ⟨e, he, hx, hc⟩
+      exact ⟨e.2, hx ▸ he, (ih e.2).1 hc⟩
+    · intro ⟨y, hr, hc⟩
+      exact ⟨(x, y), hr, rfl, (ih y).2 hc⟩
+  | all c ih =>
+    intro x
+    simp only [holds, Concept.sem, List.all_eq_true, Bool.or_eq_true, bne_iff_ne]
+    constructor
+    · intro h y hr
+      cases h (x, y) hr with
+      | inl hne => exact absurd rfl hne
+      | inr hc => exact (ih y).1 hc
+    · intro h e he
+      by_cases hx : e.1 = x
+      · exact Or.inr ((ih e.2).2 (h e.2 (hx ▸ he)))
+      · exact Or.inl hx
+\end{verbatim}}
+\end{frame}
+\begin{frame}{为什么要对所有元素归纳}
+\begin{itemize}
+\item \texttt{forall x} 是目标的一部分：归纳假设用在\emph{后继}上，不是 \texttt{x} 上。
+\item 布尔的 \texttt{\&\&}、\texttt{||}、\texttt{!} 对应联结词；\texttt{simp} 知道。
+\item $\exists$：\texttt{any} 找到的边给出见证，见证给出边。
+\item $\forall$：对偶。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{可满足性的证明}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- A checked model proves satisfiability -/
+theorem sat_of_holds (m : FinModel) (c : Concept) (x : Nat) (h : holds m c x = true) :
+    Exists fun I : Interp => Exists fun y : I.D => c.sem I y :=
+  ⟨m.toInterp, x, (holds_iff m c x).1 h⟩
+
+theorem twoSucc_sat : Exists fun I : Interp => Exists fun y : I.D => twoSucc.sem I y :=
+  sat_of_holds witness twoSucc 0 (by decide)
+
+#print axioms twoSucc_sat
+\end{verbatim}}
+Dali 的 \texttt{Graph.check\_sound} 就是这个形状：搜索建图，检查器运行，定理把 \texttt{true} 变成知识。
+\end{frame}
+\begin{frame}{两种证书并不对称}
+\begin{itemize}
+\item 可满足：一个对象，即模型。
+\item 不可满足：理由必须覆盖构造模型的所有方式。
+\item 有析取时它是一棵分情形的树；我们的单个冲突只是一片叶子（第 4 讲）。
+\end{itemize}
+\end{frame}
+\section{信任}
+\begin{frame}{需要信任什么}
+\begin{itemize}
+\item \texttt{\#print axioms}：这里是 \texttt{propext}、\texttt{Classical.choice}、\texttt{Quot.sound}；\texttt{sorry} 会显示为 \texttt{sorryAx}。
+\item Lean 内核；运行期检查还要信任编译器和硬件。
+\item 各个\emph{陈述}：把 $\forall$ 的语义写错，定理照样通过。
+\item 进入逻辑之前的一切，例如读文件。
+\end{itemize}
+\end{frame}
+\begin{frame}{写推理机的陷阱}
+\begin{itemize}
+\item 数组只有单一引用时才原地更新。Dali 曾对每条事实复制一张表，变成平方复杂度。
+\item 内核里的 \texttt{decide} 很慢，可能要很多 GB 内存。
+\item \texttt{partial} 函数无法推理：放在不受信任侧。
+\item 检查器里的数据结构要证明；搜索里的不必。
+\end{itemize}
+\end{frame}
+\begin{frame}{在 Dali 里看哪里}
+\begin{description}
+\item[Dali/Syntax.lean、Semantics.lean] 完整定义：角色、数量、nominal、数据。
+\item[Dali/Tableau.lean] 简短的 $\mathcal{ALC}$ tableau 及其可靠性定理（第 4 讲）。
+\item[Dali/Graph.lean] 有限模型及其检查器。
+\end{description}
+\end{frame}
+\section{总结}
+\begin{frame}{小结}
+\begin{itemize}
+\item 归纳类型描述数据；其上的结构递归终止。
+\item 命题是类型，证明是值，由小内核检查。
+\item 带证书：搜索自由，验证检查器。
+\item “不可满足”来自经检查的理由，“可满足”来自经检查的模型。
 \end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item 写 \texttt{depth}：\texttt{ex} 与 \texttt{all} 的嵌套层数。
+\item 加 \texttt{top} 和 \texttt{bot}。什么编译不过了？
+\item 证明 \texttt{(mirror c).sem I x <-> c.sem I x}。
+\item 写否定范式并证明它保持语义。
+\end{enumerate}
+\end{frame}
+\begin{frame}{较难的练习}
+\begin{enumerate}\setcounter{enumi}{4}
+\item 给出 $\ex r{(A\n\ex rA)}\n\neg A$ 的 \texttt{FinModel} 并证明可满足。
+\item 让证书先拆合取；证明新检查器。
+\item 定义对析取分叉的树形证书；证明检查器可靠。
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 给 \texttt{Concept} 加上 \texttt{top} 和 \texttt{bot}，并扩展 \texttt{size}、\texttt{sem} 和 \texttt{size\_mirror}。
-\item 证明 \texttt{(mirror c).sem I x <-> c.sem I x}。哪些情况需要对所有元素成立的归纳假设？
-\item 写一个否定范式函数，并证明它保持语义。
+\item Avigad 等，\emph{Theorem Proving in Lean 4}：证明。
+\item \emph{Functional Programming in Lean}（lean-lang.org）：编程。
+\item Baanen 等，\emph{The Hitchhiker's Guide to Logical Verification}：用 Lean 的大学课程。
+\item McConnell 等，\emph{Certifying Algorithms}，2011：这一模式的一般理论。
 \end{itemize}
 \end{frame}
 \end{document}

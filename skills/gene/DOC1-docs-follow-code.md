@@ -44,6 +44,9 @@ change together.
 
 ## Writing the lectures
 
+- Depth is that of a graduate course, not an outline: background and history, connected prose, proofs or
+  arguments, worked examples, figures, exercises. About 8 to 12 pages of notes and 35 to 50 slides a lecture.
+  Read comparable public courseware first; take structure from it, never text or figures.
 - Introduce code in words before showing it: what problem it solves and how to read its syntax; after it,
   what the result means. A lecture or deck that goes straight to code is not finished.
 - Show an algorithm on a worked example with pictures, one per step. Figures are TikZ files in

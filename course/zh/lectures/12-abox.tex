@@ -1,89 +1,273 @@
 \section{ABox 与查询回答}
 
-\subsection{问题}
-一个应用的 TBox 有几百到几千条公理，数据却可能有几百万条断言。两种服务最重要。\emph{实例检索}（instance
-retrieval）：所有满足 $\mathcal K\models C(a)$ 的个体 $a$。\emph{查询回答}：在 $\mathcal K$ 的\emph{每个}
-模型中都满足某个合取查询（如 $\exists y\,(\mathit{teaches}(x,y)\wedge\mathit{Course}(y))$）的所有元组，即
-\emph{确定答案}（certain answer）。这不是数据库求值：
+\paragraph{学习目标。}学完本讲，你应当能够
 \begin{itemize}
-\item 有 $\mathit{Prof}\sq\ex{\mathit{teaches}}{\mathit{Course}}$ 和 $\mathit{Prof}(\mathit{ann})$ 时，
-数据里没有任何课程，$\mathit{ann}$ 仍是答案；
-\item 有 $P\sq A\U C$、$A\sq Q$、$C\sq Q$ 和 $P(\mathit{ann})$ 时，$\mathit{ann}$ 是 $Q$ 的实例，却既不是 $A$
-也不是 $C$ 的：这个答案需要分情况讨论。
+\item 定义实例检查、实例检索和合取查询的确定答案；
+\item 用例子解释描述逻辑知识库为什么不是数据库；
+\item 对 DL-Lite TBox 改写查询，用 datalog 规则做物化；
+\item 把一个可靠方法和一个完备方法结合起来，减少昂贵推理机的工作量；
+\item 说出分类时什么时候可以忽略数据，并加以证明。
 \end{itemize}
-tableau 一次在整个 ABox 上测试一个元组。有 $10^6$ 个个体时这行不通。
+
+\subsection{背景与动机}
+一个应用的 TBox 有几百几千条公理，它的数据可能有几百万条断言。医院保存规模适中的医学术语和几百万病人的记录；
+工业企业保存设备模型和源源不断的传感器读数。描述逻辑最早的服务是关于模式的（第 4--11 讲）。本讲的问题关于
+数据：哪些个体是某概念的实例，哪些元组回答一个查询？
+
+这个领域沿两个方向发展。\emph{推理机一方}让 tableau 方法在大 ABox 上可用，主要靠少测个体 \cite{sher}。
+\emph{数据库一方}限制本体语言，使查询回答可以交给关系数据库或 datalog 引擎：DL-Lite 家族 \cite{dllite} 与基于
+本体的数据访问 \cite{obda}；OWL 2 的两个轮廓 OWL 2 QL（用于查询改写）和 OWL 2 RL（用于规则引擎）就来自这条线。
+第三条线把两者结合起来 \cite{pagoda}。
+
+\subsection{确定答案}
+知识库 $\mathcal K=(\T,\mathcal A)$ 由 TBox 和断言 $A(a)$、$r(a,b)$ 组成的 ABox 构成。其模型是同时满足两者的
+解释。
+\begin{description}
+\item[实例检查] $\mathcal K\models C(a)$ 是否成立，即在\emph{每个}模型中 $a^\I\in C^\I$？
+\item[实例检索] 所有满足 $\mathcal K\models C(a)$ 的个体 $a$。
+\item[合取查询] $q(\vec x)=\exists\vec y\,\varphi(\vec x,\vec y)$，$\varphi$ 是原子 $A(t)$、$r(t,t')$ 的合取。若
+$\mathcal K\models q(\vec a)$，即每个模型中都有 $\vec y$ 的取值使 $\varphi$ 为真，则 $\vec a$ 是\emph{确定答案}。
+\end{description}
+实例检索是只有一个原子的特例。查询回答不是数据库求值：
+\begin{itemize}
+\item \emph{无名对象。}有 $\mathit{Prof}\sq\ex{\mathit{teaches}}{\mathit{Course}}$ 和
+$\mathit{Prof}(\mathit{ann})$ 时，$\mathit{ann}$ 回答 $q(x)=\exists y\,\mathit{teaches}(x,y)\wedge
+\mathit{Course}(y)$，尽管数据里没有任何课程。见证者在每个模型中存在，但没有名字。
+\item \emph{分情况分析。}有 $P\sq A\U C$、$A\sq Q$、$C\sq Q$ 和 $P(\mathit{ann})$ 时，$\mathit{ann}$ 是 $Q$ 的实例，
+虽然既不是 $A$ 也不是 $C$ 的实例：答案需要分情况证明。
+\item \emph{开放世界。}如果没有任何话说 $\mathit{bob}$ 不是教授，$\neg\mathit{Prof}(\mathit{bob})$ 不会仅仅因为
+$\mathit{Prof}(\mathit{bob})$ 缺席而成为答案。
+\item \emph{没有唯一名假设。}在 OWL 中，除非另行声明，两个名字可以指同一个元素。
+\end{itemize}
+
+\paragraph{复杂度。}对表达力强的逻辑，有意义的度量是\emph{数据复杂度}，即固定 TBox 与查询时代价作为 ABox 的
+函数。对 $\mathcal{SHIQ}$，实例检查在数据规模上是 coNP 完全的，其 Horn 片段是 P 完全的 \cite{kaon2}。DL-Lite
+则低到和 SQL 查询一样 \cite{dllite}。这些数字解释了该领域为何分成几路。组合复杂度（TBox 和查询也作输入）更
+高 \cite{omqa}。
 
 \subsection{让 tableau 检索更便宜}
-一次一致性检查给出一个模型。在该模型中不属于 $C$ 的个体不是答案；\emph{确定性地}属于 $C$ 的是答案；只有其余
-的需要单独测试，即问 $\mathcal K\cup\{\neg C(a)\}$ 是否不一致 \cite{steigmiller-phd}。缓存的完成图使后续测试
-只需展开它触及的那部分 ABox \cite{konclude,steigmiller-phd}。
+朴素方法：对每个个体 $a$，测 $\mathcal K\cup\{\neg C(a)\}$ 是否不一致。$10^6$ 个个体时这根本不可行，每次测试都
+要装入并展开整个 ABox。
 
-\paragraph{概要与细化（summarization and refinement）。}SHER 把断言类相同的个体合成一个并保留它们的边，得到
-小得多的\emph{概要} ABox \cite{sher}。概要的每个模型都给出数据的一个模型（把每个个体解释成代表它的那个个体），因此若概要加上 $\neg C(s)$ 是一致的，$s$ 背后的
-个体都不是 $C$ 的实例。若不一致，冲突可能是真的，也可能是合并造成的：这时按照 justification 用到的边拆分
-$s$，\emph{细化}概要，直到它一致或答案得到证明。发表的方法覆盖 $\mathcal{SHIN}$，不含 nominal 和数据类型
-\cite{sher}。被合并的个体之间不能有“不同”断言。
+\paragraph{用一个模型。}对 $\mathcal K$ 做一次一致性检查得到一个模型。在该模型中不属于 $C$ 的个体不是答案：模型
+本身就是反例。\emph{确定性地}属于 $C$ 的是答案。只有其余的需要单独测试 \cite{steigmiller-phd}。这与分类（第
+11 讲）的思想相同。缓存的补全图让之后的测试只展开它碰到的那部分 ABox \cite{konclude,steigmiller-phd}，还能一
+次测几个个体：若 $\mathcal K\cup\{\neg C(a_1),\ldots,\neg C(a_k)\}$ 一致，则这些 $a_i$ 都不是答案。
 
-\subsection{查询重写：DL-Lite}
-如果本体语言足够弱，可以把 TBox 编译\emph{进查询}。在 DL-Lite 族的核心语言中，包含式左边只能是名字、$\exists r$ 或
-$\exists r^-$，并且没有析取 \cite{dllite}。对 $\mathit{Prof}\sq\mathit{Teacher}$ 和
-$\exists\mathit{teaches}\sq\mathit{Teacher}$，查询 $\mathit{Teacher}(x)$ 变为
+\begin{example}
+$\T=\{\mathit{Parent}\equiv\ex{\mathit{child}}{\top},\ \ex{\mathit{child}}{\mathit{Parent}}\sq\mathit{Grandparent}\}$，
+数据为 $\mathit{child}(\mathit{al},\mathit{bea})$、$\mathit{child}(\mathit{bea},\mathit{cy})$，$\mathit{dan}$ 只知道是个人；
+求 $\mathit{Grandparent}$ 的实例。一次一致性检查建出含这两条边的模型。其中 $\mathit{cy}$ 和 $\mathit{dan}$ 没有
+孩子，所以不是祖父母；$\mathit{bea}$ 只有一个不是家长的孩子，也不是。$\mathit{al}$ 是祖父母，因为 $\mathit{bea}$
+在每个模型中都是家长，不涉及任何选择。四个个体，一次一致性检查，不需要更多测试。
+\end{example}
+当模型里到处是选择时，这种节省就消失了：析取很多时，“在这个模型里属于 $C$”说明不了什么，候选必须逐个测试，
+缓存在这时才要紧。
+
+\paragraph{分批与排序。}当大多数个体不是答案时，一次测多个很划算，因为一次一致的运行把它们全部否决；不一致时
+必须把组拆开，例如对半分（下面 SHER 的细化则沿着冲突拆分）。候选的次序也有影响：邻居少、不涉及 nominal 的
+个体便宜，能很快定下来。
+
+\subsubsection{摘要与细化}
+SHER \cite{sher} 把声明类相同的个体并为一个并保留它们的边，得到小得多的\emph{摘要} ABox。记 $f$ 为个体到摘要
+个体的映射，并假定被合并的个体没有被声明为不同。
+\begin{description}
+\item[断言] 若摘要加上 $\neg C(f(a))$ 一致，则 $a$ 不是 $C$ 的实例。
+\end{description}
+\emph{证明。}取摘要加 $\neg C(f(a))$ 的模型 $\I$，把数据里每个个体 $a$ 解释为 $f(a)^\I$。数据中每条断言 $A(b)$、
+$r(b,c)$ 都变成一条摘要断言，它成立。所以 $\I$ 是数据的模型，且 $a$ 不属于 $C$。反之不成立：摘要的不一致可能
+来自合并本身。
+
+\begin{example}
+设 $\T=\{\ex rB\n\ex sB\sq C\}$，ABox 为 $a_1,a_2:A$、$b_1,b_2:B$、$r(a_1,b_1)$、$s(a_2,b_2)$。没有个体是 $C$ 的
+实例：$a_1$ 只有 $r$ 边，$a_2$ 只有 $s$ 边。摘要把 $a_1,a_2$ 并为 $\bar a$，$b_1,b_2$ 并为 $\bar b$；在那里
+$\bar a$ 两条边都有，于是摘要加 $\neg C(\bar a)$ 不一致：这是\emph{虚假}冲突。
+\begin{center}
+\input{../common/figures/l12-summary.tex}
+\end{center}
+细化查看冲突的 justification（第 15 讲），发现它用到来自不同个体的 $r(\bar a,\bar b)$ 和 $s(\bar a,\bar b)$，
+于是按所用的边拆分 $\bar a$：细化后的摘要里 $\bar a_1$ 带 $r$ 边、$\bar a_2$ 带 $s$ 边，是一致的。所以没有答案。
+\end{example}
+若一直拆到真实个体、细化摘要仍不一致，冲突就是真的，这些个体就是答案。每次细化都严格拆分类，所以过程终止。
+已发表的方法覆盖 $\mathcal{SHIN}$，不含 nominal 和数据类型，作者报告了在 UOBM 基准上处理数百万断言 ABox 的实验
+\cite{sher}。它依赖摘要远小于数据；若每个个体的断言集合都不同，就摘要不出什么。
+
+\subsection{查询改写：DL-Lite}
+如果本体语言足够弱，TBox 可以\emph{编译进查询}。在 DL-Lite 家族的核心中，概念包含形如 $B_1\sq B_2$ 或
+$B_1\sq\neg B_2$，每个 $B$ 是名字、$\exists r$ 或 $\exists r^-$；没有析取，左边没有全称 \cite{dllite}。在
+$\mathit{Prof}\sq\mathit{Teacher}$ 和 $\exists\mathit{teaches}\sq\mathit{Teacher}$ 下，查询 $\mathit{Teacher}(x)$
+变成
 \[\mathit{Teacher}(x)\ \vee\ \mathit{Prof}(x)\ \vee\ \exists y\,\mathit{teaches}(x,y),\]
-关系数据库在不改动的数据上就能求值。数据复杂度与 SQL 相同（$\mathsf{AC}^0$），OWL 2 QL 就是据此设计的
-profile \cite{dllite,obda}。再加上从本体词汇到数据库表的映射，就是\emph{基于本体的数据访问}（OBDA）。代价：
-最坏情况下重写结果可能指数大，实际系统的功夫花在删除冗余子查询和自连接上 \cite{obda}。DL-Lite 无法表达
-$\ex rA\sq A$：可达性不是一阶的。
+数据库在原封不动的数据上即可求值。
+
+\paragraph{算法（PerfectRef）。}从合取查询集合 $\{q\}$ 开始，重复直到没有新查询 \cite{dllite}：
+\begin{enumerate}
+\item 对某个原子\emph{反向应用一条包含}。由 $A_1\sq A$，原子 $A(x)$ 可换成 $A_1(x)$；由 $\exists p\sq A$ 换成
+$p(x,\_)$；由 $A\sq\exists p$，原子 $p(x,\_)$ 换成 $A(x)$。$\_$ 表示别处不出现的变量；只有这时，$p$ 的存在性
+所承诺的原子才可以丢掉。
+\item \emph{归约（reduce）}：若查询中两个原子可合一，就合一。这可能把一个共享变量变成非共享的，从而使第 1 类
+步骤能再次应用。
+\end{enumerate}
+它会终止，因为查询长度从不增长，而 $q$ 的项上只有有限多个原子。查询个数至多是 $q$ 大小的指数。
+
+\begin{example}
+TBox：$\mathit{Prof}\sq\mathit{Lecturer}$、$\mathit{Lecturer}\sq\exists\mathit{teaches}$、
+$\exists\mathit{teaches}^-\sq\mathit{Course}$。查询 $q(x)=\mathit{teaches}(x,y)\wedge\mathit{Course}(y)$。
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule 查询 & 由何得到\\ \midrule
+$q_1=\mathit{teaches}(x,y),\mathit{Course}(y)$ & 原查询\\
+$q_2=\mathit{teaches}(x,y),\mathit{teaches}(\_,y)$ & 对 $\mathit{Course}(y)$ 用 $\exists\mathit{teaches}^-\sq\mathit{Course}$\\
+$q_3=\mathit{teaches}(x,\_)$ & 归约 $q_2$ 的两个原子\\
+$q_4=\mathit{Lecturer}(x)$ & 对 $q_3$ 用 $\mathit{Lecturer}\sq\exists\mathit{teaches}$\\
+$q_5=\mathit{Prof}(x)$ & 对 $q_4$ 用 $\mathit{Prof}\sq\mathit{Lecturer}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+没有归约步骤，$y$ 会一直是共享的，存在公理永远用不上，带 $\mathit{Prof}(\mathit{ann})$ 的 $\mathit{ann}$ 就漏掉了。
+$q_3,q_4,q_5$ 的并已经包含 $q_1,q_2$ 的全部答案：这种冗余正是实际系统花力气的地方。
+\end{example}
+
+\paragraph{为什么正确。}没有违反不相交的每个 DL-Lite 知识库都有一个\emph{典范模型}，从数据出发，对每个未满足
+的存在限制加一个新的无名后继（\emph{chase}）构成。元组是确定答案当且仅当它在这个模型中是答案。每个改写步骤
+撤销 chase 的一步，所以改写后查询的并在数据上找到的恰是 chase 上的答案。对 $\mathit{Prof}(\mathit{ann})$，
+chase 是：
+\begin{center}
+\input{../common/figures/l12-chase.tex}
+\end{center}
+形如 $B_1\sq\neg B_2$ 的不相交公理不参与改写；它们用各自的查询先做一致性检查，因为不一致的知识库蕴含一切
+\cite{dllite}。
+
+\paragraph{代价与限度。}改写把代价从数据移到查询：数据复杂度是 $\mathsf{AC}^0$，即 SQL 的复杂度，但最坏情况下改
+写结果指数大，实际系统把精力放在去掉冗余子查询和自连接上 \cite{obda}。加上从本体词汇到数据库表的\emph{映射}，
+就是基于本体的数据访问：数据留在源数据库中。语言是故意做得很弱的。DL-Lite 不能说 $\ex rA\sq A$：那样 $A(x)$
+的答案是所有沿 $r$ 能到达某个 $A$ 的东西，而可达性不能用一阶逻辑表达，因而没有递归的 SQL 也表达不了
+\cite{dllite}。
 
 \subsection{物化：datalog}
-相反的选择是把 TBox 编译成规则并让\emph{数据}饱和。datalog 引擎反复应用
-$\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)$ 直到不再变化，之后查询就是普通查找。OWL 2 RL 是对应于这类
-规则的 profile \cite{pagoda}。它无法造出第一个例子中那门没有名字的课程，也不能分情况推理。对表达力更强的
-逻辑，KAON2 把 $\mathcal{SHIQ}$ 知识库归约为有相同基事实后承的\emph{析取} datalog，从而复用 magic sets 等
-数据库技术；实例检查在数据规模上仍是 coNP 完全的，Horn 片段则是 P 完全的 \cite{kaon2}。归约出的程序可能指数
-大 \cite{kaon2}。物化后的数据发生更新时需要增量维护（第 14 讲）。
+相反的选择是把 TBox 编译成规则并\emph{饱和数据}。datalog 规则是 $H\leftarrow B_1,\ldots,B_k$，$H$ 中无新变量；公理
+$\exists\mathit{teaches}\sq\mathit{Teacher}$ 变成 $\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)$，传递角色变成
+$r(x,z)\leftarrow r(x,y),r(y,z)$。引擎反复应用规则直到没有新东西；此后查询就是简单查找。为避免一遍遍推出相同
+事实，\emph{半朴素}求值只把规则应用到至少用到上一轮新事实的实例上。
+\begin{example}
+在链 $a\to b\to c\to d$（三条事实）上求 $r$ 的传递性。第 1 轮事实与事实连接，推出 $r(a,c)$、$r(b,d)$。第 2 轮
+至少要用一条第 1 轮的事实：推出 $r(a,d)$（由 $r(a,b),r(b,d)$ 得一次，由 $r(a,c),r(c,d)$ 又得一次）。第 3 轮把
+$r(a,d)$ 与已有事实连接，没有新东西：停止。朴素求值会在第 2、3 轮重复第 1 轮的全部连接。还要注意 $r(a,d)$ 有两个
+推导，删除事实时这一点会很要紧（第 14 讲）。
+\end{example}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule & 改写 & 物化\\ \midrule
+数据是否改变 & 完全不变 & 变大，需要维护\\
+查询是否改变 & 变长（可能指数） & 不变\\
+适合 & 巨大且常变的数据 & 查询多、数据稳定\\
+\bottomrule
+\end{tabular}
+\end{center}
+OWL 2 RL 是与这类规则对应的轮廓 \cite{pagoda}。datalog 程序造不出第一个例子里那门无名课程，也不会分情况推理。
+对表达力更强的逻辑，KAON2 把 $\mathcal{SHIQ}$ 知识库归约为有相同基事实后果的\emph{析取} datalog，从而复用
+魔集（magic sets）等数据库技术，把计算限制在查询需要的部分 \cite{kaon2}。归约出的程序可能指数大
+\cite{kaon2}。物化数据的更新需要增量维护（第 14 讲）。
 
-\subsection{下界与上界}
-PAGOdA 把两个世界结合起来 \cite{pagoda}。对 OWL 2 本体上的一个查询：
+\subsection{上下界}
+PAGOdA 结合两个世界 \cite{pagoda}。对 OWL 2 本体上的查询：
 \begin{enumerate}
-\item datalog 引擎从弱化的本体计算\emph{下界}（可靠，可能不完全），从加强的本体计算\emph{上界}（完全，可能
-不可靠），后者对析取和存在量词做过近似。
-\item 两者相等则结束。否则由 datalog 引擎抽取本体和数据中对\emph{间隙}（gap）元组足够的一小部分。
-\item 完整的推理机在这个子集上测试这些元组，之前先用概要方法去掉伪答案。
+\item datalog 引擎从弱化版本算出\emph{下界} $L$（可靠，可能不完备），从强化版本算出\emph{上界} $U$（完备，可能
+不可靠），后者把析取变成合取、给存在限制配新常元。确定答案夹在中间：$L\subseteq\mathit{ans}\subseteq U$。
+\item 若 $L=U$ 就结束。否则 datalog 引擎抽出足以判定\emph{缺口}元组 $U\setminus L$ 的一小部分本体与数据。
+\item 完整推理机在这个子集上测试这些元组，之前先用摘要去掉虚假的。
 \end{enumerate}
-在作者的实验中，8 个不属于任何 profile 的本体上的 4,000 多个查询，有 99\% 以上根本没有用到完整推理机
-\cite{pagoda}。这个模式是通用的：一个便宜的可靠方法加一个便宜的完全方法，只把差额留给昂贵的方法。
+\begin{example}
+对 $P\sq A\U C$、$A\sq Q$、$C\sq Q$、$P(\mathit{ann})$ 与查询 $Q(x)$：下界程序只有 $A\sq Q$ 和 $C\sq Q$，所以
+$L=\emptyset$；上界程序把析取换成 $P\sq A\n C$，所以 $U=\{\mathit{ann}\}$。缺口是 $\mathit{ann}$，完整推理机予以
+确认。对查询 $A(x)$，上下界相同，但推理机拒绝缺口元组。
+\end{example}
+在作者的实验中，8 个超出各轮廓的本体上的 4000 多个查询里，99\% 以上从未到达完整推理机 \cite{pagoda}。这个模式
+是通用的：便宜的可靠方法和便宜的完备方法，只把两者之差留给昂贵的方法。强化必须是\emph{完备的}过近似、弱化必
+须是可靠的欠近似；弄反就会给出错误答案。
+
+\subsection{什么情况用什么方法}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule 情形 & 方法 & 可能出什么问题\\ \midrule
+表达力强的 TBox、个体少 & 带缓存的 tableau & 每次测试装入 ABox\\
+表达力强的 TBox、数据重复性高 & 摘要 & 摘要和数据一样大\\
+DL-Lite TBox、数据大或常变 & 改写 & 查询巨大\\
+规则型 TBox、查询很多 & 物化 & 内存；更新\\
+表达力强的 TBox、数据大 & 上下界（PAGOdA） & 缺口太大\\
+\bottomrule
+\end{tabular}
+\end{center}
+因此对一个本体首先要问的是它的公理属于哪种语言。OWL 2 的 EL、QL、RL 轮廓正是存在便宜完备方法之处
+\cite{omqa,pagoda}；在它们之外，系统要么放弃完备性，要么为完整推理机付费。
+
+\subsection{什么时候可以忽略数据}
+反方向同样重要：分类（第 11 讲）问的是模式，每次测试都装入大 ABox 是浪费。可以丢掉它吗？不总是：
+$\T=\{\top\sq\{o\}\}$ 时每个模型只有一个元素，于是断言 $B(o)$ 使任何 $A$ 都有 $A\sq B$：数据改变了层次。但没有
+nominal 时数据改变不了它。
+
+\paragraph{引理（不相交并）。}设 $\T$ 没有 nominal 和数据值域，$\I$ 是 $\mathcal K$ 的模型，$\mathcal J$ 是 $\T$ 的
+模型。则不相交并 $\I\uplus\mathcal J$（两个论域并排，名字与角色分开保留，个体名在 $\I$ 中解释）是 $\mathcal K$
+的模型。
+
+\emph{证明思路。}对概念做归纳：每个元素的概念归属与它在自己那一部分中相同，因为没有角色边跨越两部分，也没有
+概念能指名另一部分的元素。因此每条 TBox 公理在每个元素上成立，ABox 在 $\I$ 部分成立。
+
+\paragraph{推论。}若 $\mathcal K$ 一致，而 $\mathcal J$ 表明 $\T$ 下 $A\not\sq B$，则 $\I\uplus\mathcal J$ 表明
+$\mathcal K$ 下 $A\not\sq B$。反过来，$\T$ 证得的 $\mathcal K$ 也证得。所以对 $\mathcal K$ 做一次一致性检查之后，
+$\mathcal K$ 与 $\T$ 在名字之间有相同的包含关系。
 
 \subsection{实现中的陷阱}
 \begin{itemize}
-\item OWL 没有唯一名假设（unique name assumption）；DL-Lite 系统常常做这个假设。要说清你用哪个。
+\item OWL 没有唯一名假设；DL-Lite 系统常常采用它。要说明你用的是哪一种。
 \item 先检查一致性：不一致的知识库蕴含一切答案。
-\item 弱化公理保持答案可靠；只有加强才保持完全。不要混淆。
-\item 有 nominal 时，分类中“把 ABox 放到一边”是错的：TBox 中有 $\top\sq\{a\}\U\{b\}$ 时，数据可以改变包含
-关系。
+\item 弱化公理保证答案可靠；只有强化才保证完备。别把两者弄反。
+\item 有 nominal 时，分类时“丢开 ABox”是错的。
+\item 改写结果必须最小化，否则数据库会看到几千个子查询。
+\item 对只触及小连通分量的查询，不要装入整个 ABox：先按连通性划分数据。
 \end{itemize}
 
 \subsection{案例：Dali}
-Dali \emph{没有}查询回答、没有实例检索服务，也没有概要、重写或物化。实例检查就是包含关系 $\{a\}\sq C$。ABox
-对它的影响体现在分类上。
+Dali \emph{没有}查询回答、实例检索服务、摘要、改写或物化。实例检查就是包含 $\{a\}\sq C$。ABox 在分类中对它有
+影响。
 
-\paragraph{把 ABox 放到一边。}有几百条断言时，每个测试都要把它们全部展开。当 TBox 和定义中没有 nominal 和
-数据值域时，Dali 只做一次一致性检查，然后仅对 TBox 分类。有定理保证：$\mathcal K$ 的一个模型与 TBox 的一个
-模型的不交并是 $\mathcal K$ 的模型，所以 TBox 的每个反例都是 $\mathcal K$ 的反例。一个本体从 48\,s 降到
-15\,s，另一个从超时变成 1.2\,s。消融实验中关掉它，14 个 ORE 2015 任务的代价是 2.20 倍（解出 13 个）。更早的
-版本在运行时构造并集，让模型检查器验收：可靠，但比不拆分还慢。
+\paragraph{丢开 ABox。}有几百条断言时，每次测试都把它们全展开。当 TBox 与定义不含 nominal 和数据值域时，Dali
+检查一次一致性，然后只对 TBox 分类。上面的引理对 Dali 的语义在 Lean 中证明过（\texttt{Dali/Split.lean}，定理
+\texttt{KB.not\_sub\_of\_split} 与 \texttt{KB.sat\_of\_split}），所以运行时不花任何代价。一个本体从 48 秒降到
+15 秒，另一个从超时降到 1.2 秒。消融实验中关掉它，在 14 个 ORE 2015 任务（解出 13 个）上代价是 2.20 倍。早先一个
+版本在运行时构造并集再让模型检查器接受：可靠，但比不拆分还慢。排除数据值域是因为两部分中相等的值必须被视为
+同一个。
 
-\paragraph{不能拆分时。}当 ABox 不能放到一边且 TBox 至少有 16 个 nominal 时，测试现在从一致性检查的完成图
-出发；只有检查器接受的模型才被采用，否则从头再测。断言 $\{a\}\sq C$ 只在 $a$ 的节点上检查。再加上 pre-model 复用、把 $\ex r{\{o\}}$ 当作一条边
-处理，以及对这类断言的更快检查，一个有 415 个个体的本体从 180\,s 超时变为 21\,s。
+\paragraph{拆分不适用时。}当无法丢开 ABox 且 TBox 至少有 16 个 nominal 时，测试现在从一致性检查的图出发
+（\emph{预模型复用}）；只有检查器接受的模型才使用，否则从头再跑。断言 $\{a\}\sq C$ 只在 $a$ 的节点上检查。再加
+上把 $\ex r{\{o\}}$ 当作一条边、加快这类断言的测试，这使一个有 415 个个体的本体从 180 秒超时降到 21 秒。一个有
+1{,}063 个个体、大量“个体互异”断言（约 $n^2$ 对）的本体仍然超时。
+
+\subsection{小结}
+数据以一种特定方式使推理变难：确定答案是对所有模型量化，包括无名元素和分情况。tableau 推理机靠模型、缓存和
+摘要减少测试次数；改写把 TBox 编译进查询、物化编译进数据，各自只适用于弱语言；上下界把快速近似与对余下部分
+的精确测试结合起来。分类常常可以完全忘掉数据，靠的是一个容易证明也容易用错的引理。
 
 \subsection{练习}
-\begin{exercise} 对 $\mathit{Prof}\sq\mathit{Teacher}$、$\mathit{Teacher}\sq\exists\mathit{teaches}$ 和
-$\mathit{lectures}\sq\mathit{teaches}$，重写查询 $\exists y\,\mathit{teaches}(x,y)$。\end{exercise}
-\begin{exercise} 为 $P$、$A$、$C$、$Q$ 的例子给出下界和上界 datalog 程序。查询 $A(x)$ 的间隙是什么？
+\begin{exercise}（易）下列哪些是确定答案，为什么？$\T=\{A\sq\ex r{B}\}$、$\mathcal A=\{A(a), r(b,a)\}$，查询
+$\exists y\, r(x,y)$。\end{exercise}
+\begin{exercise}（易）相对于 $\mathit{Prof}\sq\mathit{Teacher}$、$\mathit{Teacher}\sq\exists\mathit{teaches}$ 和
+$\mathit{lectures}\sq\mathit{teaches}$ 改写查询 $\exists y\,\mathit{teaches}(x,y)$。\end{exercise}
+\begin{exercise}（中）为 $P$、$A$、$C$、$Q$ 例子给出 datalog 下界与上界程序。查询 $A(x)$ 的缺口是什么？
 \end{exercise}
-\begin{exercise} 构造数据，使概要 ABox 与 $\neg C(s)$ 不一致，但 $s$ 背后没有任何个体是 $C$ 的实例。
+\begin{exercise}（中）在摘要例子里加一个函数性角色，说明这时合并个体要小心。摘要什么时候会不一致而数据一致？
 \end{exercise}
-\begin{exercise} 对 $\mathcal{ALCHIQ}$ 证明不交并引理，并给出有 nominal 时的反例。\end{exercise}
+\begin{exercise}（中）对 $\mathcal{ALCHIQ}$ 证明不相交并引理，并给出有 nominal 时的反例。\end{exercise}
+\begin{exercise}（难）证明 $\T=\{\ex rA\sq A\}$ 下查询 $A(x)$ 没有一阶改写。\end{exercise}
+\begin{exercise}（项目）为传递角色的规则写半朴素求值，在长链上与朴素求值比较。\end{exercise}
 
-\paragraph{阅读。}领域综述见 \cite{omqa}；重写见 \cite{dllite,obda}；\cite{kaon2}；\cite{pagoda}；
-\cite{sher}。
+\subsection{延伸阅读}
+\begin{itemize}
+\item \cite{omqa}：基于本体的查询回答领域及复杂度。
+\item \cite{dllite}：DL-Lite、PerfectRef 与证明。\cite{obda}：系统综述。
+\item \cite{kaon2}；\cite{pagoda}；\cite{sher}。
+\item 带详细改写例子的课件：D. Calvanese 的 Ontology and Database Systems 第 4 部分
+（\url{https://www.inf.unibz.it/~calvanese/teaching/13-14-odbs/lecture-notes/ODBS-2.4-obda.pdf}），以及吕贝克大学
+\"O. \"Oz\c{c}ep 的 OBDA 讲义
+（\href{https://www.ifis.uni-luebeck.de/~oezcep/teaching/SoSe2020/Informationssysteme/09-OBDA-02-Informationssysteme-SoSe2020.pdf}{吕贝克大学 2020 夏季学期课件}）。
+\end{itemize}

@@ -1,20 +1,60 @@
 \section{A short introduction to Lean}
 
 The case studies of this course come from Dali, a reasoner written in Lean~4, and some of the arguments
-are easiest to state as Lean code. This lecture teaches enough to \emph{read} that code. It assumes that
-you can program in some language and know first-order logic; it does not assume functional programming
-or proof assistants.
+are easiest to state as Lean code. This lecture teaches enough to \emph{read} that code, and to write
+small pieces of it. It assumes that you can program in some language and know first-order logic; it does
+not assume functional programming or proof assistants.
 
-Lean is two things at once. It is a functional programming language: a program is a collection of
-definitions of functions, values are not modified once built, and repetition is mostly recursion. It is
-also a proof assistant: the same language states properties of those functions, and the computer checks
-the proofs. For a reasoner this means that one file can contain the syntax of concepts, their semantics,
-the algorithm, and a theorem saying that the answers of the algorithm are right.
+\paragraph{Learning goals.} After this lecture you should be able to
+\begin{itemize}
+\item read definitions of data types and functions by pattern matching, and explain why they terminate;
+\item distinguish a statement (\texttt{Prop}) from a truth value that a program computes (\texttt{Bool});
+\item read the statement of a theorem, follow a short tactic proof, and use induction on concepts;
+\item explain the certifying pattern, in which an unverified search is followed by a verified check, for
+both answers of a reasoner: ``unsatisfiable'' and ``satisfiable'';
+\item say what has to be trusted when a program comes with proofs.
+\end{itemize}
 
-The lecture builds a miniature of that in seven steps: functions, a data type for concepts, their
-semantics, proofs, induction, and finally a certificate checker with its soundness theorem. Each code
-block uses only the definitions before it, so you can paste them into one file and run it. All code was
-compiled with Lean~4.36 and uses no library beyond the core.
+\subsection{Background: programs that come with proofs}
+A reasoner is used because its answers follow from the axioms. When it says that a class cannot have
+members, an author changes an ontology; when it says that a drug order violates a rule, somebody acts on
+it. A reasoner is also a large and heavily optimized program, and optimizations are where errors hide:
+a cache that forgets a condition, a pruning rule that cuts one branch too many. Testing finds many such
+errors, and lecture 16 is about testing, but a test only speaks about the inputs that were tried.
+
+There are two classical ways to get a stronger guarantee. The first is to \emph{verify the program}:
+prove once, in a logic that a computer can check, that every run returns a right answer. Verified
+reasoners for description logics exist for small languages, for example tableau procedures for
+$\mathcal{ALC}$ \cite{verifiedalc} and a reasoner for the OWL~EL profile \cite{vel}. The difficulty is
+that the proof is tied to the program: change a data structure or add a heuristic and the proof has to
+be changed with it. The second way is the \emph{certifying algorithm} \cite{certalg}: the program returns,
+with each answer, a certificate, and a small checker decides whether the certificate supports the
+answer. Only the checker needs to be correct. The search can be changed freely. Dali takes this second
+route, and uses Lean to prove the checker.
+
+\paragraph{Proof assistants.} A \emph{proof assistant} is a program in which one writes definitions,
+statements and proofs, and which checks the proofs. The idea that a computer should check mathematics
+goes back to the Automath project of de Bruijn and his colleagues; systems in use today include Isabelle,
+Coq and Lean \cite{hitchhiker}. A design principle that several of them share is that the trusted part is
+small: whatever clever machinery helps to build a proof, the result is a term that a small \emph{kernel}
+checks again. Note that this is the certifying pattern, one level up.
+
+Lean has been developed by Leonardo de Moura and others since 2012, first at Microsoft Research
+\cite{hitchhiker}. Version~4 is a redesign in which Lean is also a practical programming language that
+compiles to efficient code \cite{lean4system}; its libraries and tools are written largely in Lean
+itself. This is what makes a reasoner in Lean plausible at all: the same file can hold code that runs
+fast enough to be used and theorems about it.
+
+Lean is therefore two things at once. It is a functional programming language: a program is a collection
+of definitions of functions, values are not modified once built, and repetition is mostly recursion. It
+is also a proof assistant. For a reasoner this means that one file can contain the syntax of concepts,
+their semantics, the algorithm, and a theorem saying that the answers of the algorithm are right.
+
+The lecture builds a miniature of that in small steps: functions, a data type for concepts, lists,
+the semantics, proofs, induction, and finally two certificate checkers with their soundness theorems,
+one for each answer a reasoner can give. Each code block uses only the definitions before it, so you can
+paste them into one file and run it. All code was compiled with Lean~4.36 and uses no library beyond the
+core.
 
 \subsection{Setting up}
 Install \texttt{elan}, the toolchain manager (\url{https://lean-lang.org}). A project records the
@@ -26,34 +66,31 @@ $\land$ can be typed for \texttt{->}, \texttt{forall} and \texttt{/\char`\\}; we
 
 \subsection{Values, types, functions}
 Every expression in Lean has a \emph{type}, written after a colon. \texttt{Nat} is the type of natural
-numbers. The keyword \texttt{def} gives a name to a value or a function. Read the first line below as:
-\texttt{double} is a function that takes an argument \texttt{n} of type \texttt{Nat}, returns a
-\texttt{Nat}, and is defined as \texttt{n + n}.
+numbers. The keyword \texttt{def} gives a name to a value or a function.
 
-{\small
 \begin{verbatim}
 def double (n : Nat) : Nat := n + n
 
 #eval double 21
-\end{verbatim}}
+\end{verbatim}
 
-A function is applied by writing the argument after its name, \texttt{double 21}, without parentheses.
-Lines that start with \texttt{\#} are commands to Lean, not part of the program: \texttt{\#eval}
-computes an expression and shows the result, here 42, and \texttt{\#check double} would show its type,
-\texttt{Nat -> Nat}.
+Read the first line as: \texttt{double} is a function that takes an argument \texttt{n} of type
+\texttt{Nat}, returns a \texttt{Nat}, and is defined as \texttt{n + n}. A function is applied by writing
+the argument after its name, \texttt{double 21}, without parentheses; parentheses are only used for
+grouping, as in \texttt{double (double 3)}. Lines that start with \texttt{\#} are commands to Lean, not
+part of the program: \texttt{\#eval} computes an expression and shows the result, here 42, and
+\texttt{\#check double} would show its type, \texttt{Nat -> Nat}, read ``from a natural number to a
+natural number''.
+
+A function of two arguments has a type such as \texttt{Nat -> Nat -> Nat}, which is read from the right:
+given a number, you get a function from numbers to numbers. So \texttt{f 2 3} means \texttt{(f 2) 3}.
+There are no statements that change variables. Where an imperative program updates a variable, a
+functional one passes the new value to the next function call.
 
 \subsection{Inductive types and recursion}
 A reasoner works on concepts, which are trees: a concept is a name, or is built from smaller concepts.
-An \texttt{inductive} type says exactly this. Each line starting with \texttt{|} is a \emph{constructor},
-one way to build a value, and there is no other way. To keep the example small there is a single role,
-so \texttt{ex c} stands for $\ex rC$ and \texttt{all c} for $\all rC$.
+An \texttt{inductive} type says exactly this.
 
-A function on such a type is written by \emph{cases}, one for each constructor. The pattern
-\texttt{.and c d} matches a conjunction and names its two parts; the leading dot means that the
-constructor belongs to the expected type, \texttt{Concept}; \texttt{\_} stands for a part we do not
-need.
-
-{\small
 \begin{verbatim}
 inductive Concept where
   | atom (name : Nat)
@@ -72,23 +109,74 @@ def Concept.size : Concept -> Nat
   | .all c   => c.size + 1
 
 #eval (Concept.and (.atom 0) (.not (.atom 0))).size
-\end{verbatim}}
+\end{verbatim}
 
-\texttt{Concept.size} counts the constructors of a concept. It calls itself, but only on parts of its
-argument, so it must terminate, and Lean checks this: a function that might loop is rejected unless it is
-explicitly marked \texttt{partial}. Because the function is named \texttt{Concept.size}, it can be
-written \texttt{c.size} for a concept \texttt{c}. The command prints 4, for $A\n\neg A$.
+Each line starting with \texttt{|} under \texttt{inductive} is a \emph{constructor}, one way to build a
+value, and there is no other way. The first says: given a number, \texttt{atom} makes a concept (concept
+names are numbered to keep the example small). The second says: given a concept \texttt{c}, \texttt{not}
+makes a concept. To keep the example small there is a single role, so \texttt{ex c} stands for $\ex rC$
+and \texttt{all c} for $\all rC$. The concept $A\n\neg A$, with $A$ numbered 0, is the value
+\texttt{.and (.atom 0) (.not (.atom 0))}, a tree:
+\begin{center}
+\input{../common/figures/l00-tree.tex}
+\end{center}
+
+A function on such a type is written by \emph{cases}, one for each constructor. The pattern
+\texttt{.and c d} matches a conjunction and names its two parts; the leading dot means that the
+constructor belongs to the expected type, \texttt{Concept}; \texttt{\_} stands for a part we do not
+need. So \texttt{Concept.size} says: an atom has size 1; a negation has one more than its argument; a
+conjunction or disjunction has one more than its two parts together. Because the function is named
+\texttt{Concept.size}, it can be written \texttt{c.size} for a concept \texttt{c}. The command at the end
+prints 4, one for each node of the tree above.
+
+\paragraph{Termination.} \texttt{Concept.size} calls itself, but only on parts of its argument. Such a
+recursion, called \emph{structural}, must terminate, since a value is a finite tree. Lean checks this: a
+function that might loop is rejected unless it is explicitly marked \texttt{partial}. This is not
+pedantry. In a logic, a function that loops could be used to ``prove'' anything, so only terminating
+functions may appear in proofs. A tableau procedure does not recurse on parts of its input (it creates
+new nodes), which is why its termination needs an argument of its own: in lecture 4 we prove one, and Dali
+gives its search a \emph{fuel} number that decreases at each step and answers ``unknown'' if it runs out.
+
+\subsection{Lists and missing values}
+Reasoners keep sets of concepts. The simplest container in Lean is the list: \texttt{[]} is empty, and
+\texttt{x :: rest} is the list with first element \texttt{x} followed by \texttt{rest}. A list is itself
+an inductive type with these two constructors, so functions on lists are written by cases too. A
+computation that may fail returns an \texttt{Option}: either \texttt{some v} or \texttt{none}.
+
+\begin{verbatim}
+def second (l : List Nat) : Option Nat :=
+  match l with
+  | _ :: y :: _ => some y
+  | _ => none
+
+#eval second [10, 20, 30]
+#eval second [10]
+
+def names : Concept -> List Nat
+  | .atom a  => [a]
+  | .not c   => names c
+  | .and c d => names c ++ names d
+  | .or c d  => names c ++ names d
+  | .ex c    => names c
+  | .all c   => names c
+
+#eval names (.and (.atom 0) (.ex (.atom 1)))
+\end{verbatim}
+
+\texttt{second} matches a list with at least two elements and returns the second; for any other list it
+returns \texttt{none}. The two commands print \texttt{some 20} and \texttt{none}. There is no null value
+and no exception: the type says that the result may be missing, and whoever uses it has to handle both
+cases. \texttt{names} collects the concept names of a concept, with repetitions; \texttt{++} appends two
+lists, and the command prints \texttt{[0, 1]}.
+
+Other list functions that appear in Dali are \texttt{map} (apply a function to every element),
+\texttt{filterMap} (keep the elements for which a function returns \texttt{some}), \texttt{any} and
+\texttt{all} (does some, or every, element satisfy a test?), \texttt{contains}, and \texttt{length}.
 
 \subsection{Semantics as a function}
 Now the meaning of concepts, as in lecture 2. An interpretation has a domain, says which elements belong
-to each concept name, and which pairs are related by the role. A \texttt{structure} bundles such
-components into one value: \texttt{I.D} is the domain of the interpretation \texttt{I}.
+to each concept name, and which pairs are related by the role.
 
-\texttt{Prop} is the type of \emph{statements}. So \texttt{atom : Nat -> D -> Prop} takes a name and an
-element and gives the statement ``this element belongs to that name''. The function below gives, for a
-concept and an element, the statement ``the element belongs to the concept''.
-
-{\small
 \begin{verbatim}
 structure Interp where
   D : Type
@@ -102,17 +190,31 @@ def Concept.sem (I : Interp) : Concept -> I.D -> Prop
   | .or c d,  x => c.sem I x \/ d.sem I x
   | .ex c,    x => Exists fun y => I.role x y /\ c.sem I y
   | .all c,   x => forall y, I.role x y -> c.sem I y
-\end{verbatim}}
+\end{verbatim}
 
-Compare it line by line with the table of the semantics: conjunction becomes ``and'' (\texttt{/\char`\\}),
-disjunction ``or'' (\texttt{\char`\\/}), $\ex rC$ becomes ``there is a successor in $C$'' and $\all rC$
-``every successor is in $C$''. Note that this function cannot be run to get true or false: a domain may
-be infinite. It defines what we want to be right about.
+A \texttt{structure} bundles such components into one value: \texttt{I.D} is the domain of the
+interpretation \texttt{I}. \texttt{Prop} is the type of \emph{statements}. So
+\texttt{atom : Nat -> D -> Prop} takes a name and an element and gives the statement ``this element
+belongs to that name'', and \texttt{role : D -> D -> Prop} gives the statement ``the first element is
+related to the second''. The function \texttt{Concept.sem} gives, for a concept and an element, the
+statement ``the element belongs to the concept''.
+
+Compare it line by line with the table of the semantics in lecture 2: conjunction becomes ``and''
+(\texttt{/\char`\\}), disjunction ``or'' (\texttt{\char`\\/}), $\ex rC$ becomes ``there is a successor in
+$C$'' (\texttt{Exists fun y => ...}, where \texttt{fun y => e} is the function that maps \texttt{y} to
+\texttt{e}) and $\all rC$ ``every successor is in $C$''. Note that this function cannot be run to get
+true or false: a domain may be infinite, and then no program can check ``for all \texttt{y}''. It
+defines what we want to be right about. Satisfiability of a concept is then the statement that there are
+an interpretation and an element with \texttt{c.sem I x}, and entailment quantifies over all
+interpretations.
 
 \subsection{Propositions as types}
 Lean represents proofs with the same machinery as programs. A statement is a type, and a proof of the
-statement is a value of that type; a statement is true when we can construct such a value. Checking a
-proof is then type checking, which the computer can do reliably.
+statement is a value of that type; a statement is true when we can construct such a value. This is known
+as the \emph{Curry--Howard correspondence}. A proof of ``$p$ and $q$'' is a pair of a proof of $p$ and a
+proof of $q$; a proof of ``$p$ implies $q$'' is a function that turns proofs of $p$ into proofs of $q$; a
+proof of ``there is a $y$ with property $P$'' is a pair of a value and a proof that it has the property.
+Checking a proof is then type checking, which the computer can do reliably.
 
 A \texttt{theorem} is a definition whose type is a statement. Its arguments before the last colon are the
 assumptions. There are two styles. A \emph{term} proof builds the value directly. A \emph{tactic} proof,
@@ -120,7 +222,6 @@ after the keyword \texttt{by}, is a list of commands that transform the goal ste
 \texttt{intro} moves an assumption of the goal into the context, \texttt{cases} takes a proof apart,
 \texttt{exact} closes the goal with a given term.
 
-{\small
 \begin{verbatim}
 theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
   And.intro h.right h.left
@@ -134,12 +235,33 @@ theorem sem_and_comm (I : Interp) (x : I.D) (c d : Concept)
     (h : (Concept.and c d).sem I x) : (Concept.and d c).sem I x := by
   simp only [Concept.sem] at h
   exact And.intro h.right h.left
-\end{verbatim}}
+\end{verbatim}
 
-The first two theorems say the same thing in the two styles: from $p$ and $q$ follows $q$ and $p$. The
-third is a first fact about a description logic: an element that belongs to $C\n D$ belongs to $D\n C$.
-\texttt{simp only [Concept.sem] at h} replaces the semantics of the conjunction in the assumption
-\texttt{h} by its definition, after which the two halves can be swapped.
+The first two theorems say the same thing in the two styles: from $p$ and $q$ follows $q$ and $p$. In the
+first, \texttt{h.left} and \texttt{h.right} are the two components of the pair \texttt{h}, and
+\texttt{And.intro} builds a new pair in the other order. In the second, after \texttt{intro h} the
+assumption is \texttt{h : p /\char`\\{} q} and the goal is \texttt{q /\char`\\{} p}; \texttt{cases}
+replaces \texttt{h} by its two halves, called \texttt{hp} and \texttt{hq}; \texttt{exact} then supplies
+the pair. The third is a first fact about a description logic: an element that belongs to $C\n D$
+belongs to $D\n C$. \texttt{simp only [Concept.sem] at h} replaces the semantics of the conjunction in
+the assumption \texttt{h} by its definition, after which the two halves can be swapped.
+
+\paragraph{\texttt{Prop} and \texttt{Bool}.} The type \texttt{Bool} has two values, \texttt{true} and
+\texttt{false}, which a program computes. A \texttt{Prop} is a statement, which may or may not have a
+proof; there need not be any program that finds out. The two meet where a statement is
+\emph{decidable}, meaning that there is a program that computes its truth value. Equality of numbers and
+membership in a finite list are decidable; ``every element of the domain has a successor'' is not.
+
+\begin{verbatim}
+example : double 21 = 42 := rfl
+example : second [10, 20, 30] = some 20 := by decide
+\end{verbatim}
+
+The first example is proved by \texttt{rfl}: both sides compute to the same value, and Lean's kernel
+checks this by computing. The second uses \texttt{decide}, which runs the decision procedure of the
+statement inside the kernel. This is convenient and, for large computations, slow; we return to it at
+the end of the lecture. The Dali project forbids \texttt{native\_decide}, a variant that runs compiled
+code and thereby adds the compiler to what has to be trusted.
 
 \subsection{Induction}
 To prove something about \emph{every} concept, use induction on its structure: prove it for the atoms,
@@ -147,7 +269,6 @@ and prove it for each constructor assuming it for the parts. The example defines
 \texttt{mirror} that reverses the order of the operands, and proves that it does not change the size.
 The goal is the statement after the last colon.
 
-{\small
 \begin{verbatim}
 def mirror : Concept -> Concept
   | .atom a  => .atom a
@@ -165,21 +286,28 @@ theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
   | or c d ihc ihd => simp [mirror, Concept.size, ihc, ihd]; omega
   | ex c ih => simp [mirror, Concept.size, ih]
   | all c ih => simp [mirror, Concept.size, ih]
-\end{verbatim}}
+\end{verbatim}
 
 \texttt{induction c with} creates one goal for each constructor; \texttt{ih} (``induction
-hypothesis'') is the fact already available for a part. \texttt{rfl} closes a goal whose two sides
-compute to the same thing. \texttt{simp} rewrites with the listed definitions and facts, and
-\texttt{omega} finishes goals of linear arithmetic, here that $a+b+1 = b+a+1$. If a case were forgotten,
-Lean would report it: a proof cannot silently skip a constructor.
+hypothesis'') is the fact already available for a part. Read the case of \texttt{and}. The goal is
+\texttt{(mirror (.and c d)).size = (Concept.and c d).size}. Available are
+\texttt{ihc : (mirror c).size = c.size} and the same for \texttt{d}. \texttt{simp} unfolds
+\texttt{mirror} and \texttt{size} and rewrites with the induction hypotheses, leaving
+$d+c+1 = c+d+1$ for the sizes, and \texttt{omega}, a procedure for linear arithmetic, finishes. In the
+atom case \texttt{rfl} suffices, since both sides compute to the same thing. If a case were forgotten,
+Lean would report it: a proof cannot silently skip a constructor. This matters when a reasoner grows:
+adding a constructor for number restrictions makes every function and every proof that does not handle it
+fail to compile.
 
-\subsection{The certifying pattern}
+\subsection{The certifying pattern: ``unsatisfiable''}
 This is the idea behind Dali, in miniature. Finding out that a concept is unsatisfiable may need a large
 and clever search. Checking a given \emph{reason} is easy. So we separate the two. A \emph{certificate}
 is plain data stating the reason; here, the positions in a list of concepts of an atom and of its
 negation. A \emph{checker} is a function that returns \texttt{true} or \texttt{false}.
+\begin{center}
+\input{../common/figures/l00-certify.tex}
+\end{center}
 
-{\small
 \begin{verbatim}
 /-- A claimed contradiction: the positions of a concept and of its negation -/
 structure Clash where
@@ -195,14 +323,16 @@ def check (label : List Concept) (k : Clash) : Bool :=
   match label[k.pos]?, label[k.neg]? with
   | some c, some d => isAtomPair c d
   | _, _ => false
-\end{verbatim}}
+\end{verbatim}
 
-\texttt{label[k.pos]?} looks up a position and returns \texttt{some c} if it exists and \texttt{none}
-otherwise, so a certificate pointing outside the list is simply rejected. The checker is a program; by
-itself it promises nothing. The promise is a theorem: \emph{if} the check returns \texttt{true},
-\emph{then} no element of any interpretation belongs to all concepts of the label.
+The structure \texttt{Clash} holds the two positions. \texttt{isAtomPair} returns \texttt{true} exactly
+when its first argument is an atom \texttt{a}, its second is the negation of an atom \texttt{b}, and the
+numbers agree; \texttt{==} is the Boolean equality test. In \texttt{check}, \texttt{label[k.pos]?} looks
+up a position and returns \texttt{some c} if it exists and \texttt{none} otherwise, so a certificate
+pointing outside the list is simply rejected. The checker is a program; by itself it promises nothing.
+The promise is a theorem: \emph{if} the check returns \texttt{true}, \emph{then} no element of any
+interpretation belongs to all concepts of the label.
 
-{\small
 \begin{verbatim}
 theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
     (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
@@ -224,17 +354,24 @@ theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true
     exact isAtomPair_sound I x c d h
       (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
   next => contradiction
-\end{verbatim}}
+\end{verbatim}
 
-The proof follows the shape of the checker: \texttt{split at h} considers the branches of the
-\texttt{match}, and only the branch that can return \texttt{true} needs an argument. The other ones
-contradict \texttt{h}. It does not matter if you cannot yet write such a proof; what matters is that you
-can read the \emph{statement} of \texttt{check\_sound}, because that is what you are asked to trust.
+The first theorem treats the pair. Its assumptions are that the check succeeded (\texttt{h}) and that the
+element \texttt{x} belongs to both concepts (\texttt{hc}, \texttt{hd}); its conclusion is \texttt{False},
+so the assumptions are contradictory. \texttt{unfold} inserts the definition; \texttt{split at h}
+considers the two branches of the \texttt{match}. In the first, \texttt{c} is \texttt{atom a} and
+\texttt{d} is \texttt{not (atom b)}, the semantics says that \texttt{x} is in $A_a$ and not in $A_b$, and
+since $a=b$ the two contradict each other (\texttt{hab $\triangleright$ hc} rewrites the membership in
+$A_a$ into membership in $A_b$). In the second branch the function returned \texttt{false}, which
+contradicts \texttt{h}. The second theorem lifts this to the list: \texttt{hall} says that \texttt{x} is
+in every concept of the label, and the two concepts found by the lookups are members of the label
+(\texttt{List.mem\_of\_getElem?}).
 
-Finally, the search. It can be written in the ordinary imperative style, with loops, and marked
-\texttt{partial}.
+It does not matter if you cannot yet write such a proof; what matters is that you can read the
+\emph{statement} of \texttt{check\_sound}, because that is what you are asked to trust.
 
-{\small
+Finally, the search. It can be written in the ordinary imperative style, with loops.
+
 \begin{verbatim}
 /-- The search may be any program at all -/
 partial def findClash (label : List Concept) : Option Clash := Id.run do
@@ -247,35 +384,183 @@ partial def findClash (label : List Concept) : Option Clash := Id.run do
 #eval (findClash [.atom 0, .ex (.atom 1), .not (.atom 0)]).map fun k => (k.pos, k.neg)
 
 #print axioms check_sound
-\end{verbatim}}
-The search that finds certificates needs no proof. It may be \texttt{partial}, use heuristics, or be
-wrong: whoever uses its answer calls \texttt{check} on it, and only the checker is trusted.
+\end{verbatim}
+
+\texttt{Id.run do} opens a block in which one can use \texttt{for}, \texttt{return} and local variables;
+it is notation for functional code. The search tries all pairs of positions and returns the first pair
+that passes the check. The command prints \texttt{some (0, 2)}: the concept at position 0 is the atom and
+the one at position 2 its negation. The search needs no proof. It is marked \texttt{partial}, so no
+theorem can speak about it; it may use heuristics, or be wrong: whoever uses its answer calls
+\texttt{check} on it, and only the checker is trusted. Replacing this quadratic loop by a hash table
+would make the search faster and leave every theorem untouched.
+
+\subsection{The certifying pattern: ``satisfiable''}
+The other answer of a reasoner is ``satisfiable'', and there the natural certificate is a model. An
+interpretation as defined above cannot be handed around as data, since its relations are statements. A
+\emph{finite} interpretation can: it is a list of memberships and a list of edges.
+
+\begin{verbatim}
+/-- A finite interpretation as plain data -/
+structure FinModel where
+  atoms : List (Nat × Nat)   -- (name, element)
+  edges : List (Nat × Nat)   -- (from, to)
+
+def FinModel.toInterp (m : FinModel) : Interp where
+  D := Nat
+  atom a x := (a, x) ∈ m.atoms
+  role x y := (x, y) ∈ m.edges
+
+def holds (m : FinModel) : Concept -> Nat -> Bool
+  | .atom a,  x => decide ((a, x) ∈ m.atoms)
+  | .not c,   x => !(holds m c x)
+  | .and c d, x => holds m c x && holds m d x
+  | .or c d,  x => holds m c x || holds m d x
+  | .ex c,    x => m.edges.any fun e => e.1 == x && holds m c e.2
+  | .all c,   x => m.edges.all fun e => e.1 != x || holds m c e.2
+
+/-- ∃r.A ⊓ ∃r.¬A, and a model of it -/
+def twoSucc : Concept := .and (.ex (.atom 0)) (.ex (.not (.atom 0)))
+def witness : FinModel := { atoms := [(0, 1)], edges := [(0, 1), (0, 2)] }
+
+#eval holds witness twoSucc 0
+#eval holds witness twoSucc 1
+\end{verbatim}
+
+\texttt{FinModel} is plain data. \texttt{toInterp} reads it as an interpretation in the sense above, with
+all natural numbers as the domain; numbers that occur in no list simply belong to nothing and have no
+successors. \texttt{holds} is the checker: it computes whether an element belongs to a concept. The cases
+\texttt{ex} and \texttt{all} run through the list of edges, asking whether some edge from \texttt{x}
+leads into \texttt{c}, or whether every edge either starts elsewhere or leads into \texttt{c}. Here is a
+model of $\ex rA\n\ex r{\neg A}$:
+\begin{center}
+\input{../common/figures/l00-model.tex}
+\end{center}
+The command \texttt{holds witness twoSucc 0} prints \texttt{true}, and for element 1 it prints
+\texttt{false}. Again, a program that computes \texttt{true} proves nothing until a theorem connects it
+with the semantics.
+
+\begin{verbatim}
+theorem holds_iff (m : FinModel) (c : Concept) :
+    forall x : Nat, holds m c x = true <-> c.sem m.toInterp x := by
+  induction c with
+  | atom a => intro x; simp [holds, Concept.sem, FinModel.toInterp]
+  | not c ih => intro x; simp [holds, Concept.sem, <- ih x]
+  | and c d ihc ihd => intro x; simp [holds, Concept.sem, ihc x, ihd x]
+  | or c d ihc ihd => intro x; simp [holds, Concept.sem, ihc x, ihd x]
+  | ex c ih =>
+    intro x
+    simp only [holds, Concept.sem, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · intro ⟨e, he, hx, hc⟩
+      exact ⟨e.2, hx ▸ he, (ih e.2).1 hc⟩
+    · intro ⟨y, hr, hc⟩
+      exact ⟨(x, y), hr, rfl, (ih y).2 hc⟩
+  | all c ih =>
+    intro x
+    simp only [holds, Concept.sem, List.all_eq_true, Bool.or_eq_true, bne_iff_ne]
+    constructor
+    · intro h y hr
+      cases h (x, y) hr with
+      | inl hne => exact absurd rfl hne
+      | inr hc => exact (ih y).1 hc
+    · intro h e he
+      by_cases hx : e.1 = x
+      · exact Or.inr ((ih e.2).2 (h e.2 (hx ▸ he)))
+      · exact Or.inl hx
+\end{verbatim}
+
+The statement says that the computed value is \texttt{true} exactly when the element belongs to the
+concept. It is proved by induction on the concept, and it has to hold for \emph{all} elements
+(\texttt{forall x} is part of the goal, not a fixed assumption), because the cases \texttt{ex} and
+\texttt{all} apply the induction hypothesis to a different element, a successor. The first four cases are
+immediate: the Boolean operations \texttt{\&\&}, \texttt{||} and \texttt{!} correspond to the logical
+connectives, and \texttt{simp} knows this. In the case \texttt{ex}, one direction takes the edge found by
+\texttt{any} and offers its end point as the witness; the other takes the witness \texttt{y} and shows
+that the edge \texttt{(x, y)} passes the test. The case \texttt{all} is the dual. From the theorem, a
+checked model proves satisfiability:
+
+\begin{verbatim}
+/-- A checked model proves satisfiability -/
+theorem sat_of_holds (m : FinModel) (c : Concept) (x : Nat) (h : holds m c x = true) :
+    Exists fun I : Interp => Exists fun y : I.D => c.sem I y :=
+  ⟨m.toInterp, x, (holds_iff m c x).1 h⟩
+
+theorem twoSucc_sat : Exists fun I : Interp => Exists fun y : I.D => twoSucc.sem I y :=
+  sat_of_holds witness twoSucc 0 (by decide)
+
+#print axioms twoSucc_sat
+\end{verbatim}
+
+The last theorem is a proof that $\ex rA\n\ex r{\neg A}$ is satisfiable: the model is given, and
+\texttt{decide} lets the kernel run \texttt{holds}. In a real reasoner the model is produced by the search
+at run time, the check is run by the compiled program, and the theorem \texttt{holds\_iff} is what turns
+its \texttt{true} into knowledge. This is exactly the shape of \texttt{Graph.check\_sound} in Dali.
+
+The two certificates are not symmetric. A model is a single object that shows satisfiability. A reason
+for unsatisfiability must cover all ways a model could be built, so for concepts with disjunctions it is a
+whole tree of cases (lecture 4); the single clash of our miniature is one leaf of such a tree.
 
 \subsection{What is trusted}
+The command
 \texttt{\#print axioms check\_sound} lists the axioms a theorem rests on; here the three standard
-ones, \texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound}. A proof left open with
-\texttt{sorry} shows up there as \texttt{sorryAx}. One must still trust Lean's kernel, and read the
-\emph{statement} of a theorem: a correct proof of the wrong statement proves nothing useful.
+ones, \texttt{propext} (equivalent statements are equal), \texttt{Classical.choice} and
+\texttt{Quot.sound} (quotient types). A proof left open with \texttt{sorry} shows up there as
+\texttt{sorryAx}. Beyond the axioms one must trust:
+\begin{itemize}
+\item Lean's kernel, which checks the proofs;
+\item the compiler and the hardware, for the checks that run as compiled programs;
+\item the \emph{statements}: a correct proof of the wrong statement proves nothing useful. If
+\texttt{Concept.sem} gave $\all rC$ the wrong meaning, every theorem would still check;
+\item everything that happens before the logic, such as reading a file (lecture 3).
+\end{itemize}
+This is far less than trusting the whole reasoner, and it can be inspected: in the miniature, the
+definitions of \texttt{Concept}, \texttt{Interp}, \texttt{Concept.sem} and the statements of the two
+theorems fit on half a page.
 
 \subsection{Traps when writing a reasoner in Lean}
 \begin{itemize}
-\item Arrays are updated in place only while there is a single reference to them; keeping an old reference turns each update into a copy. Dali once copied a table at every fact and was quadratic.
-\item Proof by evaluation in the kernel (\texttt{decide}) is far slower than compiled code and can need many gigabytes.
+\item Arrays are updated in place only while there is a single reference to them; keeping an old
+reference turns each update into a copy. Dali once copied a table at every fact and was quadratic.
+\item Proof by evaluation in the kernel (\texttt{decide}) is far slower than compiled code and can need
+many gigabytes.
 \item A function marked \texttt{partial} cannot be reasoned about: keep it on the untrusted side.
+\item A clever data structure inside the checker has to be proved correct; inside the search it does not.
+Decide on which side a piece of code lives before optimizing it.
 \end{itemize}
 
 \subsection{Where to look in Dali}
 \texttt{Dali/Syntax.lean} and \texttt{Dali/Semantics.lean} are the full versions of the first
-definitions above; the soundness theorems of lecture 16 are the full version of \texttt{check\_sound}.
+definitions above: several role names, number restrictions, nominals, \texttt{Self} and data ranges.
+\texttt{Dali/Tableau.lean} is a short tableau procedure for $\mathcal{ALC}$ with its soundness theorem,
+which lecture 4 reads. \texttt{Dali/Graph.lean} holds the finite models and their checker. The soundness
+theorems of lecture 16 are the full version of \texttt{check\_sound}.
+
+\subsection{Summary}
+A Lean program is a set of definitions; data is described by inductive types and consumed by pattern
+matching, and structural recursion terminates. Statements are types and proofs are values, checked by a
+small kernel; induction over an inductive type proves facts about all its values. A certifying reasoner
+splits the work: an unrestricted search produces certificates, and verified checkers turn them into
+theorems, a clash-based reason for ``unsatisfiable'' and a finite model for ``satisfiable''.
 
 \subsection{Exercises}
+\begin{exercise} (Warm-up.) Write \texttt{depth : Concept -> Nat}, the maximal nesting of \texttt{ex} and
+\texttt{all}. What does Lean say if you forget one constructor? \end{exercise}
+\begin{exercise} Add \texttt{top} and \texttt{bot} to \texttt{Concept}, and extend \texttt{size},
+\texttt{sem} and \texttt{size\_mirror}. Which further functions stop compiling? \end{exercise}
+\begin{exercise} Prove \texttt{(mirror c).sem I x <-> c.sem I x}. Which cases need the induction hypothesis
+for every element? \end{exercise}
+\begin{exercise} Write a negation normal form function and prove that it preserves the semantics. Hint:
+compute the normal form of $C$ and of $\neg C$ together. \end{exercise}
+\begin{exercise} Give a \texttt{FinModel} for $\ex r{(A\n\ex rA)}\n\neg A$ and prove satisfiability with
+\texttt{sat\_of\_holds}. Then find a satisfiable concept of the miniature that no \texttt{FinModel} with
+one element satisfies. \end{exercise}
+\begin{exercise} Extend the certificate so that it can split a conjunction before finding the clash, and
+prove the new checker sound. \end{exercise}
+\begin{exercise} (Harder.) Define certificates as a tree that splits disjunctions and ends in clashes,
+write its checker, and prove it sound. \end{exercise}
 
-\begin{exercise} Add \texttt{top} and \texttt{bot} to \texttt{Concept}, and extend \texttt{size}, \texttt{sem} and \texttt{size\_mirror}. \end{exercise}
-
-\begin{exercise} Prove \texttt{(mirror c).sem I x <-> c.sem I x}. Which cases need the induction hypothesis for every element? \end{exercise}
-
-\begin{exercise} Write a negation normal form function and prove that it preserves the semantics. \end{exercise}
-
-\begin{exercise} Extend the certificate so that it can split a conjunction before finding the clash, and prove the new checker sound. \end{exercise}
-
-\paragraph{Reading.} \emph{Theorem Proving in Lean 4} and \emph{Functional Programming in Lean}, both linked from \url{https://lean-lang.org}.
+\paragraph{Further reading.} \emph{Theorem Proving in Lean 4} \cite{tpil} is the standard introduction to
+proofs; \emph{Functional Programming in Lean}, linked from \url{https://lean-lang.org}, to programming.
+\emph{The Hitchhiker's Guide to Logical Verification} \cite{hitchhiker} is a university course on proof
+assistants using Lean, with chapters on semantics that are close in spirit to this lecture.
+\cite{certalg} is a long survey of certifying algorithms.

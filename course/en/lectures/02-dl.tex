@@ -2,7 +2,29 @@
 
 Description logics (DLs) are fragments of first-order logic, mostly decidable, with a syntax without
 variables. They give OWL its meaning. This lecture fixes the notation of the whole course
-\cite{dlintro,dlprimer}.
+\cite{dlintro,dlprimer}, and then asks two questions that decide how reasoners can work: what can these
+logics say, and what do their models look like?
+
+\paragraph{Learning goals.} After this lecture you should be able to
+\begin{itemize}
+\item read and write concepts and axioms, and compute the extension of a concept in a given interpretation;
+\item decide whether an interpretation is a model, and argue about entailment with models and countermodels;
+\item translate a concept into first-order logic;
+\item use bisimulation to show that something cannot be expressed, and explain the tree model and finite
+model properties;
+\item place a logic by its letters and know its complexity.
+\end{itemize}
+
+\subsection{Background: the family of description logics}
+Description logics grew out of the knowledge representation systems of lecture 1: the aim was to keep the
+convenient, object-centred way of writing definitions, and to give it a precise meaning
+\cite{baadersattler2001,dlintro}. Each logic is characterized by which \emph{constructors} build concepts
+and which kinds of axioms it allows. The design question is always the same trade-off: more constructors
+say more, and reasoning costs more. Early complexity results showed that even rather weak languages have
+no polynomial subsumption algorithm, and some seemingly harmless combinations are undecidable
+\cite{schmidtschauss1989,baadersattler2001}. Schild's observation that $\mathcal{ALC}$ is the multi-modal
+logic $K$ \cite{schild1991} brought the tools of modal logic into the field; we use one of them,
+bisimulation, below.
 
 \subsection{Why a formal meaning}
 ``A parent of daughters'' may mean someone with at least one daughter, or someone whose children are
@@ -34,6 +56,26 @@ universal role & $U$ & $\Delta^\I\times\Delta^\I$ & $\mathcal{R}$\\
 \end{tabular}
 \end{center}
 
+\subsubsection{Computing an extension}
+\begin{example}\label{ex:interp}
+Let $\Delta^\I=\{d_1,d_2,d_3,d_4\}$, with $\mathit{P}$ (person) true of all four, $\mathit{F}$ (female) of
+$d_2,d_4$, and $c$ (child) as in the picture.
+\begin{center}
+\input{../common/figures/l02-interp.tex}
+\end{center}
+Then
+\[\begin{array}{l@{\ =\ }l}
+(\ex cF)^\I & \{d_1,d_3\} \quad\text{($d_1$ has children $d_2,d_4$; $d_3$ has $d_4$)}\\
+(\all cF)^\I & \{d_1,d_2,d_4\}\quad\text{($d_2$, $d_4$ have no children; $d_3$ has the child $d_1\notin F$)}\\
+(\ex c{(\ex cF)})^\I & \{d_3\}\quad\text{($d_3\to d_1\to d_2$)}\\
+(\ex cF\n\all cF)^\I & \{d_1\}\\
+({\leq}1\,c)^\I & \{d_2,d_4\}.
+\end{array}\]
+Note $d_2,d_4$ in $\all cF$: a value restriction holds vacuously where there are no successors.
+\end{example}
+The computation goes from the inside out, and it is just set algebra. This is model \emph{checking}, which
+is cheap. Reasoning is harder because it quantifies over all interpretations.
+
 \subsection{Axioms and models}
 An ontology (or knowledge base) is a set of axioms. It is customary to sort them into a \emph{TBox}
 (terminology), an \emph{RBox} (roles) and an \emph{ABox} (assertions about individuals).
@@ -55,7 +97,19 @@ ABox & (in)equality & $a\approx b$, $a\not\approx b$ & $a^\I=b^\I$, resp.\ $\neq
 $\I$ is a \emph{model} of $\mathcal{O}$ if every axiom holds in it. $\mathcal{O}$ is \emph{consistent} if
 it has a model; $C$ is \emph{satisfiable} w.r.t.\ $\mathcal{O}$ if $C^\I\neq\emptyset$ in some model;
 $\mathcal{O}$ \emph{entails} an axiom $\alpha$, written $\mathcal{O}\models\alpha$, if $\alpha$ holds in
-all models.
+all models. To show that something is \emph{not} entailed, give one model in which it fails; to show that
+it is entailed, argue about an arbitrary model. In the interpretation of Example~\ref{ex:interp}, the
+axiom $\ex cF\sq\ex cP$ holds, and $\ex cP\sq\ex cF$ holds too, because here everyone who has a child
+happens to have a daughter. That is an accident of this interpretation, not a consequence: a model with a
+single child who is not female refutes it.
+
+\subsubsection{Acyclic definitions can be unfolded}
+A TBox is often a set of definitions $A\equiv C$ with each name defined once and no cycles. Then every
+defined name can be replaced by its definition until only undefined names remain, and reasoning w.r.t.\
+the TBox becomes reasoning about one concept. The replacement preserves meaning, but it can blow up:
+with $A_0\equiv\ex r{A_1}\n\ex s{A_1}$, $A_1\equiv\ex r{A_2}\n\ex s{A_2}$, and so on up to $A_n$, the
+unfolding of $A_0$ has size exponential in $n$. A reasoner therefore does not unfold in advance; it
+unfolds \emph{lazily}, only when a node actually gets the name. Lecture 6 builds on this idea.
 
 \subsection{Three consequences that surprise newcomers}
 \paragraph{Open world.} Suppose Mary is stated to be a child of Peter, and to be female. It does
@@ -64,34 +118,138 @@ not stated is unknown, not false.
 \paragraph{No unique name assumption.} Let $\top\sq{\leq}1\,mother$, $\mathit{mother}(a,b)$ and
 $\mathit{mother}(a,c)$. A database would report a violated constraint. The logic concludes
 $b\approx c$. Only $b\not\approx c$ makes the ontology inconsistent.
-\paragraph{Monotonicity.} Adding axioms removes models, so it never removes a consequence.
+\paragraph{Monotonicity.} Adding axioms removes models, so it never removes a consequence. A default such
+as ``birds fly, penguins are birds that do not'' cannot be written: together with the exception it makes
+penguins unsatisfiable.
 
-\subsection{Infinite models}
+\subsection{Arguing about all models}
+A countermodel is found by looking; an entailment needs a proof about an arbitrary model. As an example,
+let $\mathcal{O}=\{A\sq\ex r{B},\ B\sq C,\ \ex r{C}\sq D\}$. We show $\mathcal{O}\models A\sq D$. Let $\I$
+be any model and $x\in A^\I$. By the first axiom there is a $y$ with $(x,y)\in r^\I$ and $y\in B^\I$. By
+the second, $y\in C^\I$. Hence $x\in(\ex rC)^\I$, and by the third $x\in D^\I$. Nothing was assumed about
+$\I$ beyond the axioms. In contrast $\mathcal{O}\not\models D\sq A$: the interpretation with one element in
+$D$, everything else empty, is a model. The calculi of lectures 4 and 13 are two ways of finding such
+arguments mechanically.
+
+\paragraph{Internalization.} A TBox can be turned into a single concept. The inclusion $C\sq D$ holds in
+$\I$ exactly if every element is in $\neg C\U D$, so the TBox $\{C_i\sq D_i\}$ is equivalent to
+$\top\sq C_{\mathcal T}$ with
+\[C_{\mathcal T}=(\neg C_1\U D_1)\n\cdots\n(\neg C_n\U D_n).\]
+Algorithms use exactly this: every element of the model being built must satisfy $C_{\mathcal T}$. It is
+simple and correct, and it shows where the cost comes from: each general inclusion is a disjunction at
+\emph{every} element, so $n$ inclusions and $m$ elements give on the order of $2^{nm}$ combinations of
+choices for a naive search. Absorption (lecture 6) exists to avoid creating these disjunctions.
+
+\subsection{Translation to first-order logic}
+Concept names are unary predicates, role names binary ones; a concept becomes a formula $\pi_x(C)$ with
+one free variable $x$:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule concept $C$ & $\pi_x(C)$\\ \midrule
+$A$ & $A(x)$\\
+$\neg C$, $C\n D$, $C\U D$ & $\neg\pi_x(C)$, $\pi_x(C)\wedge\pi_x(D)$, $\pi_x(C)\vee\pi_x(D)$\\
+$\ex rC$ & $\exists y\,(r(x,y)\wedge\pi_y(C))$\\
+$\all rC$ & $\forall y\,(r(x,y)\to\pi_y(C))$\\
+\bottomrule
+\end{tabular}
+\end{center}
+where $\pi_y$ is the same with the roles of $x$ and $y$ swapped, and an inclusion $C\sq D$ is $\forall
+x\,(\pi_x(C)\to\pi_x(D))$. By reusing the two variables one never needs more. For instance
+$A\sq\ex r{(B\n\all sC)}$ is
+\[\forall x\,\bigl(A(x)\to\exists y\,(r(x,y)\wedge B(y)\wedge\forall x\,(s(y,x)\to C(x)))\bigr).\]
+So $\mathcal{ALC}$ lies inside the two-variable fragment of first-order logic, which is decidable; this is
+one explanation of its decidability. Number restrictions need counting quantifiers, and role chains leave
+the two-variable fragment as written. The translation also means that a first-order theorem prover could
+reason about ontologies; specialized procedures are used because they terminate and are much faster
+\cite{glimmkazakov}.
+
+\subsection{What can be said, and what cannot: bisimulation}
+Two elements are indistinguishable for a logic if they belong to exactly the same concepts. For
+$\mathcal{ALC}$ there is a structural test. A relation $\rho$ between the domains of $\I$ and
+$\mathcal{J}$ is a \emph{bisimulation} if whenever $(d,d')\in\rho$: (1) $d\in A^\I$ iff $d'\in
+A^{\mathcal J}$ for all names $A$; (2) for every $r$-successor $e$ of $d$ there is an $r$-successor $e'$ of
+$d'$ with $(e,e')\in\rho$; (3) conversely for every successor of $d'$.
+
+\paragraph{Invariance.} If $(d,d')\in\rho$, then $d\in C^\I$ iff $d'\in C^{\mathcal J}$ for every
+$\mathcal{ALC}$ concept $C$. \emph{Proof} by induction on $C$: names by (1), Boolean constructors by the
+induction hypothesis; if $d\in(\ex rD)^\I$ there is an $e\in D^\I$, (2) gives $e'$ with $(e,e')\in\rho$,
+and by induction $e'\in D^{\mathcal J}$; the other direction uses (3), and $\forall$ is the dual of
+$\exists$. \hfill$\square$
+
+\begin{example}\label{ex:bisim}
+$d$ with one $r$-successor in $A$ and $d'$ with two $r$-successors in $A$ are bisimilar (dashed lines).
+\begin{center}
+\input{../common/figures/l02-bisim.tex}
+\end{center}
+Hence no $\mathcal{ALC}$ concept says ``at least two $r$-successors'': it would hold of $d'$ and not of
+$d$. The logic cannot count. The same argument shows that $\mathcal{ALC}$ cannot express inverse roles
+(compare an element with a predecessor with one without), nor $\ex r{\mathit{Self}}$ (compare a loop with
+an infinite chain).
+\end{example}
+Bisimulation is the tool that justifies the letters $\mathcal{Q}$, $\mathcal{I}$ and $\mathcal{O}$: each
+adds something that the smaller logic cannot say, and so each needs something new in the algorithm.
+
+\subsection{The shape of models}
+\subsubsection{The tree model property}
+Given a model of $C$ with an element $d_0$, \emph{unravel} it from $d_0$: the elements of the new
+interpretation are the paths $d_0d_1\ldots d_k$ following role edges, a path belongs to $A$ if its last
+element does, and there is an $r$-edge from a path to each extension of it by an $r$-successor. The new
+interpretation is a tree. Relating each path with its last element is a bisimulation, so $C$ holds at the
+root and every axiom of the TBox still holds everywhere. Hence an $\mathcal{ALC}$ concept satisfiable w.r.t.\
+a TBox has a \emph{tree model}, in general infinite:
+\begin{center}
+\input{../common/figures/l02-unravel.tex}
+\end{center}
+This is why a tableau (lecture 4) may look for trees only. With inverse roles and number restrictions,
+tree models still exist if the unravelling takes care not to duplicate the way back, although finite
+models need not. Nominals break the property: a named element cannot be copied. That is what makes
+$\mathcal{SHOIQ}$ so much harder for a tableau.
+
+\subsubsection{The finite model property}
 \begin{example}\label{ex:infinite}
 Take $\top\sq\ex f{\top}$, $\top\sq{\leq}1\,f^-$ and $(\all{f^-}{\bot})(a)$. The natural numbers with
 $a=0$ and $f$ the successor relation form a model. No finite model exists. In a domain of $n$ elements,
 every element has an $f$-successor, so $f$ has at least $n$ pairs; every element has at most one
 $f$-predecessor and $a$ has none, so $f$ has at most $n-1$ pairs.
 \end{example}
-A logic in which every satisfiable input has a finite model has the \emph{finite model property};
-$\mathcal{ALC}$ has it, DLs with inverses and number restrictions do not. A reasoner for them must
-represent an infinite model finitely (lectures 4 and 8).
+\begin{center}
+\input{../common/figures/l02-infinite.tex}
+\end{center}
+A logic in which every satisfiable input has a finite model has the \emph{finite model property}. It uses
+both inverse roles and number restrictions, as above. $\mathcal{ALC}$ has the property:
+\paragraph{Filtration.} Let $S$ be the set of all subconcepts of $C$ and of the TBox, and $\I$ a model.
+Call two elements \emph{equivalent} if they belong to exactly the same concepts of $S$, and let
+$\mathcal J$ have one element $[x]$ for each class, with $[x]\in A^{\mathcal J}$ iff $x\in A^\I$, and an
+$r$-edge $[x]\to[y]$ if \emph{some} element of $[x]$ has an $r$-successor in $[y]$. Then for every $D\in S$,
+$x\in D^\I$ iff $[x]\in D^{\mathcal J}$, by induction on $D$. In the case $\ex rE$: from $x\in(\ex rE)^\I$
+take the witness $y$, giving an edge $[x]\to[y]$ with $[y]\in E^{\mathcal J}$; conversely an edge
+$[x]\to[y]$ comes from some $x_1\in[x]$ with a successor $y_1\in[y]$, so $x_1\in(\ex rE)^\I$, and $x$ is
+equivalent to $x_1$, so $x\in(\ex rE)^\I$. Hence $\mathcal J$ is a model with at most $2^{|S|}$ elements.
+\hfill$\square$
+
+This gives a naive decision procedure: try all interpretations with at most $2^{|S|}$ elements. It is
+hopelessly expensive, but it proves decidability, and it explains blocking: two nodes with the same label
+can be identified. A reasoner for logics without the property must represent an infinite model finitely
+(lectures 4 and 8).
 
 \subsection{Datatypes: the (D)}
 OWL ontologies talk about numbers, strings and dates. The letter $\mathcal{D}$ adds \emph{data roles}
 from objects to a second domain $\Delta_D$ of data values, disjoint from $\Delta^\I$, and \emph{data
 ranges} such as ``integers of at least 18'' \cite{owl2direct}. $\ex{age}{(\geq 18)}$ is then an ordinary
 concept. The meaning of the values is fixed in advance, so the logical part and the data part can be
-decided by different procedures that cooperate (lecture 10).
+decided by different procedures that cooperate (lecture 10). The values matter for satisfiability: with
+a Boolean data role, ${\geq}3$ distinct values is impossible.
 
 \subsection{The names of the logics}
-$\mathcal{S}$ is $\mathcal{ALC}$ with transitive roles; $\mathcal{H}$ adds role inclusions $r\sq s$;
-$\mathcal{F}$ functional roles; $\mathcal{R}$ complex role inclusions, $\mathit{Self}$, $U$ and role
-properties such as disjointness and reflexivity. So $\mathcal{SHIQ}$ is $\mathcal{S}$ with hierarchies,
-inverses and qualified numbers, and $\mathcal{SROIQ}(\mathcal{D})$, the logic of OWL~2~DL, has all of
-the above \cite{dlprimer}. In the other direction, $\mathcal{EL}$ keeps only $\top$, $\n$ and $\exists$;
-it has no negation, union or $\forall$. The extension $\mathcal{EL}^{++}$, the basis of OWL~2~EL,
-adds $\bot$, nominals, role chains and more and stays tractable \cite{baader2005el}.
+$\mathcal{ALC}$ is the basis; letters record additions. $\mathcal{S}$ is $\mathcal{ALC}$ with transitive
+roles; $\mathcal{H}$ adds role inclusions $r\sq s$; $\mathcal{F}$ functional roles; $\mathcal{R}$ complex
+role inclusions, $\mathit{Self}$, $U$ and role properties such as disjointness and reflexivity. So
+$\mathcal{SHIQ}$ is $\mathcal{S}$ with hierarchies, inverses and qualified numbers, and
+$\mathcal{SROIQ}(\mathcal{D})$, the logic of OWL~2~DL, has all of the above \cite{dlprimer}. In the other
+direction, $\mathcal{EL}$ keeps only $\top$, $\n$ and $\exists$; it has no negation, union or $\forall$.
+The extension $\mathcal{EL}^{++}$, the basis of OWL~2~EL, adds $\bot$, nominals, role chains and more and
+stays tractable \cite{baader2005el}. Why does $\mathcal{EL}$ escape the exponential? It cannot express a
+case split, so every consequence follows from one ``canonical'' model (lecture 13).
 
 \subsection{Two structural restrictions}
 Unrestricted use of role axioms makes reasoning undecidable. $\mathcal{SROIQ}$ therefore imposes
@@ -100,20 +258,16 @@ implied by a chain or a transitivity axiom, directly or through the role hierarc
 restrictions, $\mathit{Self}$, functionality, irreflexivity, asymmetry and disjointness may use
 \emph{simple} roles only. And the chain axioms must be \emph{regular}: there is a strict order on roles
 such that a chain may define a role only from smaller ones, apart from the allowed recursive forms
-$r\circ r\sq r$, $r\circ s_1\circ\cdots\sq r$ and $s_1\circ\cdots\circ r\sq r$. Both conditions can be
+$r\circ r\sq r$, $r\circ s_1\circ\cdots\sq r$ and $s_1\circ\cdots\circ r\sq r$. For instance
+$\mathit{hasParent}\circ\mathit{hasBrother}\sq\mathit{hasUncle}$ is regular. The pair $r\circ s\sq t$,
+$t\circ s\sq r$ is not, since it would need $r$ before $t$ and $t$ before $r$. Both conditions can be
 broken by merging two ontologies that satisfy them.
-
-\subsection{Translation to first-order logic}
-Concept names are unary predicates, role names binary ones; a concept becomes a formula with one free
-variable. For instance $A\sq\ex r{(B\n\all sC)}$ is
-\[\forall x\,\bigl(A(x)\to\exists y\,(r(x,y)\wedge B(y)\wedge\forall x\,(s(y,x)\to C(x)))\bigr).\]
-Two variables suffice for $\mathcal{ALC}$, which is one explanation of its decidability; number
-restrictions need counting quantifiers, and role chains leave the two-variable fragment as written.
 
 \subsection{Complexity}
 The problem measured is satisfiability (for $\mathcal{EL}$, subsumption); the input size counts the
 axioms. All entries are worst cases, and ``complete'' means that the upper bound is matched by a lower
-bound.
+bound: some inputs need that much, whatever the algorithm (under the usual assumptions of complexity
+theory).
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 \toprule logic and input & complexity & source\\ \midrule
@@ -129,9 +283,9 @@ $\mathcal{SROIQ}$ (OWL 2 DL) & N2ExpTime-complete & \cite{kazakovsroiq}\\
 \end{center}
 The exponential jump from $\mathcal{SHOIQ}$ to $\mathcal{SROIQ}$ comes from role chains: the automaton
 that records which chains are in progress can be exponentially large, and the lower bound shows that
-this cannot be avoided \cite{kazakovsroiq}. (For $\mathcal{SHOIQ}$, Tobies proves the upper bound for numbers written in unary.)
-A high worst case says little about a given ontology; the
-rest of the course is about that gap.
+this cannot be avoided \cite{kazakovsroiq}. (For $\mathcal{SHOIQ}$, Tobies proves the upper bound for
+numbers written in unary.) A high worst case says little about a given ontology; the rest of the course is
+about that gap.
 
 \subsection{Case study: the semantics as Lean definitions}
 In Dali the semantics is not documentation; it is what the theorems are about. A \texttt{Concept} is an
@@ -156,15 +310,29 @@ be answered ``unknown''. The design notes record this: in random $\mathcal{SHIQ}
 the cases stayed unknown for lack of a finite model (measured at version 0.4). Those first found
 were all of one kind: everything must have a predecessor, and may have at most one.
 
+\subsection{Summary}
+A DL interpretation is a graph whose nodes carry concept names and whose edges carry role names; concepts
+denote sets of nodes. An ontology is a set of constraints on such graphs, and entailment means truth in all
+of them. $\mathcal{ALC}$ cannot count or look backwards, and therefore has tree models and finite models;
+the richer logics lose these properties one by one. Complexity rises from PTime for $\mathcal{EL}$ to
+N2ExpTime for $\mathcal{SROIQ}$.
+
 \subsection{Exercises}
+\begin{exercise} (Warm-up.) In Example~\ref{ex:interp} compute $(\all c{(\ex cF)})^\I$ and
+$(\neg\ex c\top)^\I$. \end{exercise}
 \begin{exercise} Give a model of $A\sq\ex r{B}$, $B\sq\ex r{A}$, $A(a)$ with one element and one with
 infinitely many. Which axiom would rule out the first? \end{exercise}
 \begin{exercise} Show $\models\ex r{(C\U D)}\equiv\ex rC\U\ex rD$, and give a countermodel for
 $\all r{(C\U D)}\sq\all rC\U\all rD$. \end{exercise}
 \begin{exercise} Express functionality, domain, range and disjointness of classes as concept
 inclusions. \end{exercise}
+\begin{exercise} Show with a bisimulation that $\mathcal{ALC}$ cannot express the inverse restriction
+$\ex{r^-}\top$, and that it cannot express $\ex r{\mathit{Self}}$. \end{exercise}
+\begin{exercise} Where does the filtration proof fail for ${\leq}1\,r$? \end{exercise}
 \begin{exercise} Is the pair $r\circ s\sq t$, $t\circ s\sq r$ regular? Is $r$ simple if $s\sq r$ and $s$
 is transitive? \end{exercise}
 
-\paragraph{Reading.} \cite{dlprimer} for a short and complete introduction; \cite{dlintro}, chapters 2,
-3 and 5.
+\paragraph{Further reading.} \cite{dlprimer} for a short and complete introduction; \cite{dlintro},
+chapters 2, 3 and 5, for semantics, model theory and complexity; \cite{glimmkazakov}, section 2; the TU
+Dresden lecture on the semantics of OWL \cite{fswttableau} shows the translation to first-order logic with
+many examples.

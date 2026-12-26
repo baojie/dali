@@ -1,9 +1,28 @@
 \section{Search}
 
+Lectures 4--6 built a tableau engine and removed as much nondeterminism as preprocessing can. What is
+left has to be searched. This lecture is about organizing that search so that it does not repeat work
+and does not explore choices that cannot matter. The ideas come mostly from propositional
+satisfiability, and they change shape when the propositions are concepts on the nodes of a graph.
+
+\subsection{Learning goals}
+After this lecture you should be able to
+\begin{itemize}
+\item describe the search of a tableau reasoner as a tree and say what makes it large;
+\item apply semantic branching and Boolean constraint propagation, and argue that they are sound;
+\item compute dependency sets by hand and carry out backjumping, including the case where both
+branches fail;
+\item say what goes wrong when a dependency set is incomplete;
+\item explain how learning from conflicts differs from backjumping, and why ordering heuristics can
+conflict with both.
+\end{itemize}
+
 \subsection{The problem}
 Every disjunction in a label is a choice, and to answer ``unsatisfiable'' all choices must be closed.
-Plain backtracking tries them in a fixed nesting, whether or not they have anything to do with the
-clash.
+Also the number restriction rules choose (which two successors to merge), and so does the choose rule.
+The choices form a tree: each path from the root is a sequence of decisions, each leaf a clash or a
+complete graph. Plain \emph{chronological backtracking} explores it depth first, in a fixed nesting,
+whether or not the decisions have anything to do with the clashes.
 
 \begin{example}\label{ex:thrash}
 Let one node have $(C_1\U D_1),\ldots,(C_n\U D_n)$, $\ex r{(A\n B)}$ and $\all r{\neg A}$. The label is
@@ -11,84 +30,219 @@ unsatisfiable, and the reason is the last two concepts. If the disjunctions are 
 backtracking finds the clash in the successor under each of the $2^n$ combinations
 \cite{horrocks-ch9}.
 \end{example}
+\begin{center}
+\input{../common/figures/l07-thrash.tex}
+\end{center}
+The figure shows $n=2$: four leaves, four identical clashes. This repeated discovery of the same
+failure is called \emph{thrashing}. It is made worse by blocking and by the usual rule order, which
+create successors only after the disjunctions of the node have been split, so that the inconsistent
+subproblem is met at the bottom of every path \cite{horrocks-ch9}.
 
 Three kinds of technique shrink the tree: choose the branches so that they do not overlap, derive what
 is forced before choosing, and learn from each clash what not to try again. A fourth chooses the
 order.
 
+\subsubsection{Background}
+The satisfiability of propositional formulas was attacked by the Davis--Putnam--Logemann--Loveland
+procedure in the early 1960s: branch on a variable, propagate unit clauses, backtrack.
+Dependency-directed backtracking and \emph{backjumping} come from constraint satisfaction and theorem
+proving; modern SAT solvers add clause learning. Description logic reasoners took these over in the
+1990s: FaCT and DLP with semantic branching, propagation and backjumping \cite{horrocks-phd,hps1999},
+Pellet and HermiT with learned ordering and backjumping \cite{thp2007,msh2009}, Konclude with precise
+unsatisfiability caching, which plays the part of clause learning \cite{slg2012merging}.
+The effect can be decisive: with backjumping switched off, FaCT and DLP met single satisfiability
+tests in classifying Galen that they could not solve after weeks of CPU time \cite{horrocks-ch9}.
+
 \subsection{Semantic branching}
 \emph{Syntactic} branching on $C_1\U C_2$ adds $C_1$, and after failure $C_2$. The two branches
 overlap: nothing keeps $C_1$ from being added again in the second one. With $A\U B$ and $A\U C$ in a
 label and $A$ unsatisfiable (say through a large subproblem), $A$ may be refuted twice.
-\emph{Semantic} branching, taken from the DPLL procedure, splits instead into $D$ and $\neg D$
+\emph{Semantic} branching, taken from DPLL, splits instead into $D$ and $\neg D$
 \cite{horrocks-ch9,thp2007}: after adding $A$ fails, the second branch has $\neg A$, and both
 disjunctions are then forced.
+\begin{center}
+\input{../common/figures/l07-branching.tex}
+\end{center}
+On the left, syntactic branching refutes $A$ twice; on the right, semantic branching does it once and
+finishes with $\neg A$, $B$, $C$.
 
 \paragraph{Why it is correct.} In every model, an element satisfies $D$ or $\neg D$; so the two
-branches lose no model. Equivalently, $C_1\U C_2$ is replaced by $C_1\U(\neg C_1\n C_2)$.
+branches lose no model, and each branch only adds constraints, so no false model is created.
+Equivalently, $C_1\U C_2$ is replaced by $C_1\U(\neg C_1\n C_2)$.
 
 \paragraph{When it does not help.} $\neg D$ may be a large concept whose expansion costs work or even
-creates new choices and successors \cite{horrocks-ch9,steigmiller-phd}. Reported experience differs with the
-input: the handbook chapter found it very effective on over-constrained random problems and of little
-use in classifying realistic knowledge bases \cite{horrocks-ch9}, while a later account says it seems
-to help on real ontologies and recommends restricting it in some cases \cite{steigmiller-phd}.
+creates new choices and successors, for instance when $D=\all rE$, since $\neg D=\ex r{\neg E}$
+\cite{horrocks-ch9,steigmiller-phd}. A common restriction adds $\neg D$ only when it is cheap, such as
+a negated name. Reported experience differs with the input: the handbook chapter found it very
+effective on over-constrained random problems and of little use in classifying realistic knowledge
+bases \cite{horrocks-ch9}, while a later account says it seems to help on real ontologies and
+recommends restricting it in some cases \cite{steigmiller-phd}.
 
 \subsection{Boolean constraint propagation}
-Before choosing, simplify: if the negations of all disjuncts but one are in the label, add the
-remaining one; if the negations of all are there, report a clash \cite{horrocks-ch9,thp2007}. This is
-unit propagation, and it never enlarges the search tree \cite{horrocks-ch9}. With semantic branching
-it gets more to work on, since failed disjuncts appear negated. It costs something without indexes:
-each new concept must find the disjunctions it falsifies or satisfies.
+Before choosing, simplify. If the negations of all disjuncts but one are in the label, add the
+remaining one; if the negations of all are there, report a clash \cite{horrocks-ch9,thp2007}. As
+inference rules,
+\[
+\frac{\neg C_1,\ldots,\neg C_{n-1},\quad C_1\U\cdots\U C_n}{C_n}
+\qquad
+\frac{\neg C_1,\ldots,\neg C_n,\quad C_1\U\cdots\U C_n}{\bot}.
+\]
+This is unit propagation, and it never enlarges the search tree \cite{horrocks-ch9}: it only performs
+steps that every surviving branch would have performed. With semantic branching it gets more to work
+on, since failed disjuncts appear negated.
 
-\paragraph{Trap.} ``The negation is in the label'' is a syntactic test. It only works if a concept and
-its negation have normal forms that can be recognized (lecture 6).
+\begin{example}
+Label: $C\U(D_1\n D_2)$, $\neg D_1\U\neg D_2\U C$, $\neg C$. Propagation on the first disjunction gives
+$D_1\n D_2$, hence $D_1,D_2$. Now every disjunct of the second is refuted: clash. No choice point was
+created \cite{horrocks-ch9}.
+\end{example}
+
+\paragraph{Cost.} Without indexes each new concept must be compared with every disjunction. An index
+from concept numbers to the disjunctions that contain them, or the two watched literals of SAT
+solvers, makes the cost proportional to the affected disjunctions. \paragraph{Trap.} ``The negation is
+in the label'' is a syntactic test. It only works if a concept and its negation have normal forms
+that can be recognized (lecture 6).
 
 \subsection{Backjumping}
+\subsubsection{Dependency sets}
 \emph{Dependency-directed backtracking} labels every concept and edge with the set of choice points it
-depends on \cite{horrocks-ch9,thp2007,steigmiller-phd}. Facts of the input get the empty set. A deterministic rule
-gives its conclusion the union of the sets of its premises; a choice at point $b$ adds $b$. A clash
-returns the union $S$ of the sets of the clashing facts. When the branch of point $b$ returns $S$ with
-$b\notin S$, the other branch is skipped and $S$ is passed further up. When both branches of $b$ have
-failed with sets $S_1$ and $S_2$, the point returns $(S_1\cup S_2)\setminus\{b\}$, together with the
-dependencies of the disjunction itself. In Example~\ref{ex:thrash} the clash depends on none of the
-$n$ points, and all of them are jumped over.
+depends on \cite{horrocks-ch9,thp2007,steigmiller-phd}. Facts of the input get the empty set. A
+deterministic rule gives its conclusion the union of the sets of its premises; the branch chosen at
+point $b$ gets $b$ (and the set of the disjunction). A clash returns the union $S$ of the sets of the
+clashing facts.
 
-\paragraph{Why it is correct.} If $b\notin S$, every step that led to the clash used only facts that
-are still present when another alternative of $b$ is taken. The same steps would lead to the same
-clash there, so the branch need not be searched.
+\begin{verbatim}
+search(state, b):
+  propagate deterministically; if clash with set S:  return CLASH(S)
+  if no rule applies:                                 return SAT
+  pick a disjunction d; its set is Dd; its disjuncts C1..Cn
+  used := Dd
+  for i = 1..n:
+      add Ci with set  Dd + {b}
+      r := search(state', b+1)
+      if r is SAT:                 return SAT
+      if b not in r.S:             return r          -- b is irrelevant: jump
+      used := used union r.S
+      restore state
+  return CLASH(used - {b})
+\end{verbatim}
+When the branch of point $b$ returns $S$ with $b\notin S$, the remaining alternatives are skipped and
+$S$ is passed further up. When all alternatives of $b$ have failed with sets $S_i$, the point returns
+$(S_1\cup\cdots\cup S_n\cup D_d)\setminus\{b\}$. An empty set reaching the root means unsatisfiable.
 
-\paragraph{When it is wrong.} The argument needs the sets to be complete. A rule that forgets a
-premise makes the reasoner skip a branch that has a model and answer ``unsatisfiable''. Premises are
-easy to forget: the disjuncts' negations used by constraint propagation, the edge used by $\forall$,
-the decision that merged two nodes, the inequalities in a number clash \cite{thp2007,slg2012merging}. Extra
-dependencies are harmless for correctness and only weaken the pruning.
+\begin{example}
+In Example~\ref{ex:thrash} with $n=2$, $C_1$ gets $\{1\}$ and $C_2$ gets $\{2\}$. The successor's
+label comes from $\ex r{(A\n B)}$ and $\all r{\neg A}$, both with $\emptyset$, so $A$, $\neg A$ and the
+edge have $\emptyset$. The clash returns $\emptyset$; $2\notin\emptyset$, so $D_2$ is not tried;
+$1\notin\emptyset$, so $D_1$ is not tried. One successor is built instead of four, and in general one
+instead of $2^n$.
+\end{example}
+
+\begin{example}
+The clash may depend on some choices but not others. Let a node have $\all r{\neg A}\U E$,
+$C_2\U D_2$, $C_3\U D_3$ and $\ex rA$. The first branches get $\{1\},\{2\},\{3\}$. In the successor,
+$A$ has $\emptyset$ (from $\ex rA$) and $\neg A$ has $\{1\}$ (from the restriction chosen at point 1),
+so the clash returns $\{1\}$. Points 3 and 2 are jumped over, point 1 tries $E$, and the node is
+satisfiable.
+\end{example}
+\begin{center}
+\input{../common/figures/l07-jump.tex}
+\end{center}
+
+\subsubsection{Why it is correct}
+\emph{Lemma.} If a clash has dependency set $S$, then every state that contains the input facts and
+the decisions in $S$ leads, by the same deterministic steps, to a clash. \emph{Proof sketch.} By
+induction over the steps: a fact with set $T$ was derived from premises whose sets are included in
+$T$, hence from facts that depend only on decisions in $T$; the inputs need no decision. So if the
+decisions in $S$ are present, each step on the path to the clashing facts can be repeated.
+Consequently, if $b\notin S$, every alternative of point $b$ leads to the same clash, and the branch
+need not be searched. If all alternatives at $b$ fail, then under the other decisions in the union no
+alternative works, so the returned set is again a sufficient reason for a clash.
+
+\subsubsection{When it is wrong}
+The argument needs the sets to be complete. A rule that forgets a premise makes the reasoner skip a
+branch that has a model and answer ``unsatisfiable''.
+
+\begin{example}
+Label: $\neg A\U E$, $A\U B$, $\neg B$. Point 1 adds $\neg A$ with $\{1\}$, propagation adds $B$ from
+$A\U B$, and $B$ clashes with $\neg B$. The correct set of $B$ is $\{1\}$, because it was forced by
+$\neg A$; the clash returns $\{1\}$ and $E$ is tried. The label is satisfiable: $E,A,\neg B$. If
+propagation gave $B$ only the set of the disjunction, $\emptyset$, the clash would return $\emptyset$,
+$E$ would be skipped, and the reasoner would answer ``unsatisfiable''.
+\end{example}
+
+Premises are easy to forget: the negated disjuncts used by propagation, the edge used by $\forall$,
+the decision that merged two nodes, the inequalities in a number clash \cite{thp2007,slg2012merging}.
+Extra dependencies are harmless for correctness and only weaken the pruning, so when in doubt, add.
+
+\subsubsection{Cost}
+Sets must be stored with every fact and united at every step. Bit sets, or pointers to shared sets,
+keep this small. Recording only the largest point is simpler, but loses information and prunes less
+\cite{horrocks-ch9}. The number of branches explored never grows \cite{horrocks-ch9}.
 
 \subsection{Learning from conflicts}
 Backjumping forgets what it found as soon as the search has passed the choice point. The same
 combination of concepts can then clash again elsewhere. Tracing a clash back through the facts that
 produced it gives a small set of concepts on one node that is unsatisfiable by itself; stored in a
-cache, it closes any later node whose label contains it \cite{slg2012merging,steigmiller-phd}. This plays the role of
-clause learning in SAT solvers. Under inverse roles and nominals the set is much harder to get right,
-because the facts involved may sit on several nodes \cite{slg2012merging}; lecture 9 returns to this.
+cache, it closes any later node whose label contains it \cite{slg2012merging,steigmiller-phd}. This
+plays the role of clause learning in SAT solvers. Compared with caching the whole label of a failing
+node, the small set hits far more often, and it gives exact dependencies when it hits.
+
+\begin{example}
+A node fails with $\{\ex s{(A\n B)},\all s{\neg A},C_1,\ldots,C_{20}\}$. The traceback shows that only
+the first two concepts were used. The stored set $\{\ex s{(A\n B)},\all s{\neg A}\}$ closes every node
+that contains them, whatever else it contains; the full label would close only supersets of all 22.
+\end{example}
+Under inverse roles and nominals the set is much harder to get right, because the facts involved may
+sit on several nodes \cite{slg2012merging}; lecture 9 returns to this.
 
 \subsection{Ordering heuristics}
 The order of choices does not affect the answer and may change the time by orders of magnitude
-\cite{thp2007}.
+\cite{thp2007}. There are two orders: which disjunction to split, and which alternative to try first.
 \begin{itemize}
-\item \emph{MOMS} picks the disjunct that occurs most often in the smallest disjunctions;
-Jeroslow--Wang counts all occurrences, weighting those in small disjunctions more
-\cite{horrocks-ch9}. Both aim at more propagation. In FaCT, MOMS often made things much worse: it ignores dependencies and broke
-the accidental oldest-first order on which backjumping was living \cite{horrocks-ch9}. Concepts also
-repeat across disjunctions far less than variables do in propositional problems \cite{horrocks-ch9}.
+\item \emph{MOMS} (maximum occurrences in clauses of minimum size) picks the disjunct that occurs most
+often in the smallest disjunctions.
+\item \emph{Jeroslow--Wang} counts all occurrences, weighting a disjunct by the size $k$ of each
+disjunction containing it, typically by $2^{-k}$. Both aim at more propagation \cite{horrocks-ch9}.
 \item \emph{Oldest first}: prefer disjunctions that depend on early choice points, so that jumps are
 long \cite{horrocks-ch9,thp2007}.
-\item Static order of disjuncts by size, quantifier depth or frequency, computed once at load time
-\cite{thp2007}.
+\item \emph{Static} order of disjuncts by size, quantifier depth or frequency, computed once at load
+time \cite{thp2007}.
 \item \emph{Learned penalties}: raise the penalty of a disjunct that took part in a clash and try
-cheap ones first \cite{thp2007}.
+cheap ones first. Pellet does this; it is expected to help especially with disjunctions that appear
+on many nominal nodes \cite{thp2007}.
 \end{itemize}
-Which \emph{rule} goes first matters as much: generating rules after propagation, disjunctions last
-\cite{thp2007} (lecture 5). No order is best for all inputs; measure on several kinds.
+
+\paragraph{Heuristics can fight backjumping.} In FaCT, MOMS often made things much worse: the data
+structures had happened to expand older disjunctions first, which suited backjumping, and MOMS broke
+that order \cite{horrocks-ch9}. Concepts also repeat across disjunctions far less than variables do in
+propositional problems, so MOMS scores are often all equal \cite{horrocks-ch9}. Which \emph{rule} goes
+first matters as much: generating rules after propagation, disjunctions last \cite{thp2007}
+(lecture 5). No order is best for all inputs; FaCT++ offers several and reasoners often choose by the
+input \cite{thp2007}. Measure on several kinds of ontology.
+
+\subsection{A complete trace}
+The following run shows propagation, both alternatives of a choice failing, a jump and a success. The
+root has
+\[ P\U Q,\quad U\U V,\quad R\U S,\quad \neg R\U\all r{\neg A},\quad \neg S\U\neg P\U\all r{\neg A},\quad
+\ex rA, \]
+all with the empty set, and the search splits the first three disjunctions in this order.
+\begin{enumerate}
+\item Point 1 adds $P$ with $\{1\}$. Nothing is forced: the fifth disjunction still has two open
+disjuncts.
+\item Point 2 adds $U$ with $\{2\}$.
+\item Point 3 adds $R$ with $\{3\}$. Propagation on the fourth disjunction adds $\all r{\neg A}$ with
+$\{3\}$; the successor gets $A$ with $\emptyset$ and $\neg A$ with $\{3\}$. The clash returns $\{3\}$.
+\item Point 3 adds $S$ with $\{3\}$. In the fifth disjunction $\neg S$ is refuted by $S$ and $\neg P$ by
+$P$, so $\all r{\neg A}$ is forced with $\{1,3\}$. The clash returns $\{1,3\}$.
+\item Both alternatives of point 3 have failed: it returns $(\{3\}\cup\{1,3\})\setminus\{3\}=\{1\}$.
+\item Point 2 is not in this set and is not retried, although $V$ was never tried.
+\item Point 1 adds $Q$ with $\{1\}$. The search goes on, and finds $Q,U,S,\neg P,\neg R$: the node is
+satisfiable.
+\end{enumerate}
+The learned fact behind step 5 is worth noting: with these disjunctions, $P$ is impossible. A
+backjumping search uses it once and forgets it; a learning reasoner stores $\{P,\ldots\}$ with the
+concepts that were involved and never tries it again under any other choice.
 
 \subsection{Implementation traps}
 \begin{itemize}
@@ -98,6 +252,7 @@ let a later derivation enlarge it.
 numbers allocated in a skipped branch must not be assumed to exist.
 \item With satisfiability caching, a cache hit gives no dependencies; taking all dependencies of the
 label is safe and prunes less \cite{thp2007}.
+\item Merging moves facts; the decision to merge belongs in the set of every moved fact.
 \item A heuristic tuned on one hard input can cost more on many easy ones.
 \end{itemize}
 
@@ -112,8 +267,10 @@ unchanged.
 sets as above; since version 0.24 the search instead works backwards from each closed branch to find
 what it used. Either way the analysis is not trusted: the refutation without the skipped branches is
 checked on the input, so a mistake costs time or gives ``unknown'', not a wrong ``unsatisfiable''.
-With dependency sets, a probe on one DL'98 concept went
-from 7130 rule proposals to 267, and DL'98 from 18 to 21 of 31 ontologies (the goal had been 28).
+This is the answer to ``when it is wrong'' that does not rely on finding every premise by hand. With
+dependency sets, a probe on one DL'98 concept went from 7130 rule proposals to 267, and DL'98 from 18
+to 21 of 31 ontologies (the goal had been 28). The probe itself took 12{,}790\,ms with chronological
+search and 431\,ms with backjumping.
 
 \paragraph{Order, then learning.} Splitting first the disjunctions with a false side, and trying first
 the side that needs no successor, took one test from 14\,s to 0.03\,s. Later, splitting first the
@@ -135,17 +292,41 @@ disjunctions with a false side first & 1.00 & 0.95\\
 \end{tabular}
 \end{center}
 ``No effect'' means on these inputs: learning was introduced for one ontology outside them, together
-with other changes, and was not measured alone then.
+with other changes, and was not measured alone then. Note also that the ORE column is flat: those
+ontologies are hard for reasons that are not search.
+
+\subsection{Summary}
+The search tree of a tableau is made of disjunctions and other nondeterministic rules. Semantic
+branching removes overlap between branches, propagation performs forced steps, backjumping skips
+choices that did not contribute to a clash, and learning remembers small unsatisfiable sets. All rest
+on knowing what a conclusion depends on; an incomplete record gives wrong answers, an excessive one
+only slow ones. Ordering heuristics change the time greatly and interact with the pruning techniques.
 
 \subsection{Exercises}
-\begin{exercise} Run Example~\ref{ex:thrash} with $n=2$ and write the dependency set of every fact.
-Which points does the search jump over? \end{exercise}
-\begin{exercise} Give a label on which syntactic branching solves an unsatisfiable subproblem twice
-and semantic branching solves it once. \end{exercise}
-\begin{exercise} Construct an input on which a constraint propagation step that records no dependency
-for the negated disjuncts yields a wrong ``unsatisfiable''. \end{exercise}
+\begin{exercise} (warm-up) Run Example~\ref{ex:thrash} with $n=2$ and write the dependency set of
+every fact. Which points does the search jump over? \end{exercise}
+\begin{exercise} (warm-up) Give a label on which syntactic branching solves an unsatisfiable
+subproblem twice and semantic branching solves it once. \end{exercise}
+\begin{exercise} Construct an input, different from the one above, on which a propagation step that
+records no dependency for the negated disjuncts yields a wrong ``unsatisfiable''. \end{exercise}
+\begin{exercise} A choice point has three alternatives whose clashes return $\{1,4\}$, $\{2,4\}$ and
+$\{4\}$; its number is 4 and the disjunction has set $\{3\}$. What does it return, and where does the
+search continue? \end{exercise}
 \begin{exercise} Add constraint propagation, then backjumping, to your prover. Report choice points on
 random inputs for each of the four combinations. \end{exercise}
+\begin{exercise} (harder) Make the lemma on dependency sets precise for $\forall$, merging and the
+number clash, and prove it. \end{exercise}
+\begin{exercise} (harder) Design a unit test that compares backjumping with chronological search on
+random inputs. What properties of the random generator are needed to exercise the jumps? \end{exercise}
 
-\paragraph{Reading.} \cite{horrocks-ch9}, optimizing satisfiability testing; \cite{thp2007}, sections
-4.2--4.4; \cite{slg2012merging} for precise unsatisfiability caching.
+\subsection{Further reading}
+\begin{itemize}
+\item \cite{horrocks-ch9}, optimizing satisfiability testing: branching, propagation, backjumping
+and heuristics, with a worked dependency computation.
+\item \cite{thp2007}, sections 4.2--4.4: backjumping and ordering in FaCT++.
+\item \cite{slg2012merging}: precise unsatisfiability caching and backjumping for $\mathcal{SROIQ}$.
+\item \cite{steigmiller-phd}: the dependency management behind Konclude.
+\item TU Dresden, \emph{Deduction Systems}, optimizations for tableau procedures,
+\url{https://ddll.inf.tu-dresden.de/w/images/d/d5/DS2020-L4-Optimizations.pdf}: a step by step
+backjumping example.
+\end{itemize}

@@ -7,96 +7,326 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
+\begin{frame}{Learning goals}
+After this lecture you should be able to
+\begin{itemize}
+\item reduce reasoning tasks to satisfiability and use negation normal form;
+\item run the tableau rules by hand, and keep completion graph and search tree apart;
+\item prove soundness, completeness and termination for $\mathcal{ALC}$;
+\item say which blocking condition each logic needs, and why;
+\item handle inverse roles and number restrictions;
+\item say where a naive implementation spends its time.
+\end{itemize}
+\end{frame}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item History: from structural comparison to model construction
+\item $\mathcal{ALC}$: rules, examples, procedure
+\item Soundness, completeness, termination, complexity
+\item General TBoxes and blocking
+\item Inverse roles
+\item Number restrictions
+\item Costs, and the Dali case study
+\end{enumerate}
+\end{frame}
+\section{History}
+\begin{frame}{Before tableaux: structural subsumption}
+\begin{itemize}
+\item Early systems in the tradition of semantic networks and frames, such as \textsc{kl-one}, normalized concept descriptions and compared their parts.
+\item Fast, but complete only for very weak languages: for more expressive ones, consequences were silently missed.
+\item Subsumption in the language of \textsc{kl-one} turned out to be undecidable (Schmidt-Schau\ss{} 1989).
+\end{itemize}
+\end{frame}
+\begin{frame}{Models instead of structure}
+\begin{itemize}
+\item 1991: Schmidt-Schau\ss{} and Smolka, a tableau-like algorithm for $\mathcal{ALC}$; satisfiability is PSpace-complete.
+\item 1991: Schild: $\mathcal{ALC}$ is the multi-modal logic $K$; modal logicians had such tableaux.
+\item Qualified numbers followed (Hollunder and Baader); systems \textsc{Kris} and \textsc{Crack} showed practical behavior could be acceptable.
+\item Late 1990s: FaCT, DLP, Racer, heavily optimized.
+\item Later: $\mathcal{SHIQ}$, $\mathcal{SHOIQ}$, hypertableau (HermiT).
+\end{itemize}
+\end{frame}
+\section{ALC}
 \begin{frame}{One test serves all}
 \begin{itemize}
-\item $C \sq_\T D$ iff $C\n\neg D$ is unsatisfiable w.r.t. $\T$
-\item Classification, instance checking, consistency reduce to satisfiability
-\item Idea: try to \emph{build a model}
-\item Start from negation normal form
+\item $C \sq_\T D$ iff $C\n\neg D$ is unsatisfiable w.r.t. $\T$: a model of the latter is a counterexample.
+\item Classification, instance checking and consistency reduce to satisfiability.
+\item So: is there a model of $\T$ with some element in $C$?
+\item The tableau idea: try to \emph{build} one.
+\end{itemize}
+\end{frame}
+\begin{frame}{Negation normal form}
+\begin{tabular}{ll@{\qquad}ll}\toprule concept & step & concept & step\\ \midrule
+$\neg\neg C$ & $C$ & $\neg\ex rC$ & $\all r{\neg C}$\\
+$\neg(C\n D)$ & $\neg C\U\neg D$ & $\neg\all rC$ & $\ex r{\neg C}$\\
+$\neg(C\U D)$ & $\neg C\n\neg D$ & $\neg{\geq}(n{+}1)\,r.C$ & ${\leq}n\,r.C$\\
+$\neg\top$ & $\bot$ & $\neg{\leq}n\,r.C$ & ${\geq}(n{+}1)\,r.C$\\ \bottomrule\end{tabular}
+\medskip
+
+Linear time. To test $\ex r{(A\n B)}\sq\ex rA$, decide $\ex r{(A\n B)}\n\all r{\neg A}$.
+\end{frame}
+\begin{frame}{Completion graphs}
+\begin{itemize}
+\item Nodes are abstract individuals; each has a \emph{label}: concepts that must hold of it.
+\item Edges carry role names; an $r$-edge from $x$ to $y$ makes $y$ an $r$-successor of $x$.
+\item Start: one node $x_0$ with $\Lab(x_0)=\{C\}$. Apply rules until none applies.
+\item \textbf{Clash}: $\bot$, or $A$ and $\neg A$ in one label. \textbf{Complete}: no rule applies.
+\item Satisfiable iff some choices give a complete clash-free graph.
 \end{itemize}
 \end{frame}
 \begin{frame}{Rules for $\mathcal{ALC}$}
 \begin{tabular}{lll}\toprule rule & if & then\\ \midrule
 $\n$ & $D\n E\in\Lab(x)$ & add both\\
-$\U$ & $D\U E\in\Lab(x)$ & add $D$ \emph{or} $E$\\
-$\exists$ & $\ex rD\in\Lab(x)$ & new successor with $D$\\
-$\forall$ & $\all rD\in\Lab(x)$, $r(x,y)$ & add $D$ to $y$\\ \bottomrule\end{tabular}
+$\U$ & $D\U E\in\Lab(x)$, neither there & add $D$ \emph{or} $E$\\
+$\exists$ & $\ex rD\in\Lab(x)$, no such successor & new $r$-successor with $D$\\
+$\forall$ & $\all rD\in\Lab(x)$, $y$ $r$-successor & add $D$ to $y$\\ \bottomrule\end{tabular}
 \medskip
 
-Clash: $\bot$, or $A$ and $\neg A$ in one label.
+Conditions stop a rule from firing again on its own output. Only $\U$ involves a choice.
 \end{frame}
 \begin{frame}{Example: unsatisfiable}
 \[\ex rA \n \all r{(\neg A\U B)} \n \all r{\neg B}\]
 \begin{itemize}
-\item $\exists$ creates $y$ with $A$
-\item $\forall$ adds $\neg A\U B$ and $\neg B$ to $y$
-\item $\neg A$ clashes with $A$; $B$ clashes with $\neg B$
-\item No choice left
+\item $\exists$ creates $y$ with $A$.
+\item $\forall$ adds $\neg A\U B$ and $\neg B$ to $y$.
+\item Choosing $\neg A$ clashes with $A$; choosing $B$ clashes with $\neg B$.
+\item No choice is left.
 \end{itemize}
 \end{frame}
 \begin{frame}{Expansion as a picture}
 \begin{center}
 \input{../../common/figures/tab-unsat.tex}
 \end{center}
+The reason for ``unsatisfiable'' is the whole tree; a single clash could be the fault of a bad choice.
 \end{frame}
 \begin{frame}{Example: satisfiable}
 \[C=\ex rA\n\ex rB\n\all r{(\neg A\U\neg B)}\]
 \begin{itemize}
-\item $\n$: three concepts at $x_0$
-\item $\exists$, $\exists$: successors $y$ and $z$
-\item $\forall$: the disjunction reaches both
-\item $\U$: the only choices
+\item $\n$: three concepts at $x_0$.
+\item $\exists$ twice: successors $y$ with $A$ and $z$ with $B$.
+\item $\forall$: the disjunction reaches both.
+\item $\U$: the only choices; first choice at $y$ fails.
 \end{itemize}
-\end{frame}
-\begin{frame}{Step 1: create successors}
-\begin{center}
-\input{../../common/figures/tab-step1.tex}
-\end{center}
 \end{frame}
 \begin{frame}{Step 2: apply $\forall$}
 \begin{center}
 \input{../../common/figures/tab-step2.tex}
 \end{center}
+Every $r$-successor receives the body of the value restriction.
 \end{frame}
 \begin{frame}{Step 3: search}
 \begin{center}
 \input{../../common/figures/tab-search.tex}
 \end{center}
-
-Completion graph: and-branching. Search tree: or-branching.
+This is the \emph{search tree} (or-branching): its nodes are states of the whole graph. The completion graph is and-branching.
 \end{frame}
 \begin{frame}{Step 4: read off the model}
 \begin{center}
 \input{../../common/figures/tab-model.tex}
 \end{center}
+Nodes are elements, labels say which names hold, edges are the role.
+\end{frame}
+\begin{frame}{A clash deeper down}
+$\ex r{(A\n\ex rB)}\n\all r{(\neg A\U\all r{\neg B})}$
+\begin{center}
+\input{../../common/figures/l04-deep.tex}
+\end{center}
+The wrong choice at $y$ shows only at $z$. Backtracking must also undo what reached $z$.
+\end{frame}
+\begin{frame}{Choices that do not matter}
+$(B_1\U C_1)\n(B_2\U C_2)\n\ex rA\n\all r{\neg A}$
+\begin{center}
+\input{../../common/figures/l04-thrash.tex}
+\end{center}
+The same clash four times; $n$ disjunctions give $2^n$. Remedies: successors first, and backjumping (lecture 7).
+\end{frame}
+\begin{frame}[fragile]{The procedure}
+\relax
+{\small
+\begin{verbatim}
+expand(G):
+    apply "and", "forall" while they add something
+    if G has a clash:            return "unsatisfiable"
+    if a disjunction D or E at x is open:
+        if expand(copy of G with D at x) finds a model: return it
+        return expand(G with E at x)
+    if some "exists" at an unblocked x is open:
+        add the successor; return expand(G)
+    return the model read off G
+\end{verbatim}}
 \end{frame}
 \begin{frame}{Two kinds of nondeterminism}
 \begin{itemize}
-\item \emph{Don't care}: which rule next --- any order works
-\item \emph{Don't know}: which disjunct --- all must fail before ``unsatisfiable''
-\item Only the second needs saving and undoing
+\item \emph{Don't care}: which rule comes next. Any order can be completed.
+\item \emph{Don't know}: which disjunct. All must fail before ``unsatisfiable''.
+\item Only the second needs to be saved and undone, by copying or with a trail.
+\item Semantic branching: try $D$, then $\neg D$ with $E$, so that $D$ is not tried twice.
 \end{itemize}
 \end{frame}
-\begin{frame}{Why the answer is right}
+\section{Why the answer is right}
+\begin{frame}{Soundness}
+Domain: the nodes. $A^\I$: nodes with $A$. $r^\I$: the $r$-edges.
+
+\medskip
+\textbf{Claim}: $D\in\Lab(x)$ implies $x\in D^\I$. By induction on $D$:
 \begin{itemize}
-\item \textbf{Soundness}: a finished clash-free graph is a model
-\item \textbf{Completeness}: a model guides the choices
-\item \textbf{Termination}: quantifier depth decreases
-\item The graph may still be exponential
+\item $\neg A$: no clash, so $A\notin\Lab(x)$.
+\item $\n$, $\U$: the rule does not apply, so the parts are in the label.
+\item $\ex rE$: there is a successor with $E$. $\all rE$: every successor has $E$.
+\end{itemize}
+Each case uses exactly that one rule does not apply.
+\end{frame}
+\begin{frame}{Completeness}
+Let $\I$ be a model with $d_0\in C^\I$. Keep $\pi$ from nodes to $\Delta^\I$:
+\[D\in\Lab(x)\Rightarrow\pi(x)\in D^\I,\qquad x\stackrel{r}{\to}y\Rightarrow(\pi(x),\pi(y))\in r^\I.\]
+\begin{itemize}
+\item $\U$: choose the disjunct true at $\pi(x)$.
+\item $\exists$: map the new node to the witness in $\I$.
+\item A clash would make $A$ and $\neg A$ true at one element.
+\end{itemize}
+So some run ends in a complete clash-free graph. Read backwards, this is how ``unsatisfiable'' is certified.
+\end{frame}
+\begin{frame}{Termination}
+\begin{itemize}
+\item All concepts in labels are subconcepts of $C$.
+\item A successor's concepts come from below an $\exists$ or $\forall$: the quantifier depth strictly decreases.
+\item Depth $\le$ depth of $C$, at most $n$ successors per node, at most $n$ concepts per label.
+\item So it terminates, but with up to $n^n$ nodes.
 \end{itemize}
 \end{frame}
-\begin{frame}{General TBoxes}
+\begin{frame}{Exponential trees are unavoidable}
+$C_1=\ex rA\n\ex r{\neg A}$, $C_{k+1}=C_1\n\all r{C_k}$: linear size, $2^{k+1}-1$ nodes.
+\begin{center}
+\input{../../common/figures/l04-tree.tex}
+\end{center}
+\end{frame}
+\begin{frame}{The trace technique}
 \begin{itemize}
-\item Add $\neg C\U D$ to every node for each $C\sq D$
-\item $A\sq\ex rA$: successors forever
-\item \textbf{Blocking}: do not expand $y$ if an earlier $w$ has $\Lab(y)\subseteq\Lab(w)$
-\item Labels grow, so blocked nodes can become unblocked
+\item In $\mathcal{ALC}$ a subtree depends only on the label of its root: nothing flows back up.
+\item Depth first: expand one successor, check it, forget it. Only one path is in memory.
+\item With Savitch's theorem: satisfiability is in PSpace, and it is PSpace-complete.
+\item In practice time, not space, is the problem. The technique is lost with inverse roles.
+\end{itemize}
+\end{frame}
+\section{General TBoxes}
+\begin{frame}{The TBox rule}
+\begin{itemize}
+\item $C\sq D$ means $\top\sq\neg C\U D$: every element satisfies $\neg C\U D$.
+\item Add it, in NNF, to every node.
+\item Soundness and completeness proofs are unchanged.
+\item Termination fails: successors receive the axioms again.
+\item $\{A\sq\ex rA\}$ and $A$: successors forever.
+\end{itemize}
+\end{frame}
+\begin{frame}{Blocking}
+\begin{itemize}
+\item If a new node asks for nothing that an earlier node does not provide, use the earlier one.
+\item For $\mathcal{ALC}$: do not expand $y$ if an earlier unblocked $w$ has $\Lab(y)\subseteq\Lab(w)$.
+\item Labels grow, so blocked nodes can become unblocked.
+\item In the model, edges to $y$ go to $w$.
+\item Blocker: an ancestor, or \emph{any earlier} node (anywhere blocking, smaller models).
 \end{itemize}
 \end{frame}
 \begin{frame}{Blocking as a picture}
 \begin{center}
 \input{../../common/figures/tab-blocking.tex}
 \end{center}
+\end{frame}
+\begin{frame}{Why inclusion is enough for $\mathcal{ALC}$}
+\begin{itemize}
+\item Model: unblocked nodes; an edge to a blocked $y$ becomes an edge to its blocker $w$.
+\item $\all rE$: $\forall$ put $E$ into $\Lab(y)\subseteq\Lab(w)$.
+\item $\ex rE$: $E\in\Lab(y)\subseteq\Lab(w)$.
+\item Nothing asks $w$ to have \emph{no more} than $y$. This fails once concepts talk about predecessors.
+\end{itemize}
+\end{frame}
+\begin{frame}{Termination and complexity with blocking}
+\begin{itemize}
+\item Labels are subsets of a set of $n$ subconcepts: at most $2^n$ different ones.
+\item So no path has more than $2^n$ unblocked nodes.
+\item The naive procedure may take doubly exponential time.
+\item The problem is ExpTime-complete: optimal procedures reuse results across branches (caching, lecture 9).
+\end{itemize}
+\end{frame}
+\begin{frame}{Example: a TBox with a cycle}
+$\T=\{A\sq\ex rB,\ B\sq\ex rA,\ A\sq\neg B\}$, test $A$ (axioms omitted from labels).
+\begin{center}
+\input{../../common/figures/l04-cycle.tex}
+\end{center}
+$x_2$ repeats $x_0$: blocked; the model is a cycle of two elements.
+\end{frame}
+\section{Inverse roles}
+\begin{frame}{Neighbors, not only successors}
+\begin{itemize}
+\item $(x,y)\in r^\I$ iff $(y,x)\in(r^-)^\I$: a parent is an $r^-$-neighbor.
+\item $\forall$ must add concepts to predecessors too; $\exists$ is satisfied by the parent if possible.
+\item So a node can change after its successors exist.
+\end{itemize}
+\end{frame}
+\begin{frame}{Information travels up}
+$\ex r{(\all{r^-}B)}\n\neg B$ is unsatisfiable.
+\begin{center}
+\input{../../common/figures/l04-inverse.tex}
+\end{center}
+A procedure that never returns to a finished node misses the clash.
+\end{frame}
+\begin{frame}{Subset blocking is wrong now}
+$\T=\{\top\sq\ex rA\}$, $C=A\n\all{r^-}\bot$
+\begin{center}
+\input{../../common/figures/tab-subset.tex}
+\end{center}
+The loop on $x_0$ would give $x_0$ a predecessor. Equality blocking is correct here.
+\end{frame}
+\begin{frame}{Equality and dynamic blocking}
+\begin{itemize}
+\item The model puts a copy of $w$ where $y$ was. With equal labels, whatever $w$ demands of its parent, $y$ demanded of its parent too.
+\item With one-way inclusion $w$ may demand something that $y$'s parent never received.
+\item Labels can grow from below: a block must be re-checked and may be withdrawn.
+\end{itemize}
+\end{frame}
+\section{Number restrictions}
+\begin{frame}{New rules}
+\begin{tabular}{lp{0.7\textwidth}}\toprule rule & action\\ \midrule
+$\geq$ & ${\geq}n\,r.C$: create $n$ successors with $C$, pairwise \emph{distinct}\\
+choose & ${\leq}n\,r.C$: each $r$-neighbor gets $C$ or $\neg C$\\
+$\leq$ & more than $n$ neighbors with $C$: \emph{merge} two non-distinct ones\\ \bottomrule\end{tabular}
+\medskip
+
+New clash: $n{+}1$ pairwise distinct neighbors with $C$ under ${\leq}n\,r.C$. Merging joins labels, moves edges, drops the subtree.
+\end{frame}
+\begin{frame}{Merging}
+\begin{center}
+\input{../../common/figures/tab-merge.tex}
+\end{center}
+With $A\sq\neg B$ the merged node clashes. ${\geq}2\,r.A\n{\leq}1\,r.\top$ clashes at once: distinct successors cannot be merged.
+\end{frame}
+\begin{frame}{Which pair to merge}
+${\leq}2\,r.\top\n\ex rA\n\ex rB\n\ex r{\neg A}$
+\begin{center}
+\input{../../common/figures/l04-pairs.tex}
+\end{center}
+A don't-know choice: $k(k-1)/2$ pairs; large numbers are hopeless without arithmetic (lecture 10).
+\end{frame}
+\begin{frame}{Why the choose rule}
+\begin{center}
+\input{../../common/figures/l04-choose.tex}
+\end{center}
+Without it: neither successor has $\neg A$ in its label, yet in the model read off both are in $\neg A$. Deciding forces a merge (clash) or $A$ on one of them.
+\end{frame}
+\begin{frame}{A logic without finite models}
+\begin{itemize}
+\item $\top\sq\ex f\top$, $\top\sq{\leq}1\,f^-.\top$, root with $\all{f^-}\bot$: all models are infinite.
+\item Folding a blocked node back gives its blocker a second predecessor.
+\item Pairwise blocking: $y$ (parent $y'$) is blocked by $w$ (parent $w'$) only if $\Lab(y)=\Lab(w)$, $\Lab(y')=\Lab(w')$ and the edges agree.
+\item The model is obtained by \emph{unravelling}: copies of the blocker, forever.
+\item Parents are compared because the copy keeps $y$'s parent but gets $w$'s successors.
+\end{itemize}
+\end{frame}
+\begin{frame}{Unravelling}
+\begin{center}
+\input{../../common/figures/l04-unravel.tex}
+\end{center}
+Top: the graph, $x_3$ blocked. Middle: folding is wrong. Bottom: the infinite model. Dali accepts only finite models and answers ``unknown''.
 \end{frame}
 \begin{frame}{The condition depends on the logic}
 \begin{tabular}{lll}\toprule constructors & blocking & compares\\ \midrule
@@ -105,42 +335,98 @@ $\mathcal{ALC}$ + TBox & subset & labels\\
 + number restrictions & pairwise & node, parent, edge\\ \bottomrule\end{tabular}
 \medskip
 
-Too weak a condition gives wrong answers.
+Too weak a condition gives wrong answers; a stronger one gives bigger graphs.
 \end{frame}
-\begin{frame}{Inverse roles need equality}
-\begin{center}
-\input{../../common/figures/tab-subset.tex}
-\end{center}
-$\T=\{\top\sq\ex rA\}$, $C=A\n\all{r^-}\bot$
+\begin{frame}{Transitivity, hierarchies, nominals}
+\begin{itemize}
+\item $r\sq s$: an $r$-successor also receives the $\forall s$ concepts.
+\item $\forall^+$ rule: transitive $t$, $r\sq t\sq s$, $\all sE$: the successor gets $E$ and $\all tE$.
+\item Nominals break the tree shape; equal nominals are merged and never blocked.
+\item $\mathcal{SHOIQ}$ and $\mathcal{SROIQ}$: Horrocks and Sattler; role chains become automata.
+\end{itemize}
 \end{frame}
-\begin{frame}{Number restrictions merge}
-\begin{center}
-\input{../../common/figures/tab-merge.tex}
-\end{center}
-
-Which pair to merge is one more choice.
-\end{frame}
+\section{Implementation}
 \begin{frame}{Where the time goes}
 \begin{itemize}
-\item Or-branching: a choice per disjunction per node
-\item And-branching: the number of nodes
-\item Finding rules, testing blocking
-\item Saving and restoring state
+\item Or-branching: a choice per disjunction per node, including all TBox axioms (lectures 6, 7).
+\item And-branching: the number of nodes (lecture 8).
+\item Finding rules and testing blocking (lecture 5).
+\item Saving and restoring state; repeating work across questions (lectures 9, 11).
+\item $10^4$ complex axioms mean $10^4$ disjunctions at every node: absorption first.
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali}
+\begin{frame}[fragile]{Case study: Dali's small tableau}
+\relax
+{\scriptsize
+\begin{verbatim}
+def tab : Nat → List Concept → List Concept → Result
+  | 0, _, _ => .unknown
+  | n+1, .and c d :: todo, done => tab n (c :: d :: todo) done
+  | n+1, .or c d :: todo, done =>
+    match tab n (c :: todo) done with
+    | .unsat => tab n (d :: todo) done
+    | r => r
+  | n+1, c :: todo, done => tab n todo (c :: done)
+  | n+1, [], done =>
+    if clash done then .unsat
+    else combine done ((exsOf done).map fun (r, c) => (r, tab n (c :: allsOf r done) []))
+\end{verbatim}}
+\end{frame}
+\begin{frame}{Reading it}
 \begin{itemize}
-\item Search is unproved; every step carries a justification that is checked
-\item ``Satisfiable'' only if the model passes a proved checker
-\item A blocking bug showed up as ``unknown'', not as a wrong answer
-\item Random tests had missed it: all used inverse roles
+\item \texttt{todo}: unprocessed concepts of one node; \texttt{done}: literals and $\exists$/$\forall$; \texttt{n}: fuel.
+\item Disjunction: the right branch is tried only if the left is unsatisfiable.
+\item Node complete: clash check, then one fresh node per $\exists$, with all matching $\forall$: the trace technique.
+\item Theorem \texttt{tab\_sound}: ``unsatisfiable'' means no element anywhere satisfies the label.
 \end{itemize}
 \end{frame}
-\begin{frame}{Exercise}
+\begin{frame}{Dali's graph engine}
 \begin{itemize}
-\item Implement the rules and subset blocking
-\item Count nodes and choice points on random inputs
-\item Later lectures optimize this program
+\item With TBoxes, inverses and numbers the state is the whole graph.
+\item Each step is an \emph{action} with a justification; \texttt{exec} checks it; \texttt{run\_sound} holds for any rule selection.
+\item ``Satisfiable'' only if the finite model passes a proved checker.
+\item Blocking, rule order, completeness test: unproved.
+\item Merging is a branch ``same element'' (copy facts) or ``distinct'': easy to prove.
+\end{itemize}
+\end{frame}
+\begin{frame}{A blocking bug}
+\begin{itemize}
+\item Dali 0.24: anywhere subset blocking for KBs without inverses and role chains.
+\item A blocked node copied all edges of its blocker; the extra edges broke domain axioms.
+\item The checker rejected the models: ``unknown'', not a wrong answer.
+\item Random tests had missed it: all generators used inverse roles.
+\item Ablation: without anywhere blocking, 1.67 times the CPU time on 14 ORE 2015 tasks.
+\end{itemize}
+\end{frame}
+\section{Wrap-up}
+\begin{frame}{Summary}
+\begin{itemize}
+\item Rules follow the semantics; only $\U$, choose and merge involve real choices.
+\item Soundness: complete clash-free graph is a model. Completeness: a model guides the choices.
+\item TBoxes need blocking: subset, equality, pairwise as the logic grows.
+\item Infinite models are described by unravelling.
+\item The cost is or-branching and and-branching.
+\end{itemize}
+\end{frame}
+\begin{frame}{Exercises}
+\begin{enumerate}
+\item NNF of $\neg(\ex r{(A\U\all sB)}\n\neg{\leq}2\,r.C)$.
+\item Does $\ex r{(A\n B)}\sq\ex rA\n\ex rB$ hold? And the converse?
+\item Run the rules on $\ex r{A}\n\ex r{\neg A}\n\all r{(B\U C)}\n{\leq}1\,r.\top$.
+\item With inverses, find a case where subset blocking answers wrongly.
+\item Force equality blocking to be withdrawn.
+\item Replace $A\sq\neg B$ by $A\sq{\leq}1\,r.\top$ in the cycle example.
+\item Prove soundness of the unravelled model; where is each condition used?
+\item Implement the rules with subset blocking; count nodes and choice points. Keep the program: later lectures optimize it.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
+\begin{itemize}
+\item Glimm and Kazakov, Reasoning Web 2019, section 3: full proofs.
+\item Baader and Sattler, \emph{An Overview of Tableau Algorithms for DLs}, 2001.
+\item TU Dresden, \emph{Foundations of Semantic Web Technologies}, tableau lectures.
+\item Horrocks, Sattler, Tobies 2000 ($\mathcal{SHIQ}$); Horrocks, Sattler 2007 ($\mathcal{SHOIQ}$).
+\item Motik, Shearer, Horrocks 2009: hypertableau.
 \end{itemize}
 \end{frame}
 \end{document}

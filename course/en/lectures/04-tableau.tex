@@ -1,45 +1,117 @@
 \section{Tableau calculi}
 
 A tableau algorithm decides satisfiability by trying to build a model. It is the calculus behind
-FaCT++, Pellet, HermiT and Konclude, and the object that most optimizations of this course act on.
-We follow the presentation of \cite{glimmkazakov}.
+FaCT++, Pellet and Konclude, its hypertableau variant drives HermiT, and it is the object that most
+optimizations of this course act on. We follow the presentation of \cite{glimmkazakov}, extended with
+the constructors of the more expressive logics \cite{baadersattler2001,hst2000,shoiq}. The lecture goes
+in layers: $\mathcal{ALC}$ concepts, then general TBoxes and blocking, then inverse roles, then number
+restrictions. Each layer breaks an argument that held in the previous one, and the repair is what a
+reasoner has to implement.
+
+\paragraph{Learning goals.} After this lecture you should be able to
+\begin{itemize}
+\item reduce subsumption and consistency to satisfiability, and bring concepts into negation normal form;
+\item run the tableau rules by hand, draw the completion graph and the search tree, and keep the two apart;
+\item prove soundness, completeness and termination for $\mathcal{ALC}$;
+\item explain why general TBoxes need blocking, and which blocking condition each logic needs, with a
+counterexample for a condition that is too weak;
+\item handle inverse roles and number restrictions, including the choose rule and merging;
+\item say where a naive implementation spends its time.
+\end{itemize}
+
+\subsection{Background: from structural comparison to model construction}
+The first description logic systems, descendants of semantic networks and frames such as \textsc{kl-one}
+\cite{klone}, decided subsumption \emph{structurally}: normalize the two concept descriptions and compare
+their syntactic parts. Such algorithms are fast, but they are complete only for very weak languages: with
+more expressive ones they miss consequences, and nothing tells the user so \cite{baadersattler2001}.
+Then it turned out that subsumption in the language of \textsc{kl-one} is undecidable
+\cite{schmidtschauss1989}, so no terminating structural algorithm could ever have been complete for it.
+
+The way out was to decide the problem through models. Schmidt-Schau{\ss} and Smolka gave a tableau-like
+algorithm for $\mathcal{ALC}$, a language closed under negation, and showed that satisfiability in it is
+PSpace-complete \cite{schmidtschauss1991}. Schild then observed that $\mathcal{ALC}$ is the multi-modal
+logic $K$ in another syntax \cite{schild1991}, so the algorithm was a rediscovery of a tableau procedure
+known to modal logicians, and the connection with tableau calculi for first-order logic gave the family
+its name \cite{baadersattler2001}. Qualified number restrictions followed at once \cite{hollunder1991}, and
+the first systems built on such algorithms, \textsc{Kris} and \textsc{Crack}, showed that, despite the high
+worst-case complexity, they can be acceptable in practice \cite{baadersattler2001,baader1994}.
+
+In the second half of the 1990s came highly optimized systems, FaCT, DLP and Racer
+\cite{horrocks-phd,hps1999}. A central test case for FaCT was the large medical terminology of the GALEN
+project, on which it became usable through optimizations that lectures 6 to 9 explain
+\cite{horrocks-phd,horrocks-ch9}. The calculi grew along with the languages: $\mathcal{SHIQ}$
+\cite{hst2000}, then $\mathcal{SHOIQ}$ with nominals \cite{shoiq}, and hypertableau calculi that reduce the
+amount of guessing \cite{msh2009}. The algorithm of this lecture is thus more than thirty years old. What
+changed, and what the rest of the course is about, is everything around it.
 
 \subsection{From reasoning tasks to satisfiability}
 $C$ is subsumed by $D$ with respect to a TBox $\T$ exactly when $C \n \neg D$ is unsatisfiable with
-respect to $\T$. One satisfiability test therefore serves classification; started from the assertions of
-an ABox instead of a single node, the same procedure decides consistency and instance checking. We start with $\mathcal{ALC}$ concepts in \emph{negation normal form} (NNF), where
-$\neg$ stands only before concept names; De Morgan's laws and $\neg\ex rC \equiv \all r{\neg C}$
-turn any concept into NNF in linear time.
+respect to $\T$: a model with an element in $C^\I$ and outside $D^\I$ is exactly a counterexample to the
+subsumption. One satisfiability test therefore serves classification; started from the assertions of an
+ABox instead of a single node, the same procedure decides consistency and instance checking. So the whole
+lecture is about one question: \emph{is there a model of $\T$ in which some element belongs to $C$?}
 
-\subsection{Completion graphs and rules}
-A \emph{completion graph} has nodes labelled with sets of concepts and edges labelled with roles.
-We start with one node $x_0$ with $\Lab(x_0)=\{C\}$ and apply rules until none applies.
+\subsubsection{Negation normal form}
+We start with concepts in \emph{negation normal form} (NNF), where $\neg$ stands only before concept
+names. Every concept can be rewritten into an equivalent one in NNF by pushing negation inward:
 \begin{center}
-\begin{tabular}{@{}llp{8.2cm}@{}}
-\toprule rule & if & then\\ \midrule
-$\n$ & $D\n E\in\Lab(x)$ & add $D$ and $E$ to $\Lab(x)$\\
-$\U$ & $D\U E\in\Lab(x)$, neither disjunct there & add $D$ \emph{or} $E$\\
-$\exists$ & $\ex rD\in\Lab(x)$, no $r$-successor with $D$ & create a successor $y$ with $\Lab(y)=\{D\}$\\
-$\forall$ & $\all rD\in\Lab(x)$, $y$ an $r$-successor & add $D$ to $\Lab(y)$\\
+\begin{tabular}{@{}ll@{\qquad}ll@{}}
+\toprule concept & NNF step & concept & NNF step\\ \midrule
+$\neg\neg C$ & $C$ & $\neg\ex rC$ & $\all r{\neg C}$\\
+$\neg(C\n D)$ & $\neg C\U\neg D$ & $\neg\all rC$ & $\ex r{\neg C}$\\
+$\neg(C\U D)$ & $\neg C\n\neg D$ & $\neg{\geq}(n{+}1)\,r.C$ & ${\leq}n\,r.C$\\
+$\neg\top$ & $\bot$ & $\neg{\leq}n\,r.C$ & ${\geq}(n{+}1)\,r.C$\\
 \bottomrule
 \end{tabular}
 \end{center}
-A node has a \emph{clash} if its label contains $\bot$, or both $A$ and $\neg A$. The concept is
-satisfiable if some sequence of choices ends in a graph with no applicable rule and no clash.
+Each step moves a negation one level down, so the rewriting takes linear time and the result is at most a
+constant factor larger. For instance, to test $\ex r{(A\n B)}\sq\ex rA$ we take
+\[\ex r{(A\n B)}\n\neg\ex rA\ \leadsto\ \ex r{(A\n B)}\n\all r{\neg A},\]
+which the rules below find unsatisfiable: the successor required by the left conjunct gets $A$ from the
+conjunction and $\neg A$ from the value restriction. Hence the subsumption holds.
 
+\subsection{Completion graphs and rules}
+A \emph{completion graph} is a directed graph whose nodes $x$ carry a \emph{label} $\Lab(x)$, a set of
+concepts, and whose edges carry role names. A node is an abstract individual: its label is a list of
+things that must hold of it. If there is an edge from $x$ to $y$ labelled $r$, then $y$ is an
+\emph{$r$-successor} of $x$. We start with one node $x_0$ with $\Lab(x_0)=\{C\}$ and apply rules until none
+applies.
+\begin{center}
+\begin{tabular}{@{}llp{7.4cm}@{}}
+\toprule rule & if & then\\ \midrule
+$\n$ & $D\n E\in\Lab(x)$, not both there & add $D$ and $E$ to $\Lab(x)$\\
+$\U$ & $D\U E\in\Lab(x)$, neither disjunct there & add $D$ \emph{or} $E$ to $\Lab(x)$\\
+$\exists$ & $\ex rD\in\Lab(x)$, no $r$-successor with $D$ & create a successor $y$ with $\Lab(y)=\{D\}$\\
+$\forall$ & $\all rD\in\Lab(x)$, $y$ an $r$-successor, $D\notin\Lab(y)$ & add $D$ to $\Lab(y)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Every rule reads off the meaning of one constructor. The condition column matters as much as the action:
+it makes sure that a rule is applied only if it changes something, without which the procedure would loop
+on its own output. A node has a \emph{clash} if its label contains $\bot$, or both $A$ and $\neg A$ for a
+concept name $A$. A graph is \emph{complete} if no rule applies. The concept is satisfiable if some
+sequence of choices ends in a complete graph with no clash.
+
+The only rule that offers a choice is $\U$. All other rules are forced: they add what is true in every
+model of the current graph. This split between deterministic and nondeterministic rules is the source of
+almost every optimization later.
+
+\subsubsection{An unsatisfiable concept}
 \begin{example}\label{ex:unsat}
 Take $C=\ex rA \n \all r{(\neg A\U B)} \n \all r{\neg B}$. The $\n$ rule splits $C$; $\exists$ creates
 $y$ with $\{A\}$; $\forall$ adds $\neg A\U B$ and $\neg B$ to $y$. Choosing $\neg A$ clashes with $A$,
 choosing $B$ clashes with $\neg B$. No choice is left, so $C$ is unsatisfiable.
 \end{example}
-
-The expansion of this example as a picture: solid edges are role successors, dashed edges are the two
-alternatives of a disjunction.
+The expansion as a picture: solid edges are role successors, dashed edges are the two alternatives of a
+disjunction.
 \begin{center}
 \input{../common/figures/tab-unsat.tex}
 \end{center}
+The \emph{reason} for unsatisfiability is the whole figure: the successor and both branches. A single
+clash proves nothing, since it may be the consequence of a bad choice. Lecture 0 showed a certificate for
+one clash; the certificate for ``unsatisfiable'' is a tree of them.
 
-\subsection{A worked example, step by step}
+\subsubsection{A satisfiable concept, step by step}
 \begin{example}\label{ex:sat}
 Is $C=\ex rA\n\ex rB\n\all r{(\neg A\U\neg B)}$ satisfiable?
 \end{example}
@@ -71,14 +143,45 @@ whole completion graph, not individuals.
 \begin{center}
 \input{../common/figures/tab-search.tex}
 \end{center}
-The leaf marked $\checkmark$ is a finished clash-free graph, and the model is read off it: its nodes are
+The leaf marked $\checkmark$ is a complete clash-free graph, and the model is read off it: its nodes are
 the elements, the concept names in a label hold there, and the edges are the role.
 \begin{center}
 \input{../common/figures/tab-model.tex}
 \end{center}
-Two different trees are at work and should not be confused. The completion graph grows by
-and-branching: all its successors are needed together. The search tree grows by or-branching: one
+Note that the model satisfies more than $C$ asks: $y$ is not in $B$ and $z$ not in $A$. Note also that the
+two successors cannot be one element, since that element would have to be in $A$, in $B$, and in
+$\neg A\U\neg B$. Two different trees are at work and should not be confused. The completion graph grows
+by and-branching: all its successors are needed together. The search tree grows by or-branching: one
 successful branch is enough, and all branches must fail before the answer is ``unsatisfiable''.
+
+\subsubsection{Clashes deeper down}
+A choice made at one node may show its error only several levels below it.
+\begin{example}\label{ex:deep}
+Let $C=\ex r{(A\n\ex rB)}\n\all r{(\neg A\U\all r{\neg B})}$. The successor $y$ of $x_0$ gets $A$,
+$\ex rB$ and $\neg A\U\all r{\neg B}$, and $y$ has its own successor $z$ with $B$. Choosing $\neg A$
+clashes at $y$. Choosing $\all r{\neg B}$ clashes only after the $\forall$ rule has carried $\neg B$ down
+to $z$. Both branches fail, so $C$ is unsatisfiable.
+\end{example}
+\begin{center}
+\input{../common/figures/l04-deep.tex}
+\end{center}
+If the procedure creates $z$ before choosing at $y$, it has to remember $z$ when it undoes the choice: in
+the right branch, $z$ receives $\neg B$, which must be removed again on backtracking.
+
+\subsubsection{Choices that do not matter}
+\begin{example}\label{ex:thrash}
+Let $C=(B_1\U C_1)\n(B_2\U C_2)\n\ex rA\n\all r{\neg A}$. The last two conjuncts alone are unsatisfiable:
+the successor gets $A$ and $\neg A$. A procedure that works on the disjunctions first builds the search
+tree below and finds the same clash in each of its four leaves; with $n$ disjunctions there are $2^n$
+leaves.
+\end{example}
+\begin{center}
+\input{../common/figures/l04-thrash.tex}
+\end{center}
+Two remedies are obvious and both are used: apply deterministic rules and create successors before
+choosing (a heuristic), and, when a clash is found, find out which choices it depends on and jump back past
+the others (\emph{dependency-directed backtracking}, lecture 7). The calculus permits both, because
+correctness does not depend on the order of rules.
 
 \subsection{The procedure}
 \begin{verbatim}
@@ -94,43 +197,267 @@ expand(G):
 \end{verbatim}
 The order (cheap deterministic rules first, then choices, then new nodes) is a heuristic, not part of the
 calculus. Already this order matters: a clash found before a successor is created saves the whole
-subtree below it.
+subtree below it. Copying the whole graph at each choice is the simplest way to be able to go back; real
+reasoners record the changes on a \emph{trail} and undo them, or save only what changes (lecture 5).
 
 \paragraph{Two kinds of nondeterminism.} Which rule to apply next does not matter for correctness
-(\emph{don't care}): any order can be extended to a finished graph. Which disjunct to take does
+(\emph{don't care}): any order can be extended to a complete graph. Which disjunct to take does
 matter (\emph{don't know}): every alternative must be tried before answering ``unsatisfiable''.
 Heuristics may order both, but only the second has to be remembered and undone.
 
+One refinement is often built into the $\U$ rule. Instead of the branches ``$D$'' and ``$E$'', use
+``$D$'' and ``$\neg D$, $E$'': after the first branch has failed we know that $D$ is not to be had, and
+saying so stops the second branch from trying it again at another place. This is \emph{semantic
+branching}; lecture 7 weighs it against the syntactic form.
+
 \subsection{Why the answer is right}
+Let $C$ be an $\mathcal{ALC}$ concept in NNF, without TBox. Three properties make the procedure a decision
+procedure.
+
+\subsubsection{Soundness: a complete clash-free graph is a model}
 \begin{description}
-\item[Soundness.] From a finished clash-free graph build an interpretation: the domain is the set of
-nodes, $A$ holds at the nodes labelled $A$, and $r$ consists of the $r$-edges. By induction on
-concepts, every node satisfies every concept in its label.
-\item[Completeness.] If $C$ has a model $\I$, keep a map from nodes to elements of $\I$ such that each
-node's label is true at its element. Every rule can be applied so that the map extends; in particular
-$\U$ picks a disjunct true in $\I$. A clash would mean $A$ and $\neg A$ true at one element.
-\item[Termination.] A successor's concepts have smaller quantifier depth than its parent's, so the
-graph is a tree of bounded depth and branching. It can still be exponential in the size of $C$.
+\item[Construction.] Let the domain $\Delta^\I$ be the set of nodes, let $A^\I$ be the set of nodes whose
+label contains $A$, and let $r^\I$ consist of the pairs $(x,y)$ with an $r$-edge from $x$ to $y$.
+\item[Claim.] $D\in\Lab(x)$ implies $x\in D^\I$, for every node $x$ and concept $D$.
 \end{description}
+\emph{Proof} by induction on the structure of $D$. If $D$ is $A$, this is the definition. If $D$ is $\neg
+A$, then $A\notin\Lab(x)$ since there is no clash, so $x\notin A^\I$. If $D=E\n F$, both are in the label
+because the $\n$ rule does not apply, and the hypothesis gives $x\in E^\I\cap F^\I$. If $D=E\U F$, one of
+them is in the label. If $D=\ex rE$, there is an $r$-successor with $E$, which is in $E^\I$. If $D=\all
+rE$, then every $r$-successor has $E$ in its label, since the $\forall$ rule does not apply, hence is in
+$E^\I$. \hfill$\square$
+
+Applied to $x_0$ and $C$, the claim shows that $C^\I$ is not empty. Note how each case uses exactly the
+fact that one rule does not apply: the rules are what the soundness proof needs, nothing more.
+
+\subsubsection{Completeness: a model guides the choices}
+Suppose $C$ has a model $\I$ with $d_0\in C^\I$. We keep a map $\pi$ from nodes to elements of $\I$ such
+that
+\[D\in\Lab(x)\Rightarrow\pi(x)\in D^\I,\qquad\text{and}\qquad r\text{-edge }x\to
+y\Rightarrow(\pi(x),\pi(y))\in r^\I.\]
+It holds at the start with $\pi(x_0)=d_0$. Each rule can be applied so that it stays true. For $\n$ and
+$\forall$ this is the semantics of the constructor. For $\U$, $\pi(x)$ is in $D^\I$ or in $E^\I$, so
+choose that disjunct. For $\exists$, $\pi(x)$ has an $r$-successor $d$ in $D^\I$: map the new node to $d$.
+A clash would mean that $A$ and $\neg A$ both hold at $\pi(x)$, which is impossible. So the run that
+follows $\I$ ends in a complete clash-free graph. \hfill$\square$
+
+The same invariant, read the other way, is the soundness proof of a checked ``unsatisfiable'': if every
+branch ends in a clash, no such $\pi$ can have existed. Dali proves it in this form.
+
+\subsubsection{Termination and size}
+Call the largest nesting of $\exists$ and $\forall$ in a concept its \emph{quantifier depth}. Every concept
+in a label is a subconcept of $C$, and every concept of a successor comes from below an $\exists$ or
+$\forall$ of its parent, so the depth of the concepts strictly decreases along edges. Hence the graph is a
+tree of depth at most the depth of $C$. A node has at most one successor per existential subconcept, at
+most $n=|C|$ of them, and at most $n$ concepts in its label. So the procedure terminates, but the tree may
+have up to $n^n$ nodes.
+
+That bound cannot be avoided by the tree representation. Let $C_1=\ex rA\n\ex r{\neg A}$ and
+$C_{k+1}=\ex rA\n\ex r{\neg A}\n\all r{C_k}$. The size of $C_k$ is linear in $k$, but its root has two
+successors, each of them satisfies $C_{k-1}$ and so has two, and so on: the graph has $2^{k+1}-1$ nodes.
+\begin{center}
+\input{../common/figures/l04-tree.tex}
+\end{center}
+\subsubsection{Complexity: the trace technique}
+The tree is exponential, but it never needs to be in memory at once. A node's subtree depends only on the
+label of that node: in $\mathcal{ALC}$ nothing flows back up. So a depth-first procedure can expand one
+successor, check it, discard it, and go on to the next, keeping only one path of the tree: polynomially
+many concepts. This is the \emph{trace technique}. Together with Savitch's theorem, which removes the
+nondeterminism of the $\U$ rule at polynomial space cost, it gives a PSpace procedure, and PSpace is the
+exact complexity of $\mathcal{ALC}$ concept satisfiability
+\cite{schmidtschauss1991,baadersattler2001,glimmkazakov}. Space is not the problem in practice; time is.
+And the technique dies with inverse roles, as we will see.
 
 \subsection{General TBoxes and blocking}
-Every axiom $C\sq D$ can be written $\top\sq\neg C\U D$. The \emph{TBox rule} adds $\neg C\U D$, in NNF,
-to every node. Soundness and completeness survive, termination does not.
+A \emph{general} TBox may contain any inclusion $C\sq D$. Every such axiom is equivalent to
+$\top\sq\neg C\U D$, so it says that every element satisfies $\neg C\U D$. The \emph{TBox rule} therefore
+adds the NNF of $\neg C\U D$ to every node. Soundness and completeness survive with no change to the
+proofs, since the new concept holds in every model. Termination does not survive: the depth argument
+fails, because a successor receives the axioms again, whatever their depth.
 
 \begin{example}\label{ex:block}
 For $\T=\{A\sq\ex rA\}$ and the concept $A$, every node containing $A$ creates another node containing
 $A$, without end.
 \end{example}
 
-\emph{Blocking} stops this. For $\mathcal{ALC}$ it suffices that a node $y$ is not expanded when an
-earlier, unblocked node $w$ has $\Lab(y)\subseteq\Lab(w)$. In the model, edges that would go to $y$
-go back to $w$; in Example~\ref{ex:block} this gives one element with a loop. The test must be
-repeated when labels grow: a blocked node can become unblocked.
-
-The chain and the model obtained by blocking:
+\emph{Blocking} stops this. The idea: if a new node asks for nothing that an earlier node does not already
+provide, the earlier node can serve in its place. For $\mathcal{ALC}$ it suffices that a node $y$ is not
+expanded when an earlier, unblocked node $w$ has $\Lab(y)\subseteq\Lab(w)$; then $w$ \emph{blocks} $y$ and
+$y$ is \emph{blocked}. Nodes below a blocked node are not created. The test must be repeated when labels
+grow: a blocked node can become unblocked. In the model, edges that would go to $y$ go back to $w$; in
+Example~\ref{ex:block} this gives one element with a loop.
 \begin{center}
 \input{../common/figures/tab-blocking.tex}
 \end{center}
+
+\subsubsection{Why subset blocking is enough for ALC}
+Build the model from a complete clash-free graph \emph{with} blocked nodes: the elements are the unblocked
+nodes, and for an edge $x\to y$ with $y$ blocked by $w$, add the pair $(x,w)$. The soundness induction
+still goes through. The only case that looks at a successor is $\all rE$: the $\forall$ rule added $E$ to
+$\Lab(y)$, and $\Lab(y)\subseteq\Lab(w)$, so $E\in\Lab(w)$. For $\ex rE$, $E$ is in $\Lab(y)$ and so in
+$\Lab(w)$. Nothing requires that $w$ lack concepts that $y$ lacks, which is why inclusion suffices here.
+This argument also shows where it will fail: as soon as a successor's concepts say something about its
+predecessor, the node we redirect to may say more than the node we replaced.
+
+\paragraph{Termination with blocking.} Labels consist of subconcepts of $C$ and of the NNF of the TBox
+axioms, a set of size linear in the input, say $n$ concepts. There are at most $2^n$ distinct labels, so a
+path can have at most $2^n$ unblocked nodes before a label repeats. The naive procedure is therefore
+terminating but may run for doubly exponential time, although satisfiability of $\mathcal{ALC}$ with a
+general TBox is ExpTime-complete; the optimal procedures need to reuse results across branches
+\cite{glimmkazakov,tobiesphd}. Caching (lecture 9) is the practical form of this.
+
+\subsubsection{A TBox example with two roles to play}
+\begin{example}\label{ex:cycle}
+Let $\T=\{A\sq\ex rB,\ B\sq\ex rA,\ A\sq\neg B\}$ and test $A$. Every node gets the three axioms
+$\neg A\U\ex rB$, $\neg B\U\ex rA$ and $\neg A\U\neg B$. The root $x_0$ has $A$; the disjunctions force
+$\ex rB$ and $\neg B$, so $x_0$ has $\{A,\neg B,\ex rB\}$ (we omit the axioms from the picture). Its
+successor $x_1$ has $\{B,\neg A,\ex rA\}$, and the successor $x_2$ of $x_1$ has $\{A,\neg B,\ex rB\}$
+again. The label of $x_2$ is the label of $x_0$: blocked. Redirecting the edge gives a model of two
+elements with a cycle.
+\end{example}
+\begin{center}
+\input{../common/figures/l04-cycle.tex}
+\end{center}
+Two remarks. First, $x_2$'s choices were not forced by the blocking: had $x_2$ chosen differently, it
+might not have been blocked, and the run would have continued. Blocking only decides which nodes to
+expand, never what is true. Second, for $x_0$ the disjunction $\neg B\U\ex rA$ was settled by $\neg B$
+already present, so no choice was made there: a good rule order saves the choice.
+
+\subsubsection{Which node may block}
+In \emph{ancestor blocking} the blocker is a node on the path from the root to $y$. In \emph{anywhere
+blocking} it is any node created earlier, which keeps models much smaller \cite{msh2009}: with ancestor
+blocking the same label can be expanded once per branch of the tree, with anywhere blocking once. The order
+``earlier'' is essential: if two nodes could block each other, neither would be expanded and nothing would
+support the model. Lecture 8 returns to this.
+
+\subsection{Inverse roles: information travels up}
+With \emph{inverse roles} ($\mathcal{I}$), $(x,y)\in r^\I$ exactly when $(y,x)\in(r^-)^\I$. So $x$ is an
+$r^-$-successor of $y$ whenever $y$ is an $r$-successor of $x$; we call both kinds $r$-\emph{neighbors}.
+The $\exists$ and $\forall$ rules must speak of neighbors: the $\forall$ rule adds concepts to
+\emph{predecessors} too, and $\exists$ does nothing if the parent already satisfies it.
+\begin{example}\label{ex:inv}
+In $\ex r{(\all{r^-}B)}\n\neg B$, the successor $y$ holds $\all{r^-}B$, which adds $B$ to $x_0$, where
+$\neg B$ already is: unsatisfiable. A procedure that finishes a node before creating its successors, and
+never returns to it, misses this clash.
+\end{example}
+\begin{center}
+\input{../common/figures/l04-inverse.tex}
+\end{center}
+Two consequences follow. First, the trace technique is lost: a subtree can no longer be explored and then
+thrown away, because what it finds may change its parent, which may change sibling subtrees. The whole
+graph is the state. Second, subset blocking is no longer enough.
+\begin{example}\label{ex:subset}
+Take $\T=\{\top\sq\ex rA\}$ and $C=A\n\all{r^-}\bot$: the root has no predecessor. Subset blocking blocks
+the first successor $x_1$ at once, and redirecting its edge gives $x_0$ a loop, so that $x_0$ becomes its
+own predecessor and violates $\all{r^-}\bot$. Equality blocking does not block $x_1$, only $x_2$, and its
+model is correct.
+\end{example}
+\begin{center}
+\input{../common/figures/tab-subset.tex}
+\end{center}
+\emph{Equality blocking} requires $\Lab(y)=\Lab(w)$. Why it works: the model is built by copying $w$ where
+$y$ stood. Since the labels are equal, every concept of $w$ about its predecessor, such as $\all{r^-}E$,
+was also in $\Lab(y)$, and so the predecessor of $y$ already received $E$. The copy fits its new place.
+With inclusion in one direction only, $w$ may carry demands on predecessors that $y$'s parent never saw.
+
+Blocking is also \emph{dynamic} with inverses: a concept sent up by $\all{r^-}E$ can enlarge the label of
+the blocker or of the blocked node, after which they differ and the block must be given up. A reasoner
+has to re-check it, and in practice it keeps, for each label, the nodes that might block
+(lecture 8).
+
+\subsection{Number restrictions: merging successors}
+Now add qualified number restrictions ($\mathcal{Q}$): ${\geq}n\,r.C$ and ${\leq}n\,r.C$. The first asks
+for successors, the second limits them.
+
+\subsubsection{The rules}
+\begin{center}
+\begin{tabular}{@{}lp{5.4cm}p{7.2cm}@{}}
+\toprule rule & if & then\\ \midrule
+$\geq$ & ${\geq}n\,r.C\in\Lab(x)$, fewer than $n$ suitable neighbors known distinct & create $n$ new
+successors with $C$, pairwise marked \emph{distinct}\\
+choose & ${\leq}n\,r.C\in\Lab(x)$, $y$ an $r$-neighbor, neither $C$ nor $\neg C$ in $\Lab(y)$ & add $C$
+\emph{or} $\neg C$ to $\Lab(y)$\\
+$\leq$ & ${\leq}n\,r.C\in\Lab(x)$, more than $n$ $r$-neighbors with $C$, two of them $y,z$ not distinct &
+\emph{merge} $y$ into $z$ (choose which pair)\\
+\bottomrule
+\end{tabular}
+\end{center}
+A new clash joins the two old ones: ${\leq}n\,r.C\in\Lab(x)$ and $n{+}1$ $r$-neighbors with $C$ that are
+pairwise distinct. Merging $y$ into $z$ means: $\Lab(z)$ gets $\Lab(y)$, the edges of $y$ are redirected to
+$z$, the distinctness marks are inherited, and $y$ is removed together with the part of the tree below it
+(it will be rebuilt below $z$ if needed).
+
+\begin{example}
+$\ex rA\n\ex rB\n{\leq}1\,r.\top$ creates $y$ and $z$ and then merges them into one successor with
+$\{A,B\}$. With $A\sq\neg B$ in the TBox the merged node clashes, and the concept is unsatisfiable.
+\end{example}
+\begin{center}
+\input{../common/figures/tab-merge.tex}
+\end{center}
+
+\begin{example}
+${\geq}2\,r.A\n{\leq}1\,r.\top$ creates two successors marked distinct. They may not be merged, so the
+clash is immediate: at least two and at most one. The distinctness marks are what keeps the $\leq$ rule
+from undoing the $\geq$ rule and then repeating it.
+\end{example}
+
+\subsubsection{Which pair to merge}
+\begin{example}
+Let $C={\leq}2\,r.\top\n\ex rA\n\ex rB\n\ex r{\neg A}$, with successors $y_1,y_2,y_3$. One merge is
+needed, and three pairs are possible. $y_1=y_2$ gives $\{A,B\}$, consistent; $y_1=y_3$ gives $\{A,\neg
+A\}$, a clash; $y_2=y_3$ gives $\{B,\neg A\}$, consistent.
+\end{example}
+\begin{center}
+\input{../common/figures/l04-pairs.tex}
+\end{center}
+The pair is a don't-know choice. With $k$ successors and one merge needed there are $k(k-1)/2$
+alternatives, and reaching $n$ from $k$ takes $k-n$ merges. Different sequences of merges often lead to the
+same partition of the successors, so naive search repeats itself; large numbers in ontologies (``has at
+least 20 parts'') make this hopeless, and lecture 10 replaces it by arithmetic reasoning.
+
+\subsubsection{Why the choose rule}
+Without the choose rule, soundness fails: the model read off the graph makes a concept false at a node
+when it is not in the label, but $\neg C$ is then true there, and a ${\leq}n\,r.\neg C$ counts it.
+\begin{example}
+Let $C={\leq}1\,r.\neg A\n\ex rB\n\ex r{\neg B}$. The successors have labels $\{B\}$ and $\{\neg B\}$.
+Neither contains $\neg A$, so no merge is triggered. But in the model read off the graph, $A$ holds
+nowhere, so both successors are in $\neg A$ and the restriction is violated. The choose rule forces each
+successor to decide: if both choose $\neg A$, they must merge, and $B$ clashes with $\neg B$; choosing $A$
+for one of them gives a model.
+\end{example}
+\begin{center}
+\input{../common/figures/l04-choose.tex}
+\end{center}
+Since the choose rule is a case split on every neighbor, it multiplies the search. It is needed only for
+\emph{qualified} restrictions; unqualified ones (${\leq}n\,r.\top$) count every neighbor.
+
+\subsubsection{Why pairwise blocking}
+With inverses and numbers, even equality blocking is not enough. Consider the TBox
+$\top\sq\ex f\top$, $\top\sq{\leq}1\,f^-.\top$ and a root with $\all{f^-}\bot$: every element has an
+$f$-successor, at most one $f$-predecessor, and the root has none. As lecture 2 showed, all models are
+infinite. All nodes after the root have the same label, so blocking happens at once, but the usual
+construction fails: folding the blocked node back into the graph gives the blocker a second
+$f$-predecessor.
+
+The repair has two parts. The first is the condition, \emph{pairwise blocking} (double blocking)
+\cite{hst2000}: $y$ with parent $y'$ is blocked by $w$ with parent $w'$ only if $\Lab(y)=\Lab(w)$,
+$\Lab(y')=\Lab(w')$, and the edges $y'\to y$ and $w'\to w$ have the same label. Here $x_3$ is blocked by
+$x_2$: both have parents with equal labels. The second is the model: instead of redirecting an edge, one
+\emph{unravels} the graph. Wherever a blocked node would appear, a fresh copy of the blocker is put there,
+with its own successors, forever.
+\begin{center}
+\input{../common/figures/l04-unravel.tex}
+\end{center}
+The top row is the completion graph, with $x_3$ (red) blocked; the middle row folds $x_3$ into $x_2$ and
+is wrong, since $x_2$ now has two predecessors; the bottom row is the infinite unravelling.
+
+Why compare parents? When a copy of $w$ takes the place of $y$ below $y'$, the copy has the successors of
+$w$ but the parent of $y$. The number restrictions of $w$ were checked with $w'$ among its neighbors, so
+$y'$ must look like $w'$ and be linked by the same role; and the restrictions of $y'$ were checked with $y$
+among its neighbors, so the copy must look like $y$. In the present example all these nodes look alike; in
+general they do not, and then equality of the two labels alone says nothing about the neighbor that
+changes. This is the sense in which a finite graph stands for an infinite model, and why a reasoner that
+accepts only finite models, as Dali does, answers ``unknown'' here.
 
 The condition depends on the logic, and using too weak a condition makes a reasoner wrong
 \cite{msh2009}:
@@ -143,60 +470,77 @@ inverse roles and number restrictions & pairwise & $y$, its parent, and the edge
 \bottomrule
 \end{tabular}
 \end{center}
-The blocker may be restricted to \emph{ancestors} of $y$, or be any earlier node
-(\emph{anywhere blocking}), which keeps models much smaller \cite{msh2009}; see lecture 8.
+Stronger conditions block less often and give bigger graphs, so a reasoner wants the weakest one that is
+still right for the input it has: it pays to check which constructors actually occur.
 
-\subsection{Inverse roles: information travels up}
-With inverse roles a successor is also connected backwards: $x$ is an $r^-$-successor of $y$ whenever $y$
-is an $r$-successor of $x$. The $\forall$ rule must therefore add concepts to \emph{predecessors} too.
-\begin{example}
-In $\ex r{(\all{r^-}B)}\n\neg B$, the successor $y$ holds $\all{r^-}B$, which adds $B$ to $x_0$, where
-$\neg B$ already is: unsatisfiable. A procedure that finishes a node before creating its successors, and
-never returns to it, misses this clash.
-\end{example}
-Two consequences follow. A subtree can no longer be explored and then thrown away, and subset blocking
-is no longer enough.
-\begin{example}
-Take $\T=\{\top\sq\ex rA\}$ and $C=A\n\all{r^-}\bot$: the root has no predecessor. Subset blocking blocks
-the first successor $x_1$ at once, and redirecting its edge gives $x_0$ a loop, so that $x_0$ becomes its
-own predecessor. Equality blocking does not block $x_1$, only $x_2$, and its model is correct.
-\end{example}
-\begin{center}
-\input{../common/figures/tab-subset.tex}
-\end{center}
-
-\subsection{Number restrictions: merging successors}
-${\leq}n\,r.C$ is violated when more than $n$ successors with $C$ have been created. The rule then
-\emph{chooses two of them and merges} them: labels are united and edges redirected. Which pair to merge
-is one more don't-know choice, and there are quadratically many pairs.
-\begin{example}
-$\ex rA\n\ex rB\n{\leq}1\,r.\top$ creates $y$ and $z$ and then merges them into one successor with
-$\{A,B\}$. With $A\sq\neg B$ in the TBox the merged node clashes, and the concept is unsatisfiable.
-\end{example}
-\begin{center}
-\input{../common/figures/tab-merge.tex}
-\end{center}
-Two further rules are needed. ${\geq}n\,r.C$ creates $n$ successors marked as pairwise distinct, so
-that they are never merged with each other. And before a successor can be counted, it must be decided
-whether $C$ holds there: a \emph{choose rule} splits on $C$ or $\neg C$.
-
-\subsection{Beyond}
-Nominals destroy the tree shape of models: any node may gain an edge to a named one. Role chains are
-compiled into automata that $\forall$ concepts walk along. A calculus for all of this,
-$\mathcal{SHOIQ}$ and its extension $\mathcal{SROIQ}$, is given in \cite{shoiq}; counting, nominals and
-data are the subject of lecture 10.
+\subsection{Transitivity, role hierarchies and nominals}
+Three more features complete $\mathcal{SHOIQ}$. A \emph{role hierarchy} ($r\sq s$) makes an $r$-successor
+also an $s$-successor, so the $\forall s$ concepts reach it. \emph{Transitive roles} ($\mathcal{S}$): if $t$
+is transitive and $\all s E\in\Lab(x)$ with $r\sq t\sq s$, the $r$-successor gets $\all t E$ as well as
+$E$; the restriction then travels on along $t$-paths. This \emph{$\forall^+$ rule} adds no new
+subconcepts beyond a linear number, so termination is unaffected. \emph{Nominals} ($\mathcal{O}$) destroy
+the tree shape of models: any node may gain an edge to a named one. Nodes containing the same nominal are
+merged, and nominal nodes are not blocked. Together with inverses and numbers this needs a further rule
+that guesses the number of anonymous neighbors of a nominal node (lecture 10). Role chains are compiled
+into automata that $\forall$ concepts walk along. A calculus for all of this, $\mathcal{SHOIQ}$ and its
+extension $\mathcal{SROIQ}$, is given in \cite{shoiq}.
 
 \subsection{Where an implementation spends its time}
-The recursion above is a specification, not a program. Its costs are (i) or-branching, one choice per
-disjunction per node; (ii) and-branching, the number of nodes; (iii) finding the next applicable rule
-and testing blocking; (iv) saving and restoring state. Lectures 5--9 attack these in turn.
+The recursion above is a specification, not a program. Its costs are
+\begin{itemize}
+\item \textbf{or-branching}: one choice per disjunction per node, including the axioms added to every
+node (lectures 6 and 7: preprocessing removes disjunctions, backjumping and heuristics prune);
+\item \textbf{and-branching}: the number of nodes (lecture 8: blocking and reuse);
+\item finding the next applicable rule and testing blocking, which become queues and indexes (lecture 5);
+\item saving and restoring state at every choice;
+\item repeating the same work for many questions (lectures 9 and 11).
+\end{itemize}
+For an ontology with $10^4$ axioms of the form $C\sq D$ with a complex left side, the naive procedure adds
+$10^4$ disjunctions to every node. No heuristic survives that; lecture 6 shows how \emph{absorption} removes
+most of them before the search starts.
 
 \subsection{Case study: Dali}
-Dali keeps the search unproved and checks what it does. Each step on the completion graph is an
-\emph{action} that carries its justification; a function \texttt{exec} applies it only if the
-justification holds, so ``unsatisfiable'' rests on a theorem about \texttt{exec}. ``Satisfiable'' is
-accepted only when the finite model read off the graph passes a checker with a soundness proof. The
-rule finders may therefore use any heuristic. This is the certifying style of \cite{certalg}.
+Dali has two layers of tableau. The first is a small recursive procedure for $\mathcal{ALC}$ concepts
+without TBox, in \texttt{Dali/Tableau.lean}. It is the trace technique of this lecture, and it is short
+enough to read in full:
+
+{\small
+\begin{verbatim}
+def tab : Nat → List Concept → List Concept → Result
+  | 0, _, _ => .unknown
+  | n+1, .and c d :: todo, done => tab n (c :: d :: todo) done
+  | n+1, .or c d :: todo, done =>
+    match tab n (c :: todo) done with
+    | .unsat => tab n (d :: todo) done
+    | r => r
+  | n+1, c :: todo, done => tab n todo (c :: done)
+  | n+1, [], done =>
+    if clash done then .unsat
+    else combine done ((exsOf done).map fun (r, c) => (r, tab n (c :: allsOf r done) []))
+\end{verbatim}}
+
+\texttt{tab n todo done} takes the concepts of one node still to be processed (\texttt{todo}), those already
+processed (\texttt{done}, only literals and $\exists$/$\forall$), and fuel \texttt{n}. A conjunction is
+split into \texttt{todo}. A disjunction tries the left disjunct and tries the right one only if the left
+is unsatisfiable. When nothing is left, the node is complete: a clash gives ``unsatisfiable'', and
+otherwise each $\exists$ starts a fresh node, with the concept and all $\forall$ concepts of the same role.
+\texttt{combine} returns a tree model, or ``unsatisfiable'' if one successor is. The clash is tested only at
+the end, which is correct and wasteful; an early test is one of the optimizations measured below. The
+theorem \texttt{tab\_sound} says: if \texttt{tab} returns ``unsatisfiable'', no element of any interpretation
+satisfies all the concepts of the node. ``Satisfiable'' is returned together with a tree model that is
+checked against the semantics.
+
+The second layer handles TBoxes, inverses and numbers, where a node may change after its successors exist.
+Here the state is the whole completion graph, and Dali keeps the search unproved and checks what it does.
+Each step is an \emph{action} that carries its justification; a function \texttt{exec} applies it only if the
+justification holds, so ``unsatisfiable'' rests on a theorem about \texttt{exec} (\texttt{run\_sound}) that
+holds whatever rule-selection function is used. ``Satisfiable'' is accepted only when the finite model read
+off the graph passes a checker with a soundness proof. The rule finders may therefore use any heuristic,
+and the blocking condition, the rule order and the test for completeness live in them without a line of
+proof. This is the certifying style of \cite{certalg}. The merge rule shows how this simplifies proofs:
+merging is implemented as a branch that assumes two nodes are the same element, copying facts from one to
+the other without deleting anything, and a branch that records them as distinct; in the proof the copied
+facts hold trivially.
 
 \paragraph{A blocking bug.} Dali 0.24 added anywhere subset blocking for KBs without inverse roles and
 role chains. Its first model construction gave a blocked node a copy of all edges of its blocker. The
@@ -206,14 +550,37 @@ such a bug into ``unknown'' instead of a wrong answer, and a test generator is o
 fragments it produces. In the ablation study, switching anywhere blocking off costs a factor of 1.67
 in CPU time on 14 ORE 2015 tasks and nothing on the 31 DL'98 hierarchies.
 
+\subsection{Summary}
+A tableau procedure searches for a model by expanding the labels of a completion graph. The rules follow
+the semantics of the constructors; only the $\U$, choose and merge rules involve real choices. Soundness is
+an induction showing that a complete clash-free graph is a model; completeness uses a model to guide the
+choices; termination uses the depth of concepts, and with TBoxes it needs blocking. The more expressive the
+logic, the stronger the blocking condition: inclusion, equality, pairs. Models may be infinite, and a
+finite graph then describes them by unravelling. Costs come from or-branching and and-branching, and the
+rest of the course reduces both.
+
 \subsection{Exercises}
+\begin{exercise} (Warm-up.) Bring $\neg(\ex r{(A\U\all sB)}\n\neg{\leq}2\,r.C)$ into NNF. \end{exercise}
+\begin{exercise} Decide with the tableau rules whether $\ex r{(A\n B)}\sq\ex rA\n\ex rB$ holds, and whether
+the converse inclusion holds. For the one that does not hold, read off a counterexample. \end{exercise}
 \begin{exercise} Run the rules on $\ex r{A}\n\ex r{\neg A}\n\all r{(B\U C)}\n{\leq}1\,r.\top$. Draw the
 completion graph and the search tree. \end{exercise}
-\begin{exercise} Give a concept of size polynomial in $n$ whose graph has at least $2^n$ nodes. \end{exercise}
+\begin{exercise} Give a concept of size polynomial in $n$ whose graph has at least $2^n$ nodes, different
+from the one in the text, and show it. \end{exercise}
 \begin{exercise} With inverse roles, give a TBox and a concept for which subset blocking answers
 ``satisfiable'' although the concept is not. \end{exercise}
-\begin{exercise} Implement the four rules and the TBox rule with subset blocking. Count the nodes and
-choice points on random inputs; keep the program, later lectures optimize it. \end{exercise}
+\begin{exercise} In Example~\ref{ex:cycle}, replace $A\sq\neg B$ by $A\sq{\leq}1\,r.\top$. What changes in
+the graph and in the model? \end{exercise}
+\begin{exercise} Find a concept and TBox where equality blocking blocks a node, a later step adds a concept
+to the blocker, and the block has to be withdrawn. \end{exercise}
+\begin{exercise} (Harder.) Prove soundness of the model obtained by unravelling a pairwise-blocked graph.
+Where is each of the three conditions of pairwise blocking used? \end{exercise}
+\begin{exercise} (Programming.) Implement the four rules and the TBox rule with subset blocking. Count the
+nodes and choice points on random inputs; keep the program, later lectures optimize it. \end{exercise}
 
-\paragraph{Reading.} \cite{glimmkazakov}, section 3; \cite{dlintro}; for the calculus behind
-hypertableau reasoners \cite{msh2009}.
+\paragraph{Further reading.} \cite{glimmkazakov}, section 3, has the $\mathcal{ALC}$ algorithm with full
+proofs and complexity bounds and many exercises. \cite{baadersattler2001} surveys tableau algorithms and
+their history, including number restrictions, TBoxes and inverses. The TU Dresden lectures on tableau
+calculus \cite{fswttableau} draw inverses, functional roles, pairwise blocking and unravelling step by step.
+\cite{hst2000} for the calculus of $\mathcal{SHIQ}$, \cite{shoiq} for $\mathcal{SHOIQ}$, and
+\cite{msh2009} for hypertableau.

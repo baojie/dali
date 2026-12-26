@@ -7,79 +7,286 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{同一个子问题反复出现}
-$A_i\sq\ex r{A_{i+1}}\n\ex s{A_{i+1}}$
+\begin{frame}{学习目标}
+学完本讲，应当能够
 \begin{itemize}
-\item 约 $2^n$ 个节点，$n$ 种标记
-\item 分类的各测试之间也重复
-\item 缓存答案；复用模型
+\item 说出标记何时决定答案，并对 $\mathcal{ALC}$ 证明；
+\item 说明阻塞和逆角色为何破坏朴素缓存；
+\item 应用伪模型合并；
+\item 描述阻塞缓存和 completion graph 复用；
+\item 针对给定逻辑判断什么可以缓存。
 \end{itemize}
 \end{frame}
-\begin{frame}{状态缓存}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 为什么缓存
+\item 标记的可满足性状态
+\item 两个陷阱
+\item 精确的不可满足缓存
+\item 复用模型
+\item 伪模型合并与饱和
+\item 案例：Dali
+\end{enumerate}
+\end{frame}
+\section{问题}
+\begin{frame}{同一个子问题，很多次}
+$A_i\sq\ex r{A_{i+1}}\n\ex s{A_{i+1}}$：$2^n$ 个节点的树，只有 $n$ 种标记。
+\begin{center}
+\input{../../common/figures/l09-dag.tex}
+\end{center}
+\end{frame}
+\begin{frame}{测试之间也是}
 \begin{itemize}
-\item 无逆角色、数量限制和 nominal：标记是独立问题
-\item 不可满足的超集：不可满足
-\item 可满足的子集：可满足
-\item 命中时没有依赖信息
+\item 分类要对同一 TBox 问成千上万个问题。
+\item 每个测试都重建根的后继。
+\item 祖先阻塞帮不上：路径上标记不重复。
 \end{itemize}
 \end{frame}
-\begin{frame}{陷阱：阻塞}
-$A\sq\ex rB\n\ex rD$，$B\sq\ex rA$，$D\sq\bot$
+\begin{frame}{历史}
 \begin{itemize}
-\item $B$ 后继靠对根的阻塞而完成
-\item 缓存：“$B$ 可满足”
-\item 随后 $D$ 后继冲突：$A$、$B$ 都不可满足
+\item FaCT 与 DLP：状态缓存，然后是伪模型。
+\item FaCT 在 GALEN 上：缓存把测试从 122{,}695 次减到 23{,}492 次。
+\item 后来：completion graph 复用、阻塞缓存、精确条目、饱和。
 \end{itemize}
 \end{frame}
-\begin{frame}{陷阱：逆角色与 nominal}
+\section{状态缓存}
+\begin{frame}{标记何时足够}
 \begin{itemize}
-\item $\all{r^-}B$ 单独无害，在 $\neg B$ 之下致命
-\item 缓存成对标记或回传信息；nominal 更难
-\item 精确缓存：导致冲突的小集合
+\item 无逆角色、数量限制、nominal。
+\item 生成规则最后：后继已收到一切。
+\item 于是初始标记是独立问题。
 \end{itemize}
 \end{frame}
-\begin{frame}{复用模型}
+\begin{frame}[fragile]{方案}
+\relax
+{\small
+\begin{verbatim}
+sat(L):
+  if L in cache:                 return cache[L]
+  if L is on the current path:   return SAT, depending on L
+  r := expand(L)                 -- calls sat on successor labels
+  if r depends on no node above: cache[L] := r
+  return r
+\end{verbatim}
+}
+\end{frame}
+\begin{frame}{为什么正确}
 \begin{itemize}
-\item 无 nominal：模型的不交并是模型
-\item 先前节点在后续测试中阻塞（HermiT）
-\item 从一致性测试的图出发（Konclude）
-\item 确定性部分安全；选择部分要小心
+\item $\mathcal{ALC}$ 中后继对前驱没有要求。
+\item $\bigsqcap L$ 的任何模型都能挂到前驱下：不交并。
+\item 前驱的模型包含 $\bigsqcap L$ 的模型。
+\item 所以答案只取决于 $L$ 和 $\T$。
 \end{itemize}
 \end{frame}
-\begin{frame}{伪模型合并}
+\begin{frame}{子集与超集}
 \begin{itemize}
-\item $C$ 与 $\neg D$ 模型的摘要
-\item 无相互作用：不测试即得 $C\not\sq D$
-\item “不能合并”不说明任何事
-\item 只在没有 nominal 时可靠
+\item 不可满足 $\Rightarrow$ 超集都不可满足。
+\item 可满足 $\Rightarrow$ 子集都可满足。
+\item 需要集合索引，例如概念编号上的 set-trie。
+\item 比哈希查找贵得多：测命中率。
 \end{itemize}
 \end{frame}
-\begin{frame}{饱和作缓存}
+\begin{frame}{缓存与回跳}
 \begin{itemize}
-\item 确定性后承加进标记
-\item 已知冲突；更少后继；父类
-\item 可能不完备的节点被标记
+\item 命中“不可满足”没说为什么。
+\item 取整个标记全部依赖的并：安全但更弱。
+\item 缓存可能省一棵子树、丢一次跳跃。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali}
+\section{陷阱}
+\begin{frame}{陷阱一：阻塞}
+$\T=\{A\sq\ex rB\n\ex rD,\ B\sq\ex rA,\ D\sq\bot\}$；测试 $A$。
+\begin{center}
+\input{../../common/figures/l09-cycle.tex}
+\end{center}
+\end{frame}
+\begin{frame}{错在哪里}
+\begin{enumerate}
+\item $y$（标记 $B$）已完成：它的后继被 $x$ 阻塞。
+\item 朴素缓存记下“$B$ 可满足”。
+\item 然后 $w$ 冲突：$A$ 不可满足。
+\item 于是 $B$ 也不可满足。条目是假的。
+\end{enumerate}
+\end{frame}
+\begin{frame}{补救}
 \begin{itemize}
-\item 没有标记缓存、阻塞缓存、饱和
-\item 学到的冲突回放后才使用
-\item 关掉模型剪枝：10 倍（ORE，3/14）、72 倍（DL'98，21/31）
-\item 运行时拼接模型：48\,s 变 300\,s 以上；改用证明
+\item 不缓存依赖祖先阻塞的结果。
+\item 或记下假设；确定后确认或删除条目。
+\item 借阻塞发现的不可满足不需要这种小心。
 \end{itemize}
 \end{frame}
-\begin{frame}{从一致性检查出发}
+\begin{frame}{陷阱二：逆角色与 nominal}
 \begin{itemize}
-\item 0.38 版；只用检查过的模型
-\item 冲突不证明什么：重做
-\item 108/143 个测试；与另两项改动一起，超时 180\,s 到 21\,s
+\item $\{\all{r^-}B\}$ 单独可满足，在带 $\neg B$ 的根下致命。
+\item 有 nominal 时任意节点影响任意节点。
+\item 缓存标记对，或记住子树向上传的东西。
+\item 折中：只缓存从未上行、未用 nominal 的子树。
+\end{itemize}
+\end{frame}
+\begin{frame}{精确的不可满足缓存}
+\begin{itemize}
+\item 追踪冲突直到相关事实都是一个节点上的概念。
+\item 连同依赖存下这个小集合。
+\item 后来标记包含它就命中；给出精确回跳信息。
+\end{itemize}
+\end{frame}
+\begin{frame}{标记缓存与精确缓存}
+\begin{itemize}
+\item 后继因 $\ex s{(A\n B)}$ 与 $\all s{\neg A}$ 失败。
+\item 标记缓存存全部及全部依赖。
+\item 精确缓存只存两个概念：跳得更远。
+\item 报告：在 Konclude 部分测试上分支数最多少两个数量级。
+\end{itemize}
+\end{frame}
+\section{复用模型}
+\begin{frame}{模型能回答问题}
+\begin{itemize}
+\item 属于 $A$ 不属于 $B$ 的元素，不经测试就反驳 $A\sq B$。
+\end{itemize}
+\end{frame}
+\begin{frame}{阻塞缓存}
+\begin{itemize}
+\item 无 nominal：模型的不交并是模型。
+\item 所以早先测试的未阻塞节点可阻塞后来的节点。
+\item GALEN 上 HermiT 的一个测试建出模型的大部分，以后复用。
+\end{itemize}
+\end{frame}
+\begin{frame}{为什么并集是模型}
+\begin{itemize}
+\item 每个元素邻居不变，满足的概念不变。
+\item 每条公理仍成立。
+\item 有 $\{o\}$ 就会有两个元素：论证失败。
+\end{itemize}
+\end{frame}
+\begin{frame}{completion graph 复用}
+\begin{itemize}
+\item 保留一致性测试的图。
+\item 确定性部分在所有模型中成立。
+\item 依赖选择的部分可能要撤销。
+\item Konclude 逐节点检查缓存何时仍适用。
+\end{itemize}
+\end{frame}
+\section{合并与饱和}
+\begin{frame}[fragile]{伪模型}
+每个概念保存：根文字、$\exists$ 和 $\forall$ 用到的角色。
+{\small
+\begin{verbatim}
+mergeable(M1, M2):
+  no A in M1.literals with not-A in M2.literals
+  and M1.exists disjoint from M2.forall
+  and M2.exists disjoint from M1.forall
+\end{verbatim}
+}
+\end{frame}
+\begin{frame}{例}
+\begin{center}
+\input{../../common/figures/l09-merge.tex}
+\end{center}
+$A\n\ex r{C'}$ 与 $\neg B\n\ex sE$ 可合并：包含关系不成立。
+\end{frame}
+\begin{frame}{什么时候放弃}
+\begin{itemize}
+\item 换成 $\neg B\n\all r{\neg C'}$，角色 $r$ 两边都有。
+\item “不能合并”什么也不证明：跑测试。
+\item 有层次和逆角色时，“同一角色”指相互作用的角色。
+\item 有 nominal 时，多于一个模型用到就放弃（FaCT++）。
+\end{itemize}
+\end{frame}
+\begin{frame}{饱和当缓存}
+\begin{itemize}
+\item 基于推论的一遍算出每个名字的推论。
+\item 加进标记、立即报冲突、跳过部分后继、直接读包含者。
+\item 可能不完备处交给 tableau：按需付费。
+\end{itemize}
+\end{frame}
+\begin{frame}{什么可以缓存}
+\relax
+{\small\begin{tabular}{@{}lll@{}}\toprule 缓存 & 何时有效 & 否则\\ \midrule
+标记状态 & 简单逻辑、无假设 & 无依赖信息\\
+不可满足集合 & 节点上自足 & ---\\
+伪模型 & 互不作用 & 跑测试\\
+阻塞缓存 & 无 nominal & 扩展\\
+completion graph & 未被扰动 & 撤销\\ \bottomrule\end{tabular}}
+\end{frame}
+\begin{frame}{一次小的分类运行}
+$A\sq\ex rC$，$B\sq\ex sE$，$D\sq\all r{\neg C}$：谁包含谁？
+{\small\begin{tabular}{@{}llll@{}}\toprule 名字 & 文字 & $\exists$ & $\forall$\\ \midrule
+$A$ & $A$ & $r$ & ---\\ $B$ & $B$ & $s$ & ---\\ $D$ & $D$ & --- & $r$\\ \bottomrule\end{tabular}}
+
+\medskip
+要反驳 $X\sq Y$，合并 $X$ 与 $\neg Y$ 的摘要。
+\end{frame}
+\begin{frame}{六对，不需额外测试}
+\begin{itemize}
+\item 每个 $\neg Y$ 的摘要是 $(\{\neg Y\},\emptyset,\emptyset)$，只与 $Y$ 作用。
+\item 六次合并都成功：六个非包含。
+\item 只跑了建摘要的测试。
+\item 有定义时否定的摘要带角色，有些合并会失败。
+\end{itemize}
+\end{frame}
+\begin{frame}{合并的代价与收益}
+\begin{itemize}
+\item 每个名字和它的否定各测一次。
+\item 合并检查是几个集合运算。
+\item 宽而浅的层次里多数对是非包含，多数能合并。
+\item 结合 told 包含者和遍历，多数对根本不考虑。
+\end{itemize}
+\end{frame}
+\begin{frame}{假设如何兑现}
+\begin{itemize}
+\item 待定条目记下它假设的标记。
+\item 假设的标记可满足：确认条目。
+\item 不可满足：删除它及依赖它的。
+\item 与逻辑程序的带表计算同样的纪律。
+\end{itemize}
+\end{frame}
+\section{案例：Dali}
+\begin{frame}{Dali 只复用检查过的东西}
+\begin{itemize}
+\item 没有标记表、跨测试阻塞缓存、饱和。
+\item 学到的冲突带反驳，最终证明使用前重放。
+\item 早先测试的检查过的模型反驳包含关系。
+\end{itemize}
+\end{frame}
+\begin{frame}{消融实验}
+\begin{itemize}
+\item 关掉用模型剪枝候选：ORE CPU 多 10 倍（14 个完成 3 个），DL'98 多 72 倍（31 个完成 21 个）。
+\item 关掉叠合两个模型：无可测变化。检查器代替了合并条件。
+\end{itemize}
+\end{frame}
+\begin{frame}{两个实验}
+\begin{itemize}
+\item 检查 ABox 模型与反模型之并：一个本体 48\,s 到超过 300\,s；改用定理。
+\item 从一致性图出发：一个本体 143 个测试答了 108 个；连同另两项改动从 180\,s 超时到 21\,s。
+\end{itemize}
+\end{frame}
+\section{结束}
+\begin{frame}{小结}
+\begin{itemize}
+\item 只在使答案有效的条件下缓存。
+\item 阻塞让可满足性变成有条件的。
+\item 小的不可满足集合命中更多、跳得更远。
+\item 模型免费回答许多问题。
 \end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item 二叉树在有无缓存时的节点数。
+\item 让错误缓存条目在一次测试内改变答案。
+\item 两个无共享名字而联合不可满足的伪模型。
+\item 给 $\mathcal{ALC}$ 证明器加缓存并找出分歧。
+\item 为分类实现合并。
+\item 证明带 TBox 的 $\mathcal{ALC}$ 缓存正确。
+\item 写出带层次和逆角色时的合并条件。
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 在证明器里做朴素缓存
-\item 找出答案不一致的输入
+\item Horrocks，手册第 9 章。
+\item Tsarkov 等 2007 第 4.7、5.3 节。
+\item Steigmiller、Liebig、Glimm 2012。
+\item Motik、Shearer、Horrocks 2009。
+\item Steigmiller、Glimm 2015：tableau 与饱和。
 \end{itemize}
 \end{frame}
 \end{document}

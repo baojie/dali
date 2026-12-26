@@ -7,79 +7,286 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{问题}
+\begin{frame}{学习目标}
+学完本讲，你能够
 \begin{itemize}
-\item 模式小，数据大
-\item 确定答案：每个模型中都成立
-\item 无名对象：$\mathit{Prof}\sq\ex{\mathit{teaches}}{\mathit{Course}}$
-\item 分情况：$P\sq A\U C$，$A\sq Q$，$C\sq Q$
+\item 定义实例检索与确定答案；
+\item 解释知识库为什么不是数据库；
+\item 为 DL-Lite 改写查询，用 datalog 物化；
+\item 结合可靠与完备的上下界，并说出何时可忽略数据。
 \end{itemize}
 \end{frame}
-\begin{frame}{tableau 检索}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 确定答案与复杂度
+\item 更快的 tableau 检索
+\item DL-Lite 查询改写
+\item datalog 物化
+\item 上下界
+\item 何时可忽略数据；Dali
+\end{enumerate}
+\end{frame}
+\section{背景}
+\begin{frame}{小模式，大数据}
 \begin{itemize}
-\item 一个模型：不在即否，确定性地在即是
-\item 只测其余；复用缓存的图
-\item 概要：合并相似个体；概要一致则全部排除
-\item 冲突可能是伪的时细化（SHER）
+\item TBox 几百几千条公理；断言几百万条。
+\item 一套医学术语与几百万病历。
+\item 第 4--11 讲问模式，现在问数据。
 \end{itemize}
 \end{frame}
-\begin{frame}{查询重写：DL-Lite}
+\begin{frame}{三条路线}
+\begin{itemize}
+\item 推理机一方：大 ABox 上的 tableau 检索（SHER）。
+\item 数据库一方：弱语言交给 SQL 或 datalog（DL-Lite、OBDA；OWL 2 QL 与 RL）。
+\item 结合：用 datalog 算上下界（PAGOdA）。
+\end{itemize}
+\end{frame}
+\section{确定答案}
+\begin{frame}{定义}
+\begin{description}
+\item[实例检查] 在 $\mathcal K$ 的每个模型中 $a^\I\in C^\I$。
+\item[实例检索] 所有通过检查的个体。
+\item[合取查询] $q(\vec x)=\exists\vec y\,\varphi(\vec x,\vec y)$，$\varphi$ 是原子合取。
+\item[确定答案] $\mathcal K\models q(\vec a)$：在每个模型中为真。
+\end{description}
+\end{frame}
+\begin{frame}{无名对象}
+$\mathit{Prof}\sq\ex{\mathit{teaches}}{\mathit{Course}}$，\quad $\mathit{Prof}(\mathit{ann})$
+\begin{itemize}
+\item $\mathit{ann}$ 回答 $\exists y\,\mathit{teaches}(x,y)\wedge\mathit{Course}(y)$。
+\item 数据里没有课程：见证者在每个模型中存在，但无名。
+\end{itemize}
+\end{frame}
+\begin{frame}{分情况分析}
+$P\sq A\U C$，\quad $A\sq Q$，\quad $C\sq Q$，\quad $P(\mathit{ann})$
+\begin{itemize}
+\item $\mathit{ann}$ 是 $Q$ 的实例，虽然既非 $A$ 也非 $C$。
+\item 单个模型或单条规则链说明不了。
+\end{itemize}
+\end{frame}
+\begin{frame}{开放世界，无唯一名}
+\begin{itemize}
+\item 缺少 $\mathit{Prof}(\mathit{bob})$ 并不给出 $\neg\mathit{Prof}(\mathit{bob})$。
+\item 除非声明，两个名字可指同一元素。
+\item 数据库在这两点上的假定恰好相反。
+\end{itemize}
+\end{frame}
+\begin{frame}{数据复杂度}
+\begin{itemize}
+\item 固定 TBox 与查询，代价作为 ABox 的函数。
+\item $\mathcal{SHIQ}$ 实例检查：coNP 完全；Horn 片段：P 完全。
+\item DL-Lite：低到 SQL（$\mathsf{AC}^0$）。
+\item 组合复杂度更高。
+\end{itemize}
+\end{frame}
+\section{tableau 检索}
+\begin{frame}{朴素方法}
+\begin{itemize}
+\item 对每个 $a$：$\mathcal K\cup\{\neg C(a)\}$ 是否不一致？
+\item $10^6$ 个个体即 $10^6$ 次测试，每次装入整个 ABox。
+\end{itemize}
+\end{frame}
+\begin{frame}{一个模型做掉大部分}
+\begin{itemize}
+\item 模型中不属于 $C$：不是答案。
+\item 确定性地属于 $C$：是答案。
+\item 只测其余；复用缓存的补全图。
+\item 一次测多个：若 $\mathcal K\cup\{\neg C(a_1),\ldots,\neg C(a_k)\}$ 一致，全都不是答案。
+\end{itemize}
+\end{frame}
+\begin{frame}{摘要}
+\begin{itemize}
+\item 合并声明类相同的个体；保留边（$f$ 把 $a$ 映到所属类）。
+\item 被合并者不得声明为互异。
+\item 摘要常远小于数据。
+\end{itemize}
+\end{frame}
+\begin{frame}{摘要为什么可靠}
+断言：摘要加 $\neg C(f(a))$ 一致 $\Rightarrow$ $a$ 不是答案。
+\begin{itemize}
+\item 取其模型 $\I$；令每个数据个体 $a^\I:=f(a)^\I$。
+\item 每条数据断言变成成立的摘要断言。
+\item 故 $\I$ 是数据的模型，且 $a\notin C$。
+\end{itemize}
+\end{frame}
+\begin{frame}{虚假冲突}
+$\ex rB\n\ex sB\sq C$；查询 $C$
+\begin{center}
+\input{../../common/figures/l12-summary.tex}
+\end{center}
+\end{frame}
+\begin{frame}{细化}
+\begin{itemize}
+\item justification 用到来自不同个体的 $r(\bar a,\bar b)$ 与 $s(\bar a,\bar b)$。
+\item 按所用边拆分 $\bar a$；细化后摘要一致。
+\item 必要时拆到真实个体：那时冲突是真的。
+\item 覆盖 $\mathcal{SHIN}$；在百万级断言（UOBM）上做过实验。
+\end{itemize}
+\end{frame}
+\section{查询改写}
+\begin{frame}{把 TBox 编译进查询}
+DL-Lite 核心：$B_1\sq B_2$、$B_1\sq\neg B_2$，$B$ 为名字、$\exists r$ 或 $\exists r^-$。
 \[\mathit{Teacher}(x)\leadsto\mathit{Teacher}(x)\vee\mathit{Prof}(x)\vee\exists y\,\mathit{teaches}(x,y)\]
+数据库在原数据上求值。
+\end{frame}
+\begin{frame}{PerfectRef}
+\begin{enumerate}
+\item 对一个原子反向应用包含：$A(x)$ 换成 $A_1(x)$；$A(x)$ 换成 $p(x,\_)$；$p(x,\_)$ 换成 $A(x)$。
+\item 归约：合一两个原子；共享变量可能变成非共享。
+\end{enumerate}
+重复到没有新查询。长度不增长，故终止。
+\end{frame}
+\begin{frame}{例子：TBox 与查询}
+$\mathit{Prof}\sq\mathit{Lecturer}$，$\mathit{Lecturer}\sq\exists\mathit{teaches}$，$\exists\mathit{teaches}^-\sq\mathit{Course}$
+\[q(x)=\mathit{teaches}(x,y)\wedge\mathit{Course}(y)\]
+\end{frame}
+\begin{frame}{例子：改写过程}
+\begin{center}
+\begin{tabular}{ll}\toprule 查询 & 来源\\ \midrule
+$\mathit{teaches}(x,y),\mathit{Course}(y)$ & 原查询\\
+$\mathit{teaches}(x,y),\mathit{teaches}(\_,y)$ & $\exists\mathit{teaches}^-\sq\mathit{Course}$\\
+$\mathit{teaches}(x,\_)$ & 归约\\
+$\mathit{Lecturer}(x)$ & $\mathit{Lecturer}\sq\exists\mathit{teaches}$\\
+$\mathit{Prof}(x)$ & $\mathit{Prof}\sq\mathit{Lecturer}$\\ \bottomrule\end{tabular}
+\end{center}
+\end{frame}
+\begin{frame}{归约为什么要紧}
 \begin{itemize}
-\item 在不改动的数据库上执行；数据复杂度 $\mathsf{AC}^0$
-\item OWL 2 QL；基于本体的数据访问
-\item 重写结果可能指数大
+\item 没有它，$y$ 一直共享，存在公理永远用不上。
+\item 带 $\mathit{Prof}(\mathit{ann})$ 的 $\mathit{ann}$ 会漏掉。
+\item 后三个查询已覆盖前两个：需去除冗余。
 \end{itemize}
 \end{frame}
-\begin{frame}{物化}
+\begin{frame}{为什么正确：chase}
+对未满足的存在限制添加无名后继；确定答案就是其上的答案。
+\begin{center}
+\input{../../common/figures/l12-chase.tex}
+\end{center}
+每个改写步骤撤销一步 chase。
+\end{frame}
+\begin{frame}{一致性}
 \begin{itemize}
-\item TBox 编译成规则，让数据饱和
-\item OWL 2 RL：没有新对象，没有分情况
-\item KAON2：$\mathcal{SHIQ}$ 到析取 datalog
-\item 更新需要增量维护
+\item 不相交公理不参与改写。
+\item 先用各自的查询检查。
+\item 不一致的知识库蕴含一切答案。
 \end{itemize}
 \end{frame}
-\begin{frame}{下界与上界（PAGOdA）}
+\begin{frame}{代价与限度}
 \begin{itemize}
-\item 弱化的本体：可靠的下界
-\item 加强的本体：完全的上界
-\item 完整推理机只处理间隙，且只在小子集上
-\item 4,000 多个查询中 99\% 以上不需要它（作者的实验）
+\item 数据复杂度同 SQL；改写结果可能指数大。
+\item 精力花在去冗余子查询和自连接上。
+\item 加上到数据表的映射：基于本体的数据访问。
+\item 不能说 $\ex rA\sq A$：可达性不是一阶的。
+\end{itemize}
+\end{frame}
+\section{物化}
+\begin{frame}{饱和数据}
+$\exists\mathit{teaches}\sq\mathit{Teacher}$ 变成 $\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)$。
+\begin{itemize}
+\item 反复应用规则直到没有新事实；查询即查找。
+\item 半朴素：至少用上一轮的一个新事实。
+\end{itemize}
+\end{frame}
+\begin{frame}{改写还是物化？}
+\begin{center}\begin{tabular}{lll}\toprule & 改写 & 物化\\ \midrule
+数据 & 不变 & 变大，需维护\\ 查询 & 变长 & 不变\\ 适合 & 巨大常变的数据 & 查询多、数据稳定\\ \bottomrule\end{tabular}\end{center}
+\end{frame}
+\begin{frame}{超出 OWL 2 RL}
+\begin{itemize}
+\item datalog 造不出无名课程，也不分情况推理。
+\item KAON2：$\mathcal{SHIQ}$ 归约为基后果相同的析取 datalog；可用魔集。
+\item 程序可能指数大。
+\end{itemize}
+\end{frame}
+\section{上下界}
+\begin{frame}{PAGOdA}
+\begin{enumerate}
+\item datalog 从弱化本体得可靠下界 $L$。
+\item 从强化本体得完备上界 $U$（析取变合取、存在配常元）。
+\item 完整推理机只在相关子集上测 $U\setminus L$。
+\end{enumerate}
+\end{frame}
+\begin{frame}{上下界例题}
+$P\sq A\U C$，$A\sq Q$，$C\sq Q$，$P(\mathit{ann})$；查询 $Q(x)$
+\begin{itemize}
+\item 下界：只有 $A\sq Q$、$C\sq Q$：$L=\emptyset$。
+\item 上界：$P\sq A\n C$：$U=\{\mathit{ann}\}$。
+\item 推理机确认 $\mathit{ann}$。对 $A(x)$ 则拒绝。
+\end{itemize}
+\end{frame}
+\begin{frame}{效果}
+\begin{itemize}
+\item 作者实验：8 个本体、4000 多个查询中 99\% 以上未到完整推理机。
+\item 一般模式：便宜的可靠与完备方法只留下差集。
+\end{itemize}
+\end{frame}
+\section{忽略数据}
+\begin{frame}{分类能忽略 ABox 吗？}
+$\T=\{\top\sq\{o\}\}$，$\mathcal A=\{B(o)\}$
+\begin{itemize}
+\item 每个模型只有一个元素，且属于 $B$。
+\item 于是任何 $A$ 都有 $A\sq B$：数据改变了层次。
+\end{itemize}
+\end{frame}
+\begin{frame}{不相交并引理}
+$\T$ 无 nominal 与数据值域，$\I\models\mathcal K$，$\mathcal J\models\T$，则 $\I\uplus\mathcal J\models\mathcal K$。
+\begin{itemize}
+\item 没有角色边跨越两部分，也没有概念指名另一部分。
+\item 故每个元素保持其概念归属（归纳）。
+\end{itemize}
+\end{frame}
+\begin{frame}{推论}
+\begin{itemize}
+\item $\mathcal J\not\models A\sq B$ 给出 $\mathcal K\not\models A\sq B$。
+\item $\T$ 证得的 $\mathcal K$ 也证得。
+\item 先对 $\mathcal K$ 做一次一致性检查，再只用 $\T$ 分类。
 \end{itemize}
 \end{frame}
 \begin{frame}{实现中的陷阱}
 \begin{itemize}
-\item 唯一名假设：说清楚
-\item 先检查一致性
-\item 弱化保可靠，加强保完全
-\item nominal：ABox 可以改变包含关系
+\item 说明名称假设；先查一致性。
+\item 弱化保可靠，强化保完备。
+\item 有 nominal 时不可丢 ABox。
+\item 最小化改写；按连通性划分数据。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali}
+\section{案例}
+\begin{frame}{Dali：丢开 ABox}
 \begin{itemize}
-\item 没有查询回答和实例检索
-\item 分类时把 ABox 放到一边，有定理保证（不交并）
-\item 消融：关掉后 2.20 倍（14 个解出 13 个）
-\item 运行时构造并集：可靠但太慢
+\item 没有查询回答、实例检索、摘要和物化。
+\item 无 nominal 与数据值域时只用 TBox 分类，由 Lean 中的定理保证。
+\item 48 秒 $\to$ 15 秒；超时 $\to$ 1.2 秒；消融 2.20 倍（14 中解 13）。
+\item 运行时构造并集：可靠但太慢。
 \end{itemize}
 \end{frame}
-\begin{frame}{不能拆分时}
+\begin{frame}{Dali：拆分不适用时}
 \begin{itemize}
-\item nominal 至少 16 个：从一致性检查的图出发；只认经检查的模型
-\item $\{a\}\sq C$ 只在 $a$ 的节点检查
-\item $\ex r{\{o\}}$ 当作一条边
-\item 一个有 415 个个体的本体：180\,s 超时 $\to$ 21\,s
+\item 16 个以上 nominal：从一致性图出发测试；只认经检查的模型。
+\item $\{a\}\sq C$ 只在 $a$ 处查；$\ex r{\{o\}}$ 视为边。
+\item 415 个体：180 秒超时 $\to$ 21 秒；1{,}063 个体：仍超时。
 \end{itemize}
 \end{frame}
 \begin{frame}{小结}
-\begin{tabular}{lll}\toprule 方法 & 改变什么 & 限制\\ \midrule
-重写 & 查询 & TBox 语言弱\\
-物化 & 数据 & 无新对象、无分情况\\
-上下界 & 交给推理机的问题 & 间隙可能很大\\ \bottomrule\end{tabular}
+\begin{itemize}
+\item 确定答案对所有模型量化。
+\item 复用模型、摘要、改写、物化或夹逼。
+\item 每种方法都有语言限制或前提。
+\end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item $A\sq\ex rB$、$A(a)$、$r(b,a)$：$\exists y\,r(x,y)$ 的确定答案？
+\item 在 $\mathit{Prof}\sq\mathit{Teacher}\sq\exists\mathit{teaches}$、$\mathit{lectures}\sq\mathit{teaches}$ 下改写 $\exists y\,\mathit{teaches}(x,y)$。
+\item $P,A,C,Q$ 的上下界；$A(x)$ 的缺口。
+\item 对 $\mathcal{ALCHIQ}$ 证明不相交并引理。
+\item $\ex rA\sq A$ 下 $A(x)$ 无一阶改写。
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 在 $\mathit{Prof}\sq\mathit{Teacher}\sq\exists\mathit{teaches}$、$\mathit{lectures}\sq\mathit{teaches}$ 下重写 $\exists y\,\mathit{teaches}(x,y)$
+\item Bienvenu 与 Ortiz（2015）；Calvanese 等（2007）；Xiao 等（2018）。
+\item Hustadt 等（KAON2）；Zhou 等（PAGOdA）；Dolby 等（SHER）。
+\item Calvanese 与 \"Oz\c{c}ep 的 OBDA 课件（链接见讲义）。
 \end{itemize}
 \end{frame}
 \end{document}

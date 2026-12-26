@@ -7,79 +7,286 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{The problem}
+\begin{frame}{Goals}
+After this lecture you can
 \begin{itemize}
-\item Small schema, huge data
-\item Certain answers: true in every model
-\item Unnamed objects: $\mathit{Prof}\sq\ex{\mathit{teaches}}{\mathit{Course}}$
-\item Case analysis: $P\sq A\U C$, $A\sq Q$, $C\sq Q$
+\item define instance retrieval and certain answers;
+\item explain why a knowledge base is not a database;
+\item rewrite queries for DL-Lite and materialize with datalog;
+\item combine sound and complete bounds, and say when data can be ignored.
 \end{itemize}
 \end{frame}
-\begin{frame}{Tableau retrieval}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item Certain answers and complexity
+\item Faster tableau retrieval
+\item DL-Lite rewriting
+\item Datalog materialization
+\item Lower and upper bounds
+\item When data can be ignored; Dali
+\end{enumerate}
+\end{frame}
+\section{Background}
+\begin{frame}{Small schema, huge data}
 \begin{itemize}
-\item One model: absent means no, deterministic means yes
-\item Test only the rest; reuse cached graphs
-\item Summarize: merge alike individuals; consistent summary excludes all of them
-\item Refine when the clash may be spurious (SHER)
+\item Hundreds or thousands of TBox axioms; millions of assertions.
+\item A medical terminology and millions of patient records.
+\item Lectures 4--11 asked about the schema; now about the data.
 \end{itemize}
 \end{frame}
-\begin{frame}{Query rewriting: DL-Lite}
+\begin{frame}{Three lines of work}
+\begin{itemize}
+\item Reasoner side: tableau retrieval on large ABoxes (SHER).
+\item Database side: weak languages answered by SQL or datalog (DL-Lite, OBDA; OWL 2 QL and RL).
+\item Combined: bounds computed by datalog (PAGOdA).
+\end{itemize}
+\end{frame}
+\section{Certain answers}
+\begin{frame}{Definitions}
+\begin{description}
+\item[instance check] $a^\I\in C^\I$ in every model of $\mathcal K$.
+\item[retrieval] all individuals that pass it.
+\item[conjunctive query] $q(\vec x)=\exists\vec y\,\varphi(\vec x,\vec y)$, $\varphi$ a conjunction of atoms.
+\item[certain answer] $\mathcal K\models q(\vec a)$: true in every model.
+\end{description}
+\end{frame}
+\begin{frame}{Unnamed objects}
+$\mathit{Prof}\sq\ex{\mathit{teaches}}{\mathit{Course}}$, \quad $\mathit{Prof}(\mathit{ann})$
+\begin{itemize}
+\item $\mathit{ann}$ answers $\exists y\,\mathit{teaches}(x,y)\wedge\mathit{Course}(y)$.
+\item No course is in the data: the witness exists in every model but has no name.
+\end{itemize}
+\end{frame}
+\begin{frame}{Case analysis}
+$P\sq A\U C$, \quad $A\sq Q$, \quad $C\sq Q$, \quad $P(\mathit{ann})$
+\begin{itemize}
+\item $\mathit{ann}$ is an instance of $Q$, though of neither $A$ nor $C$.
+\item No single model or single rule chain shows it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Open world, no unique names}
+\begin{itemize}
+\item Absence of $\mathit{Prof}(\mathit{bob})$ does not give $\neg\mathit{Prof}(\mathit{bob})$.
+\item Two names may denote one element unless stated otherwise.
+\item A database assumes the opposite in both cases.
+\end{itemize}
+\end{frame}
+\begin{frame}{Data complexity}
+\begin{itemize}
+\item Cost as a function of the ABox, TBox and query fixed.
+\item $\mathcal{SHIQ}$ instance checking: coNP-complete; Horn fragment: P-complete.
+\item DL-Lite: as low as SQL ($\mathsf{AC}^0$).
+\item Combined complexity is higher.
+\end{itemize}
+\end{frame}
+\section{Tableau retrieval}
+\begin{frame}{The naive method}
+\begin{itemize}
+\item For each $a$: is $\mathcal K\cup\{\neg C(a)\}$ inconsistent?
+\item With $10^6$ individuals, $10^6$ tests, each loading the whole ABox.
+\end{itemize}
+\end{frame}
+\begin{frame}{One model does most of the work}
+\begin{itemize}
+\item Not in $C$ in the model: not an answer.
+\item In $C$ deterministically: an answer.
+\item Test only the rest; reuse cached completion graphs.
+\item Test several at once: if $\mathcal K\cup\{\neg C(a_1),\ldots,\neg C(a_k)\}$ is consistent, none is an answer.
+\end{itemize}
+\end{frame}
+\begin{frame}{Summarization}
+\begin{itemize}
+\item Merge individuals with the same asserted classes; keep the edges ($f$ maps $a$ to its class).
+\item Merged individuals must not be asserted different.
+\item The summary is often far smaller than the data.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why the summary is sound}
+Claim: summary plus $\neg C(f(a))$ consistent $\Rightarrow$ $a$ is not an answer.
+\begin{itemize}
+\item Take a model $\I$ of it; set $a^\I:=f(a)^\I$ for every data individual.
+\item Each data assertion becomes a summary assertion, which holds.
+\item So $\I$ is a model of the data where $a\notin C$.
+\end{itemize}
+\end{frame}
+\begin{frame}{A spurious clash}
+$\ex rB\n\ex sB\sq C$; query $C$
+\begin{center}
+\input{../../common/figures/l12-summary.tex}
+\end{center}
+\end{frame}
+\begin{frame}{Refinement}
+\begin{itemize}
+\item The justification uses $r(\bar a,\bar b)$ and $s(\bar a,\bar b)$, from different individuals.
+\item Split $\bar a$ by the edges used; the refined summary is consistent.
+\item Split down to the real individuals if needed: then the clash is real.
+\item Covers $\mathcal{SHIN}$; experiments on millions of assertions (UOBM).
+\end{itemize}
+\end{frame}
+\section{Query rewriting}
+\begin{frame}{Compile the TBox into the query}
+DL-Lite core: $B_1\sq B_2$, $B_1\sq\neg B_2$ with $B$ a name, $\exists r$ or $\exists r^-$.
 \[\mathit{Teacher}(x)\leadsto\mathit{Teacher}(x)\vee\mathit{Prof}(x)\vee\exists y\,\mathit{teaches}(x,y)\]
+The database evaluates it on unchanged data.
+\end{frame}
+\begin{frame}{PerfectRef}
+\begin{enumerate}
+\item Apply an inclusion backwards to one atom: $A(x)$ by $A_1(x)$; $A(x)$ by $p(x,\_)$; $p(x,\_)$ by $A(x)$.
+\item Reduce: unify two atoms; a shared variable may become unshared.
+\end{enumerate}
+Repeat until nothing is new. Length never grows, so it terminates.
+\end{frame}
+\begin{frame}{Example: the TBox and query}
+$\mathit{Prof}\sq\mathit{Lecturer}$, $\mathit{Lecturer}\sq\exists\mathit{teaches}$, $\exists\mathit{teaches}^-\sq\mathit{Course}$
+\[q(x)=\mathit{teaches}(x,y)\wedge\mathit{Course}(y)\]
+\end{frame}
+\begin{frame}{Example: the rewriting}
+\begin{center}
+\begin{tabular}{ll}\toprule query & obtained by\\ \midrule
+$\mathit{teaches}(x,y),\mathit{Course}(y)$ & the query\\
+$\mathit{teaches}(x,y),\mathit{teaches}(\_,y)$ & $\exists\mathit{teaches}^-\sq\mathit{Course}$\\
+$\mathit{teaches}(x,\_)$ & reduce\\
+$\mathit{Lecturer}(x)$ & $\mathit{Lecturer}\sq\exists\mathit{teaches}$\\
+$\mathit{Prof}(x)$ & $\mathit{Prof}\sq\mathit{Lecturer}$\\ \bottomrule\end{tabular}
+\end{center}
+\end{frame}
+\begin{frame}{Why reduce matters}
 \begin{itemize}
-\item Run on the unchanged database; $\mathsf{AC}^0$ data complexity
-\item OWL 2 QL; ontology-based data access
-\item Rewritings can be exponential
+\item Without it $y$ stays shared and the existential axiom never applies.
+\item $\mathit{ann}$ with $\mathit{Prof}(\mathit{ann})$ would be missed.
+\item The last three queries already cover the first two: redundancy to remove.
 \end{itemize}
 \end{frame}
-\begin{frame}{Materialization}
+\begin{frame}{Why it is correct: the chase}
+Add fresh unnamed successors for unmet existentials; certain answers are the answers there.
+\begin{center}
+\input{../../common/figures/l12-chase.tex}
+\end{center}
+Each rewriting step undoes one chase step.
+\end{frame}
+\begin{frame}{Consistency}
 \begin{itemize}
-\item Compile the TBox into rules, saturate the data
-\item OWL 2 RL: no new objects, no case analysis
-\item KAON2: $\mathcal{SHIQ}$ to disjunctive datalog
-\item Updates need incremental maintenance
+\item Disjointness axioms are not used in rewriting.
+\item They are checked first by their own queries.
+\item An inconsistent knowledge base entails every answer.
 \end{itemize}
 \end{frame}
-\begin{frame}{Lower and upper bounds (PAGOdA)}
+\begin{frame}{Price and limits}
 \begin{itemize}
-\item Weakened ontology: sound lower bound
-\item Strengthened ontology: complete upper bound
-\item Full reasoner only on the gap, on a small subset
-\item Over 99\% of 4,000+ queries did not need it (authors' tests)
+\item Data complexity of SQL; rewritings can be exponential.
+\item Effort goes into removing redundant subqueries and self-joins.
+\item With mappings to tables: ontology-based data access.
+\item Cannot say $\ex rA\sq A$: reachability is not first-order.
+\end{itemize}
+\end{frame}
+\section{Materialization}
+\begin{frame}{Saturate the data}
+$\exists\mathit{teaches}\sq\mathit{Teacher}$ becomes $\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)$.
+\begin{itemize}
+\item Apply rules until nothing is new; then queries are lookups.
+\item Semi-naive: use at least one fact from the last round.
+\end{itemize}
+\end{frame}
+\begin{frame}{Rewriting or materialization?}
+\begin{center}\begin{tabular}{lll}\toprule & rewriting & materialization\\ \midrule
+data & unchanged & grows, must be maintained\\ query & longer & unchanged\\ suits & huge, changing data & many queries, stable data\\ \bottomrule\end{tabular}\end{center}
+\end{frame}
+\begin{frame}{Beyond OWL 2 RL}
+\begin{itemize}
+\item Datalog cannot create the unnamed course or reason by cases.
+\item KAON2: $\mathcal{SHIQ}$ to disjunctive datalog with the same ground consequences; magic sets.
+\item The program can be exponentially large.
+\end{itemize}
+\end{frame}
+\section{Bounds}
+\begin{frame}{PAGOdA}
+\begin{enumerate}
+\item Datalog gives a sound lower bound $L$ (weakened ontology).
+\item And a complete upper bound $U$ (disjunctions become conjunctions, existentials get constants).
+\item A full reasoner tests only $U\setminus L$, on a relevant subset.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Bounds, worked}
+$P\sq A\U C$, $A\sq Q$, $C\sq Q$, $P(\mathit{ann})$; query $Q(x)$
+\begin{itemize}
+\item Lower: only $A\sq Q$, $C\sq Q$: $L=\emptyset$.
+\item Upper: $P\sq A\n C$: $U=\{\mathit{ann}\}$.
+\item Reasoner confirms $\mathit{ann}$. For $A(x)$ it rejects it.
+\end{itemize}
+\end{frame}
+\begin{frame}{The effect}
+\begin{itemize}
+\item Authors' tests: over 99\% of more than 4,000 queries on 8 ontologies never reached the full reasoner.
+\item General pattern: cheap sound and cheap complete methods leave only the difference.
+\end{itemize}
+\end{frame}
+\section{Ignoring data}
+\begin{frame}{Can classification ignore the ABox?}
+$\T=\{\top\sq\{o\}\}$, $\mathcal A=\{B(o)\}$
+\begin{itemize}
+\item Every model has one element, which is in $B$.
+\item So $A\sq B$ follows for every $A$: the data changed the hierarchy.
+\end{itemize}
+\end{frame}
+\begin{frame}{Disjoint union lemma}
+$\T$ without nominals and data ranges, $\I\models\mathcal K$, $\mathcal J\models\T$: then $\I\uplus\mathcal J\models\mathcal K$.
+\begin{itemize}
+\item No role edge crosses the parts and no concept names the other part.
+\item So each element keeps its concept memberships (induction).
+\end{itemize}
+\end{frame}
+\begin{frame}{Consequence}
+\begin{itemize}
+\item $\mathcal J\not\models A\sq B$ gives $\mathcal K\not\models A\sq B$.
+\item What $\T$ proves, $\mathcal K$ proves.
+\item One consistency check of $\mathcal K$, then classify with $\T$ alone.
 \end{itemize}
 \end{frame}
 \begin{frame}{Implementation traps}
 \begin{itemize}
-\item Unique name assumption: state it
-\item Check consistency first
-\item Weaken for soundness, strengthen for completeness
-\item Nominals: the ABox can change subsumptions
+\item State your name assumption; check consistency first.
+\item Weaken for soundness, strengthen for completeness.
+\item Nominals: never drop the ABox.
+\item Minimize rewritings; partition data by connectivity.
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali}
+\section{Case study}
+\begin{frame}{Dali: setting the ABox aside}
 \begin{itemize}
-\item No query answering or instance retrieval
-\item ABox set aside in classification, justified by a theorem (disjoint union)
-\item Ablation: 2.20 times without (13 of 14 solved)
-\item Building the union at run time was sound but too slow
+\item No query answering, retrieval, summaries or materialization.
+\item No nominals or data ranges: classify with the TBox, by a theorem proved in Lean.
+\item 48\,s $\to$ 15\,s; a timeout $\to$ 1.2\,s; ablation factor 2.20 (13 of 14 solved).
+\item Building the union at run time was sound but too slow.
 \end{itemize}
 \end{frame}
-\begin{frame}{When the split does not apply}
+\begin{frame}{Dali: when the split does not apply}
 \begin{itemize}
-\item 16 or more nominals: start tests from the consistency graph; only checked models count
-\item Check $\{a\}\sq C$ at the node of $a$
-\item $\ex r{\{o\}}$ as an edge
-\item One ontology, 415 individuals: timeout at 180\,s $\to$ 21\,s
+\item 16 or more nominals: start tests from the consistency graph; only checked models count.
+\item Check $\{a\}\sq C$ at the node of $a$; treat $\ex r{\{o\}}$ as an edge.
+\item 415 individuals: timeout at 180\,s $\to$ 21\,s; 1{,}063 individuals: still times out.
 \end{itemize}
 \end{frame}
-\begin{frame}{Recap}
-\begin{tabular}{lll}\toprule approach & changes & limit\\ \midrule
-rewriting & the query & weak TBox language\\
-materialization & the data & no new objects, no cases\\
-bounds & what is asked of the reasoner & gap may be large\\ \bottomrule\end{tabular}
-\end{frame}
-\begin{frame}{Exercise}
+\begin{frame}{Summary}
 \begin{itemize}
-\item Rewrite $\exists y\,\mathit{teaches}(x,y)$ under $\mathit{Prof}\sq\mathit{Teacher}\sq\exists\mathit{teaches}$, $\mathit{lectures}\sq\mathit{teaches}$
+\item Certain answers quantify over all models.
+\item Reuse models, summarize, rewrite, materialize or bound.
+\item Each method has a language or a precondition.
+\end{itemize}
+\end{frame}
+\begin{frame}{Exercises}
+\begin{enumerate}
+\item $A\sq\ex rB$, $A(a)$, $r(b,a)$: certain answers of $\exists y\,r(x,y)$?
+\item Rewrite $\exists y\,\mathit{teaches}(x,y)$ under $\mathit{Prof}\sq\mathit{Teacher}\sq\exists\mathit{teaches}$, $\mathit{lectures}\sq\mathit{teaches}$.
+\item Bounds for $P,A,C,Q$; the gap for $A(x)$.
+\item Prove the disjoint union lemma for $\mathcal{ALCHIQ}$.
+\item $\ex rA\sq A$: no first-order rewriting of $A(x)$.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
+\begin{itemize}
+\item Bienvenu and Ortiz (2015); Calvanese et al.\ (2007); Xiao et al.\ (2018).
+\item Hustadt et al.\ (KAON2); Zhou et al.\ (PAGOdA); Dolby et al.\ (SHER).
+\item Calvanese's and \"Oz\c{c}ep's OBDA slides (links in the notes).
 \end{itemize}
 \end{frame}
 \end{document}

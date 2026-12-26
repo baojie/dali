@@ -1,5 +1,16 @@
 \section{Benchmarking and ablation}
 
+\subsubsection*{Learning goals}
+After this lecture you should be able to
+\begin{itemize}
+\item summarize run times with timeouts without misleading yourself, and draw a cactus and a scatter plot;
+\item design a comparison protocol: corpus, task, limits, correctness, scoring;
+\item enforce time and memory limits and measure what you mean to measure;
+\item estimate the noise of a measurement and decide whether a difference is real;
+\item run and interpret an ablation study, including interactions between optimizations;
+\item read a published benchmark critically.
+\end{itemize}
+
 \subsection{The problem}
 Two reasoners on four inputs, limit 180\,s:
 \begin{center}
@@ -11,90 +22,240 @@ $R_2$ & 5 & 5 & 5 & 100\\
 \end{tabular}
 \end{center}
 ``$R_1$ is five times faster'' is true of the inputs both solve. ``$R_2$ solves more'' is true too. With
-the timeout charged at the limit the totals are 183\,s and 115\,s; charged at twice the limit, 363\,s.
-Every summary number chooses what to forget. This lecture is about measuring so that the conclusion
-survives the choice.
+the timeout charged at the limit the totals are 183\,s and 115\,s; charged at twice the limit, 363\,s
+against 115\,s. Every summary number chooses what to forget. This lecture is about measuring so that the
+conclusion survives the choice.
 
-\subsection{What a competition fixes: ORE 2015}
-The OWL Reasoner Evaluation is a good model of a protocol \cite{ore2015}:
+\subsubsection{Why this is hard for reasoners}
+Three properties make reasoners awkward to benchmark. Run times vary over many orders of magnitude, from
+milliseconds to more than a day, on inputs of similar size. Many runs do not finish, so the most
+interesting values are censored: we know only that they exceed the limit. And an answer can be wrong, so
+speed has to be reported together with correctness. A measurement that ignores any of the three can
+declare the wrong winner.
+
+\subsubsection{History}
+Early description logic systems were compared on synthetic formulas and on a few small knowledge bases;
+the DL'98 workshop's systems comparison is the best known set, still used for regression testing. In
+2006 Gardiner, Tsarkov and Horrocks built a framework for automated comparison on real ontologies
+\cite{gardiner2006}. The OWL Reasoner Evaluation (ORE) workshops then held competitions on large sampled
+corpora, with the 2015 edition described in detail \cite{ore2015}. Independent studies compared
+reasoners for particular families, for instance for EL \cite{dentler}.
+
+\subsection{Summarizing run times}
+
+\subsubsection{Totals, means and ratios}
+\paragraph{Total time} weights large inputs most. It is what a user with that workload pays, but one slow
+input decides it.
+
+\paragraph{Ratios.} Comparing per input, $r_i = t_i(B)/t_i(A)$, weights every input equally. Never average
+ratios arithmetically: on two inputs, $A$ takes $1$ and $10$ seconds, $B$ takes $10$ and $1$. The
+arithmetic mean of $t_A/t_B$ is $(0.1+10)/2 = 5.05$, and so is that of $t_B/t_A$: each reasoner appears
+five times slower than the other. The \emph{geometric mean} $(\prod r_i)^{1/n}$ is $1$, and it satisfies
+$\mathrm{GM}(t_B/t_A)=1/\mathrm{GM}(t_A/t_B)$, so the choice of baseline does not change the conclusion.
+Fleming and Wallace made this point long ago for processor benchmarks \cite{fleming1986}. When times near
+zero make ratios wild, one common remedy is a \emph{shifted} geometric mean,
+$\exp\big(\frac1n\sum\ln(t_i+s)\big)-s$, with a shift $s$ such as 1 or 10 seconds; say which shift.
+
+\paragraph{Timeouts.} An unsolved input has no time. The usual convention charges it $k$ times the limit
+(the \emph{PAR-$k$} score, with $k=2$ or 10 common in the SAT community). The convention is a price for
+failing, chosen by the reader of the table, not a measurement. In the example, PAR-1 totals are 183 and
+115, PAR-2 totals 363 and 115; the geometric mean of $t_{R_2}/t_{R_1}$ over all four inputs is about 2.9
+with PAR-1 and 2.4 with PAR-2 (the three ratios of 5 and one of $100/180$ or $100/360$). Report the number
+of inputs solved \emph{next to} any time summary.
+
+\subsubsection{Plots}
+A \emph{cactus plot} sorts each reasoner's solved times and draws the $n$th smallest time at $x=n$: the
+curve that reaches farthest to the right solves the most inputs, and the lower curve is faster. For the
+example:
+\begin{center}
+\input{../common/figures/l17-cactus.tex}
+\end{center}
+$R_1$ is low and ends at three, $R_2$ is higher and reaches four (the dashed line is the limit). A cactus
+plot loses the pairing: two curves can be close while the reasoners solve entirely different inputs. A
+\emph{scatter plot} draws one point per input, $(t_A, t_B)$ on logarithmic axes with the timeouts on an
+edge, and shows which inputs each side wins. Publish both, or the table of per-input times.
+
+\subsection{Designing a comparison}
+
+\subsubsection{Corpus}
+A corpus decides the outcome. Ontologies written by hand for tests are small; biomedical terminologies are
+large and mostly in EL; the expressive ontologies are few. A good corpus states its source, date and
+filtering, is stratified by size or by language so that one family cannot dominate, and is not used to
+tune the program that is being evaluated on it.
+
+\subsubsection{What a competition fixes: ORE 2015}
+ORE 2015 is a good model of a protocol \cite{ore2015}:
 \begin{itemize}
-\item a corpus of 1,920 ontologies drawn from BioPortal, the Oxford Ontology Library and a web crawl,
-merged with their imports and serialized in one syntax; samples are \emph{stratified by size};
-\item separate tracks for consistency, classification and realization, in OWL 2 DL and EL;
-\item a limit per ontology (180\,s live, of which 150\,s for reasoning) and a fixed memory budget on
-identical machines;
+\item a corpus of 1{,}920 ontologies drawn from BioPortal, the Oxford Ontology Library and a web crawl,
+merged with their imports and serialized in functional syntax; samples \emph{stratified by size} into
+bins from 50 to over 100{,}000 axioms, with approximated variants of some ontologies added so that
+developers could not tune to the public sources;
+\item separate tracks for consistency, classification and realization, in OWL~2~DL and EL;
+\item a limit per ontology (180\,s in the live competition, of which 150\,s for reasoning, the rest for
+parsing and output) and a fixed memory budget on identical machines, enforced by the harness;
 \item ranking by the number of problems solved, time only breaking ties.
 \end{itemize}
-Its report is frank about the weak points \cite{ore2015}:
+Part of its results, for DL classification on 306 ontologies \cite{ore2015}:
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule reasoner & solved & timeout & error & wrong\\ \midrule
+Konclude & 288 & 7 & 1 & 10\\
+MORe & 247 & 41 & 2 & 16\\
+HermiT & 236 & 67 & 2 & 1\\
+FaCT++ & 200 & 87 & 17 & 2\\
+\bottomrule
+\end{tabular}
+\end{center}
+Note that the four columns add to 306, and that wrong answers are counted separately from solved ones. The
+report is frank about the weak points:
 \begin{itemize}
 \item \emph{Correctness is decided by majority vote.} Deliberately incomplete reasoners vote; variants of
-one reasoner vote several times; a correct minority loses. On DL tracks there was real disagreement,
+one reasoner vote several times; a correct minority loses. On the DL tracks there was real disagreement,
 partly because of incomplete datatype support.
-\item \emph{Time is not measured alike.} Some systems report loading as part of reasoning; the JVM
-start-up weighs on easy inputs.
+\item \emph{Time is not measured alike.} Some systems report loading as part of reasoning, others do not;
+the JVM start-up weighs on easy inputs. Times were wall-clock, because CPU time would penalize parallel
+reasoners.
 \item \emph{Finishing is not being right.} Of 264 DL realization problems, one reasoner solved 46 and
 returned wrong results on 140.
 \end{itemize}
 An earlier study of EL reasoners shows the other variables: interface used (OWL API or command line),
 whether loading and preprocessing are timed, heap needed, number of runs averaged \cite{dentler}. On
-SNOMED CT the classification times it reports range from 28\,s to 6,794\,s, without loading.
+SNOMED CT the classification times it reports range from 28\,s to 6{,}794\,s, without loading.
 
-\subsection{Measuring one change}
+\subsubsection{A protocol checklist}
+State, before running: the corpus and how it was chosen; the task and what counts as solved (the same
+hierarchy as a reference, not merely termination); the time limit and what it includes; the memory limit;
+the machine, and how many runs shared it; the versions and command lines; the number of repetitions; how
+timeouts, errors and memory kills enter every number. A reader who cannot answer these from your report
+cannot use it.
+
+\subsection{Measuring correctly}
+
+\subsubsection{Limits and resources}
+Beyer, L\"owe and Wendler list what reliable benchmarking needs \cite{beyer2019benchmarking}: measure and
+limit CPU time and memory \emph{of the whole process tree}; kill all child processes when a limit is
+reached; assign CPU cores deliberately, since hyperthreads and shared caches make runs on neighboring
+cores interfere; respect non-uniform memory access; avoid swapping; and isolate runs from each other.
+Many scripts do none of this: \texttt{ulimit} and a timeout on the top process miss children; a
+memory limit that counts virtual memory kills programs that reserve much and use little. On Linux the
+control groups do it properly, which is what their tool BenchExec uses.
+
+\paragraph{Wall time or CPU time?} Wall time is what a user waits for and is the only fair measure between
+a parallel and a sequential reasoner. CPU time is less sensitive to other load and shows the total work.
+Report both if threads are involved. On a shared machine neither is stable; counts of instructions, and
+counters of the algorithm (tests, rule applications, branching points), are far more reproducible.
+
+\subsubsection{Bias and noise}
+\emph{Noise} is scatter between repeated runs and can be averaged. \emph{Bias} is a systematic effect of
+the setup and cannot. Mytkowicz and co-authors showed that innocent changes such as the size of the
+environment variables or the order of linking can shift performance by more than the effect being studied
+\cite{mytkowicz2009}. Remedies are randomization (of link order, of run order) and checking that a
+conclusion holds on two machines. Kalibera and Jones give a method for choosing how many repetitions are
+needed at each level (builds, process starts, iterations) \cite{kalibera2013}. A minimal rule: repeat each
+measurement, report the spread, and do not believe a difference smaller than the spread of the same
+program against itself.
+
+\subsubsection{Measuring one change}
 \begin{itemize}
 \item \textbf{Baseline:} build the committed parent, not a binary left over from an experiment.
-\item \textbf{Same work:} compare the answers first. A faster wrong or ``unknown'' is not a speed-up.
-Count tests, rule applications or choice points; they do not depend on the machine.
-\item \textbf{Noise:} measure the same binary twice. Wall time on a shared machine can vary by tens of
-percent; CPU time less; instruction counts much less.
-\item \textbf{Order:} interleave or shuffle the variants and repeat. Running all of one variant first
-lets a change in machine load look like a change in the code.
-\item \textbf{Limits:} time and memory, enforced from outside the process. A memory kill is a result,
-and the script must survive it.
+\item \textbf{Same work:} compare the answers first. A faster wrong answer or ``unknown'' is not a
+speed-up.
+\item \textbf{Noise:} measure the same binary twice (an ``A/A'' comparison). Whatever it shows is what a
+real change must exceed.
+\item \textbf{Order:} interleave or shuffle the variants and repeat. Running all of one variant first lets
+a change in machine load look like a change in the code.
+\item \textbf{Pairing:} compare per input and report the distribution of ratios; an average hides the input
+that became ten times slower.
 \item \textbf{Hardware:} to compare with published numbers, run a published system on your machine too.
 \end{itemize}
 
+\subsubsection{Where the time goes}
+Before choosing what to optimize, profile. A sampling profiler shows which functions consume time; a
+reasoner's own counters show which tests are expensive. The two together separate ``this step is slow''
+from ``this step is run a million times'', which have different cures: a data structure for the first, a
+better algorithm or a cache for the second.
+\begin{verbatim}
+  run(corpus, variants, limit, memory, repeats):
+      plan := all (input, variant, k) with k < repeats, shuffled
+      for job in plan not already logged:
+          r := execute under limits(limit, memory)
+          log(job, outcome(r), cpu(r), wall(r), answer_hash(r))
+      compare answer_hash against the reference for every solved job
+\end{verbatim}
+The log is append-only, so an interrupted run resumes; the answer hash makes a change of behavior visible
+at once.
+
 \subsection{Ablation}
-An \emph{ablation study} switches one optimization off, keeps the others, and measures the loss. It
-answers ``what does this contribute \emph{now}?'', not ``what would it contribute alone?''.
+
+\subsubsection{The idea}
+An \emph{ablation study} switches one optimization off, keeps the others, and measures the loss. It answers
+``what does this contribute \emph{now}?'', not ``what would it contribute alone?''. The second question is
+answered by the opposite experiment: start from the plain algorithm and add one technique. Neither is
+``the'' value of a technique, because techniques interact.
+
+\subsubsection{Interactions}
+Suppose two mechanisms $a$ and $b$ both remove the same redundant work. Then removing one shows nothing:
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule time (s) & $b$ on & $b$ off\\ \midrule
+$a$ on & 1 & 1\\
+$a$ off & 1 & 100\\
+\bottomrule
+\end{tabular}
+\end{center}
+Ablating $a$ and ablating $b$ each report ``no effect'', and deleting both on that basis is a disaster.
+The opposite also occurs: two mechanisms that only help together. To find interactions, switch off
+plausible covering pairs together before removing anything; a full factorial experiment needs $2^k$
+variants for $k$ switches, so one chooses the pairs that could cover each other.
+
+\subsubsection{Reading an ablation table}
 \begin{itemize}
-\item Effects do not add up. Two techniques that avoid the same work can each show no loss, and the
-reasoner fail without both.
-\item Report the number of inputs solved next to the ratio. A ratio over the common inputs hides the
-ones that were lost, which are the ones that needed the technique.
-\item ``No effect'' holds for the workload. A technique added for one hard ontology will show nothing
-on a suite without it.
-\item Switches must not change the answers; check that in every run.
+\item Report the number of inputs solved next to the ratio. A ratio over the common inputs hides the ones
+that were lost, which are the ones that needed the technique.
+\item ``No effect'' holds for the workload. A technique added for one hard ontology will show nothing on a
+suite without it.
+\item Switches must not change the answers; check that in every run. A switch that also disables a
+soundness-relevant step is not an ablation.
+\item Keep the switches out of the hot path, or their cost enters the baseline.
 \end{itemize}
-To find interactions, switch off plausible covering pairs together before removing anything.
+
+\subsubsection{Delta debugging performance}
+The delta debugging of lecture 16 also isolates the axioms that make an input slow: keep removing axioms
+while the run still takes longer than a threshold. The threshold must be far from the noise level: near
+it, the reducer keeps whatever happens to run during a load spike.
 
 \subsection{Implementation traps}
 \begin{itemize}
 \item Averaging ratios arithmetically: a factor of 2 and a factor of 0.5 average to 1.25. Use the ratio of
 totals or a geometric mean, and say which.
 \item Tuning on the benchmark you report. Keep a part of the corpus you do not look at.
+\item Counting a run that produced no output as fast.
 \item Benchmark corpora have licenses; fetch them with a script instead of copying them into the
 repository, and record a checksum.
-\item Delta debugging a slow input with a threshold near the noise level keeps the wrong axioms.
+\item Comparing with a published number obtained on other hardware and calling it a speed-up.
+\item Reporting the best of several runs for your system and the single run for the others.
 \end{itemize}
 
 \subsection{Case study: Dali}
-\paragraph{Two wrong conclusions.} One release was measured on a binary built before a fix, so it
-reported 7.1\,s for what was 13.2\,s, and the next change then looked like a slowdown and was recorded as
-a negative result. On a loaded machine one binary varied by 70\% in wall time, and a delta-debugging
-run with an 8\,s threshold produced a ``slow'' core that ran in 2.85\,s when idle. The rules since:
-compare with the committed parent; on shared machines read only large gaps in CPU time and use
-instruction counts for small ones; set thresholds well above the noise.
+\paragraph{Two wrong conclusions.} One release was measured on a binary built before a fix, so it reported
+7.1\,s for what was 13.2\,s, and the next change then looked like a slowdown and was recorded as a
+negative result. On a loaded machine one binary varied by 70\% in wall time, and a delta-debugging run
+with an 8\,s threshold produced a ``slow'' core that ran in 2.85\,s when idle. The rules since: compare
+with the committed parent; on shared machines read only large gaps in CPU time and use instruction counts
+for small ones; set thresholds well above the noise.
 
-\paragraph{A biased first run.} The first ablation round ran the ORE variants in order, with the
-baselines on a quieter machine; many ratios came out 10 to 20\% too high. The second round shuffled the
-ORE runs and repeated them three times.
+\paragraph{A biased first run.} The first ablation round ran the ORE variants in order, with the baselines
+on a quieter machine; many ratios came out 10 to 20\% too high. The second round shuffled the ORE runs and
+repeated them three times. This is Mytkowicz's effect met in practice: the first round was perfectly
+reproducible in its own way and wrong.
 
-\paragraph{The ablation.} Model pruning (10 times, 3 of 14 ORE tasks solved), absorption, the indexed
-model checker, the incremental view, the scan memory, the rule finder's tables and the ABox split matter
-most. Eight mechanisms showed no
-measurable effect on these workloads, among them conflict learning, which had been introduced together
-with other changes to solve one ontology and was never separated then. No variant gave a wrong OWL 2
-answer. DL'98 ratios within 7\% of 1 are noise, and that workload was run in round 1 only.
+\paragraph{The ablation.} The workloads were 14 ORE 2015 classification tasks, the 31 DL'98 hierarchies and
+the 381 Approved and Extracredit OWL~2 tasks. Switching off model pruning (10 times slower, 3 of 14 ORE
+tasks solved), absorption, the indexed model checker, the incremental view, the scan memory, the rule
+finder's tables or the ABox split matters most. Eight mechanisms showed no measurable effect on these
+workloads, among them conflict learning, which had been introduced together with other changes to solve
+one ontology and was never separated then. No variant gave a wrong OWL~2 answer. DL'98 ratios within 7\%
+of 1 are noise, and that workload was run in round 1 only. The table is in lecture 18.
 
 \paragraph{Against published results.} Dali 0.35.0 under the ORE 2015 protocol (180\,s, 10\,GB), with
 HermiT and ELK on the same machine:
@@ -106,18 +267,42 @@ DL (306) & 89 & 248 & 236\\
 \bottomrule
 \end{tabular}
 \end{center}
-The HermiT columns calibrate the hardware. ``Solved'' means the same hierarchy as a reference reasoner,
-not merely termination, and Dali ran three ontologies in parallel, which the comparison states. Dali is not
-competitive: it solves no ontology with more than 100,000 axioms.
+The HermiT columns calibrate the hardware: the newer machine is worth about 12 DL ontologies to HermiT, and
+nothing on EL. ``Solved'' means the same hierarchy as a reference reasoner, not merely termination, and
+Dali ran three ontologies in parallel, which the comparison states. Broken down by size, Dali solves 87 of
+90 EL ontologies with at most 1{,}000 axioms and none of the 58 with more than 100{,}000, against ELK's 58.
+The size table, not the total, says what to work on next: a saturation procedure for large EL
+terminologies (lecture 13), then cheaper classification of large TBoxes. Dali is not competitive, and the
+report says so.
+
+\subsection{Summary}
+Choose the summary before looking at the numbers: solved counts, geometric means of per-input ratios,
+PAR-$k$ only with its $k$, and plots that show the pairing. Fix corpus, limits and definition of
+``solved''; enforce limits on the whole process tree; measure noise and bias; shuffle. Ablation measures
+the marginal value of a technique in the presence of the others, not its value alone, and two
+techniques can hide each other.
 
 \subsection{Exercises}
-\begin{exercise} For the table at the start, compute the ratio of totals, the geometric mean of the
-ratios and the number solved, with limits 60\,s and 600\,s, assuming that $R_1$ needs more than 600\,s on input 4. Which statements change? \end{exercise}
+\begin{exercise} For the table at the start, compute the ratio of totals, the geometric mean of the ratios
+and the number solved, with limits 60\,s and 600\,s, assuming that $R_1$ needs more than 600\,s on input
+4. Which statements change? \end{exercise}
+\begin{exercise} Find times for two reasoners on two inputs such that the ratio of totals favors one and
+the geometric mean of ratios the other. \end{exercise}
+\begin{exercise} Draw cactus and scatter plots for two reasoners that solve disjoint halves of ten inputs
+with equal times. What does each plot hide? \end{exercise}
 \begin{exercise} Design two optimizations that each show no loss in ablation although removing both is
 fatal. \end{exercise}
-\begin{exercise} Run one binary 20 times on your machine, idle and loaded. Report the spread of wall
-time, CPU time and, if available, instructions. \end{exercise}
-\begin{exercise} Write a runner that enforces time and memory limits, records errors, can resume after
-being killed, and compares answers with a reference. \end{exercise}
+\begin{exercise} Run one binary 20 times on your machine, idle and loaded. Report the spread of wall time,
+CPU time and, if available, instructions. \end{exercise}
+\begin{exercise} Write a runner that enforces time and memory limits on the process tree, records errors,
+can resume after being killed, and compares answers with a reference. \end{exercise}
+\begin{exercise} Take a published reasoner comparison and fill in the protocol checklist. Which questions
+cannot be answered? \end{exercise}
 
-\paragraph{Reading.} \cite{ore2015}; \cite{dentler}.
+\paragraph{Further reading.}
+The ORE 2015 report \cite{ore2015} (\url{https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/}); the EL study
+\cite{dentler}; Beyer, L\"owe and Wendler on reliable benchmarking \cite{beyer2019benchmarking}
+(\url{https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf}),
+the best single text on measurement; Mytkowicz et al. \cite{mytkowicz2009} on bias; Heiser's UNSW lecture
+on performance (\url{https://cgi.cse.unsw.edu.au/~cs9242/25/lectures/07a-perf.pdf}), with a catalogue of
+``benchmarking crimes''.

@@ -7,88 +7,381 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{The problem}
+\begin{frame}{Goals}
+After this lecture you can
+\begin{itemize}
+\item state the syntax and semantics of number restrictions, nominals and data ranges;
+\item run the counting rules of a tableau and say why they are sound;
+\item compare ways of merging successors and of counting without building them;
+\item explain the NN rule, and how a datatype checker is separated from the tableau.
+\end{itemize}
+\end{frame}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item Why counting is expensive; history and definitions
+\item The counting rules and their correctness
+\item Merging strategies
+\item Counting without building
+\item Nominals and the NN rule
+\item Data ranges; the Dali case study
+\end{enumerate}
+\end{frame}
+\section{Background}
+\begin{frame}{A committee}
 \[({\geq}3\,m.W)\n({\geq}3\,m.S)\n({\leq}4\,m.\top)\]
+At least three women, at least three senior members, at most four members.
 \begin{itemize}
-\item Build six successors, then merge down to four
-\item Cost grows with the \emph{value} of $n$, written in $\log n$ bits
-\item Nominals and data values count too
+\item The tableau builds three successors in $W$ and three in $S$: six.
+\item Only four are allowed, so it merges them in pairs.
+\item It is satisfiable, but only if at least two members are both.
 \end{itemize}
 \end{frame}
-\begin{frame}{The counting rules}
+\begin{frame}{The cost grows with the value}
 \begin{itemize}
-\item $\geq$: $n$ new successors, pairwise different
-\item choose: each neighbor gets $C$ or $\neg C$
-\item merge: too many in $C$, identify two
-\item clash: more than $n$ pairwise different
-\item Prune, or merging and generating loop (yo-yo)
+\item With 3 and 4 this is harmless. With 300 and 400 it is not.
+\item Writing the number takes about $\log n$ bits, the work grows with $n$ or worse.
+\item Nominals and data values are counted too: a nominal has exactly one element, a data range may have only a few values.
 \end{itemize}
 \end{frame}
-\begin{frame}{Merging strategies}
-Four nodes into two: 18 merge sequences, 7 groupings.
+\begin{frame}{Counting is everywhere}
 \begin{itemize}
-\item Branch on equal / different: keep the inequality
-\item Pool-based merging: place nodes into $n$ pools; only one empty pool is tried
-\item ${\leq}1$: nothing to choose
+\item ``A polygon has at least three sides'', ``a car has exactly four wheels''.
+\item OWL has qualified number restrictions and enumerated classes.
+\item Its description logic $\mathcal{SROIQ}$ contains $\mathcal{SHOIQ}$, the logic of this lecture.
 \end{itemize}
 \end{frame}
-\begin{frame}{Algebraic reasoning}
-One variable per kind of successor:
-\[x_{CD}+x_{C\bar D}\ge500,\quad x_{CD}+x_{\bar CD}\ge500,\quad \textstyle\sum x\le700\]
+\begin{frame}{A short history}
 \begin{itemize}
-\item Integer solver decides; no merging
-\item Successors are built as the solution says (one per kind would suffice for logic)
-\item Variables exponential in the number of restrictions
+\item Early systems such as CLASSIC and CRACK already had forms of enumeration (nominals).
+\item $\mathcal{SHIQ}$, with inverse roles and counting: practical tableaux in the late 1990s.
+\item $\mathcal{SHOIQ}$, adding nominals: a practical calculus only in 2005 (Horrocks and Sattler).
+\item The difficulty is the interaction of the three features.
 \end{itemize}
 \end{frame}
-\begin{frame}{Nominals}
+\section{Definitions}
+\begin{frame}{Syntax and semantics}
+\begin{center}
+\begin{tabular}{lll}\toprule constructor & syntax & extension\\ \midrule
+at-least & ${\geq}n\,r.C$ & $x$ with at least $n$ $r$-successors in $C$\\
+at-most & ${\leq}n\,r.C$ & $x$ with at most $n$ such successors\\
+nominal & $\{o\}$ & $\{o^\I\}$\\
+inverse & $r^-$ & pairs $(y,x)$ with $(x,y)\in r^\I$\\ \bottomrule\end{tabular}
+\end{center}
+A restriction is \emph{qualified} when $C\neq\top$; ``exactly $n$'' is the conjunction of both.
+\end{frame}
+\begin{frame}{Negation and the quantifiers}
+\[\neg({\geq}n\,r.C)\equiv{\leq}(n-1)\,r.C\qquad \neg({\leq}n\,r.C)\equiv{\geq}(n+1)\,r.C\]
+\[\ex rC\equiv{\geq}1\,r.C\qquad \all rC\equiv{\leq}0\,r.\neg C\]
+Counting contains both quantifiers of $\mathcal{ALC}$; negation normal form stays closed under it.
+\end{frame}
+\begin{frame}{Only simple roles can be counted}
 \begin{itemize}
-\item Two nodes with $\{o\}$ must be merged
-\item Nominal nodes connect arbitrarily; blockable nodes form trees
-\item $\top\sq\ex{u^-}{\{o\}}$, $\{o\}\sq{\leq}n\,u.F$: at most $n$ elements of $F$ anywhere
+\item A role is \emph{simple} if it is not transitive and has no transitive subrole.
+\item Number restrictions on other roles make satisfiability undecidable.
+\item So $\mathcal{SHOIQ}$ forbids them, and an implementation must check this.
+\end{itemize}
+\end{frame}
+\begin{frame}{No finite models}
+$\top\sq{\leq}1\,f.\top$, \quad $C\sq\ex{f^-}{C}$, \quad find an element of $\neg C\n\ex{f^-}{C}$.
+\begin{center}
+\input{../../common/figures/l10-infinite.tex}
+\end{center}
+If the chain closed at the first repeat $x_k=x_j$: with $j>0$ functionality gives $x_{k-1}=x_{j-1}$; with $j=0$, $x_k\in C$ but $x_0\notin C$.
+\end{frame}
+\begin{frame}{Consequence: blocking stands for infinity}
+\begin{itemize}
+\item A tableau cannot build the model. It builds a finite graph that \emph{stands for} an infinite one.
+\item With inverse roles and counting, blocking compares a node \emph{and} its predecessor with another pair (pairwise blocking, lecture 4).
+\end{itemize}
+\end{frame}
+\section{The counting rules}
+\begin{frame}{A new relation on the graph}
+The completion graph gets an inequality relation $\neq$ between nodes.
+\begin{description}
+\item[$\geq$] create $n$ new successors in $C$, pairwise $\neq$.
+\item[choose] every $r$-neighbor gets $C$ or $\neg C$.
+\item[$\leq$] more than $n$ neighbors in $C$: merge two that are not $\neq$.
+\item[clash] $n+1$ pairwise different neighbors in $C$.
+\end{description}
+\end{frame}
+\begin{frame}{Merging}
+Merge $z$ into $y$:
+\begin{itemize}
+\item add the label of $z$ to the label of $y$;
+\item move the edges and the inequalities of $z$ to $y$;
+\item remove $z$, pruning the successors it generated.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why the rules are sound (1)}
+Let $\I$ and $\pi$ (nodes to elements) satisfy the graph.
+\begin{itemize}
+\item $\geq$: $\pi x$ has $n$ distinct successors in $C$; send the new nodes to them.
+\item choose: either $\pi y\in C^\I$ or not, so one branch stays satisfied.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why the rules are sound (2): pigeonhole}
+\begin{itemize}
+\item $\pi x$ has at most $n$ successors in $C$, but more than $n$ neighbors are labeled $C$.
+\item So two of them have the same image, and they were not declared different.
+\item One of the branches ``merge $y_i,y_j$'' is therefore satisfied.
+\item Clash rule: $n+1$ different nodes need $n+1$ different elements.
+\end{itemize}
+\end{frame}
+\begin{frame}{Order of the rules}
+\begin{itemize}
+\item choose must run before $\leq$ can be trusted: an unknown neighbor makes the count wrong.
+\item Its price: every neighbor gets a disjunction $C\U\neg C$, whether or not anything depends on it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Example}
+$\ex r{(A\n B)}\n\ex r{(A\n\neg B)}\n\ex rC\n{\leq}2\,r.A$
+\begin{itemize}
+\item Successors $y_1:\{A,B\}$, $y_2:\{A,\neg B\}$, $y_3:\{C\}$.
+\item choose on $y_3$: $A$ or $\neg A$.
+\item With $\neg A$: two neighbors in $A$, nothing to do. Satisfiable.
+\end{itemize}
+\end{frame}
+\begin{frame}{Example, the other branch}
+With $A$ at $y_3$ there are three neighbors in $A$, at most two allowed.
+\begin{itemize}
+\item merge $y_1,y_2$: $B$ and $\neg B$, clash;
+\item merge $y_1,y_3$ or $y_2,y_3$: succeeds.
+\end{itemize}
+A good order tries $\neg A$ first and never merges.
+\end{frame}
+\begin{frame}{The committee, counted}
+\begin{itemize}
+\item The three $W$ successors are pairwise different, and so are the three $S$ successors.
+\item Two merges are needed, each between a $W$ node and an $S$ node.
+\item Choose two of each and match them: $\binom32\binom32\cdot2=18$ groupings.
+\item With $W\n S\sq\bot$ all 18 fail, one after another.
+\end{itemize}
+\end{frame}
+\begin{frame}{Pruning and the yo-yo}
+\begin{itemize}
+\item Merging removes a node and gives its label to another.
+\item That node may then generate its successors again, which are merged again, forever.
+\item Franz Baader called this the \emph{yo-yo} effect.
+\item Pruning the removed node's successors stops it; it throws away work that may be needed again.
+\end{itemize}
+\end{frame}
+\section{Merging strategies}
+\begin{frame}{Trying all pairs is wasteful}
+Four nodes into two groups:
+\begin{itemize}
+\item $6\cdot3=18$ sequences of two pairwise merges,
+\item but only $7$ ways to split four nodes into two non-empty groups.
+\end{itemize}
+The same result is reached along several paths, and every dead end is explored again.
+\end{frame}
+\begin{frame}{Record the failed pair}
+Branch on $a=b$ or $a\neq b$, and keep $a\neq b$ in the second branch.
+\begin{itemize}
+\item The cases exclude each other: no grouping is visited twice.
+\item This is semantic branching (lecture 7) applied to merging.
+\item In their four-node example Steigmiller et al.\ count nine alternatives with these inequalities.
+\end{itemize}
+\end{frame}
+\begin{frame}{Pool-based merging}
+\begin{itemize}
+\item One pool per allowed element; place nodes one at a time.
+\item A node goes into a used pool, or into \emph{one} empty pool (empty pools are alike).
+\item Same pool: merged. Different pools: distinct.
+\item Konclude does this; the tree is thin and uniform and suits backjumping.
+\end{itemize}
+\end{frame}
+\begin{frame}{Pool tree for $w,x,y$ and two pools}
+\begin{center}
+\input{../../common/figures/l10-merge-pool.tex}
+\end{center}
+Each of $\{w\}\{xy\}$, $\{wy\}\{x\}$, $\{wx\}\{y\}$, $\{wxy\}$ appears exactly once.
+\end{frame}
+\begin{frame}[fragile]{Pool-based merging, sketched}
+\relax
+{\scriptsize\begin{verbatim}
+place(queue, pools):
+  if the bound holds: continue with the other rules
+  v := next node in queue
+  for each used pool P, and one empty pool:
+    if v is not marked different from a node in P:
+      merge v into P; place(rest of queue, pools); undo
+  report clash (with the dependencies that ruled out each pool)
+\end{verbatim}}
+\end{frame}
+\begin{frame}{Easy cases first, and the limit}
+\begin{itemize}
+\item ${\leq}1$: nothing to choose. Merge at once, before splitting disjunctions.
+\item All these methods still build the successors first.
+\item For $n=500$: 500 nodes and up to $124{,}750$ inequalities before the first choice.
+\end{itemize}
+\end{frame}
+\section{Counting without building}
+\begin{frame}{Arithmetic clashes}
+\begin{itemize}
+\item ${\geq}5\,r.C$ and ${\leq}3\,r.C$ on one node: clash, no successors needed.
+\item Cheap, but only direct conflicts.
+\item Misses ${\geq}3\,r.A\n{\geq}3\,r.B\n{\leq}5\,r.\top$ with $A\n B\sq\bot$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Atomic decomposition}
+${\geq}500\,r.C\n{\geq}500\,r.D\n{\leq}700\,r.\top$. One variable per \emph{kind} of successor:
+\[x_{CD}+x_{C\bar D}\ge500,\quad x_{CD}+x_{\bar CD}\ge500,\quad x_{CD}+x_{C\bar D}+x_{\bar CD}+x_{\bar C\bar D}\le700\]
+\begin{itemize}
+\item e.g.\ $300, 200, 200, 0$; minimizing the total gives $x_{CD}=500$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Adding disjointness}
+With $C\n D\sq\bot$:
+\begin{itemize}
+\item $x_{CD}=0$, so $x_{C\bar D}+x_{\bar CD}\ge1000>700$: unsatisfiable;
+\item found without creating a single node.
+\end{itemize}
+\end{frame}
+\begin{frame}{Logic and arithmetic together}
+\begin{itemize}
+\item The arithmetic does not know which kinds are possible.
+\item The calculus chooses empty or non-empty per variable, and builds the successors asked for.
+\item A kind that clashes must be empty; the solver is asked again. Nothing is merged.
+\item Up to $2^k$ variables for $k$ overlapping restrictions; the cited calculus covers $\mathcal{ALCQ}$ without TBox.
+\end{itemize}
+\end{frame}
+\begin{frame}{A certificate view (our remark)}
+\begin{itemize}
+\item Satisfiable: one representative per kind plus counts.
+\item Rational infeasibility: non-negative multipliers combining the inequalities into $0\le-1$ (Farkas).
+\item Both are easy to check, so the solver need not be trusted.
+\item An integer system may be infeasible although the rational one is not.
+\end{itemize}
+\end{frame}
+\section{Nominals}
+\begin{frame}{A concept with one element}
+\begin{itemize}
+\item Two nodes labeled $\{o\}$ \emph{must} be merged, without choice (the $o$-rule).
+\item Enumerations: $\{a\}\U\{b\}\U\cdots$. Assertions: $C(a)$ is $\{a\}\sq C$, $r(a,b)$ is $\{a\}\sq\ex r{\{b\}}$.
+\item The graph is no longer a forest: \emph{nominal} nodes connect arbitrarily, \emph{blockable} nodes form trees.
+\end{itemize}
+\end{frame}
+\begin{frame}{One individual bounds the whole model}
+$\top\sq\ex{u}{\{o\}}$ \quad and \quad $\{o\}\sq{\leq}n\,u^-.F$
+\begin{itemize}
+\item Every element is a $u$-predecessor of $o$.
+\item $o$ has at most $n$ such predecessors in $F$.
+\item So the model has at most $n$ elements in $F$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why blocking is not enough}
+\begin{itemize}
+\item Blocking assumes a tree can be unraveled as often as we like.
+\item Unraveling copies nodes that the nominal bound limits.
+\item Plain merging can destroy the tree shape, or loop (yo-yo).
 \end{itemize}
 \end{frame}
 \begin{frame}{The NN rule}
+Nominal node $x$, ${\leq}n\,r.C$, a blockable neighbor $y$ in $C$ it did not generate:
+\begin{enumerate}
+\item guess $m$ with $1\le m\le n$, add ${\leq}m\,r.C$;
+\item create $m$ new \emph{nominal} nodes, pairwise different;
+\item merge the blockable neighbors into them.
+\end{enumerate}
+\end{frame}
+\begin{frame}{NN rule, pictured: $m=2$}
+\begin{center}
+\input{../../common/figures/l10-nn.tex}
+\end{center}
+Other groupings of $x_1,x_2,x_3$ are alternative branches.
+\end{frame}
+\begin{frame}{Price of the NN rule}
 \begin{itemize}
-\item Nominal node, ${\leq}n\,r.C$, a blockable neighbor it did not generate
-\item Guess $m\le n$; create $m$ new nominal nodes; merge the rest into them
-\item They are never blocked
-\item Fires only when nominals, inverses and counting meet
+\item New nominal nodes are never blocked; their number is bounded, so the algorithm terminates.
+\item One more source of non-determinism; deterministic for ${\leq}1$.
+\item It fires only when nominals, inverses and counting meet.
+\item $\mathcal{SHOIQ}$ is NExpTime-complete, against ExpTime without this interaction.
 \end{itemize}
 \end{frame}
-\begin{frame}{Data ranges}
+\section{Data ranges}
+\begin{frame}{A datatype checker}
+The tableau creates data nodes and hands their constraints to a checker:
 \begin{itemize}
-\item A datatype checker: ranges and inequalities, is there an assignment?
-\item $\mathit{int}[{>}12,{<}15]=\{13,14\}$: ${\geq}3$ is a clash
-\item More values than inequalities: remove the node
-\item In general NP-hard (graph coloring)
+\item input: ranges $d(x_i)$ and inequalities $x_i\neq x_j$; question: is there an assignment?
+\item operations: at least $k$ values? list a finite range, test a value, compare two values.
+\item The tableau knows no arithmetic, the checker knows no description logic.
+\end{itemize}
+\end{frame}
+\begin{frame}{Removing easy nodes}
+$\mathit{int}[{>}12,{<}15]=\{13,14\}$: ${\geq}3$ values is a clash.
+\begin{itemize}
+\item A node with more values than inequalities can be removed: one value is always left.
+\item Removals cascade.
+\end{itemize}
+\end{frame}
+\begin{frame}{Worked example}
+$a,b,c$ range $\{1,2,3\}$, $d$ range $\{1\}$, $a\neq b\neq c\neq d$.
+\begin{itemize}
+\item $a$ has one inequality and three values: remove it.
+\item Then $b$, then $c$. Only $d$ remains: satisfiable without search.
+\item Build the solution backwards.
+\end{itemize}
+\end{frame}
+\begin{frame}{The hard residue}
+\begin{itemize}
+\item With inequalities and three-element ranges, checking is NP-hard.
+\item Reduction from graph 3-coloring: a node per vertex, three colors, $\neq$ per edge.
 \end{itemize}
 \end{frame}
 \begin{frame}{Implementation traps}
 \begin{itemize}
-\item ``Already $n$ different neighbors?'' is a clique problem
-\item $n(n-1)/2$ inequalities: 32,640 for $n=256$
-\item Count only simple roles
-\item Fix value spaces before counting values
+\item ``Already $n$ different neighbors?'' is a clique problem; a greedy miss makes $\geq$ loop.
+\item $n(n-1)/2$ inequalities: 32,640 for $n=256$. Store ``all different'' as a group.
+\item Count only simple roles. After a merge, update every reference.
+\item Decide value spaces before counting values; keep dependencies of merges.
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali}
+\section{Case study}
+\begin{frame}{Dali: merging and NN}
 \begin{itemize}
-\item Merge or record $a\neq b$: a checked case split
-\item NN from existing actions; first version did not terminate; no test gained
-\item Data: pigeonhole clash instead of building successors
-\item No pool-based merging, no algebraic reasoning
+\item Merge or record $a\neq b$: a checked case split; failed pairs are remembered.
+\item ${\leq}1$ merges happen before disjunctions are split (since v0.15).
+\item NN built from existing checked actions; first version did not terminate; no test gained.
+\item No pool-based merging, no algebraic reasoning.
+\end{itemize}
+\end{frame}
+\begin{frame}{Dali: data values}
+\begin{itemize}
+\item Values are domain elements, different values on different elements.
+\item Building $n$ successors first: 20 values for 19 integers took minutes.
+\item A checked pigeonhole clash now counts the values of the range.
 \end{itemize}
 \end{frame}
 \begin{frame}{Open: large numbers}
 \begin{itemize}
-\item Several W3C tests need 500 to 60,000 elements: ``unknown''
-\item One clash over 500 successors costs about $n^4$: dropped
-\item Plan: checked infeasibility certificates and compressed models
+\item Several W3C tests need 500 to 60,000 elements: ``unknown''.
+\item One clash over 500 successors costs about $n^4$: dropped.
+\item Plan: checked infeasibility certificates and compressed models (not implemented).
 \end{itemize}
 \end{frame}
-\begin{frame}{Exercise}
-\[{\geq}3\,r.A\n{\geq}3\,r.B\n{\leq}4\,r.\top\n{\leq}1\,r.(A\n B)\]
-Write the inequalities. Is it satisfiable?
+\begin{frame}{Summary}
+\begin{itemize}
+\item Cost grows with the value of $n$; soundness is the pigeonhole principle.
+\item Merging: record failed pairs, use pools, or replace choice with arithmetic.
+\item Nominals turn forests into graphs; with inverses and counting, the NN rule.
+\item Data: a separate checker behind a narrow interface.
+\end{itemize}
+\end{frame}
+\begin{frame}{Exercises}
+\begin{enumerate}
+\item NNF of $\neg({\geq}2\,r.A\n{\leq}4\,r.B)$.
+\item Committee: how many results, with and without $W\n S\sq\bot$?
+\item Pool tree for four nodes and two pools: leaves and group sizes.
+\item Inequalities for ${\geq}3\,r.A\n{\geq}3\,r.B\n{\leq}4\,r.\top\n{\leq}1\,r.(A\n B)$.
+\item A datatype checker for integer intervals; an input where it must search.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
+\begin{itemize}
+\item Horrocks and Sattler, $\mathcal{SHOIQ}$ tableau; Tsarkov et al., section 2.
+\item Steigmiller et al., pool-based merging; Faddoul et al., algebraic method.
+\item Motik and Horrocks, OWL datatypes; Steigmiller's thesis, chapters 2 and 3.
+\item Hitzler's tableau slides: \url{https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf}
+\end{itemize}
 \end{frame}
 \end{document}

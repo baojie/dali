@@ -7,7 +7,46 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
+\begin{frame}{学习目标}
+学完本讲，你应当能够：
+\begin{itemize}
+\item 读三种语法的公理并画出三元组；
+\item 把 OWL 构造和小本体翻译成描述逻辑；
+\item 解释声明、导入、匿名个体、全局限制；
+\item 解释键和数据类型；判断 profile 归属；
+\item 指出读入器会出什么错、怎样测试。
+\end{itemize}
+\end{frame}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 背景、语法、三元组
+\item 声明与导入
+\item 语义与翻译（带算例）
+\item 匿名个体与全局限制
+\item 键、数据类型、profile
+\item Dali 的读入器
+\end{enumerate}
+\end{frame}
+\section{背景}
+\begin{frame}{从 RDF 到 OWL}
+\begin{itemize}
+\item RDF：三元组\emph{主语、谓词、宾语}，IRI 为全局名；RDF Schema 加类与子类。
+\item 还不足以定义术语。
+\item OWL 派生自 DAML+OIL。
+\item 2004 年 2 月成为 W3C 推荐标准；现用 2009 版的 2012 年第二版。
+\end{itemize}
+\end{frame}
+\begin{frame}{两个主人}
+\begin{itemize}
+\item 作者和推理机要清楚、可判定的逻辑。
+\item Web 要每个本体是一张 RDF 图。
+\item 结果：一个抽象结构、几种语法、到 RDF 的映射、两种语义。
+\end{itemize}
+\end{frame}
+\section{语法}
 \begin{frame}[fragile]{一条公理，几种语法}
+\relax
+{\small
 \begin{verbatim}
 SubClassOf(:A ObjectSomeValuesFrom(:r :B))
 
@@ -15,71 +54,278 @@ Class: :A
     SubClassOf: :r some :B
 
 :A rdfs:subClassOf [ a owl:Restriction ;
-      owl:onProperty :r ; owl:someValuesFrom :B ] .
-\end{verbatim}
-只有 RDF/XML 是必须支持的
+    owl:onProperty :r ; owl:someValuesFrom :B ] .
+\end{verbatim}}
+Functional、Manchester、Turtle。
 \end{frame}
-\begin{frame}{两种语义}
+\begin{frame}{五种语法}
 \begin{itemize}
-\item 属性链、键、限定基数、新属性公理、数据类型
-\item 直接语义：$\mathcal{SROIQ}(\mathcal{D})$，用于 OWL 2 DL
-\item 基于 RDF 的语义：任意图，不可判定
+\item RDF/XML：唯一必须支持的。
+\item functional-style：用来定义语言。
+\item OWL/XML、Manchester：可选 W3C 格式。Turtle：可选 RDF 序列化。
+\item 结构规范：实体、字面量、表达式、公理。
 \end{itemize}
 \end{frame}
-\begin{frame}{构造大多是缩写}
-\begin{tabular}{ll}\toprule OWL & DL\\ \midrule
-$r$ 的定义域 $C$ & $\ex r\top\sq C$\\
-$r$ 的值域 $C$ & $\top\sq\all rC$\\
-函数属性 $r$ & $\top\sq{\leq}1\,r.\top$\\
-对称属性 $r$ & $r\sq r^-$\\
-$C$、$D$ 不交 & $C\n D\sq\bot$\\ \bottomrule\end{tabular}
+\begin{frame}{公理变三元组}
+\begin{center}
+\input{../../common/figures/l03-triples.tex}
+\end{center}
+复合表达式需要\emph{空白节点}。省略名字空间。
 \end{frame}
-\begin{frame}{陷阱}
+\begin{frame}{列表}
+\begin{center}
+\input{../../common/figures/l03-list.tex}
+\end{center}
+\texttt{ObjectIntersectionOf(:B :C)}：六个三元组。
+\end{frame}
+\begin{frame}{反向读三元组}
 \begin{itemize}
-\item 定义域用来推理，不做检查
-\item Punning：同名的类与个体互不相干
-\item 注释没有含义；带注释的公理有
-\item 键只作用于具名个体
+\item 三元组顺序任意：先建索引。
+\item 拒绝成环列表和共享尾部。
+\item 剩下的三元组：不是 OWL 2 DL 本体。
+\item 带注释的公理要具体化：用节点代表三元组。
+\end{itemize}
+\end{frame}
+\section{声明}
+\begin{frame}{声明与导入}
+\begin{itemize}
+\item 三元组不说 \texttt{:r} 是哪种属性：\texttt{Declaration(ObjectProperty(:r))}。
+\item 声明可在使用之后，或在导入本体中。
+\item 导入闭包：全部可达本体；允许成环。
+\item 规范解析：先收集全部声明。
+\end{itemize}
+\end{frame}
+\begin{frame}{对推理机的后果}
+\begin{itemize}
+\item 类型约束：同一 IRI 不能既是对象属性又是数据属性，或既是类又是数据类型。
+\item 缺一个导入会悄悄改变答案。
+\item Dali 命令行不跟随导入，并且明说。
+\item 一致性测试脚本用本地副本，从不联网。
+\end{itemize}
+\end{frame}
+\section{语义}
+\begin{frame}{两种语义}
+\begin{description}
+\item[直接语义] 本体是 $\mathcal{SROIQ}(\mathcal{D})$ 知识库；适用于 OWL 2 DL。
+\item[基于 RDF] 任意 RDF 图有含义（OWL Full）；不可判定。
+\end{description}
+本课程用直接语义。
+\end{frame}
+\begin{frame}{构造大多是缩写}
+\begin{tabular}{ll}\toprule functional & 逻辑\\ \midrule
+\texttt{ObjectSomeValuesFrom(r C)} & $\ex rC$\\
+\texttt{ObjectMinCardinality(n r C)} & ${\geq}n\,r.C$\\
+\texttt{ObjectHasValue(r a)} & $\ex r{\{a\}}$\\
+\texttt{DisjointClasses(C D)} & $C\n D\sq\bot$\\
+\texttt{ObjectPropertyDomain(r C)} & $\ex r\top\sq C$\\
+\texttt{FunctionalObjectProperty(r)} & $\top\sq{\leq}1\,r.\top$\\
+\texttt{SymmetricObjectProperty(r)} & $r\sq r^-$\\ \bottomrule\end{tabular}
+\medskip
+
+任何推理机的第一项优化：小内核。
+\end{frame}
+\begin{frame}[fragile]{例：一个小本体}
+\relax
+{\scriptsize
+\begin{verbatim}
+EquivalentClasses(:Teacher
+  ObjectIntersectionOf(:Person ObjectSomeValuesFrom(:teaches :Course)))
+SubClassOf(:Student :Person)
+ObjectPropertyDomain(:attends :Student)
+DisjointClasses(:Person :Course)
+InverseObjectProperties(:teaches :taughtBy)
+SubClassOf(:Course ObjectMaxCardinality(1 :taughtBy))
+ClassAssertion(:Person :ann)    ClassAssertion(:Course :logic)
+ObjectPropertyAssertion(:teaches :ann :logic)
+ObjectPropertyAssertion(:teaches :carl :logic)
+ObjectPropertyAssertion(:attends :bob :logic)
+\end{verbatim}}
+\end{frame}
+\begin{frame}{用描述逻辑写}
+\[\begin{array}{l}
+T\equiv P\n\ex{teaches}{C}\qquad S\sq P\qquad \ex{attends}{\top}\sq S\qquad P\n C\sq\bot\\
+\mathit{taughtBy}\equiv\mathit{teaches}^-\qquad C\sq{\leq}1\,\mathit{taughtBy}\\
+P(ann),\ C(logic),\ \mathit{teaches}(ann,logic),\\
+\mathit{teaches}(carl,logic),\ \mathit{attends}(bob,logic)
+\end{array}\]
+能推出什么？
+\end{frame}
+\begin{frame}{能推出什么}
+\begin{itemize}
+\item $T(ann)$。
+\item $S(bob)$，从而 $P(bob)$：定义域公理归类，不做检查。
+\item $ann\approx carl$：一门课至多一个教师。于是 $T(carl)$。
+\item 不蕴涵：$T(bob)$、$bob\not\approx ann$。
+\item 加 $ann\not\approx carl$：不一致。
+\end{itemize}
+\end{frame}
+\begin{frame}{三个陷阱}
+\begin{itemize}
+\item 定义域不是约束：有 \emph{hasWing} 的飞机变成鸟。
+\item punning：同名既是类又是个体；直接语义下无关系。
+\item 注释没有逻辑含义，但带注释的公理仍是公理。
+\end{itemize}
+\end{frame}
+\section{限制}
+\begin{frame}{匿名个体}
+\begin{itemize}
+\item 作为数据的空白节点：存在变量，局部于本体。
+\item 彼此之间必须成树。
+\item 不能用于相等/不等、否定断言、枚举。
+\end{itemize}
+\end{frame}
+\begin{frame}{树可以卷起}
+\begin{center}
+\input{../../common/figures/l03-anon.tex}
+\end{center}
+左：$a\in\ex r{(\ex r\top\n\ex r\top)}$。右：环写不成概念。
+\end{frame}
+\begin{frame}{全局限制}
+\begin{itemize}
+\item 类型约束。
+\item 数量限制等只用简单属性；链正则。
+\item 匿名个体树形；数据类型定义无环。
+\item 顶数据属性只作超属性。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{两个违例}
+\relax
+{\scriptsize
+\begin{verbatim}
+TransitiveObjectProperty(:partOf)
+SubClassOf(:Hand ObjectMaxCardinality(1 :partOf :Arm))  # not simple
+
+SubObjectPropertyOf(ObjectPropertyChain(:r :s) :t)
+SubObjectPropertyOf(ObjectPropertyChain(:t :s) :r)      # not regular
+\end{verbatim}}
+分别是非简单和非正则；单条公理都没问题。
+\end{frame}
+\section{键、数据类型、profile}
+\begin{frame}{键}
+\begin{itemize}
+\item \texttt{HasKey(C (r) (d))}：$C$ 的实例取值相同则相同。
+\item 只作用于本体中\emph{具名}的个体。
+\item 这种 DL-safe 性保持可判定性。
+\item 以 \texttt{hasSSN} 为键：两名一号，即一人。
+\end{itemize}
+\end{frame}
+\begin{frame}{数据类型}
+\begin{itemize}
+\item 固定的数据类型映射：数、字符串、布尔、二进制、URI、时间、XML。
+\item facet：“0 到 150 的整数”。
+\item \texttt{float} 与小数值空间不相交。
+\item 三个互异布尔值：无模型。
 \end{itemize}
 \end{frame}
 \begin{frame}{Profile}
 \begin{tabular}{llll}\toprule & EL & QL & RL\\ \midrule
-基础 & $\mathcal{EL}^{++}$ & DL-Lite & 规则\\
-复杂度 & PTime & NLogSpace & PTime\\
-方法 & 饱和 & 查询重写 & 前向链接\\ \bottomrule\end{tabular}
+基础 & $\mathcal{EL}^{++}$ & DL-Lite$_R$ & 规则\\
+包含 & PTime & NLogSpace & PTime\\
+数据 & PTime & AC$^0$ & PTime\\
+算法 & 饱和 & 重写 & 链接\\ \bottomrule\end{tabular}
 \medskip
 
-就类名而言；三者互不包含
+类名之间的包含。三者互不包含。
 \end{frame}
-\begin{frame}{位置很重要}
+\begin{frame}{位置决定归属}
 \begin{tabular}{lccc}\toprule 公理 & EL & QL & RL\\ \midrule
 $A\sq\ex rB$ & 是 & 是 & 否\\
 $\ex rB\sq A$ & 是 & 否 & 是\\
 $A\sq\all rB$ & 否 & 否 & 是\\
+$A\sq{\leq}1\,r.B$ & 否 & 否 & 是\\
 $A\sq B\U C$ & 否 & 否 & 否\\
 $\mathrm{Tra}(r)$ & 是 & 否 & 是\\
 $r\equiv s^-$ & 否 & 是 & 是\\ \bottomrule\end{tabular}
 \end{frame}
-\begin{frame}{案例：Dali 的读入器}
+\begin{frame}{各自为什么便宜}
+\begin{description}
+\item[EL] 无分情形、信息不回流：饱和。
+\item[QL] 重写查询，数据不动。
+\item[RL] 已有个体上的规则：多项式数量的事实。
+\end{description}
+教师本体哪个都不属于。
+\end{frame}
+\begin{frame}{QL 的重写}
+设 $\mathit{Professor}\sq\mathit{Teacher}\sq\ex{teaches}\top$：
+\begin{quote}
+“谁教了什么？”变成“谁教了什么，或是教师，或是教授？”
+\end{quote}
 \begin{itemize}
-\item 五种语法、两套翻译、一个小内核
-\item 键：每对具名个体一条包含
-\item 未经验证：证明只覆盖翻译后的知识库
-\item 用 W3C 测试和 OWL API 渲染结果测试
+\item 在 RL 之外用 RL 规则：结论正确，可能不全。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：两个发现}
+\begin{frame}[fragile]{读入器骨架}
+\relax
+{\scriptsize
+\begin{verbatim}
+index the triples by subject and predicate
+collect declarations
+for each axiom triple (s, p, o):
+    translate s and o recursively (name or blank node)
+    mark every triple used
+if some logical triple is unused: report it
+\end{verbatim}}
+\end{frame}
+\begin{frame}{测试读入器}
 \begin{itemize}
-\item 丢掉结论中的本体头是错的：由一个 W3C 测试发现
-\item 丢掉 $r\sq$ 顶属性：某本体 180 秒降到 54 秒的原因之一
+\item 跳过看不懂的内容，回答的是更弱的本体：“是”仍对，“否”和“一致”可能错。
+\item W3C 一致性测试。
+\item 跨语法差分测试。
+\item 在真实本体上与其他推理机比较。
+\end{itemize}
+\end{frame}
+\section{Dali}
+\begin{frame}{五个读入器，两套翻译}
+\begin{center}
+\input{../../common/figures/l03-readers.tex}
+\end{center}
+键变成每对具名个体一条包含。Lean 内核不懂 OWL。
+\end{frame}
+\begin{frame}{未经验证的部分}
+\begin{itemize}
+\item 翻译错误：对错误问题给出带证书的答案。
+\item 测试：W3C Turtle 与 N-Triples；OWL API 渲染成其他语法后比较语法树和答案。
+\item 发现：结论中一律丢了本体头；一个 W3C 测试答“错”。
+\end{itemize}
+\end{frame}
+\begin{frame}{读入器也做优化}
+\begin{itemize}
+\item 包含于顶属性处处成立。
+\item 照字面翻译会把全角色带进每次测试。
+\item 丢掉后：一个 ORE 本体从约 180 秒到 54 秒（其他改动未分开测量）。
+\item 依据是论证，不是 Lean 证明。
+\end{itemize}
+\end{frame}
+\section{总结}
+\begin{frame}{小结}
+\begin{itemize}
+\item 一个结构、几种语法、到三元组的映射。
+\item 直接语义：$\mathcal{SROIQ}(\mathcal{D})$；大部分构造是缩写。
+\item 声明、导入、全局限制、profile。
+\item 读入器出错，答案就错。
 \end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item \texttt{:A} $\sqsubseteq$ 所有 \texttt{:r} 后继属于 \texttt{:B} 或 \texttt{:C} 的 Turtle 三元组，几个？
+\item 从语义证明 $ann\approx carl$。
+\item 翻译 \texttt{DisjointUnion} 和 \texttt{InverseFunctionalObjectProperty}。
+\item EL 栏每个“否”：什么威胁到多项式算法？
+\end{enumerate}
+\end{frame}
+\begin{frame}{更多练习}
+\begin{enumerate}\setcounter{enumi}{4}
+\item 一个带键的本体：若键作用于匿名个体就会合并。
+\item 为含 $\n$、$\exists$ 的类公理写读入器；用第 4 讲的证明器分类。
+\item 教师本体哪些公理属于 RL？
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 翻译 DisjointUnion 与反函数性
-\item 每条公理为何超出 EL
-\item 键与匿名个体
-\item 写一个小的 functional 语法读入器
+\item W3C，OWL 2 文档概览；Profiles。
+\item 结构规范；到 RDF 图的映射。
+\item A Description Logic Primer。
+\item 德累斯顿工业大学，\emph{Foundations of Semantic Web Technologies}。
 \end{itemize}
 \end{frame}
 \end{document}

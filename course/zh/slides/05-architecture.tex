@@ -7,94 +7,385 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{问题}
+\begin{frame}{学习目标}
+学完本讲，应当能够
 \begin{itemize}
-\item 演算只说哪些步骤允许
-\item 程序要找下一步、撤销选择、存放图
-\item 答案不变，能否跑完大不相同
+\item 说清递归的标记证明器何时够用、何时不够；
+\item 根据演算执行的操作选择数据结构；
+\item 写出带 ToDo list 的 tableau 主循环并保持其完备；
+\item 比较几种撤销选择的办法；
+\item 说出 tableau 周围的层次，并测量时间花在哪里。
 \end{itemize}
 \end{frame}
-\begin{frame}{递归不够用}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 问题从哪里来：从演算到系统
+\item 递归及其失效
+\item 数据结构：概念、标记、边、触发项
+\item 寻找下一条规则
+\item 保存与恢复
+\item 完整系统、性能剖析、Dali
+\end{enumerate}
+\end{frame}
+\section{背景}
+\begin{frame}{演算不是程序}
+\begin{itemize}
+\item tableau 论文证明：\emph{某个}选择序列能找到模型，\emph{任何}序列都终止。
+\item 它不说下一条用哪条规则、怎样找到它、怎样退回去。
+\item 照字面实现会：重扫一切、复制一切、按存储顺序尝试析取。
+\end{itemize}
+\end{frame}
+\begin{frame}{一段简史}
+\begin{itemize}
+\item KRIS：精心实现、惰性展开的 tableau 在典型情形下表现尚可；并对分类优化做了实验研究。
+\item FaCT 与 DLP（1990 年代后期）：吸收、语义分支、回跳、缓存。
+\item FaCT++：ToDo list 与顺序启发式。
+\item HermiT：hypertableau 子句。Konclude：tableau 与饱和结合，多线程。
+\end{itemize}
+\end{frame}
+\begin{frame}{推理机是什么}
+\begin{block}{本课程的看法}
+推理机是在可变的图上做搜索的程序。
+\end{block}
+它的近亲为我们提供技术：
+\begin{itemize}
+\item SAT 求解器：trail、从冲突中学习；
+\item 数据库：索引、增量维护；
+\item 编译器：hash-consing、工作表。
+\end{itemize}
+\end{frame}
+\begin{frame}{答案相同，代价悬殊}
+\begin{itemize}
+\item 规则顺序、状态表示和撤销办法不改变哪些概念可满足。
+\item 它们决定在给定的时间和内存内能做完什么。
+\item 第 6--9 讲缩小搜索；本讲让每一步变便宜。
+\end{itemize}
+\end{frame}
+\section{递归}
+\begin{frame}[fragile]{教科书式证明器}
+\relax
+{\small
+\begin{verbatim}
+sat(L):
+  if L contains A and not-A, or bottom:   return false
+  if (C and D) in L, C or D missing:      return sat(L + C + D)
+  if (C or D) in L, both missing:  return sat(L + C) or sat(L + D)
+  for each (exists r.C) in L:
+      if not sat({C} + {D | (forall r.D) in L}):  return false
+  return true
+\end{verbatim}
+}
+\end{frame}
+\begin{frame}{它对 $\mathcal{ALC}$ 为什么正确}
+\begin{itemize}
+\item 建后继时节点的标记已经定型：没有信息向上流。
+\item 所以每个后继是独立的子问题。
+\item 把各后继的模型挂在一个新元素下面，不交并就是模型（树模型性质）。
+\item 内存只需模型中的一条路径，这是无 TBox 时 PSPACE 的经典论证。
+\end{itemize}
+\end{frame}
+\begin{frame}{加上逆角色}
+\begin{block}{例}
 $\neg B\n\ex r{\all{r^-}B}$ 不可满足。
+\end{block}
 \begin{itemize}
-\item 后继要把 $B$ 加到根上
-\item 不回看父节点的递归回答“可满足”
-\item 状态 = 整张 completion graph
+\item 根带 $\neg B$，得到一个带 $\all{r^-}B$ 的 $r$-后继。
+\item 递归在后继上无事可做，回答“可满足”。
 \end{itemize}
 \end{frame}
-\begin{frame}{数据结构要回答什么}
+\begin{frame}{后继会改写前驱}
+\begin{center}
+\input{../../common/figures/l05-inverse.tex}
+\end{center}
+后继 $y$ 把 $B$ 送回 $x$，与 $\neg B$ 冲突。后继建好，节点并没有做完。
+\end{frame}
+\begin{frame}{Completion graph}
 \begin{itemize}
-\item $C$ 在 $x$ 的标记里吗？
-\item $r$-邻居有哪些？
-\item 哪里还有规则可用？
-\item $x$ 被阻塞了吗？
-\item 合并；回到先前状态
+\item 逆角色给前驱添概念；数量限制合并节点；nominal 给远处节点添边。
+\item 状态是整张图，每一步可以作用在任何地方。
+\item 只有图是树、信息不上行时才能保留递归（trace 技术）。
+\end{itemize}
+\end{frame}
+\section{数据结构}
+\begin{frame}{从操作出发}
+\relax
+{\small\begin{tabular}{@{}ll@{}}
+\toprule 操作 & 谁在问\\ \midrule
+$C$ 在 $x$ 的标记中吗？加入它 & 规则、冲突检查\\
+$x$ 的 $r$-邻居 & $\forall$、$\exists$、数量规则\\
+$A$ 触发哪些公理 & 展开、吸收\\
+哪条规则可用？$x$ 被阻塞吗？ & 主循环、生成规则\\
+合并；回到先前状态 & 数量规则、被关闭的分支\\
+\bottomrule
+\end{tabular}}
+
+\medskip
+成员判断占主导，读多于写，写必须可撤销。
+\end{frame}
+\begin{frame}{用数字表示概念（hash-consing）}
+\begin{itemize}
+\item 每个不同的概念只存一份，子概念共享。
+\item 记录构造子、子项和否定的编号。
+\item 判等是整数比较；冲突检查是一次查找。
+\item 标记就是小整数的集合。
+\end{itemize}
+\end{frame}
+\begin{frame}{例：概念表}
+$C=\ex r{(A\n B)}\n\all r{\neg(A\n B)}$
+\begin{center}\small
+\begin{tabular}{@{}rlr@{\qquad}rlr@{}}
+\toprule 编号 & 概念 & 否定 & 编号 & 概念 & 否定\\ \midrule
+1 & $A$ & 2 & 5 & $A\n B$ & 6\\
+2 & $\neg A$ & 1 & 6 & $\neg A\U\neg B$ & 5\\
+3 & $B$ & 4 & 7 & $\ex r{\#5}$ & 8\\
+4 & $\neg B$ & 3 & 8 & $\all r{\#6}$ & 7\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{frame}
+\begin{frame}{例：白捡的冲突}
+\begin{itemize}
+\item 后继的标记是 $\{5,6\}$。
+\item 6 是 5 的否定：不做任何分解就发现冲突。
+\item 只比较原子的实现会分解两者，并在 $\neg A\U\neg B$ 上分支。
+\item 规范化（第 6 讲）让更多相等的概念得到同一编号。
+\end{itemize}
+\end{frame}
+\begin{frame}{标记、边、触发项}
+\begin{itemize}
+\item 标记：一个集合用于判断成员，一个按插入顺序的列表用于遍历和撤销。
+\item 边：两端、两个方向都存；角色层次只算一次闭包。
+\item 吸收后的公理按触发概念建索引：加入 $A$ 的代价只取决于关于 $A$ 的公理数。
+\end{itemize}
+\end{frame}
+\section{寻找下一条规则}
+\begin{frame}{朴素循环}
+\begin{itemize}
+\item 扫描所有节点和概念，直到某条规则可用。
+\item 一步通常只改一个节点，扫描大部分是重复劳动。
+\item 建 $n$ 个节点要 $n^2$ 量级次节点访问。
 \end{itemize}
 \end{frame}
 \begin{frame}{ToDo list}
 \begin{itemize}
-\item 整图重扫：节点访问 $n^2$ 量级
-\item 概念加入标记时把（节点, 概念）入队
-\item FaCT++ 优先级：nominal 规则、其他规则、生成规则、析取
-\item 析取最后：先发现廉价的冲突
+\item 概念加入标记时，把（节点, 概念）放进队列。
+\item 主循环从队列取项，不再搜索。
+\item 条目只是提示：取出时重新检查规则条件。
+\item 多放安全，少放不安全。
 \end{itemize}
 \end{frame}
-\begin{frame}{队列必须完整}
-队列空必须意味着没有规则可用。
+\begin{frame}[fragile]{主循环}
+\relax
+{\small
+\begin{verbatim}
+expand(graph, todo):
+  while todo is not empty:
+      (x, C) := todo.pop_highest_priority()
+      if x was merged away or C needs no work at x:  continue
+      apply the rule for C at x
+      for each new fact (y, D):
+          if neg(D) in label(y):         return CLASH
+          add D to label(y); todo.push(y, D)
+  return COMPLETE
+\end{verbatim}
+}
+\end{frame}
+\begin{frame}{优先级}
+FaCT++ 报告的在多数实际本体上最好的顺序，从高到低：
+\begin{enumerate}
+\item nominal 相关规则（其优先级也是终止性所需）；
+\item 其他确定性规则；
+\item 生成规则；
+\item 析取。
+\end{enumerate}
+廉价工作先发现冲突；节点信息齐全后再建后继。
+\end{frame}
+\begin{frame}{一次完整追踪}
+在 $x$ 上测试 $\ex rA\n\all r{B}\n(C\U D)\n\all r{\neg A}$。
+\begin{enumerate}
+\item 分解；入队 $\ex rA$（低）、$\all rB$（高）、$C\U D$（最低）、$\all r{\neg A}$（高）。
+\item 取出两个 $\forall$：还没有邻居，什么也不发生。
+\item 取出 $\ex rA$：建带 $A$ 的 $y$；新边唤醒两个 $\forall$。
+\item $y$ 得到 $B$ 和 $\neg A$：冲突。$C\U D$ 从未被碰过。
+\end{enumerate}
+\end{frame}
+\begin{frame}{为什么任何顺序都行}
 \begin{itemize}
-\item 新边唤醒旧的 $\all rD$
-\item 节点解除阻塞
-\item 合并搬动概念、边、不等关系
+\item 下一条用哪个可用规则是 \emph{don't care} 选择。
+\item 例外：演算规定的优先级，如 $\mathcal{SHOIQ}$ 的 nominal 规则。
+\item 必须保持：队列空意味着\emph{没有}任何规则可用。
 \end{itemize}
 \end{frame}
-\begin{frame}{保存与恢复}
+\begin{frame}{唤醒节点的事件}
+\begin{center}
+\input{../../common/figures/l05-wake.tex}
+\end{center}
+新边让旧的 $\all{}{}$ 概念可用：在起点上；有逆角色时也在终点上。
+\end{frame}
+\begin{frame}{更多唤醒事件}
 \begin{itemize}
-\item 整图复制：简单，通常最差
-\item trail：撤销记录下的改动
-\item 惰性保存：节点在新层级首次改动前复制
-\item 持久化结构：保存免费，更新付费
-\item 队列、阻塞标记和索引都是状态
+\item 节点解除阻塞：它的 $\exists$ 概念要重新考虑。
+\item 合并会搬动概念、边和不等关系。
+\item 原本满足的 ${\leq}n$ 因新边或邻居上的新概念而被违反。
+\item 漏掉一个事件，未完成的图就被当作模型报告，而且毫无警告。
 \end{itemize}
 \end{frame}
-\begin{frame}{完整系统：Konclude}
+\begin{frame}{廉价的生成规则}
 \begin{itemize}
-\item 解析、装载、预处理、饱和、分类
+\item 建边时立刻应用相应的 $\all{}{}$ 概念，不排队。
+\item 只需看新边角色（及其超角色）上的限制。
+\item 一般认为多数 tableau 推理机都这样做。
+\end{itemize}
+\end{frame}
+\begin{frame}{其他设计}
+\begin{itemize}
+\item 每类规则一个栈：不用堆就有优先级。
+\item 不要队列：记住每条规则在每个节点上“没有收获”，节点一变就清除。
+\item 失效单位是节点，容易忘记的地方更少。
+\end{itemize}
+\end{frame}
+\section{保存与恢复}
+\begin{frame}{为什么不复制整图}
+\begin{itemize}
+\item 一个分支只改成百上千节点中的几个。
+\item $10^4$ 节点、每个 50 个概念、深度 100：整体复制要保留 $5\cdot 10^7$ 项。
+\item 每层只存碰过的 20 个节点则是 $10^5$ 项。
+\end{itemize}
+\end{frame}
+\begin{frame}{三种替代}
+\begin{description}
+\item[trail] 记录每次改动，回溯时撤销；每种操作都要有逆操作。
+\item[惰性保存] 节点在新选择层上第一次改动前复制。
+\item[持久化] 新版本共享未改部分；保存只留指针，代价在更新上。
+\end{description}
+\end{frame}
+\begin{frame}{惰性保存}
+\begin{center}
+\input{../../common/figures/l05-lazy.tex}
+\end{center}
+第 2 层只改了 $x_1$ 和 $x_3$，旧状态在保存栈里。回退时只恢复这两个。
+\end{frame}
+\begin{frame}{持久化结构}
+\begin{center}
+\input{../../common/figures/l05-persist.tex}
+\end{center}
+改 $x_3$ 只复制到根的路径，其余共享，旧版本仍然存在。
+\end{frame}
+\begin{frame}{为什么不惰性恢复}
+\begin{itemize}
+\item 惰性恢复要在每次读时检查，而读远多于写。
+\item FaCT++ 的实验中恢复次数只有保存次数的 0.5 到 5\%。
+\item 所以它惰性保存、即时恢复。
+\end{itemize}
+\end{frame}
+\begin{frame}{哪些属于状态}
+\begin{itemize}
+\item 队列、阻塞标记、依赖集、图上的每个索引。
+\item 回溯后幸存的索引描述一张不存在的图。
+\item 关于\emph{问题}的知识（启发式权重、不可满足集合）不能撤销。
+\end{itemize}
+\end{frame}
+\section{系统与测量}
+\begin{frame}{系统的层次}
+\begin{enumerate}
+\item 解析与装载
+\item 预处理
+\item 饱和
+\item 分类管理器
+\item tableau
 \item 缓存：可满足、不可满足、completion graph
-\item 并行测试，甚至并行分支
-\end{itemize}
+\end{enumerate}
+Konclude 就这样组织；它还并行执行测试，甚至并行执行分支。
 \end{frame}
 \begin{frame}{先剖析}
 \begin{itemize}
-\item 数规则应用、节点、选择点、冲突
-\item 计数变了：你改了搜索
-\item 时间常在相等判断、分配和模型处理上
+\item 记录规则应用、节点、选择点、冲突次数。
+\item 计数变了说明搜索变了：单看时间说明不了数据结构。
+\item 哈希集合遍历顺序可能每次不同：固定它或重复运行。
+\item 时间常花在判等、分配和模型处理上。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali}
-\begin{tabular}{lrr}\toprule 关掉 & ORE (14) & DL'98 (31)\\ \midrule
+\begin{frame}{测量步骤}
+\begin{enumerate}
+\item 选几个慢因各异的输入。
+\item 记录计数和时间。
+\item 剖析；指出最大的非搜索固有开销。
+\item 只改一处；核对答案和计数；再测。
+\end{enumerate}
+\end{frame}
+\begin{frame}{实现陷阱}
+\begin{itemize}
+\item 内层循环里按结构或文本比较。
+\item 被共享的写时复制数组：每次更新都整个复制。
+\item 在循环或闭包里反复重建查找结构。
+\item 指向已消失节点的队列条目；长链上的深递归。
+\item 构建失败后测到旧的二进制。
+\end{itemize}
+\end{frame}
+\section{案例：Dali}
+\begin{frame}{设计}
+\begin{itemize}
+\item 0.3 版用 completion graph 取代递归引擎。
+\item 不经验证的搜索提出\emph{动作}，带检查的函数执行。
+\item 没有 ToDo list：扫描记住哪里没有收获，动作清除标记。
+\item 标错只会费时间，或得到通不过检查的模型。
+\end{itemize}
+\end{frame}
+\begin{frame}{实测}
+\relax
+{\small\begin{tabular}{@{}lp{6cm}@{}}\toprule 改动 & 效果\\ \midrule
+按查询预建表 & 每步 0.4 ms 降到 0.05 ms（一个本体）\\
+扫描记忆 & 238 s 到 33 s（一个本体）\\
+增量视图、证明只重建一次 & DL'98 总时间 624 s 到 401 s\\ \bottomrule\end{tabular}}
+
+\medskip
+两个难本体上每秒步数提高到 3.5 倍，仍然超时：瓶颈在搜索。
+\end{frame}
+\begin{frame}{消融实验}
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}\toprule 关掉 & ORE (14) & DL'98 (31)\\ \midrule
 增量视图 & 3.06 & 2.96\\
 扫描记忆 & 1.29 & 6.00（解出 28）\\
 按查询预建的表 & 2.04 & 1.28（解出 30）\\
 TBox 索引 & 1.16 & 1.01\\ \bottomrule\end{tabular}
-\medskip
-
-\begin{itemize}
-\item 没有 ToDo list：记住已处理完节点的扫描
-\item 0.39：平方复杂度的去重换成哈希集（一个 EL 本体 9.0 s 降到 5.7 s）
-\end{itemize}
+\end{center}
+相对全部打开时的 CPU 时间。只是关于这些输入的证据，效果不能相加。
 \end{frame}
 \begin{frame}{Lean 4 的陷阱}
 \begin{itemize}
-\item 被共享的数组每次更新都复制：修掉后 15.9\,s 到 6.6\,s
-\item 内核算不了哈希集合：用已证明的 \texttt{@[csimp]} 替换
-\item 哈希做大数除法：一个测试慢三倍
-\item 构建失败会留下旧二进制
+\item 被共享的数组每次更新都复制：改为先读后插，一个本体从 15.9\,s 到 6.6\,s。
+\item 内核跑不了哈希集合：用已证明的 \texttt{@[csimp]} 等式在编译代码里替换。
+\item 用大数运算约减哈希：一个测试慢三倍。
+\item 平方复杂度的去重已替换（0.39）：一个 EL 本体 9.0\,s 到 5.7\,s。
+\end{itemize}
+\end{frame}
+\section{结束}
+\begin{frame}{小结}
+\begin{itemize}
+\item 一旦信息上行，工作单位是整张图而不是单个标记。
+\item 给概念编号并共享。
+\item ToDo list 只有在每个启用事件都放回工作时才正确。
+\item 撤销代价与改动量成正比。
+\item 以计数和剖析为依据改数据结构。
 \end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item 在 $\neg B\n\ex r{\all{r^-}B}$ 上，递归证明器从不应用哪条规则？
+\item 列出带逆角色和相等阻塞的 ToDo 证明器必须补队列的全部事件。
+\item 先做重扫循环，再做 ToDo list；在 $A_i\sq\ex r{A_{i+1}}$ 上画节点访问次数。
+\item 比较复制、trail、持久化集合；哪个计数能预测胜者？
+\item 为合并 $y$ 到 $z$ 设计基于 trail 的撤销。
+\item 证明递归 $\mathcal{ALC}$ 证明器可靠；$r^-$ 在哪里破坏证明？
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 给证明器先写整图重扫，再改 ToDo list
-\item 在长存在量词链上数节点访问次数
+\item Tsarkov、Horrocks、Patel-Schneider 2007 第 4 节：tableau 核心的工程。
+\item Horrocks，《描述逻辑手册》第 9 章。
+\item Steigmiller、Liebig、Glimm 2014：Konclude 系统描述。
+\item Motik、Shearer、Horrocks 2009：hypertableau 推理机的实现。
+\item TU Dresden \emph{Deduction Systems} 课程的 tableau 优化一讲。
 \end{itemize}
 \end{frame}
 \end{document}

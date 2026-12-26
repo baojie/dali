@@ -7,84 +7,299 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{问题}
+\begin{frame}{学习目标}
+学完本讲，你能够
 \begin{itemize}
-\item 少做：不带上无关部分
-\item 只做一次：编辑之后复用结果
-\item 多核一起做
+\item 抽取 $\bot$-模块并证明其保持推论；
+\item 用模块组合快速与完整推理机；
+\item 在增删后更新保存的结果；
+\item 说出什么能并行，判断 GPU 何时有用。
 \end{itemize}
 \end{frame}
-\begin{frame}{基于 locality 的模块}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 模块与 locality
+\item 推理机的模块化组合
+\item 增量推理
+\item 并行
+\item GPU
+\item Dali
+\end{enumerate}
+\end{frame}
+\section{背景}
+\begin{frame}{三种浪费}
 \begin{itemize}
-\item 模块：$M$ 的每个模型可扩展为 $O$ 的模型，且保持 $\Sigma$
-\item 对很弱的逻辑就已不可判定，改用 locality
-\item 外部名字换成 $\bot$：成重言式即为 local
-\item $\bot$-locality：能保证这一点的廉价语法检查
-\item 不动点：每取一条公理，signature 随之扩大
+\item 带着与问题无关的公理推理。
+\item 小改动后全部重算。
+\item 十六核只用一个。
 \end{itemize}
 \end{frame}
-\begin{frame}{例子，$\Sigma=\{\mathit{Dog}\}$}
-\begin{tabular}{ll}\toprule 公理 & 在模块中\\ \midrule
-$\mathit{Dog}\sq \mathit{Mammal}$ & 是\\
-$\mathit{Mammal}\sq \mathit{Animal}$ & 是\\
-$\mathit{Animal}\sq\ex{\mathit{eats}}{\mathit{Food}}$ & 是\\
-$\mathit{Cat}\sq \mathit{Mammal}$ & 否\\
-$\ex{\mathit{owns}}{\mathit{Dog}}\sq \mathit{Owner}$ & 否\\ \bottomrule\end{tabular}
+\begin{frame}{思想来源}
+\begin{itemize}
+\item 模块：工程师复用本体；保守扩张。
+\item 更新：数据库的视图维护。
+\item 并行：各类推理机都研究过。
+\end{itemize}
+\end{frame}
+\section{模块}
+\begin{frame}{什么是模块？}
+若 $M$ 的每个模型只改 $\Sigma$ 外的名字即可成为 $O$ 的模型，则 $M\subseteq O$ 是 $\Sigma$ 的模块。
+\begin{itemize}
+\item 于是 $O$ 与 $M$ 在 $\Sigma$ 上推论相同。
+\item 判定它对 $\mathcal{ALCIQO}$ 就已不可判定。
+\end{itemize}
+\end{frame}
+\begin{frame}{为什么保持推论}
+\begin{itemize}
+\item 设 $\alpha$ 只用 $\Sigma$，$M\not\models\alpha$。
+\item 取 $M$ 的反模型，改成 $O$ 的模型。
+\item $\alpha$ 仍为假：$O\not\models\alpha$。
+\end{itemize}
+\end{frame}
+\begin{frame}{Locality}
+\begin{itemize}
+\item $\Sigma$ 外的名字读作 $\bot$（角色为空）。
+\item 公理成为重言式即 \emph{local}。
+\item 语义检查要推理机；语法检查线性且蕴含语义。
+\end{itemize}
+\end{frame}
+\begin{frame}{语法检查}
+\begin{center}
+\begin{tabular}{ll}\toprule 必然为空（$E$） & 必然为全（$F$）\\ \midrule
+$\bot$, $A\notin\Sigma$ & $\top$\\
+$\neg F$ & $\neg E$\\
+$C\n D$: 其一属于 $E$ & $C\n D$: 两者属于 $F$\\
+$C\U D$: 两者属于 $E$ & $C\U D$: 其一属于 $F$\\
+$\ex rC$: $r\notin\Sigma$ 或 $C\in E$ & $\all rC$: $r\notin\Sigma$ 或 $C\in F$\\ \bottomrule\end{tabular}
+\end{center}
+local：$C\sq D$ 且 $C\in E$ 或 $D\in F$。不认识的构造子：非 local。
+\end{frame}
+\begin{frame}{以精度换速度}
+$\Sigma=\{A\}$：\quad $A\sq A\U B$
+\begin{itemize}
+\item 语义 local：$B$ 为空时即 $A\sq A$。
+\item 非语法 local：$A\U B\notin F$。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{抽取}
+\begin{verbatim}
+M := {}; R := O
+repeat
+  for each axiom a in R:
+    if a is not bot-local for Sigma+sig(M):
+      move a from R to M
+until M did not change
+\end{verbatim}
+\begin{itemize}
+\item signature 增长，local 公理可能变为非 local。
+\end{itemize}
+\end{frame}
+\begin{frame}{例题：$\Sigma=\{\mathit{Dog}\}$}
+(1) $\mathit{Dog}\sq\mathit{Mammal}$ \; (2) $\mathit{Mammal}\sq\mathit{Animal}$ \; (3) $\mathit{Cat}\sq\mathit{Mammal}$
 
-\medskip 对 $A\in\Sigma$ 和任意 $B$：$O\models A\sq B$ 当且仅当 $M\models A\sq B$
-\end{frame}
-\begin{frame}{MORe：两个推理机，一个本体}
+(4) $\ex{\mathit{owns}}{\mathit{Dog}}\sq\mathit{Owner}$ \; (5) $\mathit{Animal}\sq\ex{\mathit{eats}}{\mathit{Food}}$
 \begin{itemize}
-\item 找一个模块落在 EL 内的大 signature
-\item 这部分用 EL 推理机，其余用完整推理机；都不修改
-\item NCI（65 条非 EL 公理）：HermiT 84 秒，组合 29 秒
-\item 非 EL 公理很多时收益很小
+\item 取 (1)，再 (2)，再 (5)。
+\item (3) 成为 $\bot\sq\mathit{Mammal}$，(4) 角色为空：local。
 \end{itemize}
 \end{frame}
-\begin{frame}{增量推理}
+\begin{frame}{层次中的模块}
+\begin{center}
+\input{../../common/figures/l14-module.tex}
+\end{center}
+绿色：$\mathrm{sig}(M)$ 中的名字。$\bot$-模块向上走。
+\end{frame}
+\begin{frame}{证明：它是模块}
 \begin{itemize}
-\item 模块未被触及：父类不变
-\item 添加：继续做饱和
-\item 删除：朴素计数法在递归支撑上出错
-\item DRed：过度删除、重新推导、插入
-\item FBF：先找别的证明
+\item $M$ 外的公理对 $\Sigma'=\Sigma\cup\mathrm{sig}(M)$ local。
+\item 取 $\I\models M$；清空 $\Sigma'$ 外的名字。
+\item $M$ 仍成立；其余公理成为重言式。
 \end{itemize}
 \end{frame}
-\begin{frame}{并行}
+\begin{frame}{从模块求父类}
+对 $A\in\Sigma$ 与任意 $B$：$O\models A\sq B$ 当且仅当 $M\models A\sq B$。
 \begin{itemize}
-\item ELK：每个概念一个上下文，只共享队列。SNOMED CT：4 核 8 worker 快 3.8 倍
-\item RDFox：线程逐个处理事实；16 核最多 13.9 倍
-\item Tableau：测试与分支并行；但剪枝偏爱顺序
+\item 取 $M$ 的反模型 $x\in A\setminus B$；清空外部名字。
+\item $A$ 保住 $x$；$B$ 不变或为空。故 $x\notin B$。
 \end{itemize}
 \end{frame}
-\begin{frame}{GPU}
+\begin{frame}{模块多大？}
+\begin{center}
+\begin{tabular}{lrr}\toprule 本体 & 最大 & 平均\\ \midrule
+NCI & 0.8\% & 0.08\%\\
+SNOMED CT & 0.5\% & 0.05\%\\
+GALEN (full) & 29.8\% & 3.5\%\\
+DOLCE-Lite & 37.3\% & 24.6\%\\ \bottomrule\end{tabular}
+\end{center}
+对每个类名抽取模块（Cuenca Grau 等）。循环依赖使模块变大。
+\end{frame}
+\begin{frame}{何时模块无用}
 \begin{itemize}
-\item 适合：稠密而规整的工作，如连接（某 datalog 引擎最多 45 倍）
-\item 代价：数据复制与显存
-\item 不适合：带指针和回溯的 tableau 搜索
+\item $\top\sq C$、$\neg A\sq B$ 永不 local：进入每个模块。
+\item 丰富本体底部的类：模块近乎全部。
+\item 变体：$\top$-locality 及交替。
 \end{itemize}
 \end{frame}
-\begin{frame}{实现陷阱}
+\section{组合推理机}
+\begin{frame}{MORe}
+\begin{enumerate}
+\item 找尽可能大的 $\Sigma_L$，使模块只含 $L$ 公理（如 EL）。
+\item 用 $L$ 推理机分类这些类。
+\item 其余用完整推理机在其模块上分类。
+\end{enumerate}
+\end{frame}
+\begin{frame}{寻找 signature}
 \begin{itemize}
-\item 抽模块要建索引
-\item 不认识的构造子按非 local 处理
-\item 增量结果要与从头计算对比
-\item 内存随 worker 数增长
+\item 从全部名字开始。
+\item 删名字使非 $L$ 公理 local。
+\item 检查模块中哪些公理用到被删名字；重复到稳定。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali}
+\begin{frame}{值得吗？}
 \begin{itemize}
-\item 没有模块、增量和内部并行
-\item 特例（无 nominal、无数据值域）：分类时不带 ABox，有定理保证
-\item 最初运行时检查不交并：48 秒变成超过 300 秒
-\item 分批并行测试：试过，CPU 时间 4--12 倍，未保留
-\item GPU：评估过，未尝试
+\item 65 条非 EL 公理的 NCI：单用 HermiT 84 秒；组合 29 秒。
+\item 非 EL 公理多：收益小。
+\item 两个推理机都不改（对比第 13 讲耦合）。
+\end{itemize}
+\end{frame}
+\section{增量推理}
+\begin{frame}{用模块}
+\begin{itemize}
+\item 增加对 $\mathrm{sig}(M_A)\cup\{A\}$ local 的公理，或删 $M_A$ 外公理：$M_A$ 不变。
+\item $A$ 的父类不变（新类名需查）。
+\item 只重算模块被触及的类。
+\end{itemize}
+\end{frame}
+\begin{frame}{用保存的推论}
+\begin{itemize}
+\item 增加：继续半朴素求值。
+\item 删除：可能还有别的推导。
+\item 计数、DRed、FBF。
+\end{itemize}
+\end{frame}
+\begin{frame}{计数为何在递归上失败}
+\begin{itemize}
+\item 保存推导个数；归零删除。
+\item 无递归时精确。
+\item 递归下事实成环互相支持：计数为正而无真实支撑。
+\end{itemize}
+\end{frame}
+\begin{frame}{DRed}
+\begin{enumerate}
+\item 过删除一切用到被删事实的东西。
+\item 重推仍然成立的。
+\item 加入插入的后果（半朴素）。
+\end{enumerate}
+\end{frame}
+\begin{frame}{DRed 例题}
+\begin{center}
+\input{../../common/figures/l14-dred.tex}
+\end{center}
+删除边 $a\to c$：过删除 $\mathit{path}(a,c)$；经 $b$ 重推回来。
+\end{frame}
+\begin{frame}{DRed 还是 FBF}
+\begin{itemize}
+\item DRed：多推导的事实删了又恢复。
+\item FBF：先反向找另一证明。
+\item 没有处处最好的算法；DL 推导构成同样的图。
+\end{itemize}
+\end{frame}
+\begin{frame}{缓存}
+\begin{itemize}
+\item 增加公理：不可满足核心保留；缓存模型须重查。
+\item 删除公理：相反。
+\item 保存的 justification 说明哪些核心仍有效。
+\end{itemize}
+\end{frame}
+\section{并行}
+\begin{frame}{什么相互独立？}
+\begin{itemize}
+\item 分类中的可满足性测试。
+\item 析取的分支。
+\item 饱和的规则应用。
+\end{itemize}
+\end{frame}
+\begin{frame}{饱和：上下文}
+\begin{itemize}
+\item 共享队列和集合会成瓶颈。
+\item ELK：每概念一个上下文，各有队列与集合，一个 worker 占有。
+\item 只有队列需线程安全。SNOMED CT：4 核 8 worker 3.8 倍；小本体约 1.5 倍。
+\end{itemize}
+\end{frame}
+\begin{frame}{物化}
+\begin{itemize}
+\item 数据上 PTime 完全：理论上无普遍大加速。
+\item RDFox：每线程取一个新事实；索引大多无锁。
+\item 16 核上达 13.9 倍。
+\end{itemize}
+\end{frame}
+\begin{frame}{tableau}
+\begin{itemize}
+\item Konclude：测试为任务、共享缓存；并行探索选项。
+\item 最好的剪枝是串行的：并行测试可能多余。
+\item 预处理与饱和仍串行（2014）。
+\end{itemize}
+\end{frame}
+\begin{frame}{Amdahl 定律}
+\[\text{speedup}\le\frac{1}{s+(1-s)/p}\]
+\begin{itemize}
+\item $s$：串行比例，$p$：worker 数。
+\item $s=0.5$：最多 2 倍。
+\end{itemize}
+\end{frame}
+\section{GPU}
+\begin{frame}{适合与不适合}
+\begin{itemize}
+\item 适合：稠密均匀的工作，如连接：一个程序分析任务上比 CPU datalog 引擎快达 45 倍。
+\item 代价：拷贝与显存；某 RDFS 推理机核心更快而总时间更长。
+\item 不适合：带指针和回溯的 tableau 搜索。
+\end{itemize}
+\end{frame}
+\begin{frame}{实现中的陷阱}
+\begin{itemize}
+\item 按名字索引公理。
+\item 不认识的构造子：非 local。
+\item 增量结果与从头运行对比。
+\item 并行时层次须一致；注意内存。
+\end{itemize}
+\end{frame}
+\section{案例}
+\begin{frame}{Dali：一个特例}
+\begin{itemize}
+\item 没有模块、增量和内部并行。
+\item 无 nominal 与数据值域：丢开 ABox，由定理保证。
+\item 运行时检查并集：48 秒变成 300 秒以上。
+\item 一个定理，而非每次一份证书。
+\end{itemize}
+\end{frame}
+\begin{frame}{Dali：并行测试与 GPU}
+\begin{itemize}
+\item 32 个一批，128 核，五个本体：两快三慢，CPU 高 4--12 倍。
+\item 未保留；记录归因于原子引用计数。
+\item GPU：评估为不受信任的辅助；未尝试。
+\end{itemize}
+\end{frame}
+\begin{frame}{小结}
+\begin{itemize}
+\item 模块：证明短，语法不动点。
+\item 更新：增加容易，删除要小心。
+\item 并行：任务独立、状态分区。
 \end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item $\{\mathit{Cat}\}$、$\{\mathit{Owner}\}$、$\{\mathit{owns},\mathit{Dog}\}$ 的模块。
+\item $\ex rA\sq B$ 对 $\{A,B\}$、$\{r,B\}$、$\{r,A\}$ 是否 local？
+\item 构造计数失败的例子，运行 DRed。
+\item 让语法模块变大的语义 local 公理。
+\item 并行分类：多跑的测试与净收益。
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 并行跑一次分类的各项测试
-\item 统计多做的测试；净收益是多少？
+\item Cuenca Grau 等（2008），本体的模块化复用。
+\item Armas Romero 等（MORe）；Motik 等（维护、并行物化）。
+\item Kazakov 等（ELK）第 6 节；大规模推理综述。
 \end{itemize}
 \end{frame}
 \end{document}

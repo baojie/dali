@@ -3,30 +3,93 @@
 Lecture 4 gave a calculus: a set of rules and a condition for stopping. A program has to decide which
 rule to apply next, how to find it, how to undo a choice and where to keep the graph. None of this
 changes which concepts are satisfiable, and all of it changes what finishes. Lectures 6--9 reduce the
-amount of search; this lecture is about the cost of each step.
+amount of search; this lecture is about the cost of each step and the overall shape of a system.
+
+\subsection{Learning goals}
+After this lecture you should be able to
+\begin{itemize}
+\item explain why a recursive label prover is enough for $\mathcal{ALC}$ and not for logics with
+inverse roles, number restrictions or nominals;
+\item choose data structures for concepts, labels, edges and axiom triggers from the operations the
+calculus performs on them;
+\item write the main loop of a tableau reasoner with a ToDo list, and list the events that must put
+work back on it;
+\item compare full copying, trails, lazy saving and persistent structures for undoing choices;
+\item name the parts of a modern reasoning system around the tableau, and measure where time goes.
+\end{itemize}
+
+\subsection{Background: from a calculus to a system}
+A tableau calculus is a nondeterministic procedure. The paper that introduces it proves that
+\emph{some} sequence of choices finds a model when one exists and that \emph{every} sequence
+terminates. It says nothing about which sequence to take, and it may describe the state as a set of
+assertions on which any rule may act. An implementation that follows the text literally is usually
+useless: it rescans the whole state to find each rule, copies it before every choice and tries
+disjunctions in the order in which they happen to be stored.
+
+This gap was felt as soon as description logic systems moved from structural algorithms to tableaux.
+The KRIS system showed that a carefully built tableau reasoner with lazy expansion behaves reasonably
+in typical cases, and its authors studied empirically which optimizations of classification pay off
+\cite{baader1994}; it was still far too slow for many realistic applications \cite{horrocks-ch9}. In
+the second half of the 1990s FaCT \cite{horrocks-phd} and DLP \cite{hps1999} added absorption,
+semantic branching, backjumping and caching, and classified medical terminologies that the earlier
+designs could not. The successors of these systems differ as much in engineering as in calculus:
+FaCT++ is organized around a ToDo list \cite{thp2007}, HermiT around hypertableau clauses
+\cite{msh2009,hermit}, Konclude around a tableau coupled with saturation and run on many threads
+\cite{konclude}.
+
+The lesson for this course is that a reasoner is a \emph{search program over a mutable graph}. It has
+relatives in other fields: SAT solvers (trails, clause learning), databases (indexes, incremental
+view maintenance) and compilers (hash-consing, worklists). We borrow from all of them.
 
 \subsection{Why the textbook recursion is not enough}
 The shortest $\mathcal{ALC}$ prover is a recursive function on one label: decompose conjunctions,
 branch on disjunctions, then call itself once for each $\ex rC$ with $C$ and the matching $\all r{}$
-fillers. It never looks at a node again after its successors are built. That is correct for
-$\mathcal{ALC}$, because information flows only downwards, and wrong with inverse roles.
+fillers.
+\begin{verbatim}
+sat(L):                          -- L a set of concepts in NNF
+  if L contains A and not-A, or bottom:   return false
+  if (C and D) in L, C or D missing:      return sat(L + C + D)
+  if (C or D) in L, both missing:         return sat(L + C) or sat(L + D)
+  for each (exists r.C) in L:
+      if not sat({C} + {D | (forall r.D) in L}):  return false
+  return true
+\end{verbatim}
+It never looks at a node again after its successors are built. The space it needs is the current path
+of the model, not the whole model, which is the classical route to a PSPACE bound for concept
+satisfiability in $\mathcal{ALC}$ without a TBox (with a TBox the problem is ExpTime-complete, and the
+recursion needs blocking and, for the optimal bound, caching; lecture 9).
+
+\paragraph{Why it is correct for $\mathcal{ALC}$.} When the successor rules start, the label of the
+node is final: no rule that works on a successor can add anything to its predecessor. Each successor
+is therefore an independent problem, and the models found for the successors can be hung below a new
+element that satisfies the label. The disjoint union of the pieces is a model because $\mathcal{ALC}$
+cannot tell the pieces apart or connect them in any other way (the tree model property, lecture 2).
 
 \begin{example}\label{ex:inv}
 $\neg B\n\ex r{\all{r^-}B}$ is unsatisfiable: the successor demands $B$ at every $r$-predecessor,
-and the root is one and has $\neg B$. A recursion that treats the successor as an independent
-subproblem answers ``satisfiable''.
+and the root is one and has $\neg B$. The recursion creates the successor with label
+$\{\all{r^-}B\}$, finds nothing to do there and answers ``satisfiable''.
 \end{example}
-
-With inverse roles, number restrictions and nominals, a rule at one node changes another, so the
-state is the whole \emph{completion graph} and a step may act anywhere in it
-\cite{thp2007,horrocks-ch9}.
+\begin{center}
+\input{../common/figures/l05-inverse.tex}
+\end{center}
+The figure shows what a correct procedure must do: the successor $y$ sends $B$ back to $x$, where it
+clashes with $\neg B$. So a node is never ``finished'' merely because its successors have been
+created. With inverse roles, number restrictions and nominals a rule at one node changes another,
+merges two nodes or adds an edge to a node far away; the state is the whole \emph{completion graph},
+and a step may act anywhere in it \cite{thp2007,horrocks-ch9,shoiq}. The idea of exploring one branch of the model at a time (the \emph{trace technique}) can still be used
+where the graph is a tree and no information flows upwards \cite{thp2007},
+but the general engine must work on a graph.
 
 \subsection{What the data structure has to answer}
+Start from the operations, not from the mathematical definition of a completion graph.
 \begin{center}
 \begin{tabular}{@{}lp{8.6cm}@{}}
 \toprule operation & asked by\\ \midrule
 is $C$ in the label of $x$? & every rule condition and every clash test\\
+add $C$ to the label of $x$ & every expansion rule\\
 which are the $r$-neighbors of $x$? & $\forall$, $\exists$, number rules\\
+which axioms does $A$ trigger? & lazy unfolding and absorption (lecture 6)\\
 which rule applies somewhere? & the main loop\\
 is $x$ blocked? & every generating rule\\
 merge $y$ into $z$ & number restrictions and nominals\\
@@ -34,70 +97,198 @@ return to an earlier state & every closed branch\\
 \bottomrule
 \end{tabular}
 \end{center}
-A sensible first design stores each distinct concept once and uses its number everywhere (lecture 6),
-keeps each label as a set with constant-time membership, keeps edges in both directions at both ends,
-and indexes the absorbed axioms by the concept that triggers them.
+Membership tests are by far the most frequent, reads are much more frequent than writes, and writes
+must be reversible. These three facts drive most design decisions.
+
+\subsubsection{Concepts as numbers}
+Concepts are trees, and comparing two trees costs time proportional to their size. Store each distinct
+concept once and refer to it by an integer: this is \emph{hash-consing}, and the table is often a
+directed acyclic graph in which subconcepts are shared. The table also records, for each number, its
+constructor, its children and the number of its negation. Then equality is an integer comparison, the
+clash test for $C$ is one lookup of $\neg C$, and a set of concepts is a set of small integers
+\cite{horrocks-ch9}.
+
+\begin{example}
+For $C=\ex r{(A\n B)}\n\all r{\neg(A\n B)}$ in negation normal form the table holds
+\begin{center}
+\begin{tabular}{@{}rlr@{\qquad}rlr@{}}
+\toprule no. & concept & neg. & no. & concept & neg.\\ \midrule
+1 & $A$ & 2 & 5 & $A\n B$ & 6\\
+2 & $\neg A$ & 1 & 6 & $\neg A\U\neg B$ & 5\\
+3 & $B$ & 4 & 7 & $\ex r{\#5}$ & 8\\
+4 & $\neg B$ & 3 & 8 & $\all r{\#6}$ & 7\\
+\bottomrule
+\end{tabular}
+\end{center}
+The label of the successor becomes $\{5,6\}$, and the clash is visible at once, before either concept
+is decomposed. A string-based implementation that only compares atoms would expand both and branch.
+\end{example}
+Normalization (lecture 6) makes this work more often, by giving equivalent concepts the same number.
+
+\subsubsection{Labels, edges and triggers}
+A label needs fast membership and fast iteration over new entries. Common choices are a bit vector
+(constant time, but costly to copy when there are many concepts), a hash set, or a sorted array for
+small labels. Many reasoners keep two views: a set for membership and a list in insertion order for
+iteration and for undoing. Edges are kept at both ends and in both directions, so that the
+$r$-neighbors of $x$ include the $s$-predecessors of $x$ with $s\sq r^-$; the role hierarchy is closed
+once, before the search. Absorbed axioms are indexed by the concept that triggers them, so that adding
+$A$ to a label costs time proportional to the number of axioms about $A$, not to the size of the TBox.
 
 \subsection{Finding the next rule}
 The naive loop scans all nodes and all concepts of their labels until it finds an applicable rule. A
 step usually changes one node, so with $n$ nodes most of the scan repeats the previous one, and
 building $n$ nodes costs on the order of $n^2$ node visits.
 
+\subsubsection{The ToDo list}
 A \emph{ToDo list} turns this around \cite{thp2007}: whenever a concept is added to a label, the pair
-(node, concept) is put on a queue, and the main loop takes entries from the queue. FaCT++ uses a
-priority queue with one priority per rule type. The order it reports as best on most realistic
-ontologies is: disjunction last, then the generating rules, then all other rules, and highest the
-rules for nominals, whose priority is also needed for termination \cite{thp2007}. Expanding
-disjunctions late means that clashes found by cheap deterministic work are found before any choice
-is made.
+(node, concept) is put on a queue, and the main loop takes entries from the queue.
+\begin{verbatim}
+expand(graph, todo):
+  while todo is not empty:
+      (x, C) := todo.pop_highest_priority()
+      if x was merged away or C no longer needs work at x:  continue
+      apply the rule for C at x          -- adds concepts, edges, nodes
+      for each new fact (y, D):
+          if neg(D) in label(y):         return CLASH
+          add D to label(y); todo.push(y, D)
+  return COMPLETE
+\end{verbatim}
+An entry is only a hint that there may be work; the rule condition is checked again when the entry is
+popped. This makes it safe to push too much. It is never safe to push too little.
 
-\paragraph{Why it is correct.} Which applicable rule comes next is a \emph{don't care} choice
-(lecture 4), except where the calculus itself prescribes a priority, as the $\mathcal{SHOIQ}$
+FaCT++ uses a priority queue with one priority per rule type. The order it reports as best on most
+realistic ontologies is: disjunction last, then the generating rules, then all other rules, and highest
+the rules for nominals, whose priority is also needed for termination \cite{thp2007}. Expanding
+disjunctions late means that clashes found by cheap deterministic work are found before any choice is
+made. Expanding generating rules late means that a node receives as much information as possible
+before successors are built from it, which also helps blocking and caching.
+
+\begin{example}
+Test $\ex rA\n\all r{B}\n(C\U D)\n\all r{\neg A}$ on the root $x$. Conjunctions are decomposed first
+and put $\ex rA$, $\all rB$, $C\U D$ and $\all r{\neg A}$ into the queue with priorities low, high,
+lowest and high. The two $\forall$ entries are popped first and find no neighbor, so nothing happens.
+Then $\ex rA$ is popped and creates $y$. The new edge wakes both $\forall$ concepts: $y$ receives $B$
+and $\neg A$, which clashes with $A$. The disjunction $C\U D$ was never touched. With the opposite
+order the same clash is found once under $C$ and once under $D$.
+\end{example}
+
+\paragraph{Why any order is allowed.} Which applicable rule comes next is a \emph{don't care} choice
+(lecture 4): if a complete, clash-free graph can be reached at all, it can be reached whichever rule
+is applied first, except where the calculus itself prescribes a priority, as the $\mathcal{SHOIQ}$
 calculus does for its nominal rules \cite{shoiq}. What must be preserved is completeness of the
-bookkeeping: when the queue is empty, \emph{no} rule may be applicable. A rule can become applicable
-without a concept being added to that node:
+bookkeeping: when the queue is empty, \emph{no} rule may be applicable.
+
+\subsubsection{Events that wake a node}
+A rule can become applicable without a concept being added to the node that carries its premise:
+\begin{center}
+\input{../common/figures/l05-wake.tex}
+\end{center}
 \begin{itemize}
-\item a new edge makes an old $\all rD$ applicable;
-\item a change at an ancestor \emph{unblocks} a node, whose $\ex rD$ must be considered again;
-\item a merge moves concepts, edges and inequalities to another node.
+\item a new edge makes an old $\all rD$ applicable (top row: $D$ arrives at $y$ when the edge is made;
+bottom row: the dashed edge will wake $\all sE$ at $u$);
+\item with inverse roles the new edge also makes old $\all{r^-}{}$ concepts at the \emph{new end}
+applicable;
+\item a change at a potential blocker or at an ancestor \emph{unblocks} a node, whose $\ex rD$ must be
+considered again;
+\item a merge moves concepts, edges and inequalities to another node;
+\item an $({\leq}n\,r.C)$ that was satisfied may be violated by a new edge or a new $C$ at a neighbor.
 \end{itemize}
 Each of these has to put entries back. A forgotten entry gives an unfinished graph that is reported as
-a model.
+a model. This is the most common kind of bug in reasoners with incremental rule finding, and it is
+silent: the answer is simply ``satisfiable''. An independent check of the final graph, as in
+lecture 16, catches it.
 
 \paragraph{Cheap generating rules.} When an edge is created, apply the matching $\all{}{}$ concepts at
-once instead of queueing them; most tableau reasoners are thought to do this \cite{thp2007}.
+once instead of queueing them; only universal restrictions that mention the role of the new edge (or
+a superrole of it) need to be looked at, and most tableau reasoners are thought to do this
+\cite{thp2007}.
+
+\subsubsection{Alternatives}
+A single queue is not the only design. One can keep one stack per rule type, which gives priorities
+without a heap; or keep no queue and remember, for each rule and node, that a scan found nothing,
+clearing the mark when the node changes. The second design is easier to get right: the unit of
+invalidation is a node, not a (node, concept) pair, and forgetting to invalidate has the same symptom
+but fewer places where it can happen. The case study below uses it.
 
 \subsection{Saving and restoring}
 Before a choice the state must be remembered. Copying the whole graph is the simplest way and usually
-the worst, since a branch changes a few nodes out of hundreds or thousands \cite{thp2007}.
-\begin{itemize}
-\item \emph{Trail.} Record each change; undo the records on backtracking, as SAT solvers do.
-\item \emph{Lazy saving.} Each node records the choice level at which it was last saved, and is copied
-only before the first change at a newer level. Backtracking restores only the changed nodes. FaCT++
-does this; it does not restore lazily, partly because reads are far more frequent than writes
-\cite{thp2007}.
-\item \emph{Persistent structures.} A new version shares what it did not change with the old one, so
-saving is keeping a pointer. The price moves to the updates.
-\end{itemize}
+the worst, since a branch changes a few nodes out of hundreds or thousands \cite{thp2007}. A rough
+estimate shows the point. With $n=10^4$ nodes, labels of 50 entries and a search of depth 100, full
+copying keeps $5\cdot10^7$ entries alive; if each branch touches 20 nodes, saving only those keeps
+$10^5$.
+\begin{description}
+\item[Trail.] Record each change (concept added, edge added, node merged); on backtracking, undo the
+records back to the mark of the choice point, as SAT solvers do. Cost is proportional to the work done
+since the choice. Every operation needs an inverse.
+\item[Lazy saving.] Each node records the choice level at which it was last saved, and is copied only
+before the first change at a newer level. Backtracking to level $m$ restores only the nodes with a
+level above $m$. FaCT++ does this \cite{thp2007}.
+\item[Persistent structures.] A new version shares what it did not change with the old one, so saving
+is keeping a pointer. The price moves to the updates, which copy a path in a tree.
+\end{description}
+
+\begin{center}
+\input{../common/figures/l05-lazy.tex}
+\end{center}
+In the figure the numbers in brackets are save levels. At choice level 2 the nodes $x_1$ and $x_3$
+have been changed, so their older states (below) are on the save stack; $x_0$ and $x_2$ have not been
+copied at all. Returning to level 1 puts back the two saved states and nothing else.
+
+\begin{center}
+\input{../common/figures/l05-persist.tex}
+\end{center}
+A persistent array stored as a tree: changing $x_3$ creates a new $x_3'$ and new nodes on the path to
+the root (green); everything else is shared, and the old version is still there.
+
+\paragraph{Why FaCT++ does not restore lazily.} One could also postpone restoring until a node is
+read. FaCT++ does not: reads are far more frequent than writes, so a check on every read costs much
+more than a check on every write; and in its experiments on realistic TBoxes restores were only 0.5
+to 5\% as frequent as saves, so there was little to gain \cite{thp2007}.
+
 Whatever is chosen, everything the main loop reads belongs to the saved state: the queue, blocking
 marks, dependency sets (lecture 7) and any index built over the graph. An index that survives a
-backtrack describes a graph that no longer exists.
+backtrack describes a graph that no longer exists. Conversely, things learned about the problem, such
+as heuristic weights and unsatisfiable sets, must \emph{not} be restored.
 
 \subsection{A whole system}
-Konclude shows what surrounds the core procedure in a modern reasoner \cite{konclude}: parsing,
-loading with preprocessing, a saturation procedure that shares the tableau's data structures, a
-classification manager that picks a classifier by the kind of ontology, and caches for satisfiability,
-unsatisfiability and completion graphs. It processes independent tests and even alternative branches
-of one tableau on several threads; sibling branches must then be discarded when one of them succeeds,
-and caches must be readable without much blocking \cite{konclude}. Parallel reasoning is the subject
-of lecture 14.
+The tableau is the core, but a reasoner is asked to classify an ontology, answer instance queries and
+check consistency, and much of its speed comes from the layers around the core. Konclude shows what
+surrounds the core procedure in a modern reasoner \cite{konclude}:
+\begin{enumerate}
+\item \emph{Parsing and loading} build the concept table and the axiom structures.
+\item \emph{Preprocessing} (lecture 6) rewrites the TBox once, for all later tests.
+\item \emph{Saturation} (lectures 9 and 13) computes cheap consequences without search, on data
+structures shared with the tableau.
+\item A \emph{classification manager} picks a classification algorithm by the kind of ontology and
+decides which tests to run (lecture 11).
+\item The \emph{tableau} runs single satisfiability tests.
+\item \emph{Caches} for satisfiability, unsatisfiability and completion graphs carry results between
+tests (lecture 9).
+\end{enumerate}
+Konclude processes independent tests and even alternative branches of one tableau on several threads;
+sibling branches must then be discarded when one of them succeeds, and caches must be readable without
+much blocking \cite{konclude}. Parallel reasoning is the subject of lecture 14.
+
+The layering is also an engineering device. Each layer can be switched off and compared, and a faster
+but less general procedure (structural subsumption for an EL ontology, say) can replace the tableau
+where it is complete.
 
 \subsection{Profiling}
 Measure before changing a data structure. Useful counters that do not depend on the machine are rule
 applications, nodes created, choice points and clashes; compare them before and after a change that
 is meant to be only faster. If they differ, the change altered the search, and the time says nothing
-about the data structure alone. A sampling profiler then shows where the time goes, which is often not
-in rule application at all but in equality tests, allocation and model handling.
+about the data structure alone. Iteration order over hash sets can depend on memory addresses and
+differ between runs; the HermiT authors report such variation for Java-based reasoners
+\cite{msh2009}. Fix the order, or repeat runs, before comparing.
+
+A sampling profiler then shows where the time goes, which is often not in rule application at all but
+in equality tests, allocation and model handling. A useful routine:
+\begin{enumerate}
+\item pick a few inputs that are slow for different reasons;
+\item record counters and time;
+\item profile the slowest; name the largest cost that is \emph{not} inherent in the search;
+\item change one thing; check that answers and counters are what you expect; measure again.
+\end{enumerate}
 
 \subsection{Implementation traps}
 \begin{itemize}
@@ -105,16 +296,20 @@ in rule application at all but in equality tests, allocation and model handling.
 \item A ``persistent'' or copy-on-write array that is still referenced elsewhere when it is updated:
 every update copies all of it.
 \item A lookup structure built inside a loop, or inside a closure, and therefore rebuilt at each use.
+\item A queue entry that refers to a node which has since been merged or removed by backtracking.
+\item Recursion on a chain of thousands of successors overflows the stack.
 \item Timing an old binary because the build failed.
 \end{itemize}
 
 \subsection{Case study: Dali}
 Dali's first engine recursed node by node. Inverse roles forced the change of
 Example~\ref{ex:inv}: since version 0.3 the state is a completion graph, and the search proposes one
-\emph{action} at a time to a checked function. The main search has no ToDo list. It scans in a fixed
-priority order and remembers, for each kind of scan, the nodes where nothing was found; an action
-removes the marks of the nodes it can affect, and a merge removes all of them. The marks need no
-proof: a wrong one can only lead to a model that fails its check or to a longer search.
+\emph{action} at a time to a checked function. The split is unusual: the finder of actions may be as
+clever as it likes and is not verified, because every action is checked when it is executed. The main
+search has no ToDo list. It scans in a fixed priority order and remembers, for each kind of scan, the
+nodes where nothing was found; an action removes the marks of the nodes it can affect, and a merge
+removes all of them. The marks need no proof: a wrong one can only lead to a model that fails its
+check or to a longer search.
 
 \begin{center}
 \begin{tabular}{@{}lp{7.6cm}@{}}
@@ -126,9 +321,9 @@ view updated, proof rebuilt once & DL'98 total 624 s to 401 s (both changes toge
 \end{tabular}
 \end{center}
 The second change came from a profile: two thirds of the time was concept comparison in repeated
-scans. The third raised steps per second about 3.5 times on two hard ontologies, while the four tasks that
-timed out then still timed out: the limit was the search, not the step. (Version 0.24 later replaced the
-proof rebuilding by conflict analysis, lecture 7.)
+scans. The third raised steps per second about 3.5 times on two hard ontologies, while the four tasks
+that timed out then still timed out: the limit was the search, not the step. (Version 0.24 later
+replaced the proof rebuilding by conflict analysis, lecture 7.)
 
 The ablation study switches one technique off at a time and reports CPU time on the tasks solved
 (14 ORE 2015 tasks and 31 DL'98 hierarchies, in parentheses the number solved if some are lost):
@@ -142,6 +337,7 @@ index of the TBox & 1.16 & 1.01\\
 \bottomrule
 \end{tabular}
 \end{center}
+Read the table as evidence about these inputs only; effects of different switches are not additive.
 
 \paragraph{Traps of one language.} Dali is written in Lean 4, where an array is updated in place only
 if nothing else refers to it. One function inserted into a table and then read the old table in the
@@ -154,16 +350,44 @@ replaced. A fourth, fixed in version 0.39: removing duplicates from a list by co
 all the others is quadratic. Lists of 16 entries or more now take one pass with a hash set, proved equal
 to the plain function, and one large EL ontology went from 9.0\,s to 5.7\,s.
 
+\subsection{Summary}
+A calculus leaves open the order of rules, the representation of the state and the way to undo
+choices; these decide what a reasoner can finish. Inverse roles and number restrictions make the
+completion graph, not the single label, the unit of work. Concepts are shared and numbered, so that
+tests become integer operations. A ToDo list, or an equivalent memory of finished work, avoids
+rescanning, and is correct only if every event that can enable a rule puts work back. Undoing choices
+should cost in proportion to what was changed. Around the tableau sit preprocessing, saturation,
+classification and caches. Change data structures on the evidence of counters and profiles.
+
 \subsection{Exercises}
-\begin{exercise} Run the recursive prover and the completion-graph procedure on
+\begin{exercise} (warm-up) Run the recursive prover and the completion-graph procedure on
 Example~\ref{ex:inv}. Which rule does the recursion never apply? \end{exercise}
+\begin{exercise} (warm-up) Build the concept table for
+$(A\U B)\n\neg(B\U A)$ with and without sorting the operands of $\U$. When is the clash found without
+branching? \end{exercise}
 \begin{exercise} List all events after which a ToDo-based prover with inverse roles and equality
-blocking must add entries. \end{exercise}
+blocking must add entries, and give for each a three-line input on which forgetting it gives a wrong
+answer. \end{exercise}
 \begin{exercise} Add to your prover from lecture 4 first a full rescan and then a ToDo list. Plot
-node visits against the length $n$ of a chain of existentials of depth $n$. \end{exercise}
+node visits against $n$ for a TBox $A_i\sq\ex r{A_{i+1}}$, $i<n$. \end{exercise}
 \begin{exercise} Compare copying, a trail and persistent sets in your prover on a satisfiable input
 with many nodes and on an unsatisfiable one with many choices. Which counter predicts the winner?
 \end{exercise}
+\begin{exercise} (harder) Design an undo mechanism for merging node $y$ into $z$ on a trail. What has
+to be recorded so that concepts that $z$ already had are not removed? \end{exercise}
+\begin{exercise} (harder) Prove that for $\mathcal{ALC}$ concepts without a TBox the recursive prover
+is sound, using the disjoint union of the successor models. Where does the proof break with
+$r^-$? \end{exercise}
 
-\paragraph{Reading.} \cite{thp2007}, section 4; \cite{horrocks-ch9}; \cite{konclude}, sections 2
-and 3.
+\subsection{Further reading}
+\begin{itemize}
+\item \cite{thp2007}, section 4: the ToDo list, ordering, lazy saving, combined rules; the closest to
+an engineering manual for a tableau core.
+\item \cite{horrocks-ch9}: how the classical optimizations fit together, with their costs.
+\item \cite{konclude}, sections 2 and 3: the architecture of a parallel, hybrid system.
+\item \cite{msh2009}, the sections on implementation: what a hypertableau engine does differently.
+\item TU Dresden, \emph{Deduction Systems}, lecture on optimizations for tableau procedures
+(S.~Rudolph, M.~Kr\"otzsch),
+\url{https://ddll.inf.tu-dresden.de/w/images/d/d5/DS2020-L4-Optimizations.pdf}: a short classroom view
+of the same material.
+\end{itemize}

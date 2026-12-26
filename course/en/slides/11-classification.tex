@@ -7,85 +7,309 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{The problem}
+\begin{frame}{Goals}
+After this lecture you can
 \begin{itemize}
-\item All pairs $A\sq B$; most answers are ``no''
-\item 2000 names at 1\,ms per test: over an hour
-\item Ask few questions, answer them cheaply
+\item define classification, the taxonomy and realization;
+\item run enhanced traversal and justify every pruning step;
+\item avoid tests with told information, model summaries and deterministic labels;
+\item say when each shortcut is unsound.
 \end{itemize}
 \end{frame}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item The problem and its history
+\item Told subsumers
+\item Enhanced traversal
+\item Using models: merging, known and possible subsumers
+\item Realization; Dali
+\end{enumerate}
+\end{frame}
+\section{Background}
+\begin{frame}{The question users ask}
+\begin{itemize}
+\item A modeler writes definitions; the reasoner computes the class hierarchy that follows.
+\item It includes edges nobody stated, and classes that turn out to be empty.
+\item This is classification, the usual measure of reasoner performance.
+\end{itemize}
+\end{frame}
+\begin{frame}{History}
+\begin{itemize}
+\item Early terminological systems already classified; by 1992--1994 implementers measured how many tests strategies need.
+\item FaCT, RACER and FaCT++ developed most optimizations of this lecture.
+\item HermiT and Konclude replaced or extended them with model-based methods.
+\end{itemize}
+\end{frame}
+\begin{frame}{The cost}
+\begin{itemize}
+\item $n$ names give $n(n-1)$ ordered pairs.
+\item At 1\,ms per test, 2000 names take over an hour.
+\item Most pairs are not subsumptions: the hierarchy is sparse.
+\item So: ask few questions, answer them cheaply.
+\end{itemize}
+\end{frame}
+\begin{frame}{Definitions}
+\begin{description}
+\item[subsumption] $\T\models A\sq B$ iff $A\n\neg B$ is unsatisfiable.
+\item[classification] all such pairs over the names, with $\top$ and $\bot$.
+\item[taxonomy] equivalent names in one node, edges only to direct superclasses.
+\item[realization] for each individual, its most specific classes.
+\end{description}
+\end{frame}
+\section{Told information}
 \begin{frame}{Told subsumers}
 \begin{itemize}
-\item $A\sq C_1\n C_2$: $C_1$, $C_2$ are told subsumers
-\item $C_1\U C_2\sq D$: $C_1\sq D$, $C_2\sq D$
-\item Told disjoints give negative answers
-\item Merge told cycles first
+\item $A\sq C_1\n C_2$: $C_1$, $C_2$ and their told subsumers subsume $A$.
+\item $C_1\U C_2\sq D$: $C_1\sq D$ and $C_2\sq D$.
+\item Sound by elementary semantics; a closure on a graph of names.
 \end{itemize}
 \end{frame}
-\begin{frame}{Enhanced traversal}
+\begin{frame}{Told disjoints and cycles}
 \begin{itemize}
-\item Top search: down from $\top$; $A\not\sq B$ prunes everything below $B$
-\item Bottom search: up from $\bot$
-\item Definition order; skip bottom search for primitive names --- only without general axioms
-\item Clustering and completely defined names
+\item $A\sq\neg B\n C$: $A\not\sq B$, if $A$ is satisfiable.
+\item $A\sq B\sq A$: merge the two names first, or no order ``subsumers first'' exists.
+\end{itemize}
+\end{frame}
+\section{Enhanced traversal}
+\begin{frame}{Insert one name at a time}
+\begin{itemize}
+\item Keep the hierarchy of the names already inserted.
+\item For a new $X$: \emph{top search} for its most specific subsumers,
+\item then \emph{bottom search} for its most general subsumees.
+\end{itemize}
+\end{frame}
+\begin{frame}{Top search}
+\begin{itemize}
+\item Walk down from $\top$.
+\item Test $X\sq B$ only if every parent of $B$ already subsumes $X$.
+\item If $X\not\sq B$, nothing below $B$ is tested.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Top search, sketched}
+\relax
+{\scriptsize\begin{verbatim}
+top(X): marked := {TOP}; no := {}
+  visit nodes breadth first from TOP:
+    for each child B of a marked node:
+      if all parents of B are marked and B is not in no:
+        if B is a told subsumer of X, or test(X <= B): mark B
+        else add B and everything below it to no
+  parents(X) := marked nodes without a marked child
+\end{verbatim}}
+\end{frame}
+\begin{frame}{Why the pruning is correct}
+\begin{itemize}
+\item $X\not\sq B$ and $B'\sq B$ imply $X\not\sq B'$: otherwise $X\sq B$.
+\item $X\sq B$ implies $X$ below every superclass of $B$: an unmarked parent rules out $B$.
+\item The second needs the hierarchy so far to be complete: induction.
+\end{itemize}
+\end{frame}
+\begin{frame}{Bottom search}
+\begin{itemize}
+\item Walk up from $\bot$, symmetrically.
+\item Only names below \emph{all} subsumers of $X$ can be subsumees.
+\item If $B\not\sq X$, nothing above $B$ is below $X$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Example: insert $X\equiv B\n D$}
+\begin{center}
+\input{../../common/figures/l11-hierarchy.tex}
+\end{center}
+\end{frame}
+\begin{frame}{Example: the tests}
+\begin{itemize}
+\item Told: $B$, $D$, and so $C$: no tests.
+\item Top search asks $X\sq A$? no. $X\sq F$? no. Parents of $X$: $B$, $D$.
+\item Bottom search: no name other than $\bot$ is below both $B$ and $D$.
+\item 2 tests; without told subsumers 5; naive 10.
+\end{itemize}
+\end{frame}
+\begin{frame}{Definition order}
+\begin{itemize}
+\item Insert a name after the names its definition uses.
+\item In an unfoldable TBox a primitive name then subsumes only its told subsumees: skip its bottom search.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why this fails with general axioms}
+$C_1\sq D$, \quad $C_2\sq D$, \quad $\top\sq C_1\U C_2$
+\begin{itemize}
+\item $D$ is equivalent to $\top$, but no definition of $D$ says so.
+\item Without the bottom search $D$ is misplaced.
+\end{itemize}
+\end{frame}
+\begin{frame}{A variant that fails with inverses}
+Quasi-definition order ignores references under quantifiers.
+\[C\sq D,\qquad D\sq\ex r{\all{r^-}{C}}\]
+\begin{itemize}
+\item An element of $D$ has $y$ with $y\in\all{r^-}{C}$, so the element is in $C$: $C\equiv D$.
+\item The order would put $D$ strictly above $C$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Clustering}
+\begin{itemize}
+\item A node with hundreds of children costs hundreds of failed tests.
+\item Insert virtual classes $D_1\U\cdots\U D_k$ above groups of children.
+\item One test $X\not\sq D_1\U\cdots\U D_k$ discards the group.
+\end{itemize}
+\end{frame}
+\begin{frame}{Completely defined names}
+\begin{itemize}
+\item Primitive $C\sq C_1\n\cdots\n C_k$, all $C_i$ primitive, no $C_i$ told under another.
+\item Acyclic TBox of such names, no general axioms: told subsumers are the hierarchy.
+\item FaCT++ classifies this part first, without tests.
+\end{itemize}
+\end{frame}
+\begin{frame}{Effect of completely defined names}
+\begin{center}
+\begin{tabular}{lrr}\toprule ontology & without (s) & with (s)\\ \midrule
+NCI & 49.27 & 2.06\\ GO & 4.06 & 1.48\\ SNOMED & 5{,}816 & 4{,}523\\ GALEN & 102.44 & 101.56\\ \bottomrule\end{tabular}
+\end{center}
+FaCT++ 0.99.6, 2.2\,GHz Pentium 4 (Tsarkov et al.). The shape of the ontology decides.
+\end{frame}
+\section{Using models}
+\begin{frame}{A model answers more than was asked}
+\begin{itemize}
+\item A successful satisfiability test has built a model.
+\item It shows which names can hold together and which need not hold.
 \end{itemize}
 \end{frame}
 \begin{frame}{Pseudo-model merging}
+Keep the root summary of the model of $A$ and of $\neg B$: names, and roles of $\exists$, $\forall$, ${\geq}$, ${\leq}$.
 \begin{itemize}
-\item Keep a summary of the root node of each model
-\item No possible interaction: join them, so $A\not\sq B$
-\item A failed merge says nothing
-\item Nominals break it
+\item No complementary names, no role interaction, no new axiom triggered: glue the models at the roots.
+\item Then $A\not\sq B$, at the price of comparing two small sets.
+\end{itemize}
+\end{frame}
+\begin{frame}{Merging pictured}
+\begin{center}
+\input{../../common/figures/l11-pseudo.tex}
+\end{center}
+Here $r\not\sq s$, so $y$ is not affected. If $r\sq s$, $y$ would need $D$ and the merge fails.
+\end{frame}
+\begin{frame}{Limits of merging}
+\begin{itemize}
+\item A failed merge says nothing: other models may work.
+\item Nominals let models interact away from the root; FaCT++ then gives up.
+\item Roots only: models must be tree shaped.
 \end{itemize}
 \end{frame}
 \begin{frame}{Known and possible subsumers}
+Keep proved pairs $K$ and open pairs $P$; empty $P$.
 \begin{itemize}
-\item Keep proved pairs $K$ and open pairs $P$
-\item Deterministic root label: known subsumer
-\item Node with $D$ but not $E$: $D\not\sq E$ (for primitive $E$)
-\item Trap: $E\equiv B$ --- a label without $E$ proves nothing
+\item Deterministic root label $B$: known subsumer.
+\item Node with $D$ but not $E$: $D\not\sq E$.
+\item This also covers names never tested.
 \end{itemize}
 \end{frame}
-\begin{frame}{Propagation and effect}
+\begin{frame}{The lazy unfolding trap}
+$A\sq B\n\ex rD$, \quad $D\sq C$, \quad $E\equiv B\n\ex rC$
 \begin{itemize}
-\item $C\sq D$, $E\sq F$, $C\not\sq F$: then $D\not\sq E$
-\item HermiT on FMA 2.0: 49,851 tests, 6,786\,s $\to$ 11,001 tests, 659\,s
-\item Very non-deterministic models: $P$ stays large
+\item The graph of $A$ labels the root $A,B,\ex rD$; $E$ is not added.
+\item Yet $A\sq E$.
+\item Trust absence only for names forced into labels, or evaluate the definition.
 \end{itemize}
 \end{frame}
-\begin{frame}{Realization and properties}
+\begin{frame}{Worked example: known and possible}
+$A\sq B\n\ex rD$, \ $D\sq C$, \ $E\equiv B\n\ex rC$
+{\small\begin{center}
+\begin{tabular}{lll}\toprule test & model & decides\\ \midrule
+$A$ & $\{A,B,\ex rD\}$; $\{D,C\}$ & $A\not\sq C,D$; $D\not\sq A,B,E$\\
+$B$ & $\{B\}$ & $B\not\sq A,C,D,E$\\
+$C$ & $\{C\}$ & $C\not\sq A,B,D,E$\\
+$D$ & $\{D,C\}$ & $D\not\sq A,B,E$\\
+$E$ & $\{E,B,\ex rC\}$; $\{C\}$ & $E\not\sq A,C,D$\\ \bottomrule\end{tabular}
+\end{center}}
+One open pair $A\sq E$ is left (the root lacks $E$, but $E$ evaluates to true there). One test proves it.
+\end{frame}
+\begin{frame}{Propagation}
 \begin{itemize}
-\item Realization: known and possible types from one model
-\item Property hierarchies are more than the closure of asserted inclusions
-\item Reduce them to class classification
+\item From $C\sq D$ follow the consequences for everything above $D$.
+\item $C\sq D$, $E\sq F$, $C\not\sq F$ imply $D\not\sq E$.
+\item Names left in $P$: a top search over possible subsumers only.
+\end{itemize}
+\end{frame}
+\begin{frame}{Effect in HermiT}
+\begin{center}
+\begin{tabular}{lrr}\toprule FMA 2.0 & tests & time\\ \midrule enhanced traversal & 49{,}851 & 6{,}786\,s\\ known/possible & 11{,}001 & 659\,s\\ \bottomrule\end{tabular}
+\end{center}
+Part of the gain is from not retesting unsatisfiable classes. With very non-deterministic models $P$ stays large.
+\end{frame}
+\section{Realization}
+\begin{frame}{Realization}
+\begin{itemize}
+\item One consistency check gives types that are known or impossible.
+\item Test only the rest: is $\mathcal K\cup\{\neg A(a)\}$ inconsistent?
+\item Most general candidates first: $a\notin A$ excludes all subclasses.
+\end{itemize}
+\end{frame}
+\begin{frame}{Property hierarchies}
+\begin{itemize}
+\item Existentials and functionality imply more than the asserted inclusions.
+\item Reduce to classes: $r\sq s$ iff $\ex rX\sq\ex sX$ for a fresh $X$.
+\item A model with $r(a,b)$, not $s(a,b)$, with $X=\{b\}$, refutes it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Cost and limits}
+\begin{itemize}
+\item Traversal: good for deep hierarchies, poor for flat ones.
+\item Model methods: good for reusable models.
+\item A quadratic table of pairs can use more memory than reasoning.
+\item One hard test dominates: no classification trick helps.
 \end{itemize}
 \end{frame}
 \begin{frame}{Implementation traps}
 \begin{itemize}
-\item Unsatisfiable names first
-\item Unknown is not ``no''
-\item Guessed labels are not known subsumers
-\item Index the labels
+\item Unsatisfiable names first. Unknown is not ``no''.
+\item Guessed labels are not known subsumers.
+\item Index the labels. Collapse equivalent names before transitive reduction.
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali}
+\section{Case study}
+\begin{frame}{Dali: classification}
 \begin{itemize}
-\item Candidates cleared by every checked model
-\item Each ``yes'' a proof, each ``no'' a countermodel
-\item Order plus inherited subsumers: 75 tests instead of 8,576 on one ontology
-\item No full traversal, clustering, property classification, realization
+\item Candidates per name; a name seen in an earlier model needs no satisfiability test.
+\item Every checked model clears candidates, read off labels by an index.
+\item Each ``yes'' has a proof, each ``no'' a checked counter-model.
+\item Order plus inherited subsumers: 75 tests instead of 8{,}576 on one ontology.
+\end{itemize}
+\end{frame}
+\begin{frame}{Dali: what is missing}
+\begin{itemize}
+\item No full traversal, clustering, told disjoints, completely defined names.
+\item No property classification or realization; no known subsumers from deterministic labels.
+\item Small inputs: overlay two models, accept only if the checker does.
 \end{itemize}
 \end{frame}
 \begin{frame}{Ablation}
+\begin{center}
 \begin{tabular}{lrr}\toprule switched off & ORE (14) & DL'98 (31)\\ \midrule
 pruning with models & $10\times$ (3 solved) & $72\times$ (21 solved)\\
 traversal order & 1.21 & 0.97\\
 told subsumers & 1.04 & 0.97\\ \bottomrule\end{tabular}
+\end{center}
+CPU time relative to all on, over inputs both solve. Effects are not additive.
 \end{frame}
-\begin{frame}{Exercise}
+\begin{frame}{Summary}
 \begin{itemize}
-\item Prove: $C\sq D$, $E\sq F$, $C\not\sq F$ imply $D\not\sq E$
-\item Add model-based pruning to your prover and count tests
+\item A quadratic question with a sparse answer.
+\item Told information, traversal, and models remove tests.
+\item Each shortcut has a precondition; respect it or check the result.
+\end{itemize}
+\end{frame}
+\begin{frame}{Exercises}
+\begin{enumerate}
+\item Told subsumers and disjoints for $A\sq B\n\neg C$, $B\sq D$, $E\U F\sq A$.
+\item Traverse $A\sq B$, $B\sq C$, $D\sq C$, $E\equiv B\n D$; count tests.
+\item Prove: $C\sq D$, $E\sq F$, $C\not\sq F$ imply $D\not\sq E$.
+\item Find $A\not\sq B$ whose root summaries cannot be merged.
+\item Add model-based pruning to your prover and count tests.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
+\begin{itemize}
+\item Baader et al.\ (1994); Tsarkov et al.\ (2007), section 5.
+\item Glimm et al.\ (2012); Steigmiller's thesis, section 3.1.3.
+\item Parsia, ESSLLI 2013 slides; University of Freiburg KR lecture 15 (links in the notes).
 \end{itemize}
 \end{frame}
 \end{document}

@@ -1,5 +1,15 @@
 \section{Choosing strategies}
 
+\subsubsection*{Learning goals}
+After this lecture you should be able to
+\begin{itemize}
+\item state the algorithm selection problem, and compute the virtual best and single best solver;
+\item choose between fixed rules, portfolios and learned predictors, and say what each costs;
+\item prove how far time slicing and restart schedules are from the virtual best;
+\item describe how runtime prediction and learned heuristics work, and judge a published result;
+\item say what keeps a selector from changing answers.
+\end{itemize}
+
 \subsection{The problem}
 The course has collected many techniques, and most come with choices: which disjunct first, which rule
 first, whether to cache, split or saturate. No setting is best everywhere. FaCT++ lets the user order
@@ -15,53 +25,183 @@ best of both per input & 1 & 1 & 2 & 4\\
 \bottomrule
 \end{tabular}
 \end{center}
-The last line is the \emph{virtual best solver}: what an oracle that always chose correctly would
-achieve. The gap between it and the best single strategy is what choosing can be worth. If the gap is
-small, do not build a selector.
+The last line is the \emph{virtual best solver} (VBS): what an oracle that always chose correctly would
+achieve. The best single strategy overall, A here, is the \emph{single best solver} (SBS). The gap between
+them is what choosing can be worth. If the gap is small, do not build a selector.
+
+\subsubsection{Where the choices are}
+Looking back over the course, the places where a reasoner decides something are: the order of disjuncts
+and of rules (lecture 7); what to absorb and how (lecture 6); whether to use a model cache (lecture 9);
+which blocking condition (lecture 4); which of several classification algorithms (lecture 11); whether to
+saturate first (lecture 13); whether to extract a module (lecture 14). Some are pure heuristics; some are
+valid only under conditions, and choosing them wrongly gives wrong answers.
+
+\subsubsection{Background}
+The problem was formulated by Rice in 1976 as the \emph{algorithm selection problem}: given a space of
+problem instances, features of them, a space of algorithms and a performance measure, find a mapping from
+features to algorithms that maximizes performance \cite{rice1976,kotthoff2014}. In 1997 Huberman, Lukose
+and Hogg proposed, in the spirit of portfolios of investments, to run several algorithms with shares of
+the processor to reduce both expected time and risk \cite{huberman1997}; Gomes and Selman studied when
+this pays \cite{gomes2001portfolios}. In SAT, the portfolio solver SATzilla, which picks a solver per
+instance from computed features, performed strongly in competitions \cite{satzilla2008}. Ontology
+reasoners have followed with prediction of classification time and learned heuristics
+\cite{kang2014howlong,mehri2018preprint}.
 
 \subsection{Three ways to use several strategies}
-\paragraph{Fixed rules.} Choose from visible properties of the input: a fragment reasoner for an EL
-ontology, or for the EL module of an ontology (lecture 14) \cite{more}; saturation that hands over to
-the tableau where it is incomplete (lecture 13) \cite{coupling}. Such rules are cheap and
-understandable. Some are not heuristics at all but conditions of correctness, and those are not free to
-change.
+\subsubsection{Fixed rules}
+Choose from visible properties of the input: a fragment reasoner for an EL ontology, or for the EL module
+of an ontology (lecture 14) \cite{more}; saturation that hands over to the tableau where it is incomplete
+(lecture 13) \cite{coupling}. Konclude is built around such a coupling \cite{konclude}. Fixed rules are
+cheap and understandable. Some are not heuristics at all but conditions of correctness, and those are not
+free to change. Their weakness is that thresholds are guesses; a threshold fitted to the few ontologies
+that motivated it is rarely right for others.
 
-\paragraph{Portfolios.} Run several strategies and take the first answer. On $k$ cores the elapsed
-time is the virtual best among the $k$, at $k$ times the total work and memory. On one core one can give
-them time slices: with equal shares the answer arrives within $k$ times the virtual best. In the table
-that is at most 2, 2 and 4 seconds, far better than either strategy alone on its bad input. A
-\emph{sequential schedule} runs one strategy with a limit, then the next; it is simple and discards the
-work of the failed attempts.
+\subsubsection{Portfolios}
+Run several strategies and take the first answer.
+\begin{center}
+\input{../common/figures/l18-sched.tex}
+\end{center}
+The figure shows three ways: in parallel on several cores (top), time-sliced on one core (middle), and one
+after another with growing limits (bottom).
 
-\paragraph{Prediction.} Compute \emph{features} of the ontology and learn which strategy to use.
+\paragraph{Parallel.} On $k$ cores, running $k$ strategies to the first answer takes the virtual best time
+among the $k$, at $k$ times the total work and memory. The strategies must not share mutable state unless
+that state is proved safe to share.
 
-\subsection{Predicting performance}
+\paragraph{Time slicing.} With one core give the strategies turns of equal length. If strategy $i^\ast$
+needs time $t^\ast$ on the input, it receives a fraction $1/k$ of the processor, so the answer arrives by
+$k\,t^\ast$: at most $k$ times the VBS, whatever the input. In the table that is at most 2, 2 and 4
+seconds, far better than either strategy alone on its bad input. Idealized, this needs the ability to
+suspend and resume a search, or several processes, and memory for all of them.
+
+\paragraph{Restart schedules.} If a strategy cannot be suspended, run all of them with limit 1, then all
+with limit 2, then 4, and so on, restarting each time. Let $t^\ast\ge1$ be the VBS time. The round with
+limit $2^J$, $J=\lceil\log_2 t^\ast\rceil$, succeeds at the latest, and the total time is at most
+\[
+k(1+2+4+\dots+2^J) < k\,2^{J+1} < 4k\,t^\ast .
+\]
+So without any knowledge of the input one is within a constant factor, $4k$, of the oracle, for the price
+of repeated work. For a single randomized strategy a similar universal restart sequence is within a
+logarithmic factor of the best restart strategy \cite{luby1993}.
+
+\paragraph{Sequential schedules with data.} A better schedule uses measurements. Given run times of the
+strategies on a training set, build a list of pairs (strategy, limit) greedily: always append the pair
+that solves the most new inputs per second of limit.
+\begin{verbatim}
+  schedule(times, strategies, budget):
+      S := empty list;  U := training inputs;  used := 0
+      while U not empty:
+          choose (a, t) with used + t <= budget
+              maximizing |{ x in U : times[a][x] <= t }| / t
+          if nothing new is solved: break
+          append (a, t) to S;  used += t;  remove solved from U
+      return S
+\end{verbatim}
+This is the usual greedy approximation for covering problems; it is not optimal. A sequential schedule
+discards the work of failed attempts, unlike time slicing with resume, but it is simple, and each step
+can be given its own memory limit.
+
+\begin{example}
+Five training inputs with times (A, B): $x_1$ $(1,50)$, $x_2$ $(1,40)$, $x_3$ $(30,4)$, $x_4$ $(30,5)$,
+$x_5$ $(12,50)$; budget 20\,s. First round: (A,\,1) solves $x_1,x_2$, two inputs per second, the best
+rate. Second: among $x_3,x_4,x_5$, (B,\,5) solves two, $0.4$ per second. Third: (A,\,12) solves $x_5$, and
+$1+5+12=18\le20$. The schedule solves all five inputs, although A alone solves three within 20\,s
+($x_1,x_2,x_5$) and B alone two.
+\end{example}
+
+\subsubsection{Prediction}
+Compute \emph{features} of the ontology and learn which strategy to use. Features must be cheap compared
+with solving: counts of names, axioms and constructors are linear, but features that run a search are not.
+Two ways of learning are common \cite{kotthoff2014}. \emph{Regression} predicts the run time of each
+strategy, usually its logarithm, and picks the smallest. \emph{Classification} predicts directly which
+strategy wins, often by one classifier per pair and a vote; with a cost for misclassification equal to the
+time lost, it punishes big mistakes more than small ones, which SATzilla has used since its 2011 version
+\cite{satzilla2008}.
+
+A working selector has more parts than the model. SATzilla first runs a \emph{presolver} or two for a few
+seconds, which settles the easy instances without computing features; then computes features; then picks
+by the model; and if feature computation fails or times out it falls back to a \emph{backup solver}
+\cite{satzilla2008}. Each part answers a practical problem: prediction costs more than easy instances are
+worth, and features can be hard to compute on the instances that are hardest to solve.
+
+\subsubsection{A worked selector}
+Six training inputs, one feature $d$ (the number of disjunctive inclusions left after absorption), and
+the run times of two strategies:
+\begin{center}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule input & 1 & 2 & 3 & 4 & 5 & 6 & total\\ \midrule
+$d$ & 0 & 2 & 4 & 6 & 10 & 15 & \\
+A & 1 & 2 & 9 & 4 & 60 & 90 & 166\\
+B & 4 & 5 & 3 & 5 & 2 & 6 & 25\\
+VBS & 1 & 2 & 3 & 4 & 2 & 6 & 18\\
+\bottomrule
+\end{tabular}
+\end{center}
+B is the single best solver with 25. The simplest model is a \emph{decision stump}: use A if $d\le\theta$,
+else B. With $\theta=2$ the total is $1+2+3+5+2+6=19$; with $\theta=6$ it is $1+2+9+4+2+6=24$. Both stumps
+pick the faster strategy on five of six inputs, so their \emph{accuracy} is the same, $5/6$, but one costs
+19 and the other 24: the second makes its mistake on an input where it matters. This is why a selector
+should be fitted to the time lost, not to the number of errors. These numbers are training-set numbers;
+the honest figure is the one on inputs that played no part in choosing $\theta$.
+
+\subsubsection{Measuring a selector}
+Totals alone are hard to compare across corpora. A common normalized score is the fraction of the gap
+closed,
+\[
+\frac{\mathrm{SBS}-\mathrm{selector}}{\mathrm{SBS}-\mathrm{VBS}},
+\]
+which is 1 for the oracle, 0 for always using the single best, and negative if selection does harm. For
+$\theta=2$ it is $(25-19)/(25-18)\approx0.86$; for $\theta=6$ it is $1/7$. To see what one strategy
+contributes to a portfolio, compare the VBS with and without it: a strategy that is mediocre on average can
+be valuable if it is the only one that solves some inputs, and a strong one can contribute nothing if
+another is always at least as good \cite{satzilla2008}.
+
+\subsubsection{Tuning parameters}
+Selection chooses among fixed strategies; \emph{configuration} searches the space of parameter settings for
+one that performs well on a training set, by local search (ParamILS \cite{paramils2009}) or by modeling
+the performance of settings and choosing the next one to try (SMAC \cite{smac2011}). The same discipline
+applies: separate training and test inputs, handle timeouts, and report the default next to the result.
+A reasoner has many switches, and the ablation of lecture 17 tells which of them are worth searching over.
+
+\subsection{Predicting performance of reasoners}
 Kang and co-authors collected 91 metrics of an ontology (size and shape of the class hierarchy, kinds of
 axioms and constructors, counts of hard constructs) for 451 ontologies, and fitted random forest
 regressions of classification time for six reasoners. They report $R^2$ between 0.83 and 0.93 on held
-out test sets, on log-transformed times; ontologies that exceeded 20,000 seconds were excluded
+out test sets, on log-transformed times; ontologies that exceeded 20{,}000 seconds were excluded
 \cite{kang2014howlong}. They also used the models to find \emph{hotspots}, small sets of axioms whose
-removal makes reasoning much faster. Reading such results: an error on a logarithmic scale is a factor,
-not a few seconds; and the cases excluded for timing out are the ones a user most wants predicted.
+removal makes reasoning much faster: a useful by-product, since the person building an ontology can often
+change it.
+
+Reading such results: an error on a logarithmic scale is a factor, not a few seconds; with times spanning
+five orders of magnitude, a large $R^2$ is compatible with errors of a factor of two or more; and the
+cases excluded for timing out are the ones a user most wants predicted.
 
 \subsection{Learned heuristics}
-Mehri, Haarslev and Chinaei learn the order of rule priorities in the to-do list of JFact
-\cite{mehri2018preprint}. There are seven candidate orders; for each, a support vector machine predicts
-from ontology features whether that order will be ``good'' (finishes under a threshold of about two
-minutes) on the input. On 40 ontologies from ORE 2014 the chosen order was on average about two orders
-of magnitude faster than the \emph{worst} order. Against the default configuration the picture is more
-modest: some inputs that time out by default are solved, while in a few cases the default is faster, by
-less than a factor of ten. Note also that ontologies on which the orders differed by less than two
-seconds, or all timed out, were removed from the data. The same authors'
-journal article also treats the choices caused by disjunctions, and reports speed-ups of up to two orders
-of magnitude over their reasoner without learning \cite{mlheuristics}; we have read only its abstract.
+Instead of choosing a whole reasoner, one can learn a single decision inside it. Mehri, Haarslev and
+Chinaei learn the order of rule priorities in the to-do list of JFact \cite{mehri2018preprint}. There are
+seven candidate orders; for each, a support vector machine predicts from ontology features whether that
+order will be ``good'' (finishes under a threshold of about two minutes) on the input. On 40 ontologies
+from ORE 2014 the chosen order was on average about two orders of magnitude faster than the \emph{worst}
+order. Against the default configuration the picture is more modest: some inputs that time out by default
+are solved, while in a few cases the default is faster, by less than a factor of ten. Note also that
+ontologies on which the orders differed by less than two seconds, or all timed out, were removed from the
+data. The same authors' journal article also treats the choices caused by disjunctions, and reports
+speed-ups of up to two orders of magnitude over their reasoner without learning \cite{mlheuristics}; we
+have read only its abstract.
+
+This is a useful case to practice reading. The questions to ask of any selector are: compared with what
+(the worst choice, the default, the single best, the virtual best)? on which inputs (which were removed)?
+with the cost of features included? on data that was not used to fit?
 
 \subsection{What keeps it correct}
 A selector among sound and complete strategies cannot change an answer, only the time. This holds only if
-each member really is complete on each input it is given: an EL saturation selected for a non-EL
-ontology loses subsumptions (lecture 13). With a certifying reasoner the situation is better still: a
-learned or random heuristic may propose anything, because every proof and every model is checked; a bad
-model of the selector costs time, never a wrong answer.
+each member really is complete on each input it is given: an EL saturation selected for a non-EL ontology
+loses subsumptions (lecture 13). So a rule of the form ``use strategy $a$ if the input is in fragment $F$''
+has a correctness part (membership in $F$, which must be checked exactly, not estimated by features) and a
+heuristic part (whether $a$ is faster there). Never let a learned model decide the first. With a
+certifying reasoner the situation is better still: a learned or random heuristic may propose anything,
+because every proof and every model is checked; a bad choice of the selector costs time, never a wrong
+answer.
 
 \subsection{Implementation traps}
 \begin{itemize}
@@ -71,18 +211,19 @@ prediction look easy.
 \item Count the cost of computing features; on small inputs it can exceed the reasoning.
 \item Keep timeouts and failures in the data, marked as such.
 \item Times near each other are noise (lecture 17); do not learn labels from them.
-\item A portfolio multiplies memory. A strategy that is killed for memory must not take the others
-with it.
+\item A portfolio multiplies memory. A strategy that is killed for memory must not take the others with
+it.
 \item A selector ages: every new optimization changes which strategy wins. Retrain and re-measure.
 \end{itemize}
 
 \subsection{Case study: Dali}
-Dali has no portfolio, no prediction and no learned heuristic. It has a few fixed rules and one retry:
-if the finished completion graph gives no model, it searches once more with disjuncts in the plain
-order, a sequential schedule of two strategies. Pre-model reuse is switched on only when the ABox cannot be set
+Dali has no portfolio, no prediction and no learned heuristic. It has a few fixed rules and one retry: if
+the finished completion graph gives no model, it searches once more with disjuncts in the plain order, a
+sequential schedule of two strategies. Pre-model reuse is switched on only when the ABox cannot be set
 aside and the TBox has at least 16 nominals; this threshold is set by hand. Leaving out the ABox when the
 TBox and definitions have no nominal and no data range is different: it is a condition under which a
-theorem holds.
+theorem holds. The first is a heuristic choice, the second a correctness condition, and they are kept in
+different places for that reason.
 
 The ablation study shows why one configuration is not enough, and also why ``no effect'' is a statement
 about a set of inputs. Each optimization was switched off alone; the figures are CPU time relative to all
@@ -105,28 +246,42 @@ around. Conflict learning shows no effect on these workloads, yet it was introdu
 changes to solve a particular test. Effects are not additive and mechanisms can cover for each other, so
 the table does not say which may be removed. Semantic branching was tried and left off: no new ontology
 finished. These are the data from which a selector for Dali would start; none has been built. The ORE
-comparison of lecture 17 cannot say whether Dali would add anything to a portfolio with ELK and HermiT:
-it counts an ontology as solved only when a reference reasoner also classified it.
+comparison of lecture 17 cannot say whether Dali would add anything to a portfolio with ELK and HermiT: it
+counts an ontology as solved only when a reference reasoner also classified it.
+
+\subsection{Summary}
+The virtual best solver measures what choosing could give. Fixed rules are cheap and must separate
+correctness from speed; portfolios are robust and pay in resources; time slicing is within a factor $k$ of
+the oracle, and restarts with doubling limits within $4k$; learned selectors can do much better on average
+and must be evaluated on unseen families, against the right baselines, with feature cost included.
+Certification makes the choice harmless to correctness.
 
 \subsection{Exercises}
-\begin{exercise} For the table of the first section, compute the virtual best and the single best with
-a time limit of 10 seconds, counting inputs solved. Then design a sequential schedule within 10 seconds per input
-that solves all three. \end{exercise}
+\begin{exercise} For the table of the first section, compute the virtual best and the single best with a
+time limit of 10 seconds, counting inputs solved. Then design a sequential schedule within 10 seconds per
+input that solves all three. \end{exercise}
 \begin{exercise} Give $k$ strategies and inputs on which equal time slicing is exactly $k$ times slower
 than the virtual best. \end{exercise}
-\begin{exercise} Take two disjunct orders in your prover, run them on 50 generated TBoxes, and report
-the single best and virtual best. Then choose by one feature of your choice, fitted on 25 and evaluated
-on the other 25. \end{exercise}
+\begin{exercise} Improve the factor $4k$ of the doubling schedule by choosing the growth factor $g$
+instead of 2: what is the bound for general $g>1$, and which $g$ is best? \end{exercise}
+\begin{exercise} Run the greedy scheduler by hand on five inputs and two strategies of your choice, and
+find an example where the greedy schedule is not optimal. \end{exercise}
+\begin{exercise} Take two disjunct orders in your prover, run them on 50 generated TBoxes, and report the
+single best and virtual best. Then choose by one feature of your choice, fitted on 25 and evaluated on the
+other 25. \end{exercise}
 \begin{exercise} Which choices in your prover are heuristics and which are correctness conditions?
 \end{exercise}
 
 \subsection{Capstone project}
-Take the prover you have built through the course. (1) Choose a corpus with at least two kinds of input
-and fix time and memory limits. (2) Profile, and pick one technique from the catalogue that addresses
-what you see. (3) Before implementing, state why it keeps the prover sound and complete, or what checks
-the answer. (4) Measure with and without it, per input, and combined with one other technique. (5) Say
-on which inputs it does nothing or harm, and whether a rule or a portfolio is worth it. A negative
-result, properly measured, is a complete project.
+Take the prover you have built through the course. (1) Choose a corpus with at least two kinds of input and
+fix time and memory limits. (2) Profile, and pick one technique from the catalogue that addresses what you
+see. (3) Before implementing, state why it keeps the prover sound and complete, or what checks the answer.
+(4) Measure with and without it, per input, and combined with one other technique. (5) Say on which inputs
+it does nothing or harm, and whether a rule or a portfolio is worth it. A negative result, properly
+measured, is a complete project.
 
-\paragraph{Reading.} \cite{thp2007}, the discussion of heuristics; \cite{kang2014howlong};
-\cite{mehri2018preprint}; \cite{mlheuristics}.
+\paragraph{Further reading.} \cite{thp2007}, the discussion of heuristics; Kotthoff's survey of algorithm
+selection \cite{kotthoff2014} (\url{https://arxiv.org/abs/1210.7959}); SATzilla \cite{satzilla2008}
+(\url{https://arxiv.org/abs/1111.2249}); Hoos and Hutter's IJCAI-13 tutorial slides, which cover selection,
+time slicing and sequential schedules (\url{https://www.cs.ubc.ca/~hoos/PbO/Tutorials/IJCAI-13/ijcai-13-t-slides.pdf});
+for reasoners, \cite{kang2014howlong}, \cite{mehri2018preprint} and \cite{mlheuristics}.

@@ -7,79 +7,347 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
+\begin{frame}{学习目标}
+\begin{itemize}
+\item 知道错误答案有哪几类，用户能察觉哪些
+\item 设计一致性、差分、随机与蜕变测试
+\item 理解带证书的算法与推理机的证书
+\item 写模型检查器和证明检查器并估计代价
+\item 准确说出保证到哪里为止
+\end{itemize}
+\end{frame}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 推理机为什么出错
+\item 测试：四种办法及其局限
+\item 带证书的算法
+\item 形式验证与保证的边界
+\item Dali 案例
+\end{enumerate}
+\end{frame}
+\section{推理机为什么出错}
 \begin{frame}{错误答案看起来很正常}
+崩溃令人恼火。错误答案更糟：它和其他答案看上去一样。
+
+\medskip 错误来自优化：每项优化都在论证某些工作可以不做，而论证可能有错。
+\end{frame}
+\begin{frame}{为什么这类软件难写}
 \begin{itemize}
-\item $A\equiv\neg B$、$A\sq\bot$：所以 $\neg B$ 不可满足
-\item 吸收到有定义的 $A$ 上：回答“可满足”
-\item 很快，不报错，多数本体上是对的
+\item OWL 2 DL 推理是 2NExpTime 完全的：可用的系统主要靠捷径。
+\item 每条捷径都有前提；它们的相互作用正是没人想过的地方。
+\item 答案不经查看就使用：没人逐条检查 10 万个类的层次。
+\item ORE 2015 只能靠投票裁决分歧。
 \end{itemize}
 \end{frame}
-\begin{frame}{测试}
-\begin{tabular}{ll}\toprule 方法 & 局限\\ \midrule
-一致性测试套件 & 输入小；预期可能错\\
-差分测试 & 谁对？\\
-随机测试 & 只测生成器产生的\\
-蜕变测试 & 只测选定的关系\\ \bottomrule\end{tabular}
+\begin{frame}{四类失败}
+\begin{description}
+\item[不可靠] 断言不成立的结论（丢掉选择、错误 clash）。
+\item[不完备] 漏掉结论（阻塞过早、漏传播）。
+\item[未知] 放弃并如实说明。不是错误。
+\item[崩溃] 动静大，因而危害最小。
+\end{description}
 \end{frame}
-\begin{frame}{表决}
+\begin{frame}{一个看上去正常的错误答案}
+TBox $\{A\equiv\neg B,\ A\sq\bot\}$：则 $\neg B$（即 $A$）不可满足。
 \begin{itemize}
-\item ORE 2015：参赛者多数表决
-\item 不完备的推理机也投票；共享代码重复计票
-\item DL 分类中 13 个平局
+\item 把 $A\sq\bot$ 吸收进被定义名 $A$，并惰性展开。
+\item 测试 $\neg B$：$A$ 从不出现，回答“可满足”。
+\item 快、不报错，且在不含这种公理对的本体上总是对的。
 \end{itemize}
 \end{frame}
-\begin{frame}{认证算法}
+\section{测试}
+\begin{frame}{一致性测试}
 \begin{itemize}
-\item 答案加见证；只信任检查器
-\item 可满足：一个模型
-\item 不可满足：一个证明
-\item 检查失败：未知，而非错误
-\item 每对类都有证明或反模型：层次完备
+\item 带预期答案的输入，如 W3C OWL 2 测试用例。
+\item 小输入上每种构造至少一次。
+\item 很少覆盖优化组合。
+\item 预期答案也可能错。
+\item 最先跑，但不能作为最后依靠。
 \end{itemize}
 \end{frame}
-\begin{frame}{经过验证的推理机}
+\begin{frame}{差分测试}
 \begin{itemize}
-\item PVS 中的 $\mathcal{ALC}$ tableau
-\item VEL：Coq 中的 $\mathcal{EL}^{++}$；报告已发表证明中的两处错误（预印本）
-\item 给出完备性；每项优化都要证明
+\item 两个推理机或两种配置处理同一输入。
+\item 不需要预期答案；能扩展到真实本体。
+\item 发现的是\emph{分歧}，不是错误：谁对？
+\item 同一程序的两种配置并不独立。
 \end{itemize}
+\end{frame}
+\begin{frame}{投票当裁判}
+\begin{itemize}
+\item ORE 2015：参赛者多数投票。
+\item 不完备推理机也投票；共享代码的系统投两次。
+\item DL 分类中 13 例平局。
+\item 组织者认为此法不令人满意。
+\end{itemize}
+\end{frame}
+\begin{frame}{justification 当裁判}
+\begin{itemize}
+\item 请断言 $A\sq B$ 的推理机给出 justification。
+\item 用全部推理机、再人工检验这个小集合。
+\item 几千条公理上的争论变成几条公理上的争论（Lee 等）。
+\item 其幻灯片：4 个推理机、190 个本体、181 个层次一致。
+\end{itemize}
+\end{frame}
+\begin{frame}{随机测试}
+\begin{itemize}
+\item 大量小随机输入发现真实本体里缺少的相互作用。
+\item 关于 KM 的报告（预印本）：一个短生成器发现约八分之一的本体答错，真实语料库没有暴露。
+\item 局限：生成器造不出的永远测不到。
+\item 强制包含构造；固定种子；避免平凡分布。
+\end{itemize}
+\end{frame}
+\begin{frame}{蜕变测试}
+两个逻辑上必须一致的输入：
+\begin{itemize}
+\item 重命名、打乱公理、添加只含新名字的公理；
+\item 添加已蕴涵公理；添加任意公理都不丢结论；
+\item $\ex rC$ 写成 ${\geq}1\,r.C$，$\all rC$ 写成 ${\leq}0\,r.\neg C$；
+\item ABox $\{a:C, b:D, (a,b):r\}$ 对概念 $C\n\ex rD$。
+\end{itemize}
+\end{frame}
+\begin{frame}{例：单调性抓到缺陷}
+\begin{itemize}
+\item 只有 $A\sq\bot$ 时 $A$ 不可满足。
+\item 加入 $A\equiv\neg B$ 不能使它变得可满足。
+\item 有缺陷的推理机先看到定义，可能不再这么说。
+\item 无需第二个推理机。
+\end{itemize}
+\end{frame}
+\begin{frame}{缩减失败输入：delta debugging}
+\begin{itemize}
+\item 删一半公理；失败仍在就保留删除。
+\item 否则试更小的块，直到单条也删不掉。
+\item 结构同计算 justification（第 15 讲），但不单调：局部极小。
+\item 缩减结果进缺陷报告和回归集。
+\end{itemize}
+\end{frame}
+\section{带证书的算法}
+\begin{frame}{思想}
+\textbf{带证书的算法}给每个答案附一个见证，由小\textbf{检查器}验证。
+\begin{itemize}
+\item 二分图：2-着色，或奇圈。
+\item $\gcd(a,b)=g$：满足 $g=ax+by$ 的整数。
+\item 最大流：容量相等的割。
+\end{itemize}
+\end{frame}
+\begin{frame}{结构}
+\begin{center}
+\input{../../common/figures/l16-certify.tex}
+\end{center}
+信任检查器而非求解器。拒绝只表示“未确立”，不表示“相反成立”。
+\end{frame}
+\begin{frame}{推理的证书}
+\begin{tabular}{lll}\toprule 答案 & 见证 & 检查\\ \midrule
+可满足、不蕴涵 & 模型 & 逐条求值公理\\
+不可满足、蕴涵 & 关闭的 tableau 或证明 & 逐步验证\\ \bottomrule\end{tabular}
+
+\medskip 不对称：检查模型便宜；证明可能指数大。
+\end{frame}
+\begin{frame}{例：模型与 refutation}
+\small 左：$\{A\sq\ex rB,\ B\sq\ex rA\}$ 的模型。右：$\{A\sq\ex rB,\ B\sq C\U D,\ C\sq\bot,\ D\sq\bot\}$ 的关闭 tableau。
+\begin{center}
+\input{../../common/figures/l16-models.tex}
+\end{center}
+\end{frame}
+\begin{frame}[fragile]{检查模型}
+\relax
+{\footnotesize
+\begin{verbatim}
+ext(A)          = I(A)
+ext(not D)      = all \ ext(D)
+ext(D and E)    = ext(D) ∩ ext(E)
+ext(exists r.D) = { x | some (x,y) in I(r), y in ext(D) }
+ext(forall r.D) = { x | every (x,y) in I(r) has y in ext(D) }
+ext(>= n r.D)   = { x | at least n such y }
+check: for each C sq D in K, ext(C) is a subset of ext(D)
+       for each role axiom and assertion, test it on I
+\end{verbatim}
+}
+没有搜索、没有选择：$n$ 个元素、$m$ 对关系时 $O(|K|\cdot(n+m))$。
+\end{frame}
+\begin{frame}{模型证书的局限}
+\begin{itemize}
+\item TBox 可迫使模型有 $2^n$ 个元素（二进制计数）。
+\item 有些可满足输入没有有限模型（第 2 讲）。
+\item 证书须另寻：阻塞图加可展开性证明。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{检查证明}
+\relax
+{\footnotesize
+\begin{verbatim}
+verify(G, tree):
+  clash-leaf      : G contains the named clash
+  step(a, t)      : precondition of a holds in G
+                    and verify(apply(a, G), t)
+  split(x, t1,t2) : x is a disjunction in G
+                    and verify(G + left,  t1)
+                    and verify(G + right, t2)
+\end{verbatim}
+}
+逐步重放；前提不成立的步骤被拒绝。
+\end{frame}
+\begin{frame}{为什么通过的证明是对的}
+归纳：$K$ 的任何模型都不能实现 $G$。
+\begin{itemize}
+\item clash 叶子：没有元素同时属于 $A$ 与 $\neg A$。
+\item 确定性步骤：$G$ 的实现也是扩展图的实现。
+\item 分裂：实现总取某一支，两个子节点都不可能。
+\item 没有用到树是\emph{怎样}找到的。
+\end{itemize}
+\end{frame}
+\begin{frame}{证明能有多大？}
+\begin{itemize}
+\item 相对一般 TBox 的可满足性对 $\mathcal{ALC}$ 已是 ExpTime 完全。
+\item 多项式大小且多项式可检查的证书将推出 ExpTime $\subseteq$ NP。
+\item 节省：共享子证明；只保留 clash 用到的。
+\end{itemize}
+\end{frame}
+\begin{frame}{为整个层次做证书}
+\begin{itemize}
+\item 每个报告的 $A\sq B$：$A\n\neg B$ 的 refutation。
+\item 每个未报告的对：含 $A\n\neg B$ 元素的模型。
+\item 于是层次可靠\emph{且完备}，无论搜索做了什么。
+\item 一个模型服务许多非包含对；传递性省掉许多证明。
+\end{itemize}
+\end{frame}
+\begin{frame}{检查失败}
+\begin{itemize}
+\item 不表示答案错了。
+\item 表示答案未被确立：报告\textbf{未知}。
+\item 可靠性缺陷变成完备性损失，计数上看得见。
+\end{itemize}
+\end{frame}
+\section{验证及其边界}
+\begin{frame}{经验证的推理机}
+\begin{itemize}
+\item $\mathcal{ALC}$ tableau 在 PVS 中验证；终止性最难。
+\item VEL：Coq 中的 $\mathcal{EL}^{++}$；作者称发现某已发表完备性证明的两处错误（预印本）。
+\item 原算法是否不完备，留作开放。
+\end{itemize}
+\end{frame}
+\begin{frame}{带证书与形式验证}
+\begin{tabular}{lll}\toprule & 带证书 & 验证\\ \midrule
+证明对象 & 检查器 & 整个推理机\\
+覆盖 & 得到的答案 & 全部输入\\
+优化 & 经检查即可加 & 先证明\\
+完备性 & 两类证书齐全时 & 定理\\
+运行开销 & 检查开销 & 无\\ \bottomrule\end{tabular}
 \end{frame}
 \begin{frame}{保证到哪里为止}
+\begin{center}文件 $\to$ 公理 $\to$ 范式 $\to$ 搜索 $\to$ 证书 $\to$ 答案\end{center}
 \begin{itemize}
-\item 语法分析与翻译
-\item 编译器
-\item 被证明的模型与实际运行的代码
-\item 要问：哪个命题，关于哪些对象？
+\item 范式上的检查器对翻译一无所知。
+\item 定理与程序之间还有编译器。
+\item 问：哪个命题、关于什么对象、运行的是不是被证明的代码？
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali}
+\begin{frame}{一份值得警惕的报告}
+由编码代理编写的 OWL 推理机 KM（预印本，作者自述）：
 \begin{itemize}
-\item \texttt{exec} 只执行有理由的动作；\texttt{run\_sound} 对任意规则查找成立
-\item \texttt{Graph.check\_sound}：通过检查的图是模型
-\item 启发式、阻塞、模型构造：未证明
+\item 无 admit 的 Lean 证明与错误答案长期并存。
+\item 定理说的是子句集；缺陷在本体到子句之间。
+\item 部分 Lean 定义与所刻画的 Rust 代码不一致。
+\item 声称已认证的版本在基准测试中未启用检查器。
 \end{itemize}
 \end{frame}
-\begin{frame}{bug 变成了“未知”}
+\begin{frame}{实现陷阱}
 \begin{itemize}
-\item 传递角色的逆
-\item 吸收到错误的角色上；吸收到有定义的名字上
-\item anywhere blocking 复制了过多的边
-\item 记录到的一个错误答案出在读入器
+\item 与搜索共享代码的检查器可能共享缺陷。
+\item 用伪造证书测试检查器。
+\item 检查器是热点代码：可优化，但要证明快版本相等。
+\item “未知”要一直区分到统计结果。
+\item 测试脚本也要测：丢名字、合并类、空输出当“否”。
 \end{itemize}
 \end{frame}
-\begin{frame}{测试仍在上面}
+\section{案例：Dali}
+\begin{frame}[fragile]{搜索与定理}
+\relax
+{\footnotesize
+\begin{verbatim}
+def run (K) (T) (find : CG -> Act) : Nat -> CG -> GRes
+  | n+1, g => match exec K T g (find g) with
+    | .clash     => .unsat
+    | .one g'    => run K T find n g'
+    | .two g1 g2 => ... both must be unsatisfiable
+    | .done      => .sat g      -- checked separately
+    | .bad       => .unknown
+\end{verbatim}
+}
+\texttt{run\_sound}：返回 \texttt{unsat} 的运行否证了输入，对\emph{任意} \texttt{find} 成立。
+\end{frame}
+\begin{frame}{保证在哪里}
 \begin{itemize}
-\item 九组、每组 3000 个随机用例
-\item 伪造的证书必须被拒绝
-\item 预期答案错：有进一步经检查的证据才记为勘误
+\item \texttt{exec} 只执行有依据的动作（\texttt{run\_sound}、\texttt{runLearn\_sound}）。
+\item \texttt{Graph.check\_sound}：通过检查的图是模型。
+\item 启发式、阻塞、模型构造：未证明。
+\item 带索引检查器证明与朴素版本相等。
+\end{itemize}
+\end{frame}
+\begin{frame}{变成“未知”的缺陷}
+\begin{tabular}{ll}\toprule 未证明部分的错误 & 表现\\ \midrule
+传递角色的逆 & 17 个模型失败\\
+吸收到 $r^-$ 之下的角色 & 8 个模型失败\\
+吸收时定义未展开 & 一个模型失败\\
+anywhere 阻塞复制过多边 & 模型失败\\ \bottomrule\end{tabular}
+
+\medskip 没有一个变成错误答案。
+\end{frame}
+\begin{frame}{覆盖不了什么}
+\begin{itemize}
+\item OWL 读取器是未证明的 Python：证明说的是翻译后的公理。
+\item 记录过的一个错误答案出在这里（本体头）。
+\item 证明运行时被擦除：需信任 Lean 编译器。
+\item 没有完备性和终止性定理。
+\end{itemize}
+\end{frame}
+\begin{frame}{证书之上的测试}
+\begin{itemize}
+\item 测试现在找\emph{缺失}的答案。
+\item 9 组各 3000 个随机用例，若干为差分或蜕变。
+\item 任何计数变化都要解释。
+\item 伪造步骤必须被拒绝。
+\end{itemize}
+\end{frame}
+\begin{frame}{错误的预期答案}
+\begin{itemize}
+\item DL'98：LICENSED-VEHICLE 与 VEHICLE 等价，参考层次却分开。
+\item 两个 WebOnt 测试期望并不成立的结论。
+\item 经检查证据后记为 \emph{erratum}，绝不记为通过。
+\item 一个经检查反模型胜过任意票数。
+\end{itemize}
+\end{frame}
+\begin{frame}{小结}
+\begin{itemize}
+\item 不可靠与不完备的答案看起来都很普通。
+\item 测试覆盖试过的情形；蜕变关系无需标准答案。
+\item 带证书检查每个答案；验证证明整个程序。
+\item 任何保证都有尽头：把它写下来。
 \end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item $\mathcal{EL}$ 中一致性与非包含的证书；大小？
+\item $\mathcal{ALCQ}$ 模型检查器；运行时间？
+\item 分类的三个蜕变关系，各漏掉什么缺陷？
+\item 构造多项式大小、$A_0$ 的模型需 $2^n$ 元素的 TBox。
+\end{enumerate}
+\end{frame}
+\begin{frame}{更多练习}
+\begin{enumerate}
+\setcounter{enumi}{4}
+\item 五票赞成 $A\sq B$、一个经检查反模型：谁对？若只对规范化公理检查过呢？
+\item 给证明器加证明记录；在阻塞和回溯中埋缺陷，能抓到什么？
+\item 写分歧缩减器；结果有多小？
+\end{enumerate}
+\end{frame}
+\begin{frame}{阅读}
 \begin{itemize}
-\item $\mathcal{EL}$ 的证书
-\item $\mathcal{ALCQ}$ 模型检查器
-\item 分类的蜕变关系
-\item 埋 bug，看检查器抓到哪些
+\item McConnell 等，\emph{Certifying algorithms}；Brodal 的 Aarhus 讲稿。
+\item 验证：Hidalgo-Doblado 等；VEL。
+\item ORE 2015 报告；Lee 等用 justification 检验正确性。
+\item Zeller 与 Hildebrandt 的 delta debugging。
 \end{itemize}
 \end{frame}
 \end{document}

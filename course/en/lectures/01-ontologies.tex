@@ -2,7 +2,43 @@
 
 An \emph{ontology} is a set of axioms about classes, properties and individuals, written in a language
 with a formal semantics. A \emph{reasoner} is a program that computes what follows from those axioms.
-This course is about making that program finish.
+This course is about making that program finish. This lecture explains what is computed and why anybody
+wants it, why it is expensive, and what the landscape of systems looks like. The formal definitions
+follow in lecture 2.
+
+\paragraph{Learning goals.} After this lecture you should be able to
+\begin{itemize}
+\item say what an ontology is, and give an example of a consequence that no axiom states;
+\item name the standard reasoning tasks and reduce the yes/no ones to satisfiability;
+\item explain open-world reasoning, incoherence and inconsistency;
+\item say why reasoning is expensive, and which factor lecture 6, 11 or 12 attacks;
+\item place the main reasoners and their calculi, and say how reasoners are compared.
+\end{itemize}
+
+\subsection{Background: from networks to logic}
+Every large system that records knowledge about a domain needs a vocabulary. A hospital, a
+pharmaceutical database and a research paper must mean the same thing by ``endocarditis'', or their
+records cannot be combined. A vocabulary with a list of terms is not enough: one wants to know that
+endocarditis is an inflammation, that it affects the heart, and that therefore it is a heart disease, and
+one wants a program to know this.
+
+Early knowledge representation in artificial intelligence drew such knowledge as networks of nodes and
+links, \emph{semantic networks} and \emph{frames}. They are easy to read but their links have no fixed
+meaning: does a link from ``bird'' to ``flies'' say that all birds fly, that some do, or that a typical one
+does? Systems in the tradition of \textsc{kl-one} \cite{klone} gave the links a logical reading and computed
+the hierarchy of concepts from their definitions, and from these systems description logics grew
+\cite{baadersattler2001,dlintro}. The word \emph{ontology}, borrowed from philosophy, came into computer
+science for the shared vocabularies themselves; an often quoted definition by Gruber calls an ontology an
+explicit specification of a conceptualization \cite{gruber1993}. Textbooks prefer more operational
+definitions, and for this course the operational one suffices \cite{keet}: an ontology is a set of logical
+axioms in a description logic or in the Web Ontology Language OWL (lecture 3).
+
+Two needs pushed the field forward. In biology and medicine, vocabularies became huge. The Gene Ontology
+was started to give a shared language for the functions of genes across organisms \cite{go2000}. The
+clinical terminology SNOMED CT has about 300\,000 concepts \cite{elk}. Such vocabularies cannot be kept
+consistent by hand: an author states what a term means, and a program computes where the term belongs.
+The second need came from the Web, where data from many sources must be combined; this led to OWL as a
+W3C standard (lecture 3).
 
 \subsection{An ontology says more than it states}
 \begin{example}\label{ex:heart}
@@ -19,15 +55,19 @@ endocardium, and $y$ is part of some heart $z$. The last axiom (a location in a 
 the whole) gives $\mathit{loc}(x,z)$. So $x$ is a disease located in a heart. Delete the last axiom
 and the conclusion is gone.
 \end{example}
+\begin{center}
+\input{../common/figures/l01-heart.tex}
+\end{center}
+The solid edges are what the existential restrictions give; the dashed one is what the chain axiom adds.
 The conclusion holds in \emph{every} situation that satisfies the axioms. That is what
 \emph{entailment} means, and it is why the answer of a reasoner is not a guess or a ranking. Lecture 2
 makes this precise; lecture 3 gives the web syntax in which such ontologies are exchanged.
 
-This is why large terminologies, the clinical vocabulary SNOMED CT for one, can be written in such a
-language \cite{owl2profiles}: authors state definitions, and a reasoner computes the class hierarchy
-instead of a person drawing it by hand.
+Note the division of labor. The author writes definitions, each small and local. The reasoner derives the
+global consequences, which may follow from axioms written by different people at different times. This is
+why large terminologies can be maintained at all \cite{owl2profiles,elk}.
 
-\subsection{What is computed}
+\subsection{What a reasoner is asked}
 Write $\mathcal{O}$ for the ontology.
 \begin{center}
 \begin{tabular}{@{}p{3.4cm}p{6.2cm}p{4.6cm}@{}}
@@ -48,6 +88,71 @@ but that class is empty in all of them, which is almost always a mistake of the 
 inconsistent ontology has no model and therefore entails every axiom; no other answer about it is
 informative.
 
+\subsubsection{A small classification, worked through}
+\begin{example}\label{ex:family}
+Let $P$ be persons, $W$ women, $R$ parents, $M$ mothers, $N$ childless persons, and $c$ the role ``has
+child''. The ontology:
+\[\begin{array}{ll}
+W\sq P & R\equiv P\n\ex cP\\
+M\equiv W\n\ex cP & N\equiv P\n\all c\bot
+\end{array}\]
+\emph{Classification} asks for every pair of names $X,Y$ whether $\mathcal{O}\models X\sq Y$. Some
+answers: $M\sq R$, since $M$ is $W\n\ex cP$ and $W\sq P$, which gives $P\n\ex cP$. $M\sq W$ directly from
+the definition. $R\sq M$ is \emph{not} entailed: a model in which some parent is not a woman refutes it.
+$M\n N$ is unsatisfiable: a member would have a child and no child.
+\end{example}
+The counterexample to $R\sq M$ is a small model, and it is the certificate of the answer ``no'':
+\begin{center}
+\input{../common/figures/l01-counter.tex}
+\end{center}
+The result of classification is the hierarchy. Arrows point to the more general class; $\bot$, the class
+that is empty in every model, is below everything.
+\begin{center}
+\input{../common/figures/l01-hierarchy.tex}
+\end{center}
+Nobody wrote ``$M\sq R$''. If the author later adds $N\sq R$ by mistake, $N$ becomes unsatisfiable: a member
+would have to have a child, being in $R$, and none. The reasoner reports the class; it does not say which
+axiom is wrong (lecture 15 is about finding that).
+
+\subsubsection{Open world}
+A database assumes that what is not recorded is false. An ontology does not. If $\mathcal{O}$ says that
+$a$ has a child $b$ who is a woman, it does not follow that all children of $a$ are women: a model may give
+$a$ a second child. Likewise it does not follow that $a$ is childless when no child is mentioned. This is
+right for knowledge that is incomplete by nature, and it means that a reasoner has to consider
+\emph{all} models, including those with elements nobody mentioned. Both features, unknown elements and many
+models, drive the algorithms of this course.
+
+\subsubsection{Data: the TBox and the ABox}
+The axioms about classes and roles are the \emph{TBox} (terminology); the assertions about individuals are
+the \emph{ABox}. Keep Example~\ref{ex:family} as TBox and add the data
+\[W(\mathit{ann}),\qquad c(\mathit{ann},\mathit{bob}),\qquad P(\mathit{bob}),\qquad c(\mathit{carl},\mathit{ann}),\qquad P(\mathit{carl}).\]
+No assertion says that Ann is a mother, but $\mathcal{O}\models M(\mathit{ann})$: she is a woman and has a
+child who is a person. Carl is a parent, $\mathcal{O}\models R(\mathit{carl})$, because his child Ann is a
+woman and so a person. It is not entailed that Carl is a mother, nor that he is not one: nothing is said
+about whether he is a woman, and to get ``not'' one would need an axiom such as that no one is both a man
+and a woman, plus the assertion that Carl is a man. Bob may have children or not; $N(\mathit{bob})$ is not
+entailed. \emph{Instance retrieval} of $R$ returns Ann and Carl. A database query for the parents would
+return nobody, since no tuple in any table says that anybody is a parent.
+
+This example also shows why data are harder than schemas. To answer $R(x)$ for all individuals, the naive
+method runs one consistency test per individual, and each test builds a model of the whole ABox. With
+millions of assertions that is out of the question, and lecture 12 is about methods that look at only as
+much data as they need.
+
+\subsubsection{Where reasoning is used}
+In the life of an ontology the reasoner appears at three moments. While an author edits, it must answer
+quickly whether the latest change made a class unsatisfiable or produced an unexpected subsumption; here
+response time matters, and much of the previous result can be reused (lecture 18). At release, the whole
+ontology is classified once, and the computed hierarchy is published together with the axioms; here
+hours may be acceptable, running out of memory is not. At run time, applications ask questions about
+data, many small questions against one large knowledge base. The three uses reward different
+optimizations, which is one reason why there is no single best reasoner.
+
+An author also needs more than a verdict. A reasoner that says ``this class is unsatisfiable'' about a
+class defined by three hundred axioms leaves the author where she started. Good tools show a
+\emph{justification}, a minimal set of axioms from which the consequence already follows (lecture 15). The
+same idea, an answer that carries its reason, is what Dali uses to make its answers checkable.
+
 \subsection{Reductions: one procedure for many tasks}
 If the language has negation, all the yes/no tasks are one problem \cite{glimmkazakov,dlintro}. Let
 $a$ be an individual name that does not occur in $\mathcal{O}$.
@@ -61,42 +166,96 @@ $\mathcal{O}\models r(b,c)$ (with nominals) & $\mathcal{O}\cup\{(\neg\ex r{\{c\}
 \bottomrule
 \end{tabular}
 \end{center}
-A reasoner therefore needs one good \emph{satisfiability test}. Two warnings. First, the reductions
-need negation; small languages such as $\mathcal{EL}$ lack it, and their reasoners work in another
-way (lecture 13). Second, a reduction preserves the answer, not the cost: asking for every instance
-of every class as separate consistency tests is correct and hopeless.
+Take the first line. If there is a model of $\mathcal{O}$ with $a$ in $C\n\neg D$, then $C\not\sq D$ in that
+model. Conversely, if a model of $\mathcal{O}$ has an element $d$ in $C$ but not in $D$, interpret $a$ as
+$d$: nothing else changes, since $\mathcal{O}$ does not mention $a$. The other lines are similar. A reasoner
+therefore needs one good \emph{satisfiability test}. Two warnings. First, the reductions need negation;
+small languages such as $\mathcal{EL}$ lack it, and their reasoners work in another way (lecture 13).
+Second, a reduction preserves the answer, not the cost: asking for every instance of every class as
+separate consistency tests is correct and hopeless.
+
+\subsubsection{The reductions at work}
+Ask whether $M\sq P$ in Example~\ref{ex:family}. The test is the consistency of the ontology together with
+$(M\n\neg P)(a)$. Try to build a model, reading the axioms as obligations. $a$ is in $M$, so it is a woman
+and has a child in $P$. It is a woman, so by $W\sq P$ it is a person. It was assumed not to be a person:
+contradiction. No model exists, hence $M\sq P$. Now ask whether $R\sq M$: add $(R\n\neg M)(a)$. Here $a$
+is a person with a child, and not ($W$ with a child in $P$). Since it has such a child, it must not be a
+woman. Nothing contradicts that, and the obligations are exhausted: the model of the picture above has
+been found. This mechanical reading of axioms as obligations is, made precise, the tableau of lecture 4.
+The first answer is a \emph{refutation}, which is a proof; the second is a \emph{model}, which anybody
+can check against the axioms. A reasoner can hand out either one as evidence.
+
+\subsubsection{Naive classification}
+With a satisfiability test, classification is a double loop.
+\begin{verbatim}
+classify(O):
+  if not consistent(O): return "inconsistent"
+  S := names A of O with satisfiable(A, O)        -- the others are bottom
+  for A in S:
+    for B in S, B != A:
+      if not satisfiable(A and not B, O): record A below B
+  return the transitive reduction of the recorded pairs
+\end{verbatim}
+It is correct by the reductions, and it makes $n(n-1)$ subsumption tests. Most of them answer ``no'', and
+many answers are redundant: if $M\sq W$ and $W\sq P$ are known, then $M\sq P$ needs no test, and if
+$M\not\sq N$ then $M$ is not below anything that is below $N$. Moreover the model built for one ``no''
+usually refutes many other pairs at once: the element $a$ above is in $P$ and $R$ and in neither $W$ nor
+$M$, so it witnesses $R\not\sq W$, $R\not\sq M$, $P\not\sq W$ and $P\not\sq M$. Exploiting such facts is
+the subject of lecture 11.
 
 \subsection{Why it is expensive}
 Three factors multiply.
-\begin{enumerate}
-\item \emph{One test can be very hard.} For $\mathcal{ALC}$ with a general set of axioms,
-satisfiability is ExpTime-complete; for $\mathcal{SROIQ}$, the logic behind OWL~2~DL, it is
-N2ExpTime-complete (lecture 2). These are worst cases, but ordinary ontologies trigger exponential
-behavior in naive procedures.
-\item \emph{There are very many tests.} With $n$ class names there are $n(n-1)$ ordered pairs. For
-$n=10\,000$ that is about $10^8$ tests; at one millisecond each, more than a day. Lecture 11 is about
-not doing most of them.
-\item \emph{The data is large.} The ABox is usually far bigger than the schema, and a method that
-builds one model containing all of it repeats that work in every test (lecture 12).
-\end{enumerate}
 
-\subsection{The landscape}
-\paragraph{Reasoners.} They differ first in the calculus. \emph{Tableau} reasoners (FaCT++, Pellet)
-try to build a model and cover expressive logics. HermiT uses a \emph{hypertableau} calculus that
-reduces guessing \cite{hermit}. ELK applies inference rules until nothing new follows
-(\emph{consequence-based} reasoning, or \emph{saturation}); it covers the $\mathcal{EL}$ family only,
-and is fast there \cite{elk}. Konclude couples a tableau with saturation \cite{konclude}. For query
-answering over large data there are two further families, query rewriting into a database language
-and rule-based materialization (lecture 12).
+\paragraph{One test can be very hard.} For $\mathcal{ALC}$ with a general set of axioms, satisfiability is
+ExpTime-complete; for $\mathcal{SROIQ}$, the logic behind OWL~2~DL, it is N2ExpTime-complete (lecture 2).
+These are worst cases, but ordinary ontologies trigger exponential behavior in naive procedures: each
+axiom with a disjunction hidden in it forces a case split at every element of the model under
+construction.
 
-\paragraph{Benchmarks.} Correctness is tested with conformance suites such as the W3C OWL~2 test cases;
-speed with corpora of real ontologies. The OWL Reasoner Evaluation (ORE) of 2015 is the usual
-reference point \cite{ore2015}: 14 reasoners, six tracks (consistency, classification and realization,
-each for OWL~2~DL and OWL~2~EL), samples from a corpus of 1920 ontologies, one run per ontology with a
-limit of 180 seconds and 10~GB. Reasoners were ranked by the number of problems solved, ties by time.
-Answers were judged by majority vote among the competitors, which the organizers themselves call
-unsatisfactory: reasoners that share code can outvote a correct one. Lectures 16 and 17 return to
-both points.
+\paragraph{There are very many tests.} With $n$ class names there are $n(n-1)$ ordered pairs. For
+$n=10\,000$ that is about $10^8$ tests; at one millisecond each, more than a day. For SNOMED CT, with
+about $300\,000$ concepts, the authors of the reasoner ELK estimate that testing all pairs at one
+millisecond each would take about 25\,000 hours \cite{elk}. Lecture 11 is about not doing most of them.
+
+\paragraph{The data is large.} The ABox, the data about individuals, is usually far bigger than the
+schema, and a method that builds one model containing all of it repeats that work in every test
+(lecture 12).
+
+The high worst case is not the whole story. Ontologies written by people have structure: most axioms are
+definitions with a name on the left, most classes are not disjoint by disjunction, and a consequence
+usually depends on few axioms. Optimizations exploit this. None of them changes the complexity class; all
+of them change which inputs finish.
+
+\subsection{A short history of reasoners}
+The first description logic systems used structural comparison and were incomplete for richer
+languages. Tableau algorithms (lecture 4) made complete reasoning possible for expressive logics, and the
+first implementations, such as \textsc{Kris}, showed that they can be practical
+\cite{baader1994,baadersattler2001}. In the 1990s FaCT showed that with aggressive optimization a tableau
+can classify a large medical terminology (GALEN)
+\cite{horrocks-phd,horrocks-ch9}. FaCT++, Pellet and Racer followed. Later, two other ideas entered:
+hypertableau, which reduces guessing (HermiT) \cite{hermit,msh2009}, and \emph{consequence-based}
+reasoning, which derives subsumptions by rules instead of searching for models, first for $\mathcal{EL}$
+\cite{baader2005el,elk} and then for richer logics \cite{cb15}. Konclude couples a tableau with
+saturation \cite{konclude}. For query answering over large data there are two further families, query
+rewriting into a database language and rule-based materialization (lecture 12).
+
+\subsubsection{From a file to a hierarchy}
+\begin{center}
+\input{../common/figures/l01-pipeline.tex}
+\end{center}
+A reasoner reads a file into an ontology $\mathcal{O}$ (lecture 3), rewrites it into an equivalent but
+friendlier $\mathcal{O}'$ (lecture 6), and then answers questions of entailment, many of them for
+classification (lecture 11), using the results of one test to save others. The dashed arrow stands for
+that reuse. Each lecture of this course improves one of these arrows.
+
+\subsection{Benchmarks and what they measure}
+Correctness is tested with conformance suites such as the W3C OWL~2 test cases; speed with corpora of real
+ontologies. The OWL Reasoner Evaluation (ORE) of 2015 is the usual reference point \cite{ore2015}: 14
+reasoners, six tracks (consistency, classification and realization, each for OWL~2~DL and OWL~2~EL),
+samples from a corpus of 1920 ontologies, one run per ontology with a limit of 180 seconds and 10~GB.
+Reasoners were ranked by the number of problems solved, ties by time. Answers were judged by majority vote
+among the competitors, which the organizers themselves call unsatisfactory: reasoners that share code can
+outvote a correct one. Lectures 16 and 17 return to both points.
 
 \subsection{Case study: Dali on ORE 2015}
 Dali is the reasoner this course takes apart. It was run on the classification corpora of ORE 2015
@@ -126,17 +285,30 @@ comparable with the table.
 \item \texttt{scripts/dali.py}: questions about a file of your own.
 \end{itemize}
 
+\subsection{Summary}
+An ontology is a set of logical axioms; a reasoner computes what they entail, in all models. The standard
+tasks reduce to satisfiability when the language has negation. Reasoning is expensive for three reasons:
+a single test can be exponential, classification asks very many questions, and data is large. The
+calculi are old and well understood; the difference between a system that finishes and one that does not
+lies in the optimizations.
+
 \subsection{Exercises}
 \begin{exercise} In Example~\ref{ex:heart}, replace $\mathit{loc}\circ\mathit{partOf}\sq\mathit{loc}$
 by transitivity of $\mathit{partOf}$. Give an interpretation that satisfies all axioms and in which
 some case of endocarditis is not a heart disease. \end{exercise}
+\begin{exercise} In Example~\ref{ex:family}, is $N\n R$ satisfiable? Is $W\n N$? Justify each answer with a
+model or an argument. \end{exercise}
 \begin{exercise} Add axioms to Example~\ref{ex:heart} that make $\mathit{Endocarditis}$ unsatisfiable
 but leave the ontology consistent. Then add one assertion that makes it inconsistent. \end{exercise}
-\begin{exercise} Prove the first line of the table of reductions. Where is it used that $a$ does not
-occur in $\mathcal{O}$? \end{exercise}
+\begin{exercise} Prove the second and third lines of the table of reductions. Where is it used that $a$
+does not occur in $\mathcal{O}$? \end{exercise}
 \begin{exercise} A hierarchy of $n$ classes turns out to be a single chain. How many subsumption tests
 does the naive method need, and how many if you insert the classes one by one with binary search?
 \end{exercise}
+\begin{exercise} (Discussion.) Give one example from a domain you know where the open-world reading is
+wrong, and say how one would close the world with axioms. \end{exercise}
 
-\paragraph{Reading.} \cite{dlintro}, the opening chapters; \cite{glimmkazakov}, sections 1 and 2;
-\cite{ore2015} for the state of reasoners and how they are compared.
+\paragraph{Further reading.} \cite{dlintro}, the opening chapters; \cite{glimmkazakov}, sections 1 and 2;
+\cite{keet}, a free textbook on ontology engineering whose first chapters cover what ontologies are for;
+\cite{elk} on the reasoner ELK, whose introduction explains the cost of classification; \cite{ore2015} for
+the state of reasoners and how they are compared.

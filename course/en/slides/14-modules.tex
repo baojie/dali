@@ -7,84 +7,299 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{The problem}
+\begin{frame}{Goals}
+After this lecture you can
 \begin{itemize}
-\item Do less: leave out what cannot matter
-\item Do it once: keep results across edits
-\item Do it on many cores
+\item extract a $\bot$-module and prove it preserves consequences;
+\item use modules to combine a fast and a full reasoner;
+\item update stored results after additions and deletions;
+\item say what runs in parallel, and judge when a GPU helps.
 \end{itemize}
 \end{frame}
-\begin{frame}{Locality-based modules}
+\begin{frame}{Outline}
+\begin{enumerate}
+\item Modules and locality
+\item Modular combination of reasoners
+\item Incremental reasoning
+\item Parallelism
+\item GPUs
+\item Dali
+\end{enumerate}
+\end{frame}
+\section{Background}
+\begin{frame}{Three wastes}
 \begin{itemize}
-\item Module: every model of $M$ extends to a model of $O$, keeping $\Sigma$
-\item Undecidable already for weak logics; use locality
-\item Replace outside names by $\bot$: tautology means ``local''
-\item $\bot$-locality: a cheap syntactic test that guarantees this
-\item Fixpoint: the signature grows with each axiom taken
+\item Reasoning with axioms that cannot matter.
+\item Recomputing everything after a small edit.
+\item Using one core of sixteen.
 \end{itemize}
 \end{frame}
-\begin{frame}{Example, $\Sigma=\{\mathit{Dog}\}$}
-\begin{tabular}{ll}\toprule axiom & in module\\ \midrule
-$\mathit{Dog}\sq \mathit{Mammal}$ & yes\\
-$\mathit{Mammal}\sq \mathit{Animal}$ & yes\\
-$\mathit{Animal}\sq\ex{\mathit{eats}}{\mathit{Food}}$ & yes\\
-$\mathit{Cat}\sq \mathit{Mammal}$ & no\\
-$\ex{\mathit{owns}}{\mathit{Dog}}\sq \mathit{Owner}$ & no\\ \bottomrule\end{tabular}
+\begin{frame}{Where the ideas came from}
+\begin{itemize}
+\item Modules: ontology reuse by engineers; conservative extensions.
+\item Updates: view maintenance in databases.
+\item Parallelism: studied for every reasoner kind.
+\end{itemize}
+\end{frame}
+\section{Modules}
+\begin{frame}{What is a module?}
+$M\subseteq O$ is a module for signature $\Sigma$ if every model of $M$ can be changed, outside $\Sigma$ only, into a model of $O$.
+\begin{itemize}
+\item Then $O$ and $M$ entail the same statements over $\Sigma$.
+\item Deciding it is undecidable already for $\mathcal{ALCIQO}$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why consequences are preserved}
+\begin{itemize}
+\item Let $\alpha$ use only $\Sigma$ and $M\not\models\alpha$.
+\item Take a countermodel of $M$; change it into a model of $O$.
+\item $\alpha$ still fails: $O\not\models\alpha$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Locality}
+\begin{itemize}
+\item Read names outside $\Sigma$ as $\bot$ (roles as empty).
+\item Axiom becomes a tautology: \emph{local}.
+\item Semantic test needs a reasoner; the syntactic test is linear and implies it.
+\end{itemize}
+\end{frame}
+\begin{frame}{The syntactic test}
+\begin{center}
+\begin{tabular}{ll}\toprule surely empty ($E$) & surely everything ($F$)\\ \midrule
+$\bot$, $A\notin\Sigma$ & $\top$\\
+$\neg F$ & $\neg E$\\
+$C\n D$: one in $E$ & $C\n D$: both in $F$\\
+$C\U D$: both in $E$ & $C\U D$: one in $F$\\
+$\ex rC$: $r\notin\Sigma$ or $C\in E$ & $\all rC$: $r\notin\Sigma$ or $C\in F$\\ \bottomrule\end{tabular}
+\end{center}
+Local: $C\sq D$ with $C\in E$ or $D\in F$. Unknown constructor: not local.
+\end{frame}
+\begin{frame}{Precision for speed}
+$\Sigma=\{A\}$: \quad $A\sq A\U B$
+\begin{itemize}
+\item Semantically local: with $B$ empty it is $A\sq A$.
+\item Not syntactically local: $A\U B\notin F$.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Extraction}
+\begin{verbatim}
+M := {}; R := O
+repeat
+  for each axiom a in R:
+    if a is not bot-local for Sigma+sig(M):
+      move a from R to M
+until M did not change
+\end{verbatim}
+\begin{itemize}
+\item The signature grows, so a local axiom can stop being local.
+\end{itemize}
+\end{frame}
+\begin{frame}{Example: $\Sigma=\{\mathit{Dog}\}$}
+(1) $\mathit{Dog}\sq\mathit{Mammal}$ \; (2) $\mathit{Mammal}\sq\mathit{Animal}$ \; (3) $\mathit{Cat}\sq\mathit{Mammal}$
 
-\medskip For $A\in\Sigma$ and any $B$: $O\models A\sq B$ iff $M\models A\sq B$
-\end{frame}
-\begin{frame}{MORe: two reasoners, one ontology}
+(4) $\ex{\mathit{owns}}{\mathit{Dog}}\sq\mathit{Owner}$ \; (5) $\mathit{Animal}\sq\ex{\mathit{eats}}{\mathit{Food}}$
 \begin{itemize}
-\item Find a large signature whose module is in EL
-\item EL reasoner for it; full reasoner for the rest; both unchanged
-\item NCI, 65 non-EL axioms: 84 s with HermiT, 29 s combined
-\item Many non-EL axioms: small gain
+\item Take (1), then (2), then (5).
+\item (3) reads $\bot\sq\mathit{Mammal}$, (4) has an empty role: local.
 \end{itemize}
 \end{frame}
-\begin{frame}{Incremental reasoning}
+\begin{frame}{The module in the hierarchy}
+\begin{center}
+\input{../../common/figures/l14-module.tex}
+\end{center}
+Green: names in $\mathrm{sig}(M)$. The $\bot$-module goes upward.
+\end{frame}
+\begin{frame}{Proof: it is a module}
 \begin{itemize}
-\item Module untouched: subsumers unchanged
-\item Additions: continue the saturation
-\item Deletions: plain counting fails on recursive support
-\item DRed: overdelete, rederive, insert
-\item FBF: look for another proof first
+\item Axioms outside $M$ are local for $\Sigma'=\Sigma\cup\mathrm{sig}(M)$.
+\item Take $\I\models M$; empty all names outside $\Sigma'$.
+\item $M$ still holds; the other axioms are now tautologies.
 \end{itemize}
 \end{frame}
-\begin{frame}{Parallelism}
+\begin{frame}{Subsumers from the module}
+For $A\in\Sigma$ and any $B$: $O\models A\sq B$ iff $M\models A\sq B$.
 \begin{itemize}
-\item ELK: one context per concept; only queues are shared. 3.8 times on SNOMED CT, 4 cores, 8 workers
-\item RDFox: one fact per thread task; up to 13.9 times on 16 cores
-\item Tableau: parallel tests and branches; pruning prefers order
+\item Countermodel of $M$ with $x\in A\setminus B$; empty outside names.
+\item $A$ keeps $x$; $B$ is unchanged or empty. So $x\notin B$.
 \end{itemize}
 \end{frame}
-\begin{frame}{GPUs}
+\begin{frame}{How big are modules?}
+\begin{center}
+\begin{tabular}{lrr}\toprule ontology & max & average\\ \midrule
+NCI & 0.8\% & 0.08\%\\
+SNOMED CT & 0.5\% & 0.05\%\\
+GALEN (full) & 29.8\% & 3.5\%\\
+DOLCE-Lite & 37.3\% & 24.6\%\\ \bottomrule\end{tabular}
+\end{center}
+A module for every class name (Cuenca Grau et al.). Cycles make modules large.
+\end{frame}
+\begin{frame}{When modules do not help}
 \begin{itemize}
-\item Good: dense, uniform work such as joins (up to 45 times in a datalog engine)
-\item Costs: copying and device memory
-\item Bad: tableau search with pointers and backtracking
+\item $\top\sq C$ or $\neg A\sq B$ are never local: in every module.
+\item A class low in a rich ontology: module near the whole.
+\item Variants: $\top$-locality, alternation.
+\end{itemize}
+\end{frame}
+\section{Combining reasoners}
+\begin{frame}{MORe}
+\begin{enumerate}
+\item Find a large $\Sigma_L$ whose module has only $L$-axioms (e.g.\ EL).
+\item Classify those classes with the $L$-reasoner.
+\item Classify the others with the full reasoner on their module.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Finding the signature}
+\begin{itemize}
+\item Start with all names.
+\item Drop names to make the non-$L$ axioms local.
+\item Check which module axioms use dropped names; repeat until stable.
+\end{itemize}
+\end{frame}
+\begin{frame}{Does it pay?}
+\begin{itemize}
+\item NCI with 65 non-EL axioms: HermiT alone 84\,s; combined 29\,s.
+\item Many non-EL axioms: small gain.
+\item Neither reasoner is modified (compare coupling, lecture 13).
+\end{itemize}
+\end{frame}
+\section{Incremental reasoning}
+\begin{frame}{With modules}
+\begin{itemize}
+\item Add axioms local for $\mathrm{sig}(M_A)\cup\{A\}$, or remove axioms outside $M_A$: $M_A$ stays.
+\item Subsumers of $A$ unchanged (check new class names).
+\item Recompute only classes whose module is touched.
+\end{itemize}
+\end{frame}
+\begin{frame}{With stored consequences}
+\begin{itemize}
+\item Addition: continue semi-naive evaluation.
+\item Deletion: other derivations may remain.
+\item Counting, DRed, FBF.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why counting fails on recursion}
+\begin{itemize}
+\item Store the number of derivations; delete at zero.
+\item Exact without recursion.
+\item With recursion, facts support each other in a cycle: positive count, no real support.
+\end{itemize}
+\end{frame}
+\begin{frame}{DRed}
+\begin{enumerate}
+\item Overdelete everything that used a deleted fact.
+\item Rederive what still follows.
+\item Add consequences of insertions (semi-naive).
+\end{enumerate}
+\end{frame}
+\begin{frame}{DRed, worked}
+\begin{center}
+\input{../../common/figures/l14-dred.tex}
+\end{center}
+Delete edge $a\to c$: overdelete $\mathit{path}(a,c)$; rederive it through $b$.
+\end{frame}
+\begin{frame}{DRed or FBF}
+\begin{itemize}
+\item DRed: many facts with many derivations are deleted only to be restored.
+\item FBF: search backwards for another proof first.
+\item No algorithm is best on all inputs; DL derivations form the same graph.
+\end{itemize}
+\end{frame}
+\begin{frame}{Caches}
+\begin{itemize}
+\item Adding axioms: unsatisfiable cores stay; cached models must be rechecked.
+\item Deleting axioms: the other way round.
+\item Stored justifications tell which cores survive.
+\end{itemize}
+\end{frame}
+\section{Parallelism}
+\begin{frame}{What is independent?}
+\begin{itemize}
+\item Satisfiability tests of classification.
+\item Branches of a disjunction.
+\item Rule applications of saturation.
+\end{itemize}
+\end{frame}
+\begin{frame}{Saturation: contexts}
+\begin{itemize}
+\item A shared queue and set become the bottleneck.
+\item ELK: one context per concept with its own queue and set; one worker owns it.
+\item Only queues need to be thread-safe. SNOMED CT: 3.8 times with 4 cores and 8 workers; small ontologies about 1.5.
+\end{itemize}
+\end{frame}
+\begin{frame}{Materialization}
+\begin{itemize}
+\item PTime-complete in the data: no general large speedup in theory.
+\item RDFox: each thread takes one new fact; mostly lock-free indexes.
+\item Up to 13.9 times on 16 cores.
+\end{itemize}
+\end{frame}
+\begin{frame}{Tableau}
+\begin{itemize}
+\item Konclude: tests as tasks sharing caches; alternatives in parallel.
+\item The best pruning is sequential: parallel tests can be unnecessary.
+\item Preprocessing and saturation sequential (2014).
+\end{itemize}
+\end{frame}
+\begin{frame}{Amdahl's law}
+\[\text{speedup}\le\frac{1}{s+(1-s)/p}\]
+\begin{itemize}
+\item $s$: sequential fraction, $p$: workers.
+\item $s=0.5$: never more than 2.
+\end{itemize}
+\end{frame}
+\section{GPUs}
+\begin{frame}{Good and bad fits}
+\begin{itemize}
+\item Good: dense, uniform work, such as joins: up to 45 times a CPU datalog engine on a program analysis task.
+\item Cost: copying and device memory; an RDFS reasoner: faster kernel, slower total.
+\item Bad: tableau search with pointers and backtracking.
 \end{itemize}
 \end{frame}
 \begin{frame}{Implementation traps}
 \begin{itemize}
-\item Index for module extraction
-\item Unknown constructor: non-local
-\item Test incremental results against a run from scratch
-\item Memory grows with workers
+\item Index axioms by name for extraction.
+\item Unknown constructor: not local.
+\item Compare incremental runs with runs from scratch.
+\item Same hierarchy in parallel; watch memory.
 \end{itemize}
 \end{frame}
-\begin{frame}{Case study: Dali}
+\section{Case study}
+\begin{frame}{Dali: one special case}
 \begin{itemize}
-\item No modules, no increments, no internal parallelism
-\item Special case (no nominals, no data ranges): classify without the ABox, by a theorem
-\item Checking the union at run time first: 48 s became over 300 s
-\item Batched parallel tests: tried, 4--12 times the CPU, not kept
-\item GPU: assessed, not tried
+\item No modules, increments or internal parallelism.
+\item No nominals or data ranges: classify without the ABox, by a theorem.
+\item Checking the union at run time first: 48\,s became over 300\,s.
+\item One theorem, not a certificate each time.
 \end{itemize}
 \end{frame}
-\begin{frame}{Exercise}
+\begin{frame}{Dali: parallel tests and GPU}
 \begin{itemize}
-\item Run the tests of a classification in parallel
-\item Count the extra tests; what is the net gain?
+\item Batches of 32 on threads, 128 cores, five ontologies: two faster, three slower, CPU 4--12 times.
+\item Not kept; the note blames atomic reference counting.
+\item GPU: assessed as an untrusted helper; not tried.
+\end{itemize}
+\end{frame}
+\begin{frame}{Summary}
+\begin{itemize}
+\item Modules: a short proof, a syntactic fixpoint.
+\item Updates: additions easy, deletions need care.
+\item Parallelism: independent tasks, partitioned state.
+\end{itemize}
+\end{frame}
+\begin{frame}{Exercises}
+\begin{enumerate}
+\item Modules of $\{\mathit{Cat}\}$, $\{\mathit{Owner}\}$, $\{\mathit{owns},\mathit{Dog}\}$.
+\item Is $\ex rA\sq B$ local for $\{A,B\}$, $\{r,B\}$, $\{r,A\}$?
+\item A counting failure; run DRed on it.
+\item A semantically local axiom that enlarges the syntactic module.
+\item Parallel classification: extra tests and net gain.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Further reading}
+\begin{itemize}
+\item Cuenca Grau et al.\ (2008), Modular reuse of ontologies.
+\item Armas Romero et al.\ (MORe); Motik et al.\ (maintenance, parallel materialization).
+\item Kazakov et al.\ (ELK), section 6; the survey of large-scale reasoning.
 \end{itemize}
 \end{frame}
 \end{document}

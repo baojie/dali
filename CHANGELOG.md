@@ -13,6 +13,9 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - The tour also asks a question with `sub`, the one command it did not show.
 - Course: the tableau lecture shows expansions, search trees, blocking and merging in figures; the Lean
   lecture explains every code block; OWL is presented as one language.
+- Course: all lectures rewritten at the depth of a graduate course, with background, proofs, worked
+  examples, figures and exercises (notes 154 pages, 788 slide pages per edition). See
+  `docs/summary/2026-12-25-course-expansion.md`.
 - Course and README brought up to the current code: duplicate removal of 0.39, the parallel experiment,
   counter-models on the command line.
 

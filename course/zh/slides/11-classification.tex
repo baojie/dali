@@ -7,85 +7,309 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{问题}
+\begin{frame}{学习目标}
+学完本讲，你能够
 \begin{itemize}
-\item 所有 $A\sq B$；多数答案是“否”
-\item 2000 个名字、每次 1\,ms：一个多小时
-\item 少问，问得便宜
+\item 定义分类、taxonomy 与 realization；
+\item 运行增强遍历并论证每一步剪枝；
+\item 用告知信息、模型摘要和确定性标记省掉测试；
+\item 说出每条捷径何时不可靠。
 \end{itemize}
 \end{frame}
-\begin{frame}{told subsumer}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 问题与历史
+\item 告知包含者
+\item 增强遍历
+\item 利用模型：合并、已知与可能包含者
+\item realization；Dali
+\end{enumerate}
+\end{frame}
+\section{背景}
+\begin{frame}{用户问的问题}
 \begin{itemize}
-\item $A\sq C_1\n C_2$：$C_1$、$C_2$ 是 told subsumer
-\item $C_1\U C_2\sq D$：$C_1\sq D$，$C_2\sq D$
-\item told disjoint 给出否定答案
-\item 先合并 told 环
+\item 建模者写定义，推理机算出由此推出的类层次。
+\item 包括没人声明过的边，以及其实为空的类。
+\item 这就是分类，衡量推理机性能的常用指标。
 \end{itemize}
 \end{frame}
-\begin{frame}{增强遍历}
+\begin{frame}{历史}
 \begin{itemize}
-\item top search：从 $\top$ 向下；$A\not\sq B$ 剪掉 $B$ 以下
-\item bottom search：从 $\bot$ 向上
-\item 定义顺序；原子名省去 bottom search——仅限没有一般公理时
-\item 聚类与完全定义的名字
+\item 早期术语系统已能分类；1992--1994 年前后实现者在测量各策略需要多少测试。
+\item FaCT、RACER、FaCT++ 发展了本讲多数优化。
+\item HermiT 与 Konclude 用基于模型的方法取代或扩展它们。
+\end{itemize}
+\end{frame}
+\begin{frame}{代价}
+\begin{itemize}
+\item $n$ 个名字有 $n(n-1)$ 个有序对。
+\item 每次 1 毫秒，2000 个名字要一个多小时。
+\item 多数对不是包含关系：层次稀疏。
+\item 所以：少提问，便宜地回答。
+\end{itemize}
+\end{frame}
+\begin{frame}{定义}
+\begin{description}
+\item[包含] $\T\models A\sq B$ 当且仅当 $A\n\neg B$ 不可满足。
+\item[分类] 名字（含 $\top$、$\bot$）上的所有这样的对。
+\item[taxonomy] 等价名并为一节点，只连直接超类。
+\item[realization] 每个个体最具体的类。
+\end{description}
+\end{frame}
+\section{告知信息}
+\begin{frame}{告知包含者}
+\begin{itemize}
+\item $A\sq C_1\n C_2$：$C_1$、$C_2$ 及其告知包含者包含 $A$。
+\item $C_1\U C_2\sq D$：$C_1\sq D$ 且 $C_2\sq D$。
+\item 由基本语义可靠；是名字图上的闭包。
+\end{itemize}
+\end{frame}
+\begin{frame}{告知不相交与循环}
+\begin{itemize}
+\item $A\sq\neg B\n C$：只要 $A$ 可满足就有 $A\not\sq B$。
+\item $A\sq B\sq A$：先把两个名字合并，否则没有“包含者在前”的次序。
+\end{itemize}
+\end{frame}
+\section{增强遍历}
+\begin{frame}{逐个插入名字}
+\begin{itemize}
+\item 维护已插入名字的层次。
+\item 对新的 $X$：\emph{自顶搜索}找最具体的包含者，
+\item 再\emph{自底搜索}找最一般的被包含者。
+\end{itemize}
+\end{frame}
+\begin{frame}{自顶搜索}
+\begin{itemize}
+\item 从 $\top$ 向下走。
+\item 只有 $B$ 的每个父节点都已包含 $X$ 时才测 $X\sq B$。
+\item 若 $X\not\sq B$，$B$ 之下不再测。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{自顶搜索：伪码}
+\relax
+{\scriptsize\begin{verbatim}
+top(X): marked := {TOP}; no := {}
+  visit nodes breadth first from TOP:
+    for each child B of a marked node:
+      if all parents of B are marked and B is not in no:
+        if B is a told subsumer of X, or test(X <= B): mark B
+        else add B and everything below it to no
+  parents(X) := marked nodes without a marked child
+\end{verbatim}}
+\end{frame}
+\begin{frame}{剪枝为什么正确}
+\begin{itemize}
+\item $X\not\sq B$ 且 $B'\sq B$ 蕴含 $X\not\sq B'$：否则 $X\sq B$。
+\item $X\sq B$ 则 $X$ 在 $B$ 的每个超类之下：有未标记父节点即排除 $B$。
+\item 后者要求已建层次完备：归纳。
+\end{itemize}
+\end{frame}
+\begin{frame}{自底搜索}
+\begin{itemize}
+\item 对称地从 $\bot$ 向上走。
+\item 只有在 $X$ 的\emph{所有}包含者之下的名字才可能被包含。
+\item 若 $B\not\sq X$，$B$ 之上的都不在 $X$ 之下。
+\end{itemize}
+\end{frame}
+\begin{frame}{例子：插入 $X\equiv B\n D$}
+\begin{center}
+\input{../../common/figures/l11-hierarchy.tex}
+\end{center}
+\end{frame}
+\begin{frame}{例子：测了什么}
+\begin{itemize}
+\item 告知得 $B$、$D$，进而 $C$：不测。
+\item 自顶搜索问 $X\sq A$？否。$X\sq F$？否。$X$ 的父节点：$B$、$D$。
+\item 自底搜索：除 $\bot$ 外没有同时在 $B$、$D$ 之下的名字。
+\item 2 次测试；不用告知包含者 5 次；朴素方法 10 次。
+\end{itemize}
+\end{frame}
+\begin{frame}{定义序}
+\begin{itemize}
+\item 名字排在它定义所用名字之后插入。
+\item 可展开 TBox 中，原始名只包含其告知被包含者：跳过其自底搜索。
+\end{itemize}
+\end{frame}
+\begin{frame}{有一般公理时失效}
+$C_1\sq D$，\quad $C_2\sq D$，\quad $\top\sq C_1\U C_2$
+\begin{itemize}
+\item $D$ 等价于 $\top$，但 $D$ 的定义里没有这样说。
+\item 不做自底搜索，$D$ 放错位置。
+\end{itemize}
+\end{frame}
+\begin{frame}{有逆角色时失效的变体}
+拟定义序忽略量词内的引用。
+\[C\sq D,\qquad D\sq\ex r{\all{r^-}{C}}\]
+\begin{itemize}
+\item $D$ 的元素有 $y\in\all{r^-}{C}$，故该元素在 $C$ 中：$C\equiv D$。
+\item 拟定义序会把 $D$ 放在 $C$ 严格之上。
+\end{itemize}
+\end{frame}
+\begin{frame}{聚簇}
+\begin{itemize}
+\item 几百个子节点意味着几百次失败的测试。
+\item 在子节点组之上插入虚拟类 $D_1\U\cdots\U D_k$。
+\item 一次测试 $X\not\sq D_1\U\cdots\U D_k$ 排除整组。
+\end{itemize}
+\end{frame}
+\begin{frame}{完全定义名}
+\begin{itemize}
+\item 原始名 $C\sq C_1\n\cdots\n C_k$，$C_i$ 全为原始名且彼此无告知包含。
+\item 由这类名组成的无环 TBox、无一般公理：告知包含者就是层次。
+\item FaCT++ 先分类这部分，不用测试。
+\end{itemize}
+\end{frame}
+\begin{frame}{完全定义名的效果}
+\begin{center}
+\begin{tabular}{lrr}\toprule 本体 & 不用（秒） & 用（秒）\\ \midrule
+NCI & 49.27 & 2.06\\ GO & 4.06 & 1.48\\ SNOMED & 5{,}816 & 4{,}523\\ GALEN & 102.44 & 101.56\\ \bottomrule\end{tabular}
+\end{center}
+FaCT++ 0.99.6，2.2\,GHz Pentium 4（Tsarkov 等）。本体的形状决定一切。
+\end{frame}
+\section{利用模型}
+\begin{frame}{模型回答的多于提问}
+\begin{itemize}
+\item 成功的可满足性测试建出一个模型。
+\item 它显示哪些名字可以同时成立、哪些不必成立。
 \end{itemize}
 \end{frame}
 \begin{frame}{伪模型合并}
+保存 $A$ 和 $\neg B$ 模型的根摘要：名字，以及 $\exists$、$\forall$、${\geq}$、${\leq}$ 的角色。
 \begin{itemize}
-\item 保留每个模型根节点的摘要
-\item 不可能相互作用：拼接，故 $A\not\sq B$
-\item 合并失败什么也不说明
-\item nominal 使它失效
+\item 无互补名、无角色相互作用、不触发新公理：在根上粘合。
+\item 于是 $A\not\sq B$，代价只是比较两个小集合。
 \end{itemize}
 \end{frame}
-\begin{frame}{已知与可能的上位类}
+\begin{frame}{合并图示}
+\begin{center}
+\input{../../common/figures/l11-pseudo.tex}
+\end{center}
+这里 $r\not\sq s$，$y$ 不受影响。若 $r\sq s$，$y$ 需要 $D$，合并失败。
+\end{frame}
+\begin{frame}{合并的限度}
 \begin{itemize}
-\item 维护已证的对 $K$ 和未定的对 $P$
-\item 根上的确定性标记：已知上位类
-\item 有 $D$ 无 $E$ 的节点：$D\not\sq E$（$E$ 为原子名时）
-\item 陷阱：$E\equiv B$——标记中没有 $E$ 不证明什么
+\item 合并失败说明不了什么：别的模型可能可以。
+\item nominal 让模型在根之外相互作用；FaCT++ 于是放弃。
+\item 只看根：要求模型是树形。
 \end{itemize}
 \end{frame}
-\begin{frame}{传播与效果}
+\begin{frame}{已知与可能包含者}
+维护已证对 $K$ 和未决对 $P$；把 $P$ 清空。
 \begin{itemize}
-\item $C\sq D$、$E\sq F$、$C\not\sq F$：则 $D\not\sq E$
-\item HermiT 处理 FMA 2.0：49,851 次测试、6,786\,s $\to$ 11,001 次、659\,s
-\item 模型非确定性强时 $P$ 仍然很大
+\item 确定性的根标记 $B$：已知包含者。
+\item 带 $D$ 不带 $E$ 的节点：$D\not\sq E$。
+\item 从未测过的名字也适用。
 \end{itemize}
 \end{frame}
-\begin{frame}{realization 与属性}
+\begin{frame}{惰性展开陷阱}
+$A\sq B\n\ex rD$，\quad $D\sq C$，\quad $E\equiv B\n\ex rC$
 \begin{itemize}
-\item realization：从一个模型得到已知和可能的类型
-\item 属性层次多于声明包含的闭包
-\item 归约到类的分类
+\item $A$ 的图给根标 $A,B,\ex rD$；$E$ 不会加上。
+\item 然而 $A\sq E$。
+\item 缺席只对必然进标记的名字可信，否则要求值定义。
+\end{itemize}
+\end{frame}
+\begin{frame}{例题：已知与可能包含者}
+$A\sq B\n\ex rD$, \ $D\sq C$, \ $E\equiv B\n\ex rC$
+{\small\begin{center}
+\begin{tabular}{lll}\toprule 测试 & 模型 & 决定\\ \midrule
+$A$ & $\{A,B,\ex rD\}$; $\{D,C\}$ & $A\not\sq C,D$; $D\not\sq A,B,E$\\
+$B$ & $\{B\}$ & $B\not\sq A,C,D,E$\\
+$C$ & $\{C\}$ & $C\not\sq A,B,D,E$\\
+$D$ & $\{D,C\}$ & $D\not\sq A,B,E$\\
+$E$ & $\{E,B,\ex rC\}$; $\{C\}$ & $E\not\sq A,C,D$\\ \bottomrule\end{tabular}
+\end{center}}
+只剩 $A\sq E$ 未决（根不带 $E$，但 $E$ 在那里求值为真）。一次测试证明它。
+\end{frame}
+\begin{frame}{传播}
+\begin{itemize}
+\item 由 $C\sq D$ 可推出对 $D$ 之上一切的结论。
+\item $C\sq D$、$E\sq F$、$C\not\sq F$ 蕴含 $D\not\sq E$。
+\item $P$ 中剩下的：只在可能包含者上做自顶搜索。
+\end{itemize}
+\end{frame}
+\begin{frame}{HermiT 中的效果}
+\begin{center}
+\begin{tabular}{lrr}\toprule FMA 2.0 & 测试数 & 时间\\ \midrule 增强遍历 & 49{,}851 & 6{,}786 秒\\ 已知/可能 & 11{,}001 & 659 秒\\ \bottomrule\end{tabular}
+\end{center}
+部分收益来自不再重测不可满足类。模型非常非确定时 $P$ 仍然很大。
+\end{frame}
+\section{Realization}
+\begin{frame}{realization}
+\begin{itemize}
+\item 一次一致性检查给出已知的和不可能的类型。
+\item 只测其余：$\mathcal K\cup\{\neg A(a)\}$ 是否不一致？
+\item 先测最一般的候选：$a\notin A$ 排除所有子类。
+\end{itemize}
+\end{frame}
+\begin{frame}{属性层次}
+\begin{itemize}
+\item 存在限制和函数性蕴含得比声明的包含多。
+\item 归约到类：对新名 $X$，$r\sq s$ 当且仅当 $\ex rX\sq\ex sX$。
+\item 有 $r(a,b)$ 无 $s(a,b)$ 的模型，令 $X=\{b\}$ 即为反例。
+\end{itemize}
+\end{frame}
+\begin{frame}{代价与限度}
+\begin{itemize}
+\item 遍历：深层次有效，扁平层次无力。
+\item 模型方法：模型可复用时有效。
+\item 平方级的对表可能比推理更占内存。
+\item 一个难测试主导一切时，分类技巧无济于事。
 \end{itemize}
 \end{frame}
 \begin{frame}{实现中的陷阱}
 \begin{itemize}
-\item 先处理不可满足的名字
-\item 未知不是“否”
-\item 猜测的标记不是已知上位类
-\item 给标记建索引
+\item 先找不可满足名。unknown 不是“否”。
+\item 猜测的标记不是已知包含者。
+\item 给标记建索引。传递约简前先折叠等价名。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali}
+\section{案例}
+\begin{frame}{Dali：分类}
 \begin{itemize}
-\item 每个经检查的模型清除候选
-\item 每个“是”带证明，每个“否”带反模型
-\item 排序加继承上位类：某本体 8,576 次测试降到 75 次
-\item 没有完整遍历、聚类、属性分类、realization
+\item 每个名字一组候选；早先模型里见过的名字不必测可满足性。
+\item 每个经检查的模型清除候选，靠索引从标记读出。
+\item “是”有证明，“否”有经检查的反模型。
+\item 次序加继承包含者：某本体 75 次测试代替 8{,}576 次。
 \end{itemize}
 \end{frame}
-\begin{frame}{消融实验}
-\begin{tabular}{lrr}\toprule 关掉的优化 & ORE (14) & DL'98 (31)\\ \midrule
-用模型剪枝 & $10\times$（解出 3 个） & $72\times$（解出 21 个）\\
-遍历顺序 & 1.21 & 0.97\\
-told subsumer & 1.04 & 0.97\\ \bottomrule\end{tabular}
+\begin{frame}{Dali：缺什么}
+\begin{itemize}
+\item 没有完整遍历、聚簇、告知不相交、完全定义名。
+\item 没有属性分类与 realization；不从确定性标记取已知包含者。
+\item 小输入：叠加两个模型，检查器接受才算数。
+\end{itemize}
+\end{frame}
+\begin{frame}{消融}
+\begin{center}
+\begin{tabular}{lrr}\toprule 关掉 & ORE（14） & DL'98（31）\\ \midrule
+模型剪枝 & $10\times$（解出 3） & $72\times$（解出 21）\\
+遍历次序 & 1.21 & 0.97\\
+告知包含者 & 1.04 & 0.97\\ \bottomrule\end{tabular}
+\end{center}
+相对全开的 CPU 时间，只算两边都解出者。效果不可相加。
+\end{frame}
+\begin{frame}{小结}
+\begin{itemize}
+\item 平方级的提问，稀疏的答案。
+\item 告知信息、遍历和模型去掉测试。
+\item 每条捷径都有前提：遵守它或检查结果。
+\end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item $A\sq B\n\neg C$、$B\sq D$、$E\U F\sq A$ 的告知包含者与不相交。
+\item 遍历 $A\sq B$、$B\sq C$、$D\sq C$、$E\equiv B\n D$，数测试。
+\item 证明：$C\sq D$、$E\sq F$、$C\not\sq F$ 蕴含 $D\not\sq E$。
+\item 找 $A\not\sq B$ 但根摘要无法合并的例子。
+\item 给证明器加模型剪枝并统计测试数。
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 证明：$C\sq D$、$E\sq F$、$C\not\sq F$ 蕴含 $D\not\sq E$
-\item 给你的证明器加上基于模型的剪枝，数测试次数
+\item Baader 等（1994）；Tsarkov 等（2007）第 5 节。
+\item Glimm 等（2012）；Steigmiller 博士论文 3.1.3 节。
+\item Parsia 的 ESSLLI 2013 课件；弗赖堡大学 KR 第 15 讲（链接见讲义）。
 \end{itemize}
 \end{frame}
 \end{document}

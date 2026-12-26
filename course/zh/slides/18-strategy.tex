@@ -7,77 +7,298 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{没有处处最优的配置}
-\begin{tabular}{lrrrr}\toprule & 输入 1 & 输入 2 & 输入 3 & 合计\\ \midrule
-A & 1 & 100 & 2 & 103\\ B & 100 & 1 & 3 & 104\\ 虚拟最优 & 1 & 1 & 2 & 4\\ \bottomrule\end{tabular}
-
-\medskip 与虚拟最优的差距，就是“选择”的价值
-\end{frame}
-\begin{frame}{三种方式}
+\begin{frame}{学习目标}
 \begin{itemize}
-\item 固定规则：片段、模块、耦合
-\item Portfolio：并行，或分时：至多虚拟最优的 $k$ 倍
-\item 根据特征做预测
+\item 表述算法选择问题；虚拟最优与单一最优
+\item 在规则、组合求解、预测器之间选择
+\item 证明时间片与重启调度的界
+\item 判断一项学习选择的发表结果
+\item 保证选择器不改变答案
 \end{itemize}
 \end{frame}
-\begin{frame}{预测性能}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 没有处处最好的配置
+\item 固定规则与组合求解
+\item 预测
+\item 推理机：预测与学习启发式
+\item 正确性、陷阱、Dali、结课项目
+\end{enumerate}
+\end{frame}
+\section{问题}
+\begin{frame}{没有处处最好的配置}
+\begin{tabular}{lrrrr}\toprule & 输入 1 & 输入 2 & 输入 3 & 总计\\ \midrule
+A & 1 & 100 & 2 & 103\\ B & 100 & 1 & 3 & 104\\ 虚拟最优 & 1 & 1 & 2 & 4\\ \bottomrule\end{tabular}
+
+\medskip FaCT++：析取支顺序的差异超过三个数量级，没有一贯选对的办法。
+\end{frame}
+\begin{frame}{虚拟最优与单一最优}
 \begin{itemize}
-\item 91 个度量，451 个本体，6 个推理机
-\item 随机森林：对数时间上 $R^2$ 0.83 到 0.93
-\item 超过 20,000 秒的被排除
+\item \textbf{VBS}：逐输入总能选对的神谕。
+\item \textbf{SBS}：全部输入上最好的单一策略（这里是 A）。
+\item 两者差距就是选择的价值。
+\item 差距小就不做选择器。
+\end{itemize}
+\end{frame}
+\begin{frame}{课程中的选择点}
+\begin{itemize}
+\item 析取支和规则顺序；吸收什么。
+\item 缓存；阻塞条件；分类算法。
+\item 先饱和；抽取模块。
+\item 有的是启发式，有的只在条件下成立。
+\end{itemize}
+\end{frame}
+\begin{frame}{算法选择简史}
+\begin{itemize}
+\item Rice 1976：从实例特征映射到表现最好的算法。
+\item Huberman、Lukose、Hogg 1997：像投资组合一样组合算法。
+\item Gomes、Selman 2001：组合何时划算。
+\item SATzilla：按实例选求解器，SAT 竞赛中表现突出。
+\end{itemize}
+\end{frame}
+\section{固定规则与组合求解}
+\begin{frame}{固定规则}
+\begin{itemize}
+\item EL 本体或 EL 模块交给片段推理机（MORe）。
+\item 饱和交给 tableau（Konclude）。
+\item 便宜、易懂。
+\item 有些是正确性条件，不可随意改。
+\item 阈值靠猜。
+\end{itemize}
+\end{frame}
+\begin{frame}{三种组合方式}
+\begin{center}
+\input{../../common/figures/l18-sched.tex}
+\end{center}
+并行（上）、时间片（中）、限时递增的重启（下）。
+\end{frame}
+\begin{frame}{并行组合}
+\begin{itemize}
+\item $k$ 核、$k$ 策略，先答者胜。
+\item 时间：$k$ 者中的虚拟最优。
+\item 代价：$k$ 倍工作与内存。
+\item 不共享未经证明安全的可变状态。
+\end{itemize}
+\end{frame}
+\begin{frame}{时间片：因子 $k$}
+每个策略分得单核的 $1/k$。
+\begin{itemize}
+\item 最优策略需 $t^\ast$，最迟 $k\,t^\ast$ 完成。
+\item 任何输入上至多 VBS 的 $k$ 倍。
+\item 表中至多 2、2、4 秒。
+\item 需要挂起与恢复（或多进程），以及全部的内存。
+\end{itemize}
+\end{frame}
+\begin{frame}{限时倍增的重启}
+全部限时 1，然后 2、4……对 VBS 时间 $t^\ast\ge1$，第 $J=\lceil\log_2t^\ast\rceil$ 轮成功：
+\[k(1+2+\dots+2^J) < k\,2^{J+1} < 4k\,t^\ast.\]
+无需了解输入。单个随机策略的通用序列只差对数因子（Luby 等）。
+\end{frame}
+\begin{frame}[fragile]{从数据构造调度}
+\relax
+{\footnotesize
+\begin{verbatim}
+schedule(times, strategies, budget):
+  S := empty; U := training inputs; used := 0
+  while U not empty:
+    choose (a,t) with used+t <= budget
+      maximizing |{x in U : times[a][x] <= t}| / t
+    if nothing new is solved: break
+    append (a,t) to S; used += t; remove solved from U
+  return S
+\end{verbatim}
+}
+贪心覆盖：简单，但非最优。
+\end{frame}
+\begin{frame}{调度与时间片}
+\begin{itemize}
+\item 顺序调度丢弃失败尝试的工作。
+\item 时间片保留它，但要在内存中持有所有搜索。
+\item 调度可给每步单设内存限制。
+\end{itemize}
+\end{frame}
+\begin{frame}{贪心调度：算例}
+\begin{tabular}{lrrrrr}\toprule & $x_1$ & $x_2$ & $x_3$ & $x_4$ & $x_5$\\ \midrule A & 1 & 1 & 30 & 30 & 12\\ B & 50 & 40 & 4 & 5 & 50\\ \bottomrule\end{tabular}
+
+\medskip 预算 20 秒：(A,1) 解 $x_1,x_2$；(B,5) 解 $x_3,x_4$；(A,12) 解 $x_5$。共 18 秒：五个全解出。
+\end{frame}
+\section{预测}
+\begin{frame}{特征}
+\begin{itemize}
+\item 名字、公理、构造子计数：线性时间。
+\item 要跑搜索的特征不免费。
+\item 特征开销须远小于求解。
+\end{itemize}
+\end{frame}
+\begin{frame}{回归还是分类}
+\begin{itemize}
+\item \textbf{回归}：预测各策略的（对数）时间，取最小。
+\item \textbf{分类}：预测胜者，常两两比较后投票。
+\item 代价敏感：按损失时间计误判（SATzilla 2011 起）。
+\end{itemize}
+\end{frame}
+\begin{frame}{完整的选择器：SATzilla}
+\begin{enumerate}
+\item 预求解器跑几秒：解决简单输入。
+\item 计算特征。
+\item 按模型选择。
+\item 特征失败时用后备求解器。
+\end{enumerate}
+
+\medskip 每一部分对应一个实际问题。
+\end{frame}
+\begin{frame}{算例：数据}
+\begin{tabular}{lrrrrrrr}\toprule 输入 & 1 & 2 & 3 & 4 & 5 & 6 & 总计\\ \midrule
+$d$ & 0 & 2 & 4 & 6 & 10 & 15 & \\ A & 1 & 2 & 9 & 4 & 60 & 90 & 166\\ B & 4 & 5 & 3 & 5 & 2 & 6 & 25\\ VBS & 1 & 2 & 3 & 4 & 2 & 6 & 18\\ \bottomrule\end{tabular}
+
+\medskip $d$：吸收后剩下的析取包含公理数。B 是单一最优。
+\end{frame}
+\begin{frame}{决策桩}
+$d\le\theta$ 用 A，否则用 B。
+\begin{itemize}
+\item $\theta=2$：总计 $1+2+3+5+2+6=19$。
+\item $\theta=6$：总计 $1+2+9+4+2+6=24$。
+\item 都在 6 个中对 5 个：准确率相同，代价不同。
+\item 按损失时间拟合，在未见输入上检验。
+\end{itemize}
+\end{frame}
+\begin{frame}{选择器有多好}
+\[\frac{\mathrm{SBS}-\mathrm{selector}}{\mathrm{SBS}-\mathrm{VBS}}\]
+\begin{itemize}
+\item 1：神谕；0：总用单一最优；负：起反作用。
+\item $\theta=2$：$6/7\approx0.86$；$\theta=6$：$1/7$。
+\item 一个策略的价值：有无它时的 VBS。
+\end{itemize}
+\end{frame}
+\begin{frame}{参数配置}
+\begin{itemize}
+\item 在训练集上搜索参数设置空间。
+\item 局部搜索：ParamILS；基于模型：SMAC。
+\item 训练测试分开；保留超时；报告默认值。
+\item 消融告诉你哪些开关值得搜索。
+\end{itemize}
+\end{frame}
+\section{推理机}
+\begin{frame}{预测分类时间}
+\begin{itemize}
+\item 91 个度量、451 个本体、6 个推理机（Kang 等）。
+\item 随机森林：留出集上对数时间 $R^2$ 0.83--0.93。
+\item 超过 20,000 秒的排除。
+\item 还能找\emph{热点}公理。
+\end{itemize}
+\end{frame}
+\begin{frame}{读这类结果}
+\begin{itemize}
+\item 对数尺度误差是倍数。
+\item 高 $R^2$ 仍允许两倍以上误差。
+\item 被排除的超时恰是用户最想预测的。
 \end{itemize}
 \end{frame}
 \begin{frame}{学习规则顺序}
 \begin{itemize}
-\item 7 个候选顺序，各一个分类器
-\item 比\emph{最差}顺序快约 100 倍
-\item 对默认配置：解出一些超时输入，个别稍慢
-\item 不敏感的输入已从数据中去掉
+\item JFact to-do 表：七个候选优先级顺序。
+\item 每个顺序一个 SVM：好（约 2 分钟内）或否。
+\item ORE 2014 的 40 个本体测试。
 \end{itemize}
 \end{frame}
+\begin{frame}{与什么基线比？}
+\begin{itemize}
+\item 比\emph{最差}顺序快约 100 倍。
+\item 比默认：解出若干超时，少数更慢。
+\item 对顺序不敏感或全超时的本体已剔除。
+\item 期刊版：析取启发式（只读过摘要）。
+\end{itemize}
+\end{frame}
+\begin{frame}{对任何选择器要问}
+\begin{itemize}
+\item 比最差、默认、单一最优还是虚拟最优？
+\item 哪些输入；剔除了哪些？
+\item 是否计入特征开销？
+\item 测试数据是否按家族未见过？
+\end{itemize}
+\end{frame}
+\section{正确性与实践}
 \begin{frame}{什么保证正确}
 \begin{itemize}
-\item 成员对输入完备时，选择只改变时间，不改变答案
-\item 答案带证书时，任何启发式都可以提建议
+\item 成员在输入上完备时，选择只改时间。
+\item 非 EL 本体上用 EL 饱和会丢子类关系。
+\item 片段归属要检查，不可预测。
+\item 有证书时：任何启发式都可提议。
 \end{itemize}
 \end{frame}
 \begin{frame}{实现陷阱}
 \begin{itemize}
-\item 与默认配置和虚拟最优比
-\item 按本体族划分数据
-\item 计入特征代价；保留超时
-\item 每加一个优化就重新训练
+\item 与默认和虚拟最优比较。
+\item 按本体家族划分数据。
+\item 计特征开销；保留超时。
+\item 不从噪声学标签。
+\item 组合求解费内存；每次优化后重训。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali 的消融}
+\section{案例：Dali}
+\begin{frame}{Dali 现在的选择}
+\begin{itemize}
+\item 用朴素析取支顺序重试一次：两策略调度。
+\item 16 个 nominal 起且 ABox 不能搁置时复用前模型：手工阈值。
+\item 搁置 ABox：定理条件。
+\item 没有组合、预测、学习。
+\end{itemize}
+\end{frame}
+\begin{frame}{再看消融表}
 \begin{tabular}{lrr}\toprule 关掉（CPU 时间倍数） & ORE & DL'98\\ \midrule
-模型剪枝 & 10 & 72\\
-回跳 & 1.00 & 1.60\\
-anywhere blocking & 1.67 & 1.00\\
+模型剪枝 & 10 (3) & 72 (21)\\
+扫描记忆 & 1.29 & 6.00 (28)\\
+回跳 & 1.00 & 1.60 (25)\\
+anywhere 阻塞 & 1.67 & 1.00\\
 冲突学习 & 1.00 & 1.04\\ \bottomrule\end{tabular}
 
-\medskip “没有效果”是关于一组输入的陈述；部分倍数只计解出的输入
+\medskip 括号内：有丢失时的解出数。
 \end{frame}
-\begin{frame}{Dali 现有的选择}
+\begin{frame}{它提示什么}
 \begin{itemize}
-\item 按原始析取支顺序重试一次
-\item nominal 达到 16 个（且 ABox 不能放到一边）才复用 pre-model：手工阈值
-\item 没有 portfolio，没有预测
+\item 回跳在 ORE 无用、在 DL'98 必需；anywhere 阻塞相反。
+\item “无影响”是关于一组输入的。
+\item 语义分支试过后保持关闭。
+\item 有做选择器的数据，但尚未做。
 \end{itemize}
 \end{frame}
-\begin{frame}{课程大作业}
+\begin{frame}{小结}
+\begin{itemize}
+\item VBS 与 SBS 之差：选择能给多少。
+\item 规则：正确性与速度分开。
+\item 时间片至多 $k$ 倍；倍增重启至多 $4k$ 倍。
+\item 学习选择器：未见家族、恰当基线、计特征开销。
+\end{itemize}
+\end{frame}
+\begin{frame}{结课项目}
 \begin{enumerate}
 \item 语料与限制
 \item 剖析；选一项技术
-\item 答案为什么仍然正确？
-\item 逐输入、并组合测量
-\item 在哪里无用或有害？
+\item 为什么答案仍然正确？
+\item 逐输入测，并与另一项组合
+\item 何时无用或有害？
 \end{enumerate}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item 10 秒限时下的 VBS、SBS 解出数；解出全部三个的调度。
+\item 构造时间片恰慢 $k$ 倍的输入。
+\item 增长因子换成 $g$：界与最优 $g$。
+\item 找贪心调度非最优的输入集。
+\end{enumerate}
+\end{frame}
+\begin{frame}{更多练习}
+\begin{enumerate}
+\setcounter{enumi}{4}
+\item 两种析取顺序、50 个 TBox：单一与虚拟最优；单特征选择器，25 拟合 25 测试。
+\item 你的证明器中哪些选择是启发式，哪些是正确性条件？
+\end{enumerate}
+\end{frame}
+\begin{frame}{阅读}
 \begin{itemize}
-\item 两种析取支顺序、50 个 TBox：单一最优与虚拟最优
-\item 用一半拟合单特征选择器，另一半测试
+\item Kotthoff 的算法选择综述。
+\item Xu 等 SATzilla；Hoos、Hutter 的 IJCAI-13 教程。
+\item Tsarkov 等；Kang 等；Mehri 等。
 \end{itemize}
 \end{frame}
 \end{document}

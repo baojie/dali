@@ -1,22 +1,71 @@
 \section{模块化、增量与并行}
 
-\subsection{问题}
-前面几讲让单次计算变便宜。还剩三个问题。大型本体中有些部分与当前问题毫无关系，能不能不带上？改动很小
-之后，是否必须全部重算？机器有很多核，工作能不能分摊？对这三点都不理会的推理机，会在问感染时测试解剖学
-公理，加一个类就重新分类整个本体，并让十六个核中的十五个闲着。
+\paragraph{学习目标。}学完本讲，你应当能够
+\begin{itemize}
+\item 定义模块和 locality，手工抽取 $\bot$-模块，并证明它保持推论；
+\item 解释模块如何让快速推理机承担昂贵推理机的大部分工作；
+\item 在增加和删除下维护饱和结果，包括递归规则的情形；
+\item 说出分类的哪些部分可以并行、为什么加速有限；
+\item 判断 GPU 什么时候可能有帮助。
+\end{itemize}
 
-\subsection{模块}
-设 $\Sigma$ 是我们关心的一组名字，称为\emph{signature}。子集 $M\subseteq O$ 是 $\Sigma$ 的\emph{模块}，
-若 $M$ 的每个模型都可以只改动 $\Sigma$ 以外名字的解释而变成 $O$ 的模型。这时 $M$ 与 $O$ 在 $\Sigma$
-上有相同的推论 \cite{modularity,more}。判定这一点对相当弱的逻辑就已经不可判定 \cite{more}，所以使用一个
-充分条件——\emph{locality}。把 $\Sigma$ 外的每个概念名换成 $\bot$、每个角色换成空角色；若公理成为重言式，
-它对 $\Sigma$ 就是 local 的（\emph{语义}的 $\emptyset$-locality，判定它仍需要推理机）。\emph{语法}的
-$\bot$-locality 是进一步的近似：它是对公理形状的廉价检查，能保证前者成立 \cite{modularity,more}。下文的
-“$\bot$-local”指语法检查。$\bot$-模块是一个不动点：
-\begin{quote}
-$M:=\emptyset$；只要 $O\setminus M$ 中还有公理对 $\Sigma\cup\mathrm{sig}(M)$ 不是 $\bot$-local 的，
-就把它移入 $M$。
+\subsection{背景与动机}
+前面几讲让单次计算变便宜。还剩三个问题。大型本体中有些部分与当前问题毫无关系，能不能不带上？改动很小之后，是否
+必须全部重算？机器有很多核，工作能不能分摊？对这三点都不理会的推理机，会在问感染时测试解剖学公理，加一个类就
+重新分类整个本体，并让十六个核中的十五个闲着。
+
+第一个问题最早是本体\emph{工程师}提出的。要在新项目中复用一个大词表的一部分，需要那个把某些术语的一切相关内容都
+说了、又不带其余内容的片段。它的逻辑刻画是\emph{保守扩张}与\emph{模块}理论 \cite{modularity}；推理机后来发现同样
+的片段能加速推理 \cite{more}。第二个问题来自数据库研究中的\emph{视图维护}，远在本体之前 \cite{dred}。第三个在各种
+推理机上都被研究过，结果差别很大 \cite{elk,motik2014parallel,konclude,largescale}。
+
+\subsection{保守扩张与模块}
+设 $\Sigma$ 是我们关心的一组名字，称为\emph{signature}。若 $M$ 的每个模型都可以只改动 $\Sigma$ 以外名字的解释而变成
+$O$ 的模型，则称 $M\subseteq O$ 是 $\Sigma$ 的\emph{模块} \cite{modularity,more}。（这是\emph{模型论}的概念；较弱的
+\emph{演绎}概念只要求 $M$ 与 $O$ 在某个语言中对 $\Sigma$ 有相同的推论。前者蕴含后者。）
+
+\paragraph{为什么保持推论。}设 $\alpha$ 只用 $\Sigma$ 中的名字，且 $M\not\models\alpha$。取一个使 $\alpha$ 为假的
+$M$ 的模型，改动其他名字使其成为 $O$ 的模型。$\alpha$ 的真值没有变，所以 $O\not\models\alpha$。因此 $O\models\alpha$
+当且仅当 $M\models\alpha$。
+
+\paragraph{为什么不能直接计算。}判定一个子集是否模块，或一个本体对某 signature 是否安全，对 $\mathcal{ALCIQO}$ 就已经
+不可判定 \cite{modularity}。所以使用一个\emph{充分}条件。
+
+\subsection{Locality}
+若不论其余名字是什么意思，当它们按某种固定简单方式（例如空集）解释时公理都成为重言式，则该公理对 $\Sigma$ 是
+\emph{local} 的。对 \emph{$\bot$-locality}，$\Sigma$ 外的概念名读作 $\bot$、角色读作空角色。\emph{语义} locality 用推
+理机检查；\emph{语法} locality 是对公理形状的检查，关于公理大小线性，且蕴含语义 locality \cite{modularity}。对
+$\Sigma$ 互相递归地定义“必然为空”（$E$）和“必然为全集”（$F$）的概念：
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule $E$（等于 $\bot$） & $F$（等于 $\top$）\\ \midrule
+$\bot$；$A\notin\Sigma$ & $\top$\\
+$\neg F$ & $\neg E$\\
+$C\n D$，$C$ 或 $D$ 属于 $E$ & $C\n D$，两者都属于 $F$\\
+$C\U D$，两者都属于 $E$ & $C\U D$，$C$ 或 $D$ 属于 $F$\\
+$\ex rC$，$r\notin\Sigma$ 或 $C$ 属于 $E$ & $\all rC$，$r\notin\Sigma$ 或 $C$ 属于 $F$\\
+\bottomrule
+\end{tabular}
+\end{center}
+公理是语法 $\bot$-local 的，若它是 $C\sq D$ 且 $C$ 属于 $E$ 或 $D$ 属于 $F$，或是左侧（或唯一）角色在 $\Sigma$ 外的
+角色公理（包含、传递、函数性）。数量限制仿照 $\exists$。检查不认识的东西必须当作\emph{非} local。
+\begin{example}
+设 $\Sigma=\{A\}$：$B\sq A$ 是 local 的（$\bot\sq A$）。$A\sq B$ 不是。再看 $A\sq A\U B$：$B$ 为空时它读作
+$A\sq A$，是重言式，所以语义 local；语法检查看到右边 $A\U B$ 不属于 $F$，所以不是语法 local \cite{modularity}。
+\end{example}
+
+\subsection{抽取模块}
+\begin{quote}\ttfamily\small
+M := \{\}; R := O\\
+repeat\\
+\hspace*{1em}对 R 中每个公理 a:\\
+\hspace*{2em}若 a 对 Sigma + sig(M) 不是 bot-local:\\
+\hspace*{3em}把 a 从 R 移到 M\\
+直到 M 不再变化\\
+返回 M
 \end{quote}
+signature 随模块增长，先前判为 local 的公理可能不再 local，因此要循环。好的实现按公理中的名字建索引，只有当某个名字
+进入 signature 时才重新检查 \cite{modularity}。结果是唯一的最小 $\bot$-模块 \cite{more}。
 
 \begin{example}
 \begin{center}
@@ -27,100 +76,173 @@ $M:=\emptyset$；只要 $O\setminus M$ 中还有公理对 $\Sigma\cup\mathrm{sig
 (5) $\mathit{Animal}\sq\ex{\mathit{eats}}{\mathit{Food}}$ &
 \end{tabular}
 \end{center}
-从 $\Sigma=\{\mathit{Dog}\}$ 开始。公理 (1) 变成 $\mathit{Dog}\sq\bot$，不是重言式，取入，
-$\mathit{Mammal}$ 随之加入。然后是 (2)，再是 (5)。公理 (3) 变成 $\bot\sq \mathit{Mammal}$，(4) 左边是空
-角色：两者都是重言式。模块为 $\{(1),(2),(5)\}$。
+从 $\Sigma=\{\mathit{Dog}\}$ 开始。公理 (1) 变成 $\mathit{Dog}\sq\bot$，不是重言式，取入，$\mathit{Mammal}$ 随之加入。
+然后是 (2)，再是 (5)，$\mathit{Food}$ 和 $\mathit{eats}$ 加入。公理 (3) 变成 $\bot\sq \mathit{Mammal}$，(4) 左边是空角色：
+两者都是重言式。模块为 $\{(1),(2),(5)\}$。图中绿色节点属于模块的 signature：
+\begin{center}
+\input{../common/figures/l14-module.tex}
+\end{center}
 \end{example}
 
-对分类还有更强的事实：若 $M$ 是 $\Sigma$ 的 $\bot$-模块，$A\in\Sigma$，$B$ 是任意类，则
-$O\models A\sq B$ 当且仅当 $M\models A\sq B$ \cite{more}。所以 $A$ 的父类——即使不在 $\Sigma$ 中——都可以在
-$A$ 的模块里算出来。
+\paragraph{为什么 $\bot$-模块是模块。}设 $M$ 是结果，$\Sigma'=\Sigma\cup\mathrm{sig}(M)$。$M$ 之外的每个公理对
+$\Sigma'$ 都是 $\bot$-local 的。取 $M$ 的模型 $\I$，把 $\Sigma'$ 外的名字全部解释为空集。这不改变 $\I$ 在 $M$ 的名字上
+的解释，所以 $M$ 仍成立；而 $M$ 外的每个公理由 locality 现在是重言式，所以 $O$ 成立。这就是模块条件，对 $\Sigma'$
+成立，因而对 $\Sigma$ 成立。
 
-\paragraph{何时帮不上忙。}locality 是近似，模块可能比需要的大。像 $\top\sq C$（$C$ 是类名），或
-$\neg A\sq B$（两个名字清空后左边成为 $\top$、右边成为 $\bot$）这样的公理，即使对空 signature 也不是 local
-的，会进入每个模块。$\bot$-模块沿层次结构向上扩展；对定义
-丰富的本体中靠近底部的类，它可能是本体的大部分。
+\paragraph{对分类更强的事实。}若 $M$ 是 $\Sigma$ 的 $\bot$-模块，$A\in\Sigma$，$B$ 是任意类，则 $O\models A\sq B$ 当且
+仅当 $M\models A\sq B$ \cite{more}。\emph{证明。}一个方向是单调性。设 $M\not\models A\sq B$，$x\in A^\I\setminus
+B^\I$。像上面那样清空 $\Sigma'$ 外的名字，$O$ 成立。$A\in\Sigma'$ 保住 $x$。若 $B\in\Sigma'$，其值不变；若
+$B\notin\Sigma'$，它现在为空；两种情况都有 $x\notin B$。所以 $O\not\models A\sq B$。因此 $A$ 的所有父类——即使在
+$\Sigma$ 外——都能在 $A$ 的模块里算出。
+
+\paragraph{模块多大？}在对每个类名抽取模块的实验中，基于 locality 的模块平均大小为 NCI 的 0.08\%、SNOMED CT 的
+0.05\%、大型 GALEN 的 3.5\%，最大值为 0.8\%、0.5\%、29.8\%；小型顶层本体 DOLCE-Lite 平均为 24.6\%
+\cite{modularity}。循环依赖使模块变大：环里的每个类都把整个环拖进来。
+
+\paragraph{何时模块帮不上忙。}locality 是近似，模块可能比需要的大。像 $\top\sq C$，或 $\neg A\sq B$（名字清空后左边成为
+$\top$）这样的公理，即使对空 signature 也不是 local，会进入每个模块。$\bot$-模块沿层次向上；对定义丰富的本体底部附近的
+类，它可能是本体的大部分。其他 locality（$\top$-locality，以及两者交替）向下走或给出更小的模块 \cite{modularity}。
 
 \subsection{推理机的模块化组合}
-MORe 用模块把大部分工作交给某个片段 $L$（如 EL）上的快速推理机 \cite{more}。它寻找一个尽可能大的
-signature $\Sigma_L$，使其模块只含 $L$ 公理：从全部名字开始，通过去掉名字使非 $L$ 公理成为 local，检查
-哪些模块公理用到了被去掉的名字，反复直到稳定。$\Sigma_L$ 中的类由 $L$ 推理机分类，其余的类由完整推理机
-在剩余名字的模块上分类。在他们的算法里，完整推理机先运行，它得到的包含关系加进 $L$ 模块，再由 $L$ 推理机
-补全整个层次。两个推理机都不用修改。在作者的测量中，一个有 65 条 OWL 2 EL 之外公理的 NCI
-Thesaurus 版本，单用 HermiT 要 84 秒，组合方法要 29 秒；片段外公理很多时收益很小 \cite{more}。可与第
-13 讲的紧耦合比较：后者共享数据结构，而不是拆分本体。
+MORe 用模块把大部分工作交给某片段 $L$（如 $\mathcal{EL}$）的快速推理机，只把其余的交给完整推理机 \cite{more}。
+\begin{enumerate}
+\item 找一个尽可能大的 signature $\Sigma_L$，使其模块只含 $L$ 公理：从全部名字开始，从 signature 中删去名字使非 $L$
+公理变为 local，检查模块中哪些公理现在用到被删的名字，重复到稳定。
+\item 用 $L$ 推理机在其模块上分类 $\Sigma_L$ 中的类。
+\item 用完整推理机在其余名字的模块上分类其余的类。
+\end{enumerate}
+由上面更强的事实，两半各自恰好给出其类的父类。在发表的算法中完整推理机先运行，其包含关系先加进 $L$ 模块，然后 $L$
+推理机补全层次。两个推理机都不改动。对一个有 65 条 OWL 2 EL 外公理的 NCI Thesaurus 版本，单用 HermiT 需 84 秒，组合
+需 29 秒；片段外公理多时收益很小 \cite{more}。对比第 13 讲更紧的耦合：它共享数据结构，而不是拆分本体。
+
+\begin{example}
+在上面五条公理上加 (6) $\mathit{Owner}\sq\mathit{Happy}\U\mathit{Busy}$，它不属于 $\mathcal{EL}$。先让 $\Sigma_L$ 含
+全部名字。公理 (6) 只有删去 $\mathit{Owner}$ 才 local。但那样 (4)，$\ex{\mathit{owns}}{\mathit{Dog}}\sq\mathit{Owner}$，
+读作 $\ex{\mathit{owns}}{\mathit{Dog}}\sq\bot$：不 local，于是进入模块，把 $\mathit{Owner}$ 带回 signature，(6) 随之进入。
+所以还得删去 $\mathit{owns}$；此时 (4) 读作 $\bot\sq\bot$，是 local 的。取 $\Sigma_L$ 为除 $\mathit{Owner}$、
+$\mathit{owns}$ 外的全部名字，模块是 (1)、(2)、(3)、(5)，全在 $\mathcal{EL}$ 中。对剩下的类，
+$\{\mathit{Owner},\mathit{owns}\}$ 的模块只有 (6)：(4) 中 $\mathit{Dog}$ 在外，左边为空。$\mathcal{EL}$ 推理机分类七个类，
+完整推理机只看到一条公理。
+\end{example}
+这个例子也显出弱点：片段外的一条公理删掉了本身与非 $\mathcal{EL}$ 无关的名字。若困难公理用到中心角色，$\Sigma_L$ 就很小，
+大部分工作又回到完整推理机。删哪些名字是一个选择，不同选择给出不同的 $\Sigma_L$；求最大的是一个搜索，所以实现用贪心
+启发式。
 
 \subsection{增量推理}
-\paragraph{用模块。}下面是我们根据上述定义自己做的论证：添加对 $\mathrm{sig}(M_A)\cup\{A\}$ 是
-$\bot$-local 的公理，或删除 $M_A$ 之外的公理，抽取过程走的步骤相同，所以 $M_A$ 仍是 $A$ 的模块，因而
-$A$ 的父类不变；修改新引入的类名除外，它们仍需检查。只有模块被触及的类需要重算。
+本体是被编辑的：加了一个类、改了一条公理，编辑者立刻想要新层次。
+\paragraph{用模块。}由上面定义可得我们自己的论证：增加对 $\mathrm{sig}(M_A)\cup\{A\}$ 是 $\bot$-local 的公理，或删除
+$M_A$ 之外的公理，$M_A$ 仍是 $A$ 的模块，因为抽取走相同的步骤；因此 $A$ 的父类不变，除了编辑引入的类名仍需检查。只需
+重算模块被触及的类。
 
-\paragraph{用推导。}饱和或 datalog 物化（materialization）保存推出的结论。添加很容易：带着新公理或新
-事实从旧结果继续做即可。删除很难，因为一个结论可能还有别的推导。\emph{计数法}记录每个事实的推导次数，
-但有递归规则时，事实之间可能互相支撑成环，真正的依据没了计数仍为正（有一种更精细的计数算法能处理这一点 \cite{dred}）。\emph{DRed}（delete and rederive）
-先删掉一切用到被删事实的结论，再从剩下的部分重新推出仍然成立的，最后加入插入带来的结论 \cite{dred}。
-对边 $a\to b$、$b\to c$、$a\to c$ 求传递闭包，删除边 $a\to c$ 时，会过度删除路径 $(a,c)$，再经 $b$ 把它
-推回来。当事实有很多推导时，大量内容删了又放回；Forward/Backward/Forward 算法先检查是否有别的证明，
-而且没有哪个算法在所有输入上都最好 \cite{dred}。
+\paragraph{用保存的推论。}饱和或 datalog 物化保存了推出的东西。\emph{增加}容易：从旧结果继续半朴素求值，以新事实为第
+一轮。\emph{删除}困难，因为一个推论可能另有推导。考虑三种思路。
+\begin{description}
+\item[计数] 随每个事实保存推导个数；删除时递减，归零者删除。对非递归规则精确。递归规则下事实可以在环中互相支持，真正
+的支撑没了计数仍为正 \cite{dred}。
+\item[DRed]（delete and rederive）先删掉一切用到被删事实的东西，再重推其余部分仍能推出的，最后加入插入的后果
+\cite{dred}。
+\item[FBF] 删除一个事实前，反向搜索它的另一个证明 \cite{dred}。
+\end{description}
+\begin{example}
+计数失败：$\mathit{reach}(x)\leftarrow\mathit{start}(x)$，$\mathit{reach}(y)\leftarrow\mathit{reach}(x),\mathit{edge}(x,y)$，
+有 $\mathit{start}(a)$ 和边 $a\to b$、$b\to c$、$c\to b$。则 $\mathit{reach}(b)$ 有两个推导（来自 $a$ 和 $c$），
+$\mathit{reach}(c)$ 一个（来自 $b$）。删 $a\to b$。$\mathit{reach}(b)$ 的计数降为 1，于是保留，$\mathit{reach}(c)$ 因它而
+保留：两者互为唯一支撑。而起点已经到不了 $b$。DRed 过删 $\mathit{reach}(b)$，再过删 $\mathit{reach}(c)$，找不到能从剩下
+事实重推它们的规则实例，最后只剩 $\mathit{reach}(a)$，是正确的。
+\end{example}
+\begin{quote}\ttfamily\small
+DRed(程序 P, 事实 E, 结果 I, 删除集 D):\\
+\hspace*{1em}over := （I 中）传递地用到 D 中事实的规则实例的结论，加上 D\\
+\hspace*{1em}I := I - over; E := E - D\\
+\hspace*{1em}again := over 中属于 E 或由 I 一步规则可推出的事实\\
+\hspace*{1em}I := I 加 again 的半朴素闭包\\
+\hspace*{1em}return I
+\end{quote}
+\begin{example}
+边 $a\to b$、$b\to c$、$a\to c$，规则 $\mathit{path}(x,y)\leftarrow\mathit{edge}(x,y)$，
+$\mathit{path}(x,z)\leftarrow\mathit{path}(x,y),\mathit{edge}(y,z)$。删除边 $a\to c$。
+\begin{center}
+\input{../common/figures/l14-dred.tex}
+\end{center}
+过删除去掉 $\mathit{edge}(a,c)$ 和 $\mathit{path}(a,c)$，因为后者的一个推导用了被删的边。重推随后发现
+$\mathit{path}(a,b)$ 与 $\mathit{edge}(b,c)$，把 $\mathit{path}(a,c)$ 放回来。一个从未变假的事实上花了两次功夫。
+\end{example}
+当链很长、事实有很多推导时，DRed 删掉很多又恢复；FBF 先检查另一证明来避免它，代价是反向搜索。没有一个在所有输入上最
+好；纯增加时两者都像半朴素求值 \cite{dred}。DL 推理中同样的问题出现在饱和的推导上（第 13 讲）：每个结论记录它用了哪些
+前提，删除就沿着这个图走。
+
+\paragraph{缓存与 tableau。}tableau 推理机保存模型和不可满足核心（第 9 讲）。增加公理后，不可满足核心仍然不可满足；缓存
+的\emph{模型}可能违反新公理，必须重查。删除公理后则相反。保存每个核心的 justification（第 15 讲）能判断哪些核心在删除后
+仍然有效。
 
 \subsection{并行}
-\paragraph{饱和。}规则应用之间可交换，因此可以并发执行，但共享的队列和闭合集合会成为瓶颈。ELK 把结论
-分到各个\emph{上下文}（context），每个概念一个：一次推理的全部前提总在同一个上下文里相遇，每个上下文
-有自己的队列和集合，同一时刻只归一个 worker。于是只有队列需要线程安全 \cite{elk}。在一台 4 个物理核的
-机器上，8 个 worker 在 SNOMED CT 上加速 3.8 倍，在几个小本体上约 1.5 倍 \cite{elk}。
+\paragraph{什么是独立的。}分类是许多可满足性测试；一次测试内析取的分支相互独立；饱和是许多规则应用。三者都能并行。没有
+一种是免费的：测试共享缓存，一个分支成功后要取消其他分支，规则在共享集合上相遇。
 
-\paragraph{物化。}datalog 物化对数据复杂度是 PTime 完全的，理论上不能指望普遍的大幅加速。实践中 RDFox
-让每个线程每次取一个新事实，对它求值匹配的规则，索引大体上是无锁的；作者报告 16 核比单核最多快 13.9
-倍 \cite{motik2014parallel}。更多方法见综述 \cite{largescale}。
+\paragraph{饱和。}规则应用可交换，因此可以并发运行，但共享队列和共享已关闭集合会成为瓶颈。ELK 把结论分到
+\emph{上下文}（每个概念一个）：一条推理的所有前提在同一上下文相遇，每个上下文有自己的队列和集合，任一时刻由一个
+worker 占有。于是只有队列需要线程安全 \cite{elk}。在 4 个物理核的机器上，8 个 worker 在 SNOMED CT 上加速 3.8 倍，在几个
+小本体上约 1.5 倍 \cite{elk}。
 
-\paragraph{Tableau。}包含测试彼此独立，析取的各分支也是。Konclude 两者都并行：测试作为任务，通过缓存
-共享结果；非确定性分支在某个兄弟分支成功后要取消。其 2014 年的系统描述说，预处理和饱和当时仍是串行的
-\cite{konclude}。分类时的难处在于：最好的剪枝是串行的，并行跑掉的某个测试，可能本来会因更早的答案而
-不必做。
+\paragraph{物化。}datalog 物化关于数据是 PTime 完全的，理论上不指望普遍的大加速。实践中 RDFox 让每个线程每次取一个新事实
+并计算匹配的规则，索引大多无锁；作者报告 16 核比单核快达 13.9 倍 \cite{motik2014parallel}。更多方法见综述
+\cite{largescale}。
 
-\subsection{GPU 能做和不能做什么}
-GPU 对大量数据做同一操作，喜欢稠密数组和少分支。面向集合的连接很合适：某 GPU datalog 引擎报告在一个
-程序分析任务上最多比 CPU 引擎快 45 倍 \cite{sun2024gpulog}。限制在于传输和内存：更早的一个 RDFS 推理机
-在 GPU 上核心计算时间更短，总时间却更长，因为数据要来回复制 \cite{largescale}。tableau 搜索有不规则的
-图、指针和回溯，很不适合。我们没有发现针对表达力强的描述逻辑的 GPU 推理机；检索并不穷尽。
+\paragraph{tableau。}Konclude 把测试作为任务并行运行、通过缓存共享结果，还并行探索非确定性选项；其 2014 年的描述说预处理
+和饱和仍是串行的 \cite{konclude}。分类的难处在于最好的剪枝是\emph{串行}的：并行运行的某个测试，可能本会因为更早的结果
+而不必做。其余由 Amdahl 定律限制：若时间中比例 $s$ 是串行的，$p$ 个 worker 最多 $1/(s+(1-s)/p)$ 倍。$s=0.5$ 时即使无穷
+多 worker 也只有 2 倍。
 
-\subsection{实现陷阱}
+\subsection{GPU 能做什么、不能做什么}
+GPU 对大量数据项同时做同一操作；它要稠密数组和很少的分支。面向集合的连接合适：一个 GPU datalog 引擎在一个程序分析任务上
+报告比 CPU 引擎快达 45 倍 \cite{sun2024gpulog}。传输与显存是限制：较早的一个 RDFS 推理机在 GPU 上核心时间更短而总时间更长，
+因为要拷贝数据 \cite{largescale}。带不规则图、指针和回溯的 tableau 搜索很不适合。我们不知道有面向表达力强的描述逻辑的 GPU
+推理机；我们的检索并不穷尽。
+
+\subsection{实现中的陷阱}
 \begin{itemize}
-\item 靠反复扫描全部公理来抽模块是二次的；按名字索引公理，跟踪每条公理何时变为非 local。
-\item locality 要一致地用在规范化后或原始公理上；测试不认识的构造子按非 local 处理。
-\item 模块保持推论，但不自动保证所有任务的答案：模块之外的解释、与其他部分个体相连的 ABox 数据，需要
-另外论证。
-\item 增量状态会无声地过期。测试里要与从头计算对比。
-\item 并行会改变结果产生和剪枝的顺序。测试层次结构是否相同，而不是执行轨迹；并测量内存，它随 worker
-数增长。
+\item 反复扫描全部公理来抽模块是平方级的；按名字索引公理，当其某个名字进入 signature 时才重查。
+\item 不认识的构造子当作非 local；统一在原始公理或范式公理上做检查。
+\item 模块保持其 signature 上的推论，而不是所有任务的答案：模块外的解释，或其他部分的 ABox 数据，需要各自的论证。
+\item 增量状态可能悄悄过期。测试中与从头运行比较。
+\item 并行改变结果与剪枝的次序。测试层次是否相同而不是轨迹；度量内存，它随 worker 数增长。
 \end{itemize}
 
 \subsection{案例：Dali}
-Dali 没有模块抽取，没有增量推理，推理机内部也没有并行；只有测试脚本并行地跑多个本体。它有的是拆分的
-一个特例：当 TBox 和定义中既没有 nominal 也没有数据值域（data range）时，分类不带 ABox，其依据是在 Lean 中证明的定理——知识库的一个模型与
-TBox 的一个模型的不交并仍是模型。最初的尝试是运行时构造这个并，再用模型检查器检查；为上千个模型检查
-这样的并，比根本不拆分还慢（一个本体从 48 秒变成超过 300 秒）。把拆分证明一次，运行时就没有任何代价。
-对带证书的推理机，这是本讲每项技术都要面对的问题：使用模块或复用结果需要一个“允许这样做”的证明，最好
-是一次性使用的定理，而不是每次都要检查的证书。
+Dali 没有模块抽取、没有增量推理、推理机内部没有并行；只有测试脚本并行运行本体。它有的是一个拆分特例。当 TBox 和定义没有
+nominal 和数据值域时，分类丢开 ABox，这由 Lean 中证明的定理保证：知识库模型与 TBox 模型的不相交并仍是模型（第 12 讲）。
+第一次尝试是在运行时构造这个并并交模型检查器验证；为大约一千个模型检查并集比根本不拆分还慢（一个本体从 48 秒变成 300 秒
+以上）。把拆分证明一次，运行时就没有代价。对可认证推理机，这是本讲每项技术的一般问题：模块或复用结果需要一个“允许这样做”
+的证明，最好是用一次的定理，而不是每次检查的证书。
 
-\paragraph{并行测试的第一次尝试。}把分类中的可满足性测试按 32 个一批放到并行线程上跑，并保证找到的模型
-与串行运行相同。在一台 128 核机器上测五个本体：两个更快结束，三个更慢，而 CPU 时间是原来的四到十二倍。
-这个改动没有保留。在多数运行中这一阶段只占很小部分；项目笔记把开销归因于知识库被线程共享后 Lean 必须
-使用的原子引用计数。再次尝试需要让每个工作线程持有自己的副本，或改用独立进程，并且要覆盖包含测试——
-大部分工作量在那里。
+\paragraph{并行测试的第一次尝试。}分类中的可满足性测试按 32 个一批在并行线程上运行，保持找到的模型与串行相同。在五个本体、
+128 核机器上，两个更快、三个更慢，CPU 时间高出 4 到 12 倍，未保留。这个阶段在多数运行中只占一小部分，项目记录把开销归因于
+知识库在线程间共享后 Lean 需要的原子引用计数。新的尝试必须给每个 worker 一份自己的副本或用独立进程，并覆盖做大部分工作的
+包含测试。
 
-GPU 还没有试过。项目的评估只建议把它当作不被信任的辅助，其结果仍由 Lean 检查；CPU 侧的改动排在前面，
-GPU 代码在出现大到需要它的负载之前只停留在纸面上。
+GPU 没有尝试过。项目的评估只建议把它作为结果仍由 Lean 检查的不受信任辅助，先做 CPU 侧的改进，GPU 代码停留在纸面上，直到
+某个负载大到需要它。
+
+\subsection{小结}
+模块是本体中对某些名字而言与整体一样好的部分；$\bot$-locality 通过语法不动点找到它，正确性证明很短，并让快速推理机完成慢
+推理机的大部分工作。保存的推论可以更新：增加容易，删除需要计数、过删除再重推、或反向搜索。并行在任务独立、状态可分区时有效，
+受限于串行部分和想要次序的剪枝。
 
 \subsection{练习}
-\begin{exercise} 对例子中的公理，计算 $\{\mathit{Cat}\}$、$\{\mathit{Owner}\}$、
-$\{\mathit{owns},\mathit{Dog}\}$ 的模块。 \end{exercise}
-\begin{exercise} 设 $M$ 是 $\Sigma$ 在 $O$ 中的 $\bot$-模块。证明：添加一条对 $\Sigma\cup\mathrm{sig}(M)$ 是
-$\bot$-local 的公理，不改变 $\Sigma$ 上的推论。为什么只假设 $M$ 是 $\Sigma$ 的某个模块是不够的？ \end{exercise}
-\begin{exercise} 给出一个 datalog 程序和一次删除，使计数法保留一个已经不再成立的事实。手工对它运行
-DRed。 \end{exercise}
-\begin{exercise} 用并行进程跑你的可满足性与包含测试来分类一个本体。比带剪枝的串行多跑了多少测试？净收益
-是多少？ \end{exercise}
+\begin{exercise}（易）在例子中计算 $\{\mathit{Cat}\}$、$\{\mathit{Owner}\}$ 和 $\{\mathit{owns},\mathit{Dog}\}$ 的模块。
+\end{exercise}
+\begin{exercise}（易）$\ex rA\sq B$ 对 $\{A,B\}$ 是 $\bot$-local 吗？对 $\{r,B\}$？对 $\{r,A\}$？\end{exercise}
+\begin{exercise}（中）设 $M$ 是 $O$ 中 $\Sigma$ 的 $\bot$-模块。证明加入对 $\Sigma\cup\mathrm{sig}(M)$ 是 $\bot$-local 的公理
+不改变 $\Sigma$ 上的推论。为什么仅说 $M$ 是 $\Sigma$ 的某个模块还不够？\end{exercise}
+\begin{exercise}（中）给出 datalog 程序和一个删除，使计数保留了不再成立的事实。手工对它运行 DRed。\end{exercise}
+\begin{exercise}（难）找一个小本体，其中某个语义 local 而非语法 local 的公理使语法模块严格更大。\end{exercise}
+\begin{exercise}（项目）用并行进程运行你的可满足性与包含测试来分类一个本体。比串行带剪枝多跑了多少测试？净收益是多少？
+\end{exercise}
 
-\paragraph{阅读。}\cite{modularity} 中保守扩展与 locality 部分；\cite{more}；\cite{dred} 的引言与 DRed；
-\cite{elk} 第 6 节；\cite{largescale}。
+\subsection{延伸阅读}
+\begin{itemize}
+\item \cite{modularity}：保守扩张、安全性、locality、抽取与实验。
+\item \cite{more}：推理机的模块化组合，篇幅短。
+\item \cite{dred}：维护问题与三种算法。
+\item \cite{elk} 第 6 节：并发；\cite{motik2014parallel}；\cite{largescale}。
+\end{itemize}

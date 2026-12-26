@@ -1,98 +1,267 @@
 \section{分类与实现（realization）}
 
-\subsection{问题}
-\emph{分类}（classification）对本体中所有类名 $A,B$ 判定是否 $\T\models A\sq B$。\emph{实现}（realization）
-为每个个体找出它所属的最具体的类。两者都归结为可满足性：$A\sq B$ 成立当且仅当 $A\n\neg B$ 不可满足。
-$n$ 个名字约有 $n^2$ 对，而多数答案是“否”。即使每次测试只要 1\,ms，2000 个名字也要一个多小时
-\cite{steigmiller-phd}。好的分类器问得少，而且答得便宜。
-
-\subsection{told subsumer 与遍历}
-有些答案可以直接从公理读出。若有公理 $A\sq C_1\n C_2$ 或 $A\equiv C_1\n C_2$，则 $C_1$、$C_2$ 是 $A$ 的
-\emph{told subsumer}，它们的 told subsumer 也是；对偶地，由 $C_1\U C_2\sq D$ 得 $C_1\sq D$ 和 $C_2\sq D$
-\cite{horrocks-ch9,thp2007}。\emph{told disjoint}（$A\sq\neg B\n C$）给出否定答案 \cite{thp2007}。
-told 包含中的环必须先合并。
-
-\emph{增强遍历}（enhanced traversal）把名字逐个插入不断长大的层次结构 \cite{baader1994,thp2007}：
+\paragraph{学习目标。}学完本讲，你应当能够
 \begin{itemize}
-\item \emph{top search}：从 $\top$ 向下找 $A$ 的最具体的上位类。只有当 $A$ 在 $B$ 的每个父类之下时才问
-$A\sq B$；若 $A\not\sq B$，$B$ 以下一概不问。
-\item \emph{bottom search}：对称地从 $\bot$ 向上找最一般的下位类，且只考虑位于刚找到的所有上位类之下的名字。
+\item 定义分类、realization 与类层次（taxonomy），并算出朴素方法的代价；
+\item 手工运行 enhanced traversal，解释每一步剪枝为什么正确；
+\item 用告知信息、模型摘要和确定性标记省掉测试；
+\item 说出每种捷径在什么条件下不可靠，并给出反例；
+\item 构造一个从不多声称未经证明之事的分类器。
 \end{itemize}
-两种剪枝都是传递性：由 $A\not\sq B$ 和 $B'\sq B$ 得 $A\not\sq B'$。按\emph{定义顺序}插入，told subsumer 优先。
-在可展开的 TBox 中，原子名这时只包含它的 told 下位类，bottom search 可以省去。有一般公理时这样做是错的：
-在 $\{A\sq\ex rC,\ \ex rC\sq B\}$ 中没有任何地方“告诉”我们 $A\sq B$ \cite{horrocks-ch9}。
 
-扁平的层次让遍历失效：一个有几百个子类的节点要做几百次失败的测试。\emph{聚类}（clustering）在一组子类之上
-放一个虚拟类 $D_1\U\cdots\U D_k$；一次 $A\not\sq D_1\U\cdots\U D_k$ 就排除整组 \cite{thp2007}。
-\emph{完全定义}（completely defined）的名字——定义 $A\sq B_1\n\cdots\n B_k$ 中只用同类名字的原子名——在无环且
-没有一般公理的 TBox 中根本不需要测试；它把 NCI 词表的分类时间缩短到约二十分之一，对 Galen 则毫无作用 \cite{thp2007}。
+\subsection{背景与动机}
+本体编辑器向推理机问得最多的问题是：\emph{什么在什么之下？}建模者写下定义，例如“病毒性肺炎是由病毒引起的
+肺炎”，推理机算出由此推出的类层次，包括没有人声明过的边，以及其实为空的类。这项服务叫\emph{分类}
+（classification），它是用户看到的东西，也是衡量推理机性能的常用指标，例如 ORE 竞赛 \cite{ore2015}。
+
+这个问题比 OWL 更早。早期的术语表示系统就有分类器，到 1990 年代初，实现者已经在测量不同策略各需要多少次
+包含测试 \cite{baader1994}。本讲的技术来自那里，也来自 tableau 推理机 FaCT、RACER、FaCT++
+\cite{thp2007,horrocks-ch9}，以及后来的 HermiT 和 Konclude \cite{glimm2012,konclude}。
+
+一次可满足性测试可能花几微秒，也可能几分钟；分类把它放大了。$n$ 个类名有 $n(n-1)$ 个有序对。按每次测试 1
+毫秒算，2000 个名字要一个多小时 \cite{steigmiller-phd}；100{,}000 个名字就要几个月。然而大多数对并不是包含
+关系：真实的层次是稀疏的，多数本体里“$A\sq B$ 吗”的答案是“否”。好的分类器少提问，并且把剩下的问题便宜地
+回答掉。本讲所有办法攻的都是这两点之一。
+
+\subsection{定义}
+设 $\T$ 是 TBox（含角色公理），$N$ 是其类名集合。$\T\models A\sq B$ 指在 $\T$ 的每个模型 $\I$ 中
+$A^\I\subseteq B^\I$。注意归约到可满足性：$\T\models A\sq B$ 当且仅当 $A\n\neg B$ 相对于 $\T$ 不可满足。
+\begin{description}
+\item[分类]计算所有满足 $\T\models A\sq B$ 的对 $A,B\in N\cup\{\top,\bot\}$。
+\item[taxonomy]即这个预序：等价的名字归为一个节点，每个节点只连到它的\emph{直接}超类，是一张 Hasse 图。
+\item[realization]对 ABox 中每个个体 $a$，找出满足 $\mathcal K\models A(a)$ 的最具体名字 $A$。
+\end{description}
+不可满足的名字等价于 $\bot$，被一切包含，所以要最先找出来单独处理。
+
+\paragraph{朴素方法}测试每个有序对：$n(n-1)$ 次。本讲余下部分把这个数往下压，理想是接近 taxonomy 中的\emph{边}
+数。
+
+\subsection{告知包含者}
+有些答案不必推理，从公理就能读出。由公理 $A\sq C_1\n C_2$（或 $A\equiv C_1\n C_2$），$C_1$、$C_2$ 是 $A$ 的
+\emph{告知包含者}（told subsumer），它们的告知包含者也是；对偶地，由 $C_1\U C_2\sq D$ 得 $C_1\sq D$ 和
+$C_2\sq D$ \cite{horrocks-ch9,thp2007}。告知信息是可靠的，因为每一对都由陈述它的公理按最基本的语义推出。它
+是名字图上的闭包计算，几乎不花钱。
+
+\emph{告知不相交}给出否定答案：由 $A\sq\neg B\n C$ 知道 $A$ 与 $B$ 不相交，所以只要 $A$ 可满足就有
+$A\not\sq B$ \cite{thp2007}。
+
+\paragraph{循环。}$A\sq B$ 与 $B\sq A$ 使两个名字等价；要先把这种循环合并成一个节点，否则想要“先处理完 $A$ 的
+所有告知包含者”的遍历没有次序可循。
+
+\subsection{增强遍历（enhanced traversal）}
+不去测所有对，而是\emph{把名字逐个插入}一个不断长大的层次 \cite{baader1994,thp2007}。插入 $X$ 时，找它最具体的
+包含者（\emph{自顶搜索}）和最一般的被包含者（\emph{自底搜索}）。
+
+\paragraph{自顶搜索。}从 $\top$ 向下走。已知包含 $X$ 的节点的某个子节点 $B$，只有当 $B$ 的\emph{全部}父节点都
+包含 $X$ 时才可能包含 $X$，所以只在这时问“$X\sq B$？”。若 $X\not\sq B$，$B$ 之下的都不必再测。
+\begin{quote}\ttfamily\small
+top(X):\quad marked := \{$\top$\}; no := \{\}\\
+\hspace*{1em}从 $\top$ 起广度优先访问节点:\\
+\hspace*{2em}对已标记节点的每个子节点 B:\\
+\hspace*{3em}若 B 的所有父节点都已标记且 B 不在 no:\\
+\hspace*{4em}若 B 是 X 的告知包含者或 test(X $\sqsubseteq$ B)：标记 B\\
+\hspace*{4em}否则把 B 及其下方所有节点加入 no\\
+\hspace*{1em}parents(X) := 没有已标记子节点的已标记节点
+\end{quote}
+\paragraph{为什么正确。}两种剪枝都是传递性。若 $X\not\sq B$ 且 $B'\sq B$，则 $X\not\sq B'$，因为 $X\sq B'$ 会给出
+$X\sq B$。又若 $X\sq B$，则 $X$ 在 $B$ 的每个超类之下，所以有未标记父节点的节点不可能包含 $X$。第二条规则假定
+已建好的层次对其中已有名字是完备的，这由归纳成立。
+
+\paragraph{自底搜索。}对称地，从 $\bot$ 向上走找 $X$ 的被包含者。它只需考虑在自顶搜索找到的\emph{所有}包含者之下
+的名字，因为 $X$ 的被包含者在 $X$ 的每个包含者之下；又若 $B\not\sq X$，$B$ 之上的也没有一个在 $X$ 之下。
+
+\begin{example}
+已建层次是 $\top\supset C$，$C$ 之下有 $B$ 与 $D$，$B$ 下有 $A$，$D$ 下有 $F$。现在插入由 $X\equiv B\n D$
+定义的 $X$。
+\begin{center}
+\input{../common/figures/l11-hierarchy.tex}
+\end{center}
+告知包含者给出 $B$、$D$，并经由它们给出 $C$：不需要测试。随后自顶搜索只问 $X\sq A$ 和 $X\sq F$，都为“否”；
+于是 $X$ 的父节点是 $B$ 和 $D$。自底搜索考虑同时在 $B$、$D$ 之下的名字：除 $\bot$ 外没有（$A$ 不在 $D$ 之下，
+$F$ 不在 $B$ 之下，层次本身已经说明）。所以这次插入花 2 次测试，朴素方法要 10 次（五个旧名字、两个方向），
+不用告知包含者的自顶搜索要 5 次（$X\sq C,B,D,A,F$）。
+\end{example}
+
+\subsubsection{插入次序}
+插入次序影响代价。按\emph{定义序}插入：名字排在它的定义所用名字之后，告知包含者在前。这样 $X$ 到来时，构成
+它的东西已经就位。对纯定义性（可展开）的 TBox 还能更进一步：按定义序插入时，\emph{原始}名只能包含它的告知
+被包含者，因此可以跳过它的自底搜索，这是 Baader 等人指出的 \cite{baader1994,thp2007}。
+
+有一般公理时这就错了。取 $\{C_1\sq D,\; C_2\sq D,\; \top\sq C_1\U C_2\}$：这里 $D$ 等价于 $\top$，但 $D$ 的定义
+里没有任何话说到这一点；不做自底搜索，$D$ 会放错位置 \cite{thp2007}。一种忽略量词内引用的变体（“拟定义序”）
+能跳过更多自底搜索，但在有逆角色时不可靠：由 $C\sq D$ 和 $D\sq\ex r{\all{r^-}{C}}$ 得 $D\sq C$，于是
+$C\equiv D$，而拟定义序会把 $D$ 放在 $C$ 严格之上 \cite{thp2007}。（$D$ 的元素有 $r$-后继 $y$ 满足
+$y\in\all{r^-}C$，而该元素是 $y$ 的 $r^-$-后继，故属于 $C$。）
+
+\subsubsection{宽层次与完全定义名}
+扁平的层次使遍历失效：一个有几百个子节点的节点要做几百次失败的测试。\emph{聚簇}（clustering）在一组子节点之上
+插入虚拟类 $D_1\U\cdots\U D_k$；一次测试 $X\not\sq D_1\U\cdots\U D_k$ 就排除整组 \cite{thp2007}。当 $D_i$ 都是
+原始名时，这一次测试很便宜，因为模型摘要（见下）通常就能定。
+
+原始名 $C$ 称为\emph{完全定义的}（CD），若它的公理是 $C\sq C_1\n\cdots\n C_k$，各 $C_i$ 都是原始名，且彼此没有
+告知包含关系。在只含 CD 名、无一般公理的无环 TBox 里，告知包含者\emph{就是}层次：一次测试都不需要
+\cite{thp2007}。FaCT++ 借此先分类 CD 部分，再处理其余。Tsarkov、Horrocks 和 Patel-Schneider 的测量如下
+（FaCT++ 0.99.6，2.2\,GHz Pentium 4） \cite{thp2007}：
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule 本体 & CD 名 & 其他名 & 不用（秒） & 用（秒）\\ \midrule
+NCI 叙词表 & 15{,}195 & 12{,}457 & 49.27 & 2.06\\
+基因本体 & 11{,}718 & 2{,}211 & 4.06 & 1.48\\
+SNOMED & 200{,}295 & 179{,}396 & 5{,}816 & 4{,}523\\
+GALEN & 546 & 2{,}201 & 102.44 & 101.56\\
+\bottomrule
+\end{tabular}
+\end{center}
+效果完全取决于本体的形状：NCI 上快 20 倍，GALEN 上毫无变化。同一篇论文指出 NCI 的所有包含测试都能用缓存的
+模型便宜地回答。
 
 \subsection{利用模型}
-成功的可满足性测试构造出了一个模型，它回答的远不止所问的问题。
+成功的可满足性测试建出了（一个表示着）模型的东西。它回答的远多于提问本身。
 
-\paragraph{伪模型合并（pseudo-model merging）。}为 $A$ 和 $\neg B$ 各保留根节点的摘要：它的名字，以及其中
-存在、全称和数量限制涉及的角色。如果两个摘要不可能相互作用——没有互补的名字，一边的 $\exists r$ 或
-${\geq}n\,r$ 不会遇到另一边的 $\forall r$ 或 ${\leq}m\,r$（包括子角色），也没有只在两边合起来时才触发的公理——那么两个模型可以在根上拼接，于是 $A\n\neg B$ 可满足，$A\not\sq B$。合并失败什么也
-说明不了。有 nominal 时两个模型还可能通过命名节点相互作用，这时只能放弃 \cite{thp2007}。
+\subsubsection{伪模型合并}
+为 $A$ 和 $\neg B$ 各保存根节点的摘要：其中的名字，以及存在、全称和数量限制涉及的角色。如果两个摘要无法
+相互作用——没有互补的名字；一侧的 $\exists r$ 或 ${\geq}n\,r$ 不与另一侧的 $\forall s$ 或 ${\leq}m\,s$（$r\sq^* s$）
+相遇；也没有只被两侧合起来才触发的公理——那么两个模型可以在根上粘合：并集是 $A\n\neg B$ 的模型，故
+$A\not\sq B$ \cite{thp2007}。这个论证要求两个模型只在根上相互作用，树形模型满足这一点。
+\begin{center}
+\input{../common/figures/l11-pseudo.tex}
+\end{center}
+图中 $A$ 的摘要有 $\ex rC$，$\neg B$ 的有 $\all sD$，而 $r\not\sq s$：没有相互作用，所以并集是模型，$A\not\sq B$。
+若 $r\sq s$，后继 $y$ 还需要 $D$，合并失败。合并失败\emph{什么也说明不了}：这两个具体模型可能不合适，而别的模型
+存在。有 nominal 时两个模型还可能通过命名节点相互作用，这项测试必须放弃：只要用到的模型中不止一个含
+nominal，FaCT++ 就放弃 \cite{thp2007}。它的代价与两个摘要的大小成线性，而不是一次 tableau。
 
-\paragraph{已知与可能的上位类（known / possible subsumers）。}不直接构造层次，而是维护已证明的对 $K$ 和尚未
-确定的对 $P$，不断缩小 $P$ 直到为空 \cite{glimm2012}。$A$ 的一个 pre-model 告诉我们：
+\subsubsection{已知包含者与可能包含者}
+不再自顶向下建层次，而是维护已证明对的集合 $K$ 和仍未决对的集合 $P$（初始为告知信息决定不了的所有对），把
+$P$ 缩到空 \cite{glimm2012}。为 $A$ 建出的一个预模型告诉我们：
 \begin{itemize}
-\item \emph{确定性地}加到根上的名字 $B$ 是\emph{已知}上位类：它在每个模型中都成立；
-\item 标记含 $D$ 而不含 $E$ 的节点可以把 $E$ 从 $D$ 的可能上位类中去掉：这个节点就是反例。对从未测试过
-可满足性的名字也有效。
+\item \emph{确定性地}（不经任何选择）加到根上的名字 $B$ 是\emph{已知}包含者：它在 $A$ 的每个模型中成立；
+\item 带 $D$ 而不带 $E$（某种意义上的“不带”）的节点，把 $E$ 从 $D$ 的可能包含者中去掉：该节点就是反例。这也
+覆盖从未测过可满足性的名字。
 \end{itemize}
-第二条规则要小心。使用惰性展开时，有定义的名字 $E$ 可能在某节点上为真却不在其标记中。取 $E\equiv B$、
-$A\sq B$：$A$ 的完成图把根标记为 $A$ 和 $B$，没有 $E$，但 $A\sq E$。所以除非演算对所有名字都有保证，“没有出现”
-只对原子名（可展开 TBox 中没有定义的名字）可信 \cite{glimm2012}。
 
-传递性可以传播两类答案。特别地，由 $C\sq D$、$E\sq F$ 和 $C\not\sq F$ 得 $D\not\sq E$ \cite{glimm2012}。
-$P$ 中剩下的名字用只在可能上位类上进行的 top search 变体测试。HermiT 用它替换了增强遍历；在 FMA 2.0 的类层次
-上，测试次数从 49,851 降到 11,001，时间从 6,786\,s 降到 659\,s，其中一部分来自不再反复测试不可满足的类
-\cite{glimm2012}。当模型的非确定性很强时，$P$ 可能仍接近平方规模，这时遍历也许更好 \cite{steigmiller-phd}。
+\paragraph{陷阱。}在惰性展开下，定义名 $E$ 可能在某节点上\emph{为真}却不在其标记中。取 $A\sq B\n\ex rD$、
+$D\sq C$、$E\equiv B\n\ex rC$。$A$ 的图给根标上 $A$、$B$、$\ex rD$，后继标上 $D$、$C$；它不会给根加 $E$，因为只有
+当 $E$ 在标记中时才展开 $E$。可是 $A\sq E$ 成立。所以标记中没有某名字，只有对那些“真就必然进标记”的名字才可
+信：可展开 TBox 中的原始名，或演算保证时的所有名字 \cite{glimm2012}。否则在去掉 $E$ 之前要在模型里求值它的
+定义。
 
-\subsection{实现（realization）与属性}
-实现遵循同样的模式：一次一致性检查给出一个模型，从中可知各个体确定性的类型、哪些类型不可能，只有其余的需要
-测试 \cite{steigmiller-phd}。上面关于有定义名字的提醒在这里同样适用。属性层次并不只是所声明包含关系的闭包：存在限制和函数性可以蕴含更多。它可以用
-新名字归约到类的分类 \cite{glimm2012}。
+\begin{example}
+取 $A\sq B\n\ex rD$、$D\sq C$、$E\equiv B\n\ex rC$，名字为 $A,\ldots,E$：20 个有序对，告知信息给出 $A\sq B$、$D\sq C$ 和
+$E\sq B$。对五个名字做可满足性测试。
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule 测试 & 预模型（根；后继） & 它决定了什么\\ \midrule
+$A$ & $\{A,B,\ex rD\}$；$\{D,C\}$ & $A\not\sq C,D$；$D\not\sq A,B,E$；$C\not\sq A,B,E$\\
+$B$ & $\{B\}$ & $B\not\sq A,C,D,E$\\
+$C$ & $\{C\}$ & $C\not\sq A,B,D,E$\\
+$D$ & $\{D,C\}$ & $D\not\sq A,B,E$\\
+$E$ & $\{E,B,\ex rC\}$；$\{C\}$ & $E\not\sq A,C,D$\\
+\bottomrule
+\end{tabular}
+\end{center}
+在 $A$ 的图中根不带 $E$，但在那里求值 $E$ 的定义得到“真”（$B$ 成立且后继属于 $C$），所以 $A\sq E$ 仍然可能。
+只剩一个未决对 $A\sq E$；一次包含测试证明它。总共 6 次可满足性测试，而不是 20 次包含测试再加 5 次。
+\end{example}
+
+\paragraph{传播。}传递性传播两类答案。由 $C\sq D$ 可得对 $D$ 之上名字的所有结论；又由 $C\sq D$、$E\sq F$ 和
+$C\not\sq F$ 得 $D\not\sq E$ \cite{glimm2012}。（若 $D\sq E$，则 $C\sq D\sq E\sq F$。）$P$ 中剩下的名字再用只在可能
+包含者上进行的自顶搜索变体来测。
+
+\paragraph{效果。}HermiT 用它取代了增强遍历；在 FMA 2.0 类层次上测试次数从 49{,}851 降到 11{,}001，时间从
+6{,}786 秒降到 659 秒，其中一部分来自不再反复测试不可满足的类 \cite{glimm2012}。当模型非常非确定时，$P$ 可能
+保持接近平方大小，此时遍历可能更好 \cite{steigmiller-phd}。
+
+\subsection{realization 与属性}
+realization 用同一套路。一次一致性检查给出整个知识库的模型。每个个体上确定性加上的类型是已知的，节点上没有
+的类型不可能（定义名的注意事项同样适用），只剩下其余的需要测试，每次问 $\mathcal K\cup\{\neg A(a)\}$ 是否不
+一致 \cite{steigmiller-phd}。先测最一般的候选：若 $a\notin A$，则 $a$ 不属于 $A$ 的任何子类。数据方面见第 12 讲。
+
+属性层次并不只是声明包含的闭包：存在限制和函数性可以蕴含更多。它可以用新名 $X$ 归约为类分类：$r\sq s$ 当且
+仅当 $\ex rX\sq\ex sX$ \cite{glimm2012}。（若某模型有 $r(a,b)$ 而没有 $s(a,b)$，把新名 $X$ 解释为 $\{b\}$ 就是
+反例。）
+
+\subsection{从头到尾的分类器}
+把各部分拼起来，就是大多数分类器遵循的骨架，无论用什么引擎做测试。
+\begin{quote}\ttfamily\small
+classify(T):\\
+\hspace*{1em}规范化 T；算告知包含者与不相交；合并告知循环\\
+\hspace*{1em}检查 T 的一致性\\
+\hspace*{1em}对每个名字 A（按定义序）：测试 A；不可满足则放到 $\bot$\\
+\hspace*{2em}否则记下模型：已知与可能包含者\\
+\hspace*{1em}当仍有未决对:\\
+\hspace*{2em}取一个名字及其可能包含者，最一般的先\\
+\hspace*{2em}测试；“是”则传播；“否”则用反模型再去掉一些对\\
+\hspace*{1em}折叠等价名；把预序约简为 taxonomy
+\end{quote}
+实践中还有三个要紧的设计选择：对的次序（在层次高处证出的包含比低处省更多测试）、从每个模型缓存多少（内存换
+测试），以及一个超时的测试怎么办。最后一条不只关乎速度，还关乎诚实：分类器等得不耐烦就报“不是包含者”，会
+生成缺边的层次，而用户无法把它和正确的层次区分开。
+
+\subsection{代价，以及什么时候无效}
+遍历在深而窄的层次上划算，在扁平层次上作用很小；CD 名帮助由原始包含构成的层次；基于模型的方法在测试产生
+信息丰富、可复用的模型时有效，当每个模型都依赖许多选择时作用就小。它们都有记账成本：$n$ 很大时，一张平方级
+的对表占的内存比推理还多。当时间几乎全耗在一个困难的可满足性测试上时，任何分类技术都帮不上：必须让测试本身
+更快。
 
 \subsection{实现中的陷阱}
 \begin{itemize}
-\item 先测试每个名字的可满足性；不可满足的名字在一切之下。
-\item 超时不等于“否”。保留第三个值“未知”，且不从它向外传播。
-\item 区分确定性标记与猜测的标记，否则回溯之后“已知上位类”会是错的。
-\item 遍历所有对的循环本身可能比测试还贵：用索引记录哪个标记里有哪些名字。
+\item 先测每个名字的可满足性；不可满足的名字在一切之下。
+\item 超时不是“否”。把 ``unknown'' 作为第三个值，绝不从它传播。
+\item 区分确定性标记与猜测标记，否则回跳之后“已知”包含者会是错的。
+\item 遍历所有对的循环可能比测试还贵：建立“哪个名字在哪个标记中”的索引。
+\item 等价名：从预序建 taxonomy，再折叠环；朴素的传递约简会把等价名之间的边全部删掉。
 \end{itemize}
 
 \subsection{案例：Dali}
-Dali 为每个名字维护候选上位类。一个名字只有在此前的模型都不含它时才做可满足性测试。每个通过检查器的模型
-在每个节点上清除在那里不为真的候选；节点上的名字通过索引从标记中读出。检查器会重新计算有定义的名字，所以
-上述惰性展开的问题不会出现。每个“是”带一个证明，每个“否”带一个经检查的反模型。候选少的行先做；证明
-$A\sq B$ 时把 $B$ 的所有已知上位类加给 $A$：这是增强遍历中仍能用传递性给答案作证的那一部分。在一个
-ORE 2015 本体上，包含测试从 8,576 次降到 75 次。
+Dali 为每个名字维护候选包含者。一个名字只有当更早的模型里还没出现时才测可满足性。每个通过检查器的模型，在每个
+节点上清掉在那里不为真的候选；节点上为真的名字通过索引从标记中读出。检查器会重新计算定义名，所以上面的惰性
+展开陷阱不会出现。每个“是”带证明，每个“否”带经检查的反模型，所以错误的剪枝规则产生不了错误答案。候选少的行
+（层次高处）先做，证出 $A\sq B$ 就把 $B$ 的已知包含者全部加给 $A$：这是增强遍历中仍让每个答案由传递性认证的
+那部分。在一个 ORE 2015 本体上只需 75 次包含测试，而不是 8{,}576 次。
 
-Dali 没有完整的 top/bottom search、聚类、told disjoint、完全定义名字、属性分类和 realization 服务；told
-subsumer 只是测试前的一个语法检查，也不从确定性标记中提取已知上位类。对小输入，它把两个模型在根上叠合，
-这是一种模型合并，只有检查器接受时才采用结果。
+Dali 没有完整的自顶和自底搜索，没有聚簇、告知不相交、完全定义名、属性分类和 realization 服务；告知包含者只是
+测试前的一个语法检查，也不从确定性标记取已知包含者。对小输入（公理至多 64 条、两个图合起来至多 16 个节点）
+它把两个模型在根上叠加，是一种模型合并，结果只有被检查器接受才算数，所以不需要完备性论证。
 
 \begin{center}
 \begin{tabular}{@{}lrr@{}}
 \toprule 关掉的优化（消融实验） & ORE（14 个任务） & DL'98（31 个）\\ \midrule
 用模型剪枝候选 & 10 倍（解出 3 个） & 72 倍（解出 21 个）\\
-分类遍历顺序 & 1.21 & 0.97\\
-told subsumer & 1.04 & 0.97\\
+分类遍历 & 1.21 & 0.97\\
+告知包含者 & 1.04 & 0.97\\
 \bottomrule
 \end{tabular}
 \end{center}
-数字是相对于全部优化开启时的 CPU 时间之比，只计双方都解出的输入。模型剪掉候选之后，另外两项在这些输入上
-就没剩多少可做了。
+数字是相对全部优化打开时的 CPU 时间，只算两边都解出的输入。一旦模型剪掉了候选，另外两项在这些输入上就没
+多少可做的了。效果不可相加：每个数字度量的是其他全都在时这一项单独的增益。
+
+\subsection{小结}
+分类是一个平方级的提问、稀疏的答案。告知信息免费回答公理直接说的东西；增强遍历只在传递性留有疑问处提问；模型
+一次回答许多问题，否定的遍地都是，肯定的限于确定性后果。每条捷径都有前提——一般公理、逆角色、nominal、惰性
+展开——分类器要么遵守它们，要么检查自己的结论，才是正确的。
 
 \subsection{练习}
-\begin{exercise} 对 $A\sq B$、$B\sq C$、$D\sq C$、$E\equiv B\n D$ 按定义顺序运行增强遍历。分别数出使用与
-不使用 told subsumer 时的测试次数。\end{exercise}
-\begin{exercise} 证明规则：由 $C\sq D$、$E\sq F$ 和 $C\not\sq F$ 得 $D\not\sq E$。\end{exercise}
-\begin{exercise} 给出满足 $A\not\sq B$ 的 $A$、$B$，使 $A$ 与 $\neg B$ 的根摘要无法合并。\end{exercise}
-\begin{exercise} 给你的证明器加上基于模型的剪枝。任选一个本体，报告前后的测试次数。\end{exercise}
+\begin{exercise}（易）对 $A\sq B\n\neg C$、$B\sq D$、$E\U F\sq A$，写出每个名字的告知包含者。有哪些告知
+不相交？\end{exercise}
+\begin{exercise}（易）对 $A\sq B$、$B\sq C$、$D\sq C$、$E\equiv B\n D$ 按定义序运行增强遍历。数出用与不用告知包含
+者时的测试次数。\end{exercise}
+\begin{exercise}（中）证明：由 $C\sq D$、$E\sq F$ 和 $C\not\sq F$ 得 $D\not\sq E$。\end{exercise}
+\begin{exercise}（中）给出 $A$、$B$，使 $A\not\sq B$，但 $A$ 与 $\neg B$ 的根摘要无法合并。\end{exercise}
+\begin{exercise}（中）构造一个带一般公理的 TBox，使跳过原始名的自底搜索出错，且与正文的例子不同。\end{exercise}
+\begin{exercise}（难）在 $\mathcal{ALCH}$ 中证明：对新名 $X$，$\T\models r\sq s$ 当且仅当
+$\T\models\ex rX\sq\ex sX$。\end{exercise}
+\begin{exercise}（项目）给你的证明器加基于模型的剪枝。在自选本体上报告加入前后的测试次数。\end{exercise}
 
-\paragraph{阅读。}\cite{glimm2012}；\cite{thp2007} 第 5 节；遍历方法的来源见 \cite{baader1994}；
-\cite{steigmiller-phd} 3.1.3 节。
+\subsection{延伸阅读}
+\begin{itemize}
+\item \cite{baader1994}：增强遍历的出处，附测量。
+\item \cite{thp2007} 第 5 节：插入次序、告知信息、伪模型、聚簇和完全定义名，含上表。
+\item \cite{glimm2012}：已知与可能包含者；剪枝条件的证明读这篇。
+\item \cite{steigmiller-phd} 第 3.1.3 节：Konclude 中各策略的比较。
+\item B. Parsia 在 ESSLLI 2013 的分类课件
+（\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2013/Parsia13EssliClassification.pdf}），
+以及弗赖堡大学关于语义网络与描述逻辑的讲义
+（\url{https://gki.informatik.uni-freiburg.de/teaching/ws0506/krr/krr15.pdf}），后者逐步画出遍历过程，还介绍了
+链插入法。
+\end{itemize}

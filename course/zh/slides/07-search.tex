@@ -7,88 +7,335 @@
 \date{}
 \begin{document}
 \frame{\titlepage}
-\begin{frame}{问题：反复撞墙}
+\begin{frame}{学习目标}
+学完本讲，应当能够
+\begin{itemize}
+\item 把 tableau 搜索描述为树，说出它为何大；
+\item 使用语义分支和约束传播，论证其可靠性；
+\item 计算依赖集并回跳；
+\item 说清依赖集不完整会破坏什么；
+\item 区分学习与回跳，审慎选择顺序。
+\end{itemize}
+\end{frame}
+\begin{frame}{提纲}
+\begin{enumerate}
+\item 选择与颠簸
+\item 语义分支
+\item 布尔约束传播
+\item 回跳及其正确性
+\item 从冲突中学习
+\item 顺序启发式
+\item 案例：Dali
+\end{enumerate}
+\end{frame}
+\section{问题}
+\begin{frame}{每个析取都是一次选择}
+\begin{itemize}
+\item “不可满足”要求关闭\emph{所有}选择。
+\item 数量限制和 choose 规则也产生选择。
+\item 时序回溯按固定嵌套探索它们，不管是否相关。
+\end{itemize}
+\end{frame}
+\begin{frame}{贯穿例子}
+\begin{block}{一个节点}
 $(C_1\U D_1),\ldots,(C_n\U D_n),\ \ex r{(A\n B)},\ \all r{\neg A}$
+\end{block}
 \begin{itemize}
-\item 不可满足只因最后两个
-\item 朴素回溯：$2^n$ 次同样的冲突
+\item 不可满足，原因只在最后两个概念。
+\item 先分析取，会把同一冲突发现 $2^n$ 次。
 \end{itemize}
 \end{frame}
-\begin{frame}{语义分支}
+\begin{frame}{$n=2$ 时的颠簸}
+\begin{center}
+\input{../../common/figures/l07-thrash.tex}
+\end{center}
+\end{frame}
+\begin{frame}{想法的来源}
 \begin{itemize}
-\item 分成 $D$ 和 $\neg D$，而不是先 $C_1$ 后 $C_2$
-\item 分支互不重叠
-\item 代价：$\neg D$ 可能很大
-\item 效果因输入而异
+\item DPLL（1960 年代初）：分支、单元传播、回溯。
+\item 回跳：约束满足与定理证明。
+\item FaCT 与 DLP：语义分支、传播、回跳。
+\item Konclude：精确的不可满足缓存，对应子句学习。
 \end{itemize}
 \end{frame}
-\begin{frame}{布尔约束传播}
+\begin{frame}{效果可以是决定性的}
+\begin{block}{《描述逻辑手册》}
+关掉回跳后，用 FaCT 或 DLP 分类 Galen 时遇到的单个可满足性测试，几周 CPU 时间也解不出来。
+\end{block}
+\end{frame}
+\begin{frame}{四种办法}
+\begin{enumerate}
+\item 让分支不重叠。
+\item 选择前推出被迫结论。
+\item 从每个冲突中学到不该再试什么。
+\item 选好顺序。
+\end{enumerate}
+\end{frame}
+\section{语义分支}
+\begin{frame}{语法分支有重叠}
 \begin{itemize}
-\item 只剩一个析取项可能：加入它
-\item 全部被否定：冲突
-\item 从不扩大搜索树
-\item 需要范式和索引
+\item 对 $C_1\U C_2$：试 $C_1$，失败再试 $C_2$。
+\item 第二分支里没什么阻止 $C_1$ 再次加入。
+\item $A\U B$、$A\U C$ 且 $A$ 不可满足时，$A$ 可能被反驳两次。
 \end{itemize}
 \end{frame}
-\begin{frame}{回跳}
+\begin{frame}{按 $D$ 与 $\neg D$ 分支}
+\begin{center}
+\input{../../common/figures/l07-branching.tex}
+\end{center}
+语义分支：$A$ 失败后，$\neg A$ 逼定两个析取。
+\end{frame}
+\begin{frame}{为什么可靠}
 \begin{itemize}
-\item 每个事实带着它依赖的选择点
-\item 冲突返回并集 $S$
-\item $b\notin S$：跳过 $b$ 的另一分支
-\item 两支都败：返回 $(S_1\cup S_2)\setminus\{b\}$ 加析取式的依赖
+\item 每个元素满足 $D$ 或 $\neg D$：不丢模型。
+\item 每个分支只加约束：不造假模型。
+\item 等价于把 $C_1\U C_2$ 换成 $C_1\U(\neg C_1\n C_2)$。
 \end{itemize}
 \end{frame}
-\begin{frame}{正确性与出错}
+\begin{frame}{什么时候没帮助}
 \begin{itemize}
-\item $b\notin S$：另一分支里同样步骤得同样冲突
-\item 漏记前提：错误的“不可满足”
-\item 当心：传播、边、合并、不等关系
+\item $\neg D$ 可能很贵：$D=\all rE$ 时 $\neg D=\ex r{\neg E}$，多出一个后继。
+\item 常见限制：只在廉价时加 $\neg D$。
+\item 经验不一：过约束随机输入上很强，真实本体上不那么明确。
 \end{itemize}
 \end{frame}
-\begin{frame}{从冲突中学习}
+\section{约束传播}
+\begin{frame}{单元传播}
+\[\frac{\neg C_1,\ldots,\neg C_{n-1},\ C_1\U\cdots\U C_n}{C_n}\qquad\frac{\neg C_1,\ldots,\neg C_n,\ C_1\U\cdots\U C_n}{\bot}\]
+它决不扩大搜索树：只做每个幸存分支本来都要做的步骤。
+\end{frame}
+\begin{frame}{例}
+$C\U(D_1\n D_2),\quad\neg D_1\U\neg D_2\U C,\quad\neg C$
+\begin{enumerate}
+\item 第一个传播得 $D_1\n D_2$，从而 $D_1,D_2$。
+\item 第二个的每一项都被否定。
+\item 冲突，没有选择点。
+\end{enumerate}
+\end{frame}
+\begin{frame}{代价与陷阱}
 \begin{itemize}
-\item 回溯出一个小的不可满足集合
-\item 缓存，关闭所有包含它的节点
-\item 相当于子句学习
-\item 有逆角色和 nominal 时很难
+\item 按概念给析取建索引，或监视两个文字。
+\item “否定在标记中”是语法检查：需要好的规范形式。
 \end{itemize}
 \end{frame}
-\begin{frame}{排序启发式}
+\section{回跳}
+\begin{frame}{依赖集}
 \begin{itemize}
-\item MOMS：增加传播，但在 FaCT 中与回跳相冲
-\item 依赖最老者优先
-\item 按大小、深度、频率；学习型惩罚
-\item 规则顺序：析取最后
+\item 每个概念和边记录它依赖的选择点。
+\item 输入事实：空集。确定性规则：前提的并。
+\item 在选择点 $b$ 选的分支带上 $b$。
+\item 冲突返回冲突事实集合的并。
 \end{itemize}
 \end{frame}
-\begin{frame}{实现中的陷阱}
+\begin{frame}[fragile]{搜索过程}
+\relax
+{\scriptsize
+\begin{verbatim}
+search(state, b):
+  propagate; if clash with set S:        return CLASH(S)
+  if no rule applies:                    return SAT
+  pick disjunction d with set Dd, disjuncts C1..Cn;  used := Dd
+  for i = 1..n:
+      add Ci with set Dd + {b}
+      r := search(state', b+1)
+      if r is SAT:          return SAT
+      if b not in r.S:      return r     -- jump
+      used := used union r.S;  restore
+  return CLASH(used - {b})
+\end{verbatim}
+}
+\end{frame}
+\begin{frame}{规则}
 \begin{itemize}
-\item 再次推导不能扩大依赖集
-\item 跳转后状态要一致
-\item 缓存命中不带依赖
-\item 一个难输入不是基准
+\item $b\notin S$：跳过其余分支，$S$ 上传。
+\item 所有分支以 $S_i$ 失败：返回 $(S_1\cup\cdots\cup S_n\cup D_d)\setminus\{b\}$。
+\item 根上得到空集：不可满足。
 \end{itemize}
 \end{frame}
-\begin{frame}{案例：Dali}
+\begin{frame}{例：颠簸的标记}
+\begin{enumerate}
+\item $C_1$ 带 $\{1\}$，$C_2$ 带 $\{2\}$。
+\item 后继的事实来自 $\ex r{(A\n B)}$ 和 $\all r{\neg A}$：都是 $\emptyset$。
+\item 冲突返回 $\emptyset$：不回访选择点 2、1。
+\item 一个后继，而不是 $2^n$ 个。
+\end{enumerate}
+\end{frame}
+\begin{frame}{例：只有一个选择相关}
+$\all r{\neg A}\U E,\ C_2\U D_2,\ C_3\U D_3,\ \ex rA$
+\begin{center}
+\input{../../common/figures/l07-jump.tex}
+\end{center}
+冲突返回 $\{1\}$：跳过 3 和 2，试 $E$。
+\end{frame}
+\begin{frame}{为什么正确}
+\begin{block}{引理}
+若冲突的依赖集为 $S$，任何含输入事实和 $S$ 中决定的状态，都经同样步骤得到冲突。
+\end{block}
 \begin{itemize}
-\item 语义分支：试过两次，关闭
-\item 回跳：反驳证明经过检查；一个探针 7130 降到 267
-\item 0.24 起：向回做冲突分析，不再用依赖集
-\item 排序：一个测试 14\,s 到 0.03\,s
-\item 学到的冲突回放后才使用
+\item 对步骤归纳：集合为 $T$ 的事实只用集合在 $T$ 内的前提。
+\item 所以 $b\notin S$ 时，$b$ 的每个分支都同样冲突。
 \end{itemize}
 \end{frame}
-\begin{frame}{消融}
-\begin{tabular}{lrr}\toprule 关掉 & ORE (14) & DL'98 (31)\\ \midrule
-$\exists$/$\forall$ 提前冲突 & 1.00 & 2.74（解出 30）\\
-析取项排序 & 1.00 & 2.04（解出 30）\\
-回跳 & 1.00 & 1.60（解出 25）\\
-冲突学习 & 1.00 & 1.04\\ \bottomrule\end{tabular}
+\begin{frame}{什么时候出错}
+$\neg A\U E,\ A\U B,\ \neg B$
+\begin{enumerate}
+\item 选择点 1 加带 $\{1\}$ 的 $\neg A$；传播推出 $B$。
+\item $B$ 的正确集合是 $\{1\}$。冲突 $\{1\}$，试 $E$：可满足。
+\item 若 $B$ 只得 $\emptyset$，$E$ 被跳过：错误的“不可满足”。
+\end{enumerate}
+\end{frame}
+\begin{frame}{容易忘的前提}
+\begin{itemize}
+\item 传播用到的被否定析取项。
+\item $\forall$ 用到的边。
+\item 合并两节点的决定。
+\item 数量冲突中的不等关系。
+\end{itemize}
+多记依赖安全；少记不安全。
+\end{frame}
+\begin{frame}{代价}
+\begin{itemize}
+\item 位集或共享指针让开销很小。
+\item 只记最大选择点更简单，剪枝更少。
+\item 探索的分支数决不增加。
+\end{itemize}
+\end{frame}
+\begin{frame}{一次完整追踪}
+\[ P\U Q,\ U\U V,\ R\U S,\ \neg R\U\all r{\neg A},\ \neg S\U\neg P\U\all r{\neg A},\ \ex rA \]
+\begin{enumerate}
+\item 选择点 1：$P$ $\{1\}$。选择点 2：$U$ $\{2\}$。
+\item 选择点 3：$R$ $\{3\}$ 逼出 $\all r{\neg A}$；冲突 $\{3\}$。
+\item 选择点 3：$S$ $\{3\}$；连同 $P$ 逼出 $\all r{\neg A}$；冲突 $\{1,3\}$。
+\end{enumerate}
+\end{frame}
+\begin{frame}{跳跃}
+\begin{enumerate}
+\item 选择点 3 返回 $(\{3\}\cup\{1,3\})\setminus\{3\}=\{1\}$。
+\item 选择点 2 不在集合中：$V$ 从未试过。
+\item 选择点 1 改取 $Q$；找到 $Q,U,S,\neg P,\neg R$。
+\end{enumerate}
+\begin{itemize}
+\item 会学习的推理机还会记住这里 $P$ 不可能。
+\end{itemize}
+\end{frame}
+\section{学习}
+\begin{frame}{回跳会忘}
+\begin{itemize}
+\item 越过选择点，发现就丢了。
+\item 把冲突追溯成单节点上本身不可满足的小概念集。
+\item 缓存它：关闭任何标记包含它的后续节点。
+\end{itemize}
+\end{frame}
+\begin{frame}{例}
+节点以 $\{\ex s{(A\n B)},\all s{\neg A},C_1,\ldots,C_{20}\}$ 失败。
+\begin{itemize}
+\item 追踪：只用到前两个。
+\item 两元素条目在二者同时出现处都命中。
+\item 整标记条目只命中全部 22 个的超集。
+\end{itemize}
+\end{frame}
+\begin{frame}{局限}
+\begin{itemize}
+\item 有逆角色和 nominal 时事实可能分布在多个节点。
+\item 这时精确条目难得多，甚至不可能（第 9 讲）。
+\end{itemize}
+\end{frame}
+\section{顺序}
+\begin{frame}{两个顺序}
+\begin{itemize}
+\item 先分哪个析取；先试哪个分支。
+\item 答案相同，时间可能差几个数量级。
+\end{itemize}
+\end{frame}
+\begin{frame}{启发式}
+\begin{description}
+\item[MOMS] 最小析取中出现最多者。
+\item[Jeroslow--Wang] 全部出现，按大小 $k$ 约以 $2^{-k}$ 加权。
+\item[最老优先] 依赖早，跳得远。
+\item[静态] 按大小、量词深度或频率。
+\item[惩罚] 从冲突中学习；Pellet 使用。
+\end{description}
+\end{frame}
+\begin{frame}{启发式可能与回跳打架}
+\begin{itemize}
+\item FaCT 里 MOMS 常让情况大为恶化。
+\item 数据结构本来碰巧先展开老析取，MOMS 打乱了它。
+\item 概念跨析取重复远少于 SAT 变元，得分常打平。
+\end{itemize}
+\end{frame}
+\begin{frame}{规则顺序}
+\begin{itemize}
+\item 确定性规则优先，其次生成规则，析取最后。
+\item 没有全能顺序：在几类本体上测量。
+\end{itemize}
+\end{frame}
+\begin{frame}{实现陷阱}
+\begin{itemize}
+\item 两次推导两个集合：保留跳得更远的。
+\item 跳转后集合、学到的条目和栈必须一致。
+\item 缓存命中没有依赖：用整个标记的。
+\item 合并决定要计入每个搬动的事实。
+\end{itemize}
+\end{frame}
+\section{案例：Dali}
+\begin{frame}{语义分支不划算}
+\begin{itemize}
+\item 试过两次；默认关闭。
+\item 加回跳时：随机 $\mathcal{SHIQ}$ 组 160\,s 对 0.8\,s，未知多两个。
+\item DL'98 不变。
+\end{itemize}
+\end{frame}
+\begin{frame}{检查过的反驳}
+\begin{itemize}
+\item 0.24 起从每个关闭的分支向回找。
+\item 去掉跳过分支后的反驳在输入上检查。
+\item 出错只费时间或得“未知”，不会错报“不可满足”。
+\item 依赖集：一个 DL'98 探测 7130 降到 267 次提议，本体从 18 到 21/31。
+\end{itemize}
+\end{frame}
+\begin{frame}{先顺序，后学习}
+\begin{itemize}
+\item 假边优先、无后继边优先：一个测试 14\,s 到 0.03\,s。
+\item 冲突导向分支：wine 平均跳跃 800 降到 160，仍不够。
+\item 学习加更早发现冲突，跑完了 wine。
+\end{itemize}
+\end{frame}
+\begin{frame}{消融实验}
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}\toprule 关掉 & ORE (14) & DL'98 (31)\\ \midrule
+早期 $\exists$/$\forall$ 冲突 & 1.00 & 2.74 (30)\\
+析取项顺序 & 1.00 & 2.04 (30)\\
+回跳 & 1.00 & 1.60 (25)\\
+冲突学习 & 1.00 & 1.04\\
+假边优先 & 1.00 & 0.95\\ \bottomrule\end{tabular}
+\end{center}
+ORE 一列是平的：这些输入难在别处。
+\end{frame}
+\section{结束}
+\begin{frame}{小结}
+\begin{itemize}
+\item 语义分支去重叠；传播做被迫步骤。
+\item 回跳跳过无关选择；学习记住小的不可满足集。
+\item 它们都靠知道结论依赖什么。
+\item 顺序很要紧，并与剪枝相互作用。
+\end{itemize}
 \end{frame}
 \begin{frame}{练习}
+\begin{enumerate}
+\item 写出 $n=2$ 颠簸标记的所有依赖集。
+\item 找出语法分支把子问题解两次的标记。
+\item 让不记依赖的传播给出错误答案。
+\item 选择点 4，析取集 $\{3\}$，冲突 $\{1,4\},\{2,4\},\{4\}$：返回什么？
+\item 加传播与回跳，比较选择点数。
+\item 对 $\forall$、合并、数量冲突证明依赖引理。
+\end{enumerate}
+\end{frame}
+\begin{frame}{延伸阅读}
 \begin{itemize}
-\item 给证明器加约束传播和回跳
-\item 统计四种组合的选择点数
+\item Horrocks，手册第 9 章。
+\item Tsarkov、Horrocks、Patel-Schneider 2007，4.2--4.4 节。
+\item Steigmiller、Liebig、Glimm 2012：精确缓存与回跳。
+\item TU Dresden \emph{Deduction Systems}：逐步回跳例子。
 \end{itemize}
 \end{frame}
 \end{document}

@@ -1,9 +1,43 @@
 \section{解释}
 
-\subsection{问题}
-推理机报告 $\mathit{Penguin}$ 不可满足。本体作者并无此意，而本体有几千条公理。在能修复之前，编辑者需要
-回答“这个结论为什么成立？”SNOMED CT 的一个旧版本蕴涵“手指截肢是手截肢”；要在约 30 万条公理里手工找出
-责任公理毫无希望 \cite{explain}。看这五条公理：
+\subsubsection*{学习目标}
+学完本讲，你应当能够：
+\begin{itemize}
+\item 说清 justification（解释公理集）、修复（repair）和证明分别是什么、有何区别；
+\item 用删除法和分治法计算一个 justification，并估计各自需要多少次蕴涵测试；
+\item 用 hitting set tree 和 SAT 求解器计算全部 justification 和全部极小修复，并证明两种方法都不会遗漏；
+\item 说明推理机怎样记录所需信息（glass box 方法），以及这件事在 tableau 中为什么比看上去难；
+\item 读懂一个证明，按大小比较不同的证明，并在容易的情形下算出最小证明；
+\item 说出一项解释服务在这些算法之外还需要什么。
+\end{itemize}
+
+\subsection{为什么需要解释}
+
+\subsubsection{问题}
+推理机报告 $\mathit{Penguin}$ 不可满足。本体作者并无此意，而本体有几千条公理。在能够修复之前，编辑者必须先
+回答“这个结论为什么成立？”。一句干巴巴的“是的，它被蕴涵”既正确又无用：找不到错误就改不了错误，看不懂一个
+出人意料的推论也就无法相信它。
+
+经典的例子来自医学。SNOMED CT 的某个版本蕴涵“手指截肢是手截肢”\cite{explain}。看到这一结论的建模者要在
+数十万条公理的术语体系里找出少数几条责任公理。Baader 和 Pe\~naloza 给出的数字是：责任公理有 6 条，而公理总数
+超过 35 万 \cite{baaderpenaloza2010}。靠阅读在 35 万条里找出 6 条，是办不到的。
+
+因此解释并不是给成品推理机锦上添花。本体编辑器把它当作标准功能，它主要用于三种场合。\emph{调试}：某个类
+不可满足或本体不一致，建模者要找出元凶。\emph{核对}：某个推论出人意料，但未必是错的。\emph{复用}：一个本体
+导入另一个之后，出现了双方作者都没有想要的新结论。
+
+\subsubsection{简史}
+解释答案的历史比描述逻辑长：20 世纪七八十年代的专家系统就能打印出触发过的规则链。对描述逻辑而言，决定性的
+一步是把问题看成关于\emph{公理集合}的问题。1987 年 Reiter 发表了诊断理论：给定一个行为异常的系统，利用极小
+“冲突集”及其 hitting set，求出能解释异常的极小故障部件集 \cite{reiter1987}。2003 年 Schlobach 与 Cornet 把
+这一思想用于术语公理集，通过修改过的 tableau 算法计算使概念不可满足的极小公理集，并给这个任务起名为
+\emph{公理定位}（axiom pinpointing）\cite{schlobach2003,baaderpenaloza2010}。Kalyanpur 等人在此基础上做出了
+OWL 调试工具 \cite{kalyanpur2005}；Manchester 大学 Horridge 的博士论文系统研究了以 justification 为基础的
+解释，追问它们在什么条件下对人足够好 \cite{horridge2011}。近年的工作把解释扩展到证明、插值，以及针对
+“不蕴涵”的溯因 \cite{explain}。
+
+\subsubsection{贯穿全讲的例子}
+全讲使用下面五条公理。
 \begin{center}
 \begin{tabular}{@{}lll@{}}
 (1) $\mathit{Penguin}\sq\mathit{Bird}$ & (2) $\mathit{Bird}\sq\mathit{Flies}$ &
@@ -11,84 +45,330 @@
 (4) $\mathit{Penguin}\sq\mathit{Swims}$ & (5) $\mathit{Penguin}\sq\mathit{Flies}$ &
 \end{tabular}
 \end{center}
+它们蕴涵 $\mathit{Penguin}\sq\bot$。任务是说清为什么。
 
 \subsection{Justification}
-$O\models\alpha$ 的一个 \emph{justification} 是满足 $J\models\alpha$ 的极小子集 $J\subseteq O$
-\cite{glimmkazakov,explain}；计算 justification 也叫\emph{公理定位}（axiom pinpointing）。对
-$\mathit{Penguin}\sq\bot$ 有两个：$J_1=\{1,2,3\}$ 和 $J_2=\{3,5\}$。justification 的个数相对本体大小可以
-是指数级的 \cite{glimmkazakov}。
 
-\paragraph{求一个。}从 $J=O$ 开始，对每条公理 $\beta$，若 $J\setminus\{\beta\}\models\alpha$ 就删掉它。
-每条公理做一次蕴涵测试。其正确性来自蕴涵的单调性：早先删不掉的公理，以后也删不掉 \cite{glimmkazakov}。
-删除顺序决定找到哪一个：从 (1) 到 (5) 得到 $J_2$，从 (5) 到 (1) 得到 $J_1$。减少测试次数的两种办法：
-\begin{itemize}
-\item \emph{从小处开始}：先限制到一个仍蕴涵 $\alpha$ 的子集，例如 $\alpha$ 中名字的 locality 模块
-（第 14 讲）\cite{glimmkazakov,modularity}。
-\item \emph{分治}：把公理分成两半；若某一半已蕴涵 $\alpha$，丢掉另一半；若两半都不行，就保留后一半、
-极小化前一半，再保留前一半剩下的部分、极小化后一半 \cite{explain}。大本体里的小 justification 因此不必逐条测试就能找到。
-\end{itemize}
-这些是\emph{黑盒}（black box）方法：只调用推理机。\emph{玻璃盒}（glass box）方法修改推理机，记录每个
-结论用了哪些公理；黑盒方法可以有竞争力，而且适用于任何推理机 \cite{explain}。
+\subsubsection{定义}
+设 $O$ 是有限公理集，$\alpha$ 是公理且 $O\models\alpha$。$O\models\alpha$ 的一个
+\emph{justification}是满足 $J\models\alpha$、且任何真子集 $J'\subset J$ 都有 $J'\not\models\alpha$ 的子集
+$J\subseteq O$ \cite{glimmkazakov,explain}。关键在于极小性：justification 里的每一条公理都是必需的，所以每一条
+都是可能要改的对象。文献中它还叫极小公理集、MinA，针对不可满足性时叫 MUPS（保持不可满足的极小子 TBox）。
 
-\subsection{求全部 justification：hitting set}
-要修复本体，必须从\emph{每个} justification 中删掉一条公理：\emph{修复}（repair）是全部 justification 的
-一个 hitting set，这里的极小修复是 $\{3\}$、$\{1,5\}$、$\{2,5\}$。Reiter 的 \emph{hitting set tree} 用
-搜索找出全部 justification：先算一个 $J$；对每个 $\beta\in J$ 开一个删掉 $\beta$ 的分支，在那里算新的
-justification；当 $\alpha$ 不再被蕴涵时分支结束 \cite{glimmkazakov}。本例中根可以是 $\{3,5\}$。删掉 3
-分支结束（得到一个修复）。删掉 5 得到 $\{1,2,3\}$，再删其中任一公理，这些分支都结束。
+\begin{example}
+$\mathit{Penguin}\sq\bot$ 恰有两个 justification：$J_1=\{1,2,3\}$ 和 $J_2=\{3,5\}$。公理 (4) 不在任何一个里：
+删掉它不影响 $\mathit{Penguin}$ 是否可满足。公理 (3) 在两个里都有：它是 $\neg\mathit{Flies}$ 的唯一来源。
+\end{example}
 
-\paragraph{为什么能找全。}设 $J'$ 是任一 justification。沿着只删除 $J'$ 之外公理的路径走。路径上 $\alpha$
-始终被蕴涵，所以不会结束；若某节点的标记是不同于 $J'$ 的 justification，它含有一条不在 $J'$ 中的公理，
-路径可以继续延长。本体有限，因此路径上某个节点的标记就是 $J'$ \cite{glimmkazakov}。
+有两个事实决定了后面的一切。第一，蕴涵成立时至少有一个 justification，因为 $O$ 有限：在蕴涵仍成立的前提下
+不断缩小 $O$ 即可。第二，justification 可以有\emph{指数多个}。取公理 $A_{i-1}\sq B_i\n C_i$ 以及
+$B_i\sq A_i$、$C_i\sq A_i$（$i=1,\dots,n$）。于是 $A_0\sq A_n$ 成立，而在 $n$ 步中的每一步都可以走 $B_i$ 或走
+$C_i$。共 $3n$ 条公理，却有 $2^n$ 个 justification。任何列出全部 justification 的算法，无论多聪明，都不可能
+是输入规模的多项式时间 \cite{glimmkazakov,explain}。
 
-\paragraph{改进。}若先前找到的某个 justification 避开了已删公理，直接复用；已删集合包含某个已知的
-“不蕴涵”集合时剪掉分支；深度优先遍历以节省内存 \cite{glimmkazakov}。即便如此，树仍可能比 justification
-的个数指数级地大。另一种办法让 SAT 求解器选下一个要试的子集：每找到一个 justification 或修复就加一个
-子句，于是没有子集被检查两次；公式变为不可满足时，全部已经找到 \cite{glimmkazakov}。
+\subsubsection{用删除法求一个}
+从 $J=O$ 开始，依次考察每条公理 $\beta$，若去掉它之后剩下的仍蕴涵 $\alpha$ 就去掉。
+\begin{verbatim}
+  Minimize(O, alpha):          # precondition: O entails alpha
+      J := O
+      for beta in O:
+          if J \ {beta} entails alpha:
+              J := J \ {beta}
+      return J
+\end{verbatim}
+每条公理恰好做一次蕴涵测试。
+
+\paragraph{为什么正确。}结果 $J$ 蕴涵 $\alpha$，因为 $J$ 只会被换成仍蕴涵 $\alpha$ 的集合。假设最后还有某个
+$\beta\in J$ 可删，即 $J\setminus\{\beta\}\models\alpha$。考察 $\beta$ 的时刻，当时的集合 $J_t$ 包含最终的 $J$，
+所以 $J_t\setminus\{\beta\}\supseteq J\setminus\{\beta\}$。一阶逻辑的蕴涵是\emph{单调}的：增加公理不会失去结论。
+故 $J_t\setminus\{\beta\}\models\alpha$，$\beta$ 当时就应被删掉。所以 $J$ 是极小的。论证完全没有用到描述逻辑的
+性质，因此该算法适用于任何单调逻辑 \cite{glimmkazakov,horridge2011}。
+
+\paragraph{得到哪一个。}公理顺序决定返回哪个 justification。按 (1) 到 (5) 的顺序会立即删掉 (1) 和 (2)（因为
+$\{3,5\}$ 还在），得到 $J_2$。按 (5) 到 (1) 则删掉 (5) 和 (4)，得到 $J_1$。任何 justification 都有一个能产生它的
+顺序：把它的公理排在最后。想要\emph{最短}或最易读的那个，就必须搜索，不能只跑一遍循环。
+
+\paragraph{代价。}当 $|O|=300{,}000$ 时，循环要做 30 万次测试，每次都在一个大本体上。即使每次只要十分之一秒，
+解释一个结论也要八个多小时。下面两个想法让 justification 计算变得可用。
+
+\subsubsection{从小处开始}
+循环只需要从\emph{某个}蕴涵 $\alpha$ 的子集开始，不必从整个 $O$ 开始。常见的小起点有两种。$\alpha$ 中名字的
+\emph{locality 模块}（第 14 讲）蕴涵 $O$ 在这些名字上的全部结论，可以代替 $O$ \cite{modularity,glimmkazakov}。
+另一种是\emph{扩张}：从提到 $\alpha$ 中名字的公理开始，再加入提到已引入名字的公理，直到蕴涵 $\alpha$；这就是
+“扩张—收缩”算法的扩张阶段 \cite{horridge2011}。两者都让收缩阶段的测试更少，每次测试也更便宜。
+
+\subsubsection{分治}
+如果 justification 很小而集合很大，大多数公理都无关，逐条测试就很浪费。更好的做法是把候选公理分成两半，尽可能
+整半地丢弃。这是 Junker 为约束问题设计的 \textsc{QuickXplain} 的思想 \cite{junker2004}，\cite{explain} 中把它用于
+本体。算法有两个参数：固定部分 $F$（可以使用但不做极小化）和可变部分 $V$，并保持不变式
+$F\cup V\models\alpha$ 且 $F\not\models\alpha$。
+\begin{verbatim}
+  QX(F, V, alpha):             # F and V entail alpha, F alone does not
+      if |V| = 1: return V
+      split V into nonempty halves V1, V2
+      if F + V1 entails alpha: return QX(F, V1, alpha)
+      if F + V2 entails alpha: return QX(F, V2, alpha)
+      W1 := QX(F + V2, V1, alpha)     # minimize V1, keeping V2
+      W2 := QX(F + W1, V2, alpha)     # minimize V2, keeping W1
+      return W1 + W2
+
+  Justify(O, alpha):
+      if {} entails alpha: return {}      # alpha is a tautology
+      return QX({}, O, alpha)
+\end{verbatim}
+\paragraph{为什么正确。}每次调用时不变式都成立（逐一检查四处递归调用即可）。由归纳，$\texttt{QX}(F,V,\alpha)$
+返回使 $F\cup W\models\alpha$ 的极小 $W\subseteq V$。在最后一个分支中，$W_1$ 相对 $V_2$ 极小，$W_2$ 相对 $W_1$
+极小。$W_1$ 中的公理删不掉：$F\cup V_2\cup(W_1\setminus\{\beta\})\not\models\alpha$，由单调性，
+$F\cup W_2\cup(W_1\setminus\{\beta\})$ 同样不蕴涵。$W_2$ 中的公理则直接由归纳得到。
+
+\paragraph{代价。}通向结果中某条公理的递归分支每层把候选减半，深度为 $\log_2 n$，每层至多两次测试。大小为 $k$
+的 justification 在 $n$ 条公理中，测试次数的量级是 $k\log(n/k)+k$，而删除法是 $n$。$n=1{,}024$、$k=1$ 时约 20 次，
+而不是 1{,}024 次。输入很小时优势消失：在五条公理上，分治法要 6 次测试找到 $\{3,5\}$，删除法要 5 次。当
+justification 占了 $O$ 的很大一部分时，拆分丢不掉什么，删除法一样好。
+
+\begin{example}
+五条公理：$V=\{1,\dots,5\}$ 分成 $\{1,2\}$ 和 $\{3,4,5\}$。$\{1,2\}$ 不蕴涵 $\mathit{Penguin}\sq\bot$，
+$\{3,4,5\}$ 蕴涵，于是对 $\{3,4,5\}$ 递归：两半 $\{3\}$ 和 $\{4,5\}$ 都不够。固定 $\{4,5\}$ 极小化 $\{3\}$，
+返回 $\{3\}$。固定 $\{3\}$ 极小化 $\{4,5\}$：$\{3,4\}$ 失败，$\{3,5\}$ 成功，结果为 $\{5\}$。合起来是 $\{3,5\}$。
+\end{example}
+
+\subsubsection{黑盒与玻璃盒}
+上面两个算法都只调用推理机，称为\emph{黑盒}（black box）方法：适用于任何推理机，能享受它的全部优化，一百行就能
+写完。\emph{玻璃盒}（glass box）方法则修改推理机，记录每个结论用了哪些公理。它可能一次运行（或几次）就找到
+justification，但必须在一个复杂程序内部实现和维护，而且每项优化都要保证记录仍然正确。Koopmann 综述的比较中，
+黑盒方法与玻璃盒实现相比有竞争力 \cite{explain}。
+
+\subsection{在 tableau 内部做定位}
+
+\subsubsection{标记}
+tableau 的玻璃盒思路是给 completion graph 中每个断言标上它所依据的公理，于是一个 clash 就指出一组公理。由于有
+多个分支，同一断言也可能有多种推导方式，一个集合就不够了；标记要改成命题公式，每条公理 $(i)$ 对应一个变量
+$p_i$。关闭的 tableau 给出一个\emph{定位公式}（pinpointing formula）$\phi$，性质是：
+$\{(i): p_i \text{ 为真}\}$ 蕴涵 $\alpha$，当且仅当该赋值满足 $\phi$ \cite{baaderpenaloza2010}。$\phi$ 的极小
+可满足赋值就是各个 justification。
+
+\begin{example}
+证明 $\mathit{Penguin}$ 不可满足：从 $x:\mathit{Penguin}$ 开始，标记 $\top$。公理 (1) 加入 $x:\mathit{Bird}$，标记
+$p_1$；公理 (2) 加入 $x:\mathit{Flies}$，标记 $p_1\wedge p_2$。公理 (3) 加入 $x:\neg\mathit{Flies}$，标记 $p_3$。
+公理 (5) 也推出 $x:\mathit{Flies}$，标记 $p_5$；该断言的标记变为 $(p_1\wedge p_2)\vee p_5$。$\mathit{Flies}$ 与
+$\neg\mathit{Flies}$ 的冲突给出 $\phi = p_3\wedge\big((p_1\wedge p_2)\vee p_5\big)$，其极小模型正是
+$\{1,2,3\}$ 和 $\{3,5\}$。
+\end{example}
+
+\subsubsection{难点在哪里}
+这样扩展 tableau 并非例行公事。普通 tableau 中某条规则因为结论已经存在而不起作用，在这里如果它给出一条
+\emph{新的理由}，就必须再次触发（上例中公理 (2) 之后的公理 (5)）。这可能破坏终止性：Baader 和 Pe\~naloza 证明，
+终止性一般不能从 tableau 传递到它的定位扩展，并给出了可以传递的条件 \cite{baaderpenaloza2010}。阻塞（blocking）
+也要重新考虑：相对某组公理被阻塞的节点，相对另一组公理未必应被阻塞。真实推理机还有一层障碍：预处理（第 6 讲）
+会拆分、合并、吸收和化简公理，缓存（第 9 讲）等优化复用结果时丢掉了理由。玻璃盒解释通常意味着关掉其中一些。
+
+\subsection{求全部 justification}
+
+\subsubsection{修复与 hitting set}
+要消除一个不想要的结论，必须从\emph{每个} justification 中至少删一条公理。若 $O\setminus R\not\models\alpha$，
+称公理集 $R$ 为\emph{修复}（repair）；若其任何真子集都不是修复，则称极小。若集合 $H$ 与一个集合族中每个成员都
+相交，称 $H$ 是该集合族的\emph{hitting set}（碰集）。
+
+\begin{example}
+五条公理的极小修复是 $\{3\}$、$\{1,5\}$、$\{2,5\}$：恰好是 $\{\{1,2,3\},\{3,5\}\}$ 的全部极小 hitting set。
+\end{example}
+
+这不是巧合。$O\setminus R\models\alpha$ 当且仅当某个 justification 在 $O\setminus R$ 中幸存，即避开 $R$。所以
+$R$ 是修复当且仅当它击中每个 justification。对偶地，一个集合是全部极小修复的极小 hitting set 当且仅当它是
+justification \cite{glimmkazakov}。下面的算法都利用了这个\emph{hitting set 对偶性}。
+
+\subsubsection{Reiter 的 hitting set tree}
+先算一个 justification $J$。要找另一个，就必须丢掉 $J$ 中至少一条公理，于是对每个 $\beta\in J$ 开一个删除
+$\beta$ 的分支，在那里算新的 justification。当 $\alpha$ 不再被蕴涵时分支结束。得到一棵树：节点标记为
+justification，边标记为删掉的公理，叶子是修复 \cite{reiter1987,glimmkazakov}。
+\begin{verbatim}
+  AllJustifications(O, alpha):
+      S := {}                      # justifications found
+      Q := { {} }                  # sets H of removed axioms
+      while Q not empty:
+          take H from Q
+          if O \ H entails alpha:
+              J := an element of S disjoint from H, if there is one,
+                   else Minimize(O \ H, alpha)
+              add J to S
+              for beta in J: add H + {beta} to Q
+          else: H is a repair
+      return S
+\end{verbatim}
+\begin{center}
+\input{../common/figures/l15-hstree.tex}
+\end{center}
+图中根为 $\{3,5\}$。删去 3 分支立即结束：剩下的公理不蕴涵 $\mathit{Penguin}\sq\bot$，所以 $\{3\}$ 是修复。删去 5
+得到 $\{1,2,3\}$，再删其中任意一条，分支都结束。四个叶子对应修复 $\{3\}$、$\{1,5\}$、$\{2,5\}$、$\{3,5\}$；最后
+一个不是极小的，因为单删 $\{3\}$ 就够了。
+
+\paragraph{为什么能找全。}设 $J'$ 是任一 justification。从根出发走一条只删除 $J'$ 之外公理的路径：此时
+$J'\subseteq O\setminus H$，$\alpha$ 仍被蕴涵，路径不会结束。若当前节点的标记是 $J\ne J'$，则 $J\not\subseteq J'$
+（两者都极小），所以 $J$ 中有 $J'$ 之外的公理，可沿它把路径延长。本体有限，路径不能无限延长，所以它必定到达
+一个标记为 $J'$ 的节点 \cite{glimmkazakov}。
+
+\paragraph{改进。}三种削减代价很小。\emph{复用}：若已知的某个 justification 避开了 $H$，直接用它作标记。
+\emph{提前终止}：若 $H$ 包含某个已知为修复的 $H'$，则 $O\setminus H$ 蕴涵的不会多于 $O\setminus H'$，节点即叶子，
+无需测试。\emph{深度优先}：一次只处理一个 $H$，只需保存当前路径，长度至多 $|O|$ \cite{glimmkazakov}。它们都不
+改变找到的结果。
+
+\subsubsection{树为什么可能大得多}
+考虑 $2n$ 条公理 $\beta_i = A\sq B\n D_i$ 和 $\gamma_i = B\sq C\n D_i$（$i=1,\dots,n$），$\alpha = A\sq C$。
+justification 是 $n^2$ 个对 $\{\beta_i,\gamma_j\}$，极小修复只有两个：全部 $\beta_i$ 或全部 $\gamma_j$。树的每个
+叶子都是修复，所以深度至少为 $n$；每个内部节点有两个子节点，分别对应 $\beta_i$ 和 $\gamma_j$。因此叶子至少
+$2^n$ 个，而 justification 只有 $n^2$ 个 \cite{glimmkazakov}。浪费在于树沿不同路径一遍遍访问 $O$ 的同一些子集。
+
+\subsubsection{用 SAT 求解器枚举}
+利用对偶性避免重复。维护两个集合：已找到的 justification 集 $S$ 和已找到的极小修复集 $P$。新的 justification
+必须与 $P$ 中每个修复相交，并且漏掉 $S$ 中每个 justification 的某条公理。于是对每条公理引入命题变量
+$p_\beta$，并维护公式
+\[
+F \;=\; \bigwedge_{J\in S}\;\bigvee_{\beta\in J}\neg p_\beta \;\;\wedge\;\;
+\bigwedge_{R\in P}\;\bigvee_{\beta\in R} p_\beta .
+\]
+$F$ 的一个模型挑出一个尚未被解释的公理子集 $M$。测试它。若 $M\models\alpha$，用 \texttt{Minimize} 缩成一个
+justification，并加入禁止其全部超集的子句。否则把它贪心地扩大为仍不蕴涵 $\alpha$ 的极大子集 $N$；于是
+$O\setminus N$ 是一个极小修复，对应的子句禁止 $N$ 的全部子集。
+\begin{verbatim}
+  Enumerate(O, alpha):
+      S := {}; F := true
+      while F is satisfiable:
+          M := the axioms true in a model of F
+          if M entails alpha:
+              J := Minimize(M, alpha);  add J to S
+              F := F and OR { not p_b : b in J }
+          else:
+              N := Maximize(O, M, alpha)
+              F := F and OR { p_b : b in O \ N }
+      return S
+\end{verbatim}
+每一轮加入的子句都使当前模型为假，所以没有子集被检查两次。当 $F$ 变为不可满足时，全部 justification 和全部
+极小修复都已找到：漏掉的 justification $J$ 本身就是 $F$ 的模型，漏掉的修复的补集也是 \cite{glimmkazakov}。
+轮数为 $|S|+|P|$，上一段的例子上是 $n^2+2$ 轮，而不是超过 $2^n$。代价是 $|P|$ 本身也可能是指数级的。
+
+\begin{example}
+五条公理上：$F=\mathit{true}$ 的第一个模型可以是 $M=\emptyset$。它不蕴涵 $\alpha$；扩大后例如得到
+$N=\{1,2,4,5\}$，即修复 $\{3\}$ 和子句 $p_3$。下一个模型含公理 3；若 $M=\{3,5\}$，它蕴涵 $\alpha$，得到 $J_2$ 和
+子句 $\neg p_3\vee\neg p_5$。再过几轮得到 $J_1$ 以及修复 $\{1,5\}$、$\{2,5\}$，之后 $F$ 不可满足。
+\end{example}
+
+\subsubsection{归结与记录下来的推理}
+如果推理机能输出它执行过的推理步（consequence-based 过程天然如此），就可以只根据这份记录枚举 justification，
+不必再调用推理机：用 SAT 求解器，或对这些推理步做归结 \cite{kazakov2018resolution,glimmkazakov}。
+
+\subsection{公理集合之外}
+
+\subsubsection{多余成分与掩蔽}
+justification 作为公理的集合是极小的，作为信息的集合却未必。在 $J=\{A\sq B\n C,\; B\sq\bot\}$ 中合取支 $C$
+毫无作用。\emph{laconic}（简洁）justification 把公理削弱到没有任何多余部分；这里是 $\{A\sq B,\;B\sq\bot\}$。
+粒度太粗还会\emph{掩蔽}理由：单条公理 $A\sq B\n\neg B\n C\n\neg C$ 是 $A\sq\bot$ 的一个 justification，里面却
+包含两个独立的理由。Horridge 分析了这两种现象，并先把本体改写成小公理再计算 laconic justification
+\cite{horridge2011}。要注意，删除整条公理的修复可能删掉了超出必要的内容。
+
+\subsubsection{根不可满足类与派生不可满足类}
+一个建模错误常常使许多类不可满足：若 $D$ 不可满足且 $C\sq\ex rD$，则 $C$ 也不可满足。这样的 $C$ 是
+\emph{派生的}；不可满足性不依赖其他不可满足类的类是\emph{根}。先解释根、修复后重新分类，可以把几百条报错减少到
+几条 \cite{kalyanpur2005}。判定派生的一个充分条件是：$C\sq\bot$ 的某个 justification 真包含 $D\sq\bot$ 的某个
+justification。
 
 \subsection{证明}
-justification 只说\emph{哪些}公理，不说\emph{怎样}推出。\emph{证明}是从公理到 $\alpha$ 的小步推理构成的
-有向无环图 \cite{explain}。只要每个结论记住自己的前提，consequence-based 过程（第 13 讲）就顺带给出证明；
-对 $\{3,5\}$：由 (5)，$\mathit{Penguin}$ 属于 $\mathit{Flies}$；由 (3)，它属于 $\neg\mathit{Flies}$；故它
-属于 $\bot$。证明通常有很多个。可以要求最小的：对 EL 演算，树大小最小的证明可在多项式时间内算出；而按
-推理步数最小化时，判定问题是 NP 完全的 \cite{explain}。记录下来的推理步还可以用来枚举
-justification 而不再调用推理机，用 SAT 求解器或归结都行
-\cite{glimmkazakov,kazakov2018resolution}。保存全部推理步所需内存可能与结论本身一样多；只针对给定目标
-做追踪可以减少这一开销 \cite{glimmkazakov}。
+justification 说明\emph{哪些}公理，不说明\emph{怎样}推出。读者拿到医学本体的 6 条公理，仍可能看不出论证。
+\emph{证明}是从 $O$ 的公理到 $\alpha$ 的小步可靠推理构成的有向无环图 \cite{explain}。形式上是一组推理
+$\frac{\eta_1\ \dots\ \eta_m}{\eta}$，其中每个前提要么是 $O$ 的公理，要么是另一推理的结论；没有结论被推出两次；
+没有环。
 
-tableau 在这里帮助较小：正面的蕴涵意味着寻找反模型在所有分支上都失败了。失败的搜索可以记成一个
-refutation，但它遵循演算本身，带着否定的目标和分情况讨论，不是人论证的方式。
+\begin{example}
+由 $A\sq B$、$B\sq\ex rC$、$C\sq D$、$\ex rD\sq E$ 可得 $A\sq E$。用 $\mathcal{EL}$ 的完备规则（第 13 讲）：
+\begin{center}
+\input{../common/figures/l15-proof.tex}
+\end{center}
+先由前两条公理复合得 $A\sq\ex rC$。由于 $C\sq D$，该后继属于 $D$，故 $A\sq\ex rD$，从而 $A\sq E$。
+\end{example}
+
+\subsubsection{证明从哪里来}
+consequence-based 过程（第 13 讲）几乎免费地给出证明：每条导出公理记下导出它的前提即可。ELK 就在
+Prot\'eg\'e 里提供这样的证明 \cite{explain,elk}。对企鹅例子，由 $\{3,5\}$ 得到的一个证明是：由 (5)
+$\mathit{Penguin}\sq\mathit{Flies}$，由 (3) $\mathit{Penguin}\sq\neg\mathit{Flies}$，故 $\mathit{Penguin}\sq\bot$。
+保存全部推理可能与结论本身占用同样多的内存；只按需追踪给定目标所需的部分可以减少开销 \cite{glimmkazakov}。
+tableau 帮助较小：正面的蕴涵意味着寻找反模型在每个分支上都失败了。失败的搜索可以写成一个 refutation，但它遵循
+演算本身，带着否定的目标和分情况讨论，并非人论证的方式。
+
+\subsubsection{选哪个证明}
+证明通常很多，工具必须选一个。两种自然的度量是证明的\emph{大小}（推理步数，复用的引理只算一次）和
+\emph{树大小}（展开成树后的节点数，复用重复计数）。对 ELK 的 $\mathcal{EL}$ 演算，判定是否存在大小不超过 $k$
+的证明（$k$ 用一进制书写）已经是 NP 完全的；而当可能的推理集是多项式规模时，树大小最小的证明可以在多项式时间
+内算出 \cite{explain}。算法是把 Dijkstra 最短路推广到超边：
+\begin{verbatim}
+  cost(eta) := 0 for eta in O, infinity otherwise
+  repeat:
+      take the unfinished eta with the smallest cost; finish it
+      for every inference  (premises P) / c  whose premises are all finished:
+          v := 1 + sum of cost(p) for p in P
+          if v < cost(c): cost(c) := v; best(c) := this inference
+  until alpha is finished
+\end{verbatim}
+它正确，是因为结论的代价不小于每个前提的代价，所以未完成结论中的最小代价以后不会再下降。沿 \texttt{best}
+回溯即可读出证明。对普通的大小，求和是错的，因为共享的前提被数了两次，而这正是问题变难的原因。
+\cite{explain} 报告的实验显示，实际中的证明很少超过约二十步推理，所以即使最坏情况很难，穷举优化往往也可行。
+
+\subsubsection{为什么推不出来}
+对于\emph{不蕴涵}，自然的解释是反模型：一个满足 $O$ 而不满足 $\alpha$ 的解释（第 16 讲）。反模型说明可能出现的
+情形，而不是缺少什么。反过来问“要让 $\alpha$ 成立需要\emph{增加}哪些公理”，这是\emph{溯因}（abduction）；不加
+限制就有平凡答案（$\alpha$ 本身），所以假设要限制在某个符号集或某种形式内 \cite{explain}。
 
 \subsection{实现陷阱}
 \begin{itemize}
-\item 要针对用户写的公理给出 justification。预处理会拆分、合并、吸收公理；保留回到原公理的映射。
-\item 超时的测试不等于“不蕴涵”。保留该公理仍保证 $J\models\alpha$，但不保证极小，报告必须说明。
-\item 不可满足类会传播：先解释\emph{根}不可满足类，即其不可满足性不依赖于别的不可满足类的那些。
-\item justification 中的长公理可能只有一部分起作用；公理级的粒度是粗的。
+\item 要针对用户写的公理给出解释。预处理会拆分、合并、吸收公理；保留回到原公理的映射。
+\item 超时的测试不等于“不蕴涵”。保留该公理仍保证 $J\models\alpha$，但不保证极小，报告里必须说明。
+\item 不完备的推理机给出的集合能蕴涵 $\alpha$ 但未必极小，或者明明存在 justification 却找不到。
 \item 重言式结论的 justification 是空集。
+\item 同一个 justification 计算中的各次测试彼此相似，跨测试复用缓存有帮助，但用某个公理集填充的缓存对更小的
+公理集并不有效（第 9 讲）。
+\item 按论证顺序向读者展示公理，名字先定义后使用。顺序杂乱的正确 justification 很难读懂。
 \end{itemize}
 
 \subsection{案例：Dali}
 Dali 没有解释服务：它不为用户计算 justification，也不生成证明。但它有证明对象。“不可满足”的答案是一个
-\emph{refutation}：由关闭、扩展或分裂 completion graph 的动作组成的树，每个动作经由已证明可靠的函数重放；
-加到节点上的每个概念都带有所用规则的依据（某个合取支、某条吸收公理、一条边和一个全称限制）。回跳会重建
-这样的树并再次检查；指导跳转的依赖标记只供搜索使用，不被信任。
+\emph{refutation}：由关闭、扩展或分裂 completion graph 的动作组成的树，每个动作经由已证明可靠的函数重放；加到节点
+上的每个概念都带有所用规则的依据（某个合取支、某条吸收公理、一条边和一个全称限制）。回跳会重建这样的树并再次
+检查；指导回跳的依赖标记只供搜索使用，不被信任。
 
-这还不是解释。树引用的是吸收后的 TBox 而非原公理，包含的是搜索碰巧走过的步骤，也没有任何极小化。黑盒
-justification 与带证书的设计很契合：$J$ 的答案是一个 refutation，极小性可以由每个 $J\setminus\{\beta\}$ 的
-一个经过检查的反模型见证。这只是我们对设计的设想，尚未实现，而且还有缺口：有限的反模型未必存在或找得到；
-从用户公理到知识库的翻译也没有证明。
+这还不是解释。树引用的是吸收后的 TBox 而非原公理，包含搜索碰巧走过的步骤，也没有做任何极小化。黑盒
+justification 与带证书的设计很契合：$J$ 的答案是一个 refutation，极小性可以由每个 $J\setminus\{\beta\}$ 的一个
+经过检查的反模型见证。注意第二类证书的作用：它把“这个集合是极小的”从关于搜索过程的声明变成 $|J|$ 个任何人都能
+求值的小对象。这只是我们对设计的设想，尚未实现，而且还有缺口：有限反模型未必存在或找得到；从用户公理到知识库
+的翻译没有证明。
 
-另一个方向用户已经能看到。从 0.40 版起，命令行在回答“否”时打印经过检查的反模型：一个满足全部公理、
-而结论不成立的解释，它说明了为什么推不出来。对于蕴含成立的情形，用户仍然只看到“已证明”。
+另一个方向用户已经能看到。从 0.40 版起，命令行在回答“否”时打印经过检查的反模型：一个满足全部公理、而结论
+不成立的解释，它说明了为什么推不出来。对于蕴涵成立的情形，用户仍然只看到“已证明”。
+
+\subsection{小结}
+justification 是蕴涵结论的极小公理集；修复是全部 justification 的 hitting set。求一个 justification，删除法要
+$n$ 次蕴涵测试，当它很小时分治法少得多。全部 justification 可能有指数多个；Reiter 树能找全但会重复访问，SAT
+求解器则避免重复。玻璃盒方法在推理机内部记录理由，必须应对阻塞、预处理和缓存。证明说明“怎样”推出，不只是
+“哪些”公理；对 consequence-based 过程几乎免费，树大小最小的证明可高效算出。
 
 \subsection{练习}
-\begin{exercise} 按顺序 3、1、2、4、5 对五条公理运行删除算法。结果是什么？为什么公理 3 不可能被删掉？
+\begin{exercise} 按顺序 3、1、2、4、5 对五条公理运行删除算法。结果是什么？为什么无论什么顺序，公理 3 都删不掉？
 \end{exercise}
-\begin{exercise} 画出根标记为 $\{1,2,3\}$ 的完整 hitting set tree，读出各叶子给出的修复。哪些是极小的？
+\begin{exercise} 画出根标记为 $\{1,2,3\}$ 的完整 hitting set tree，读出叶子给出的修复。哪些是极小的？ \end{exercise}
+\begin{exercise} 把顺序反过来（5、4、3、2、1）对五条公理运行分治算法。找到哪个 justification，用了几次测试？
 \end{exercise}
-\begin{exercise} 给出一个含 $n$ 对公理的本体，使某个结论有 $2^n$ 个 justification。 \end{exercise}
-\begin{exercise} 围绕你的证明器实现删除法与分治法。在 1000 条公理的本体中找大小为 3 的 justification，
-统计蕴涵测试次数。 \end{exercise}
+\begin{exercise} 给出一个含 $n$ 对公理的本体，使某结论有 $2^n$ 个 justification，并说出它的极小修复。
+\end{exercise}
+\begin{exercise} 只用单调性和有限性证明：每个极小修复都是全部 justification 的一个极小 hitting set。
+\end{exercise}
+\begin{exercise} 对 $\{A\sq B\U C,\; B\sq\bot,\; C\sq\bot,\; A\sq B\}$ 与概念 $A$，用公式标记 tableau，算出定位
+公式，列出 justification。 \end{exercise}
+\begin{exercise} 围绕你的证明器实现删除法与分治法。在 1{,}000 条公理的本体中找大小为 3 的 justification，对这
+三条公理的不同位置统计蕴涵测试次数。 \end{exercise}
+\begin{exercise}（较难）给出一个推理集，使树大小最小的证明不是大小最小的证明。 \end{exercise}
 
-\paragraph{阅读。}\cite{glimmkazakov} 第 4 节；\cite{explain} 第 3、4 节。
+\paragraph{延伸阅读。}
+Glimm 和 Kazakov \cite{glimmkazakov} 第 4 节给出算法、运行示例和练习
+（\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2019/GliKaz19Classical.pdf}）。
+Koopmann 的教程 \cite{explain} 涵盖证明、插值和溯因。Horridge 的博士论文 \cite{horridge2011} 是对面向人的
+justification 的长篇研究，包括 laconic justification 和掩蔽。hitting set tree 源自 Reiter \cite{reiter1987}，定位
+tableau 的一般理论见 Baader 和 Pe\~naloza \cite{baaderpenaloza2010}。想看简短的讲稿式调试综述，可读 Dragisic 与
+Liu 的幻灯片（Link\"oping，
+\url{https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf}）。
