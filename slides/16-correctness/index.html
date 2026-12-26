@@ -8,127 +8,598 @@
 </head>
 <body class=deck>
 <nav><span><a href="/">← Course</a></span><span><button type="button" id="play" title="f">Present</button><a href="/notes/16-correctness/">Notes</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-16-correctness-en.pdf">PDF</a><a href="/zh/slides/16-correctness/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>Lecture 16: Correctness: testing and certificates</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="a-wrong-answer-looks-normal" class="slide">
-<h2>A wrong answer looks normal</h2>
+<section class="slide on"><h1>Lecture 16: Correctness: testing and certificates</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/41</span></section><section id="goals" class="slide">
+<h2>Goals</h2>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\equiv\neg B</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>:
-so
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
-is unsatisfiable</p></li>
-<li><p>Absorb into the defined
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>:
-“satisfiable”</p></li>
-<li><p>Fast, no error, right on most ontologies</p></li>
+<li><p>Know the kinds of wrong answers and which ones a user can
+notice</p></li>
+<li><p>Design conformance, differential, random and metamorphic
+tests</p></li>
+<li><p>Understand certifying algorithms and the certificates of a
+reasoner</p></li>
+<li><p>Write a model checker and a proof checker and bound their
+cost</p></li>
+<li><p>Say exactly where a guarantee ends</p></li>
 </ul>
-<span class="num">2/11</span></section>
-<section id="testing" class="slide">
-<h2>Testing</h2>
+<span class="num">2/41</span></section>
+<section id="outline" class="slide">
+<h2>Outline</h2>
+<ol>
+<li><p>Why reasoners go wrong</p></li>
+<li><p>Testing: four kinds and their limits</p></li>
+<li><p>Certifying algorithms</p></li>
+<li><p>Verification, and where guarantees end</p></li>
+<li><p>Dali as a case study</p></li>
+</ol>
+<span class="num">3/41</span></section>
+<section id="wrong-answers-look-like-right-ones" class="slide">
+<h2>Wrong answers look like right ones</h2>
+<p>A crash is annoying. A wrong answer is worse: it looks like every
+other answer.</p>
+<p>Optimizations are where errors come from: each is an argument that
+some work need not be done, and the argument can be wrong.</p>
+<span class="num">4/41</span></section>
+<section id="why-this-software-is-hard" class="slide">
+<h2>Why this software is hard</h2>
+<ul>
+<li><p>OWL 2 DL reasoning is 2NExpTime-complete: a usable system is
+mostly shortcuts.</p></li>
+<li><p>Every shortcut has preconditions; their interactions are what
+nobody thought about.</p></li>
+<li><p>Answers are used unread: nobody checks a hierarchy of 100,000
+classes.</p></li>
+<li><p>ORE 2015 had to resolve disagreements by voting.</p></li>
+</ul>
+<span class="num">5/41</span></section>
+<section id="four-kinds-of-failure" class="slide">
+<h2>Four kinds of failure</h2>
+<dl>
+<dt>Unsound</dt>
+<dd>
+<p>reports a consequence that does not hold (a lost alternative, a wrong
+clash).</p>
+</dd>
+<dt>Incomplete</dt>
+<dd>
+<p>misses a consequence (blocking too early, a missed propagation).</p>
+</dd>
+<dt>Unknown</dt>
+<dd>
+<p>gives up, and says so. Not an error.</p>
+</dd>
+<dt>Crash</dt>
+<dd>
+<p>loud, so least harmful.</p>
+</dd>
+</dl>
+<span class="num">6/41</span></section>
+<section id="a-wrong-answer-that-looks-normal" class="slide">
+<h2>A wrong answer that looks normal</h2>
+<p>TBox
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>A</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\equiv\neg B,\ A\sqsubseteq\bot\}</annotation></semantics></math>:
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>,
+which is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+is unsatisfiable.</p>
+<ul>
+<li><p>Absorb
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>
+into the defined name
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+and unfold lazily.</p></li>
+<li><p>Test
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+never appears, the answer is “satisfiable”.</p></li>
+<li><p>Fast, no error message, and right on every ontology without such
+a pair.</p></li>
+</ul>
+<span class="num">7/41</span></section>
+<section id="conformance-tests" class="slide">
+<h2>Conformance tests</h2>
+<ul>
+<li><p>Inputs with expected answers, such as the W3C OWL 2 test
+cases.</p></li>
+<li><p>Each construct at least once, on small inputs.</p></li>
+<li><p>Little about combinations of optimizations.</p></li>
+<li><p>Expected answers can be wrong.</p></li>
+<li><p>First thing to run, last thing to rely on.</p></li>
+</ul>
+<span class="num">8/41</span></section>
+<section id="differential-testing" class="slide">
+<h2>Differential testing</h2>
+<ul>
+<li><p>Two reasoners, or two configurations, on the same input.</p></li>
+<li><p>No expected answer needed; scales to real ontologies.</p></li>
+<li><p>Finds <em>disagreements</em>, not errors: who is right?</p></li>
+<li><p>Two configurations of one program are not independent.</p></li>
+</ul>
+<span class="num">9/41</span></section>
+<section id="voting-as-referee" class="slide">
+<h2>Voting as referee</h2>
+<ul>
+<li><p>ORE 2015: majority vote among the competitors.</p></li>
+<li><p>Incomplete reasoners vote; systems sharing code vote
+twice.</p></li>
+<li><p>13 ties in DL classification.</p></li>
+<li><p>The organizers call the method unsatisfactory.</p></li>
+</ul>
+<span class="num">10/41</span></section>
+<section id="justifications-as-referee" class="slide">
+<h2>Justifications as referee</h2>
+<ul>
+<li><p>Ask a reasoner that claims
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+for a justification.</p></li>
+<li><p>Test that small set with every reasoner, then by hand.</p></li>
+<li><p>A dispute over thousands of axioms becomes one over a handful
+(Lee et al.).</p></li>
+<li><p>Their slides: 4 reasoners, 190 ontologies, 181 agreeing
+hierarchies.</p></li>
+</ul>
+<span class="num">11/41</span></section>
+<section id="random-testing" class="slide">
+<h2>Random testing</h2>
+<ul>
+<li><p>Many small random inputs find interactions real ontologies
+lack.</p></li>
+<li><p>A report on the reasoner KM (preprint): a short generator found
+wrong answers on about one ontology in eight that its real corpus did
+not show.</p></li>
+<li><p>Limit: what the generator cannot produce is never
+tested.</p></li>
+<li><p>Force constructs; fix seeds; avoid trivially satisfiable
+distributions.</p></li>
+</ul>
+<span class="num">12/41</span></section>
+<section id="metamorphic-testing" class="slide">
+<h2>Metamorphic testing</h2>
+<p>Two inputs that must agree for logical reasons:</p>
+<ul>
+<li><p>rename names, permute axioms, add axioms about fresh
+names;</p></li>
+<li><p>add an entailed axiom; adding any axiom loses no
+consequence;</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}1\,r.C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>
+as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>0</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}0\,r.\neg C</annotation></semantics></math>;</p></li>
+<li><p>an ABox
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo>:</mo><mi>C</mi><mo>,</mo><mi>b</mi><mo>:</mo><mi>D</mi><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo>:</mo><mi>r</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{a:C, b:D, (a,b):r\}</annotation></semantics></math>
+versus the concept
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap\exists r.D</annotation></semantics></math>.</p></li>
+</ul>
+<span class="num">13/41</span></section>
+<section id="example-monotonicity-catches-the-bug" class="slide">
+<h2>Example: monotonicity catches the bug</h2>
+<ul>
+<li><p>With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>
+alone,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+is unsatisfiable.</p></li>
+<li><p>Adding
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\equiv\neg B</annotation></semantics></math>
+cannot make it satisfiable.</p></li>
+<li><p>The buggy reasoner, which now reads the definition first, may
+stop saying so.</p></li>
+<li><p>No second reasoner is needed.</p></li>
+</ul>
+<span class="num">14/41</span></section>
+<section id="shrinking-a-failure-delta-debugging" class="slide">
+<h2>Shrinking a failure: delta debugging</h2>
+<ul>
+<li><p>Remove half of the axioms; keep the removal if the failure
+persists.</p></li>
+<li><p>Otherwise try smaller pieces, until no single axiom can be
+removed.</p></li>
+<li><p>Same structure as computing a justification (lecture 15), but not
+monotonic: a local minimum.</p></li>
+<li><p>The reduced input goes into the bug report and the regression
+suite.</p></li>
+</ul>
+<span class="num">15/41</span></section>
+<section id="the-idea" class="slide">
+<h2>The idea</h2>
+<p>A <strong>certifying algorithm</strong> returns with each answer a
+witness that a small <strong>checker</strong> verifies.</p>
+<ul>
+<li><p>Bipartite: a 2-coloring, or an odd cycle.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>gcd</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>g</mi></mrow><annotation encoding="application/x-tex">\gcd(a,b)=g</annotation></semantics></math>:
+integers with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>g</mi><mo>=</mo><mi>a</mi><mi>x</mi><mo>+</mo><mi>b</mi><mi>y</mi></mrow><annotation encoding="application/x-tex">g=ax+by</annotation></semantics></math>.</p></li>
+<li><p>Maximum flow: a cut of equal value.</p></li>
+</ul>
+<span class="num">16/41</span></section>
+<section id="the-shape" class="slide">
+<h2>The shape</h2>
+<div class="center">
+<p><img src="/fig/l16-certify.svg" alt="image" /></p>
+</div>
+<p>Trust the checker, not the solver. A rejection says “not
+established”, not “the opposite”.</p>
+<span class="num">17/41</span></section>
+<section id="certificates-for-reasoning" class="slide">
+<h2>Certificates for reasoning</h2>
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">kind</th>
-<th style="text-align: left;">limit</th>
+<th style="text-align: left;">answer</th>
+<th style="text-align: left;">witness</th>
+<th style="text-align: left;">checking</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">conformance suites</td>
-<td style="text-align: left;">small; expectations can be wrong</td>
+<td style="text-align: left;">satisfiable, not entailed</td>
+<td style="text-align: left;">a model</td>
+<td style="text-align: left;">evaluate every axiom</td>
 </tr>
 <tr>
-<td style="text-align: left;">differential</td>
-<td style="text-align: left;">who is right?</td>
-</tr>
-<tr>
-<td style="text-align: left;">random</td>
-<td style="text-align: left;">only what the generator makes</td>
-</tr>
-<tr>
-<td style="text-align: left;">metamorphic</td>
-<td style="text-align: left;">only the chosen relations</td>
+<td style="text-align: left;">unsatisfiable, entailed</td>
+<td style="text-align: left;">a closed tableau or proof</td>
+<td style="text-align: left;">verify each step</td>
 </tr>
 </tbody>
 </table>
-<span class="num">3/11</span></section>
-<section id="voting" class="slide">
-<h2>Voting</h2>
+<p>Asymmetry: checking a model is cheap; a proof may be exponentially
+large.</p>
+<span class="num">18/41</span></section>
+<section id="example-a-model-and-a-refutation" class="slide">
+<h2>Example: a model and a refutation</h2>
+<p>Left: a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq\exists r.B,\ B\sqsubseteq\exists r.A\}</annotation></semantics></math>.
+Right: a closed tableau for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>B</mi><mo>⊑</mo><mi>C</mi><mo>⊔</mo><mi>D</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>C</mi><mo>⊑</mo><mi>⊥</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>D</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq\exists r.B,\ B\sqsubseteq C\sqcup D,\ C\sqsubseteq\bot,\ D\sqsubseteq\bot\}</annotation></semantics></math>.</p>
+<div class="center">
+<p><img src="/fig/l16-models.svg" alt="image" /></p>
+</div>
+<span class="num">19/41</span></section>
+<section id="checking-a-model" class="slide">
+<h2>Checking a model</h2>
+<pre><code>ext(A)          = I(A)
+ext(not D)      = all \ ext(D)
+ext(D and E)    = ext(D) ∩ ext(E)
+ext(exists r.D) = { x | some (x,y) in I(r), y in ext(D) }
+ext(forall r.D) = { x | every (x,y) in I(r) has y in ext(D) }
+ext(&gt;= n r.D)   = { x | at least n such y }
+check: for each C sq D in K, ext(C) is a subset of ext(D)
+       for each role axiom and assertion, test it on I</code></pre>
+<p>No search, no choices:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">|</mo><mi>K</mi><mo stretchy="false" form="prefix">|</mo><mi>⋅</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>+</mo><mi>m</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(|K|\cdot(n+m))</annotation></semantics></math>
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+elements and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+pairs.</p>
+<span class="num">20/41</span></section>
+<section id="limits-of-model-certificates" class="slide">
+<h2>Limits of model certificates</h2>
 <ul>
-<li><p>ORE 2015: majority vote among competitors</p></li>
-<li><p>Incomplete reasoners vote; shared code votes twice</p></li>
-<li><p>13 ties in DL classification</p></li>
+<li><p>A TBox can force
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+elements (counting in binary).</p></li>
+<li><p>Some satisfiable inputs have no finite model (lecture
+2).</p></li>
+<li><p>Then the certificate must be something else: a blocked graph plus
+a proof that it unravels.</p></li>
 </ul>
-<span class="num">4/11</span></section>
-<section id="certifying-algorithms" class="slide">
-<h2>Certifying algorithms</h2>
+<span class="num">21/41</span></section>
+<section id="checking-a-proof" class="slide">
+<h2>Checking a proof</h2>
+<pre><code>verify(G, tree):
+  clash-leaf      : G contains the named clash
+  step(a, t)      : precondition of a holds in G
+                    and verify(apply(a, G), t)
+  split(x, t1,t2) : x is a disjunction in G
+                    and verify(G + left,  t1)
+                    and verify(G + right, t2)</code></pre>
+<p>Each step is replayed; a step whose precondition fails is
+refused.</p>
+<span class="num">22/41</span></section>
+<section id="why-an-accepted-proof-is-right" class="slide">
+<h2>Why an accepted proof is right</h2>
+<p>Induction: no model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
+realizes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>.</p>
 <ul>
-<li><p>Answer plus witness; trust only the checker</p></li>
-<li><p>Satisfiable: a model</p></li>
-<li><p>Unsatisfiable: a proof</p></li>
-<li><p>Failed check: unknown, not wrong</p></li>
-<li><p>Proofs and countermodels for all pairs: complete
-hierarchy</p></li>
+<li><p>Clash leaf: no element is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>.</p></li>
+<li><p>Deterministic step: a realization of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>
+realizes the extension.</p></li>
+<li><p>Split: a realization picks one disjunct, both children are
+impossible.</p></li>
+<li><p>Nothing is used about <em>how</em> the tree was found.</p></li>
 </ul>
-<span class="num">5/11</span></section>
+<span class="num">23/41</span></section>
+<section id="how-big-can-a-proof-be" class="slide">
+<h2>How big can a proof be?</h2>
+<ul>
+<li><p>Satisfiability w.r.t. a general TBox is ExpTime-complete for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>.</p></li>
+<li><p>Polynomial certificates checked in polynomial time would give
+ExpTime
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>⊆</mo><annotation encoding="application/x-tex">\subseteq</annotation></semantics></math>
+NP.</p></li>
+<li><p>Economies: share subproofs; keep only what a clash used.</p></li>
+</ul>
+<span class="num">24/41</span></section>
+<section id="certifying-a-whole-hierarchy" class="slide">
+<h2>Certifying a whole hierarchy</h2>
+<ul>
+<li><p>Every
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+reported: a refutation of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>.</p></li>
+<li><p>Every pair not reported: a model with an element of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>.</p></li>
+<li><p>Then the hierarchy is sound <em>and complete</em>, whatever the
+search did.</p></li>
+<li><p>One model serves many non-subsumptions; transitivity saves
+proofs.</p></li>
+</ul>
+<span class="num">25/41</span></section>
+<section id="a-failed-check" class="slide">
+<h2>A failed check</h2>
+<ul>
+<li><p>It does not say that the answer is wrong.</p></li>
+<li><p>It says the answer is not established: report
+<strong>unknown</strong>.</p></li>
+<li><p>A soundness bug becomes a completeness loss, visible in the
+counts.</p></li>
+</ul>
+<span class="num">26/41</span></section>
 <section id="verified-reasoners" class="slide">
 <h2>Verified reasoners</h2>
 <ul>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
-tableau in PVS</p></li>
+tableau verified in PVS; termination was the hardest property.</p></li>
 <li><p>VEL:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><mrow><mi>+</mi><mo>+</mo></mrow></msup><annotation encoding="application/x-tex">\mathcal{EL}^{++}</annotation></semantics></math>
-in Coq; reports two errors in a published proof (preprint)</p></li>
-<li><p>Gives completeness; every optimization needs proof</p></li>
+in Coq. Its authors report two errors in a published completeness proof
+(preprint).</p></li>
+<li><p>Whether the original algorithm is incomplete is left
+open.</p></li>
 </ul>
-<span class="num">6/11</span></section>
+<span class="num">27/41</span></section>
+<section id="certification-versus-verification" class="slide">
+<h2>Certification versus verification</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">certification</th>
+<th style="text-align: left;">verification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">proved</td>
+<td style="text-align: left;">the checker</td>
+<td style="text-align: left;">the whole reasoner</td>
+</tr>
+<tr>
+<td style="text-align: left;">holds for</td>
+<td style="text-align: left;">answers obtained</td>
+<td style="text-align: left;">all inputs</td>
+</tr>
+<tr>
+<td style="text-align: left;">optimizations</td>
+<td style="text-align: left;">free if checked</td>
+<td style="text-align: left;">proved first</td>
+</tr>
+<tr>
+<td style="text-align: left;">completeness</td>
+<td style="text-align: left;">with both certificates</td>
+<td style="text-align: left;">theorem</td>
+</tr>
+<tr>
+<td style="text-align: left;">run time</td>
+<td style="text-align: left;">checking costs</td>
+<td style="text-align: left;">none</td>
+</tr>
+</tbody>
+</table>
+<span class="num">28/41</span></section>
 <section id="where-the-guarantee-ends" class="slide">
 <h2>Where the guarantee ends</h2>
+<div class="center">
+<p>file
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+axioms
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+normal form
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+search
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+certificate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+answer</p>
+</div>
 <ul>
-<li><p>Parser and translation</p></li>
-<li><p>Compiler</p></li>
-<li><p>Proved model versus code that runs</p></li>
-<li><p>Ask: which statement, about which objects?</p></li>
+<li><p>A checker on the normal form says nothing about the
+translation.</p></li>
+<li><p>The compiler stands between theorem and program.</p></li>
+<li><p>Ask: which statement, about which objects, and does the proved
+code run?</p></li>
 </ul>
-<span class="num">7/11</span></section>
-<section id="case-study-dali" class="slide">
-<h2>Case study: Dali</h2>
+<span class="num">29/41</span></section>
+<section id="a-cautionary-report" class="slide">
+<h2>A cautionary report</h2>
+<p>KM, an OWL reasoner written by coding agents (preprint, author’s
+claims):</p>
 <ul>
-<li><p><code>exec</code> applies only justified actions;
-<code>run_sound</code> for any rule finder</p></li>
+<li><p>A Lean development without admitted proofs coexisted with wrong
+answers.</p></li>
+<li><p>The theorems concerned clause sets; defects lay between ontology
+and clauses.</p></li>
+<li><p>Some Lean definitions differed from the Rust code they
+modeled.</p></li>
+<li><p>Releases reported as certified had not enabled the checkers in
+the benchmark.</p></li>
+</ul>
+<span class="num">30/41</span></section>
+<section id="implementation-traps" class="slide">
+<h2>Implementation traps</h2>
+<ul>
+<li><p>A checker sharing code with the search can share its
+bugs.</p></li>
+<li><p>Test the checker with forged certificates.</p></li>
+<li><p>The checker is hot code: optimize it, but prove the fast version
+equal.</p></li>
+<li><p>Keep “unknown” distinct all the way to the statistics.</p></li>
+<li><p>Test the harness: lost names, merged classes, empty output read
+as “no”.</p></li>
+</ul>
+<span class="num">31/41</span></section>
+<section id="the-search-and-the-theorem" class="slide">
+<h2>The search and the theorem</h2>
+<pre><code>def run (K) (T) (find : CG -&gt; Act) : Nat -&gt; CG -&gt; GRes
+  | n+1, g =&gt; match exec K T g (find g) with
+    | .clash     =&gt; .unsat
+    | .one g&#39;    =&gt; run K T find n g&#39;
+    | .two g1 g2 =&gt; ... both must be unsatisfiable
+    | .done      =&gt; .sat g      -- checked separately
+    | .bad       =&gt; .unknown</code></pre>
+<p><code>run_sound</code>: an <code>unsat</code> run refutes the input,
+for <em>every</em> <code>find</code>.</p>
+<span class="num">32/41</span></section>
+<section id="where-the-guarantees-are" class="slide">
+<h2>Where the guarantees are</h2>
+<ul>
+<li><p><code>exec</code> applies only justified actions
+(<code>run_sound</code>, <code>runLearn_sound</code>).</p></li>
 <li><p><code>Graph.check_sound</code>: a passing graph is a
-model</p></li>
-<li><p>Heuristics, blocking, model construction: unproved</p></li>
+model.</p></li>
+<li><p>Heuristics, blocking, model construction: unproved.</p></li>
+<li><p>Indexed checker proved equal to the plain one.</p></li>
 </ul>
-<span class="num">8/11</span></section>
-<section id="bugs-became-unknown" class="slide">
-<h2>Bugs became “unknown”</h2>
+<span class="num">33/41</span></section>
+<section id="bugs-that-became-unknown" class="slide">
+<h2>Bugs that became “unknown”</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">error in the unproved part</th>
+<th style="text-align: left;">seen as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">inverse of a transitive role</td>
+<td style="text-align: left;">17 models failed</td>
+</tr>
+<tr>
+<td style="text-align: left;">absorption into a role below
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math></td>
+<td style="text-align: left;">8 models failed</td>
+</tr>
+<tr>
+<td style="text-align: left;">definition not unfolded on absorbing</td>
+<td style="text-align: left;">one model failed</td>
+</tr>
+<tr>
+<td style="text-align: left;">anywhere blocking copied too many
+edges</td>
+<td style="text-align: left;">models failed</td>
+</tr>
+</tbody>
+</table>
+<p>None became a wrong answer.</p>
+<span class="num">34/41</span></section>
+<section id="what-is-not-covered" class="slide">
+<h2>What is not covered</h2>
 <ul>
-<li><p>Inverse of a transitive role</p></li>
-<li><p>Absorption into the wrong role; into a defined name</p></li>
-<li><p>Anywhere blocking copying too many edges</p></li>
-<li><p>A recorded wrong answer was in a reader</p></li>
+<li><p>Readers of OWL are unproved Python: proofs speak about translated
+axioms.</p></li>
+<li><p>A recorded wrong answer arose there (an ontology
+header).</p></li>
+<li><p>Proofs are erased at run time: the Lean compiler is
+trusted.</p></li>
+<li><p>No completeness or termination theorem.</p></li>
 </ul>
-<span class="num">9/11</span></section>
-<section id="tests-on-top" class="slide">
-<h2>Tests on top</h2>
+<span class="num">35/41</span></section>
+<section id="testing-on-top-of-certificates" class="slide">
+<h2>Testing on top of certificates</h2>
 <ul>
-<li><p>Nine groups of 3000 random cases</p></li>
-<li><p>Forged certificates must be rejected</p></li>
-<li><p>Wrong expected answers: erratum only after more checked
-evidence</p></li>
+<li><p>Tests now look for <em>missing</em> answers.</p></li>
+<li><p>Nine groups of 3000 random cases, several differential or
+metamorphic.</p></li>
+<li><p>Any change in a count must be explained.</p></li>
+<li><p>Forged steps must be rejected.</p></li>
 </ul>
-<span class="num">10/11</span></section>
+<span class="num">36/41</span></section>
+<section id="wrong-expected-answers" class="slide">
+<h2>Wrong expected answers</h2>
+<ul>
+<li><p>DL’98: LICENSED-VEHICLE and VEHICLE are equivalent; the reference
+tree separates them.</p></li>
+<li><p>Two WebOnt tests expect what does not hold.</p></li>
+<li><p>Counted as <em>erratum</em>, never as pass, after checked
+evidence.</p></li>
+<li><p>One checked countermodel outweighs any number of votes.</p></li>
+</ul>
+<span class="num">37/41</span></section>
+<section id="summary" class="slide">
+<h2>Summary</h2>
+<ul>
+<li><p>Unsound and incomplete answers look like ordinary ones.</p></li>
+<li><p>Testing covers the cases tried; metamorphic relations need no
+oracle.</p></li>
+<li><p>Certification checks each answer; verification proves the
+program.</p></li>
+<li><p>Every guarantee ends somewhere: write down where.</p></li>
+</ul>
+<span class="num">38/41</span></section>
 <section id="exercises" class="slide">
 <h2>Exercises</h2>
-<ul>
-<li><p>Certificates for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math></p></li>
+<ol>
+<li><p>Certificates for consistency and non-subsumption in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>;
+their size?</p></li>
 <li><p>A model checker for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCQ}</annotation></semantics></math></p></li>
-<li><p>Metamorphic relations for classification</p></li>
-<li><p>Plant bugs; see what the checker catches</p></li>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCQ}</annotation></semantics></math>;
+running time?</p></li>
+<li><p>Three metamorphic relations for classification, and a bug each
+misses.</p></li>
+<li><p>A polynomial TBox whose models of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mn>0</mn></msub><annotation encoding="application/x-tex">A_0</annotation></semantics></math>
+need
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+elements.</p></li>
+</ol>
+<span class="num">39/41</span></section>
+<section id="more-exercises" class="slide">
+<h2>More exercises</h2>
+<ol start="5">
+<li><p>Five reasoners vote for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>,
+one gives a checked countermodel: who is right? What if it was checked
+against normalized axioms only?</p></li>
+<li><p>Add proof records to your prover; plant bugs in blocking and
+backtracking. What is caught?</p></li>
+<li><p>Write a delta-debugging reducer for a disagreement; how small is
+the result?</p></li>
+</ol>
+<span class="num">40/41</span></section>
+<section id="reading" class="slide">
+<h2>Reading</h2>
+<ul>
+<li><p>McConnell et al., <em>Certifying algorithms</em>; Brodal’s Aarhus
+slides.</p></li>
+<li><p>Verification: Hidalgo-Doblado et al.; VEL.</p></li>
+<li><p>ORE 2015 report; Lee et al. on justifications for
+correctness.</p></li>
+<li><p>Zeller and Hildebrandt on delta debugging.</p></li>
 </ul>
-<span class="num">11/11</span></section>
+<span class="num">41/41</span></section>
 <div class="pager"><a href="/slides/15-explanation/">← 15. Explanation</a><a href="/slides/17-benchmarking/">17. Benchmarking and ablation →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

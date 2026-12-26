@@ -10,9 +10,22 @@
 <nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/17-benchmarking/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-17-benchmarking-zh.pdf">PDF</a><a href="/notes/17-benchmarking/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="基准测试与消融实验" class="level2">
 <h1>第 17 讲：基准测试与消融</h1>
+<section id="学习目标" class="level4 unnumbered">
+<h4 class="unnumbered">学习目标</h4>
+<p>学完本讲，你应当能够：</p>
+<ul>
+<li><p>在有超时的情况下汇总运行时间而不自欺，会画 cactus
+图和散点图；</p></li>
+<li><p>设计一套比较协议：语料、任务、限制、正确性、评分；</p></li>
+<li><p>强制执行时间和内存限制，测到你真正想测的东西；</p></li>
+<li><p>估计测量噪声，判断一个差异是否真实；</p></li>
+<li><p>做并解读消融实验，包括优化之间的相互作用；</p></li>
+<li><p>批判地阅读已发表的基准结果。</p></li>
+</ul>
+</section>
 <section id="问题" class="level3">
 <h3>问题</h3>
-<p>两个推理机、四个输入、时限 180 s：</p>
+<p>两个推理机处理四个输入，限时 180 秒：</p>
 <div class="center">
 <table>
 <thead>
@@ -45,130 +58,399 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </table>
 </div>
 <p>“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math>
-快五倍”在双方都解出的输入上是对的。“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math>
-解出更多”也是对的。超时按时限计，总时间是 183 s 对
-115 s；按两倍时限计，则是
-363 s。每个汇总数字都在选择忘掉什么。本讲讨论怎样测量，才能让结论经得起这种选择。</p>
+快五倍”在两者都解出的输入上为真。“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math>
+解得更多”也为真。超时按限时计，总时间是 183 秒与 115 秒；按两倍
+限时计，是 363 秒对 115
+秒。任何汇总数字都在选择忘掉什么。本讲讨论怎样测量，使结论经得起这种选择。</p>
+<section id="为什么推理机难测" class="level4">
+<h4>为什么推理机难测</h4>
+<p>推理机的基准测试有三个麻烦。运行时间跨越很多个数量级：规模相近的输入，从几毫秒到一天以上都有。很多运行不会结束，
+于是最有意思的数值是被截断的：只知道它超过了限时。而且答案可能是错的，速度必须与正确性一起报告。忽略任何一点，
+都可能宣布错误的胜者。</p>
 </section>
-<section id="一场竞赛固定了什么ore-2015" class="level3">
-<h3>一场竞赛固定了什么：ORE 2015</h3>
-<p>OWL Reasoner Evaluation 是一个很好的实验规程样板 <span
+<section id="历史" class="level4">
+<h4>历史</h4>
+<p>早期描述逻辑系统在合成公式和少数小知识库上比较；DL’98
+研讨会的系统比较集最广为人知，今天仍用于回归测试。2006 年
+Gardiner、Tsarkov 和 Horrocks 搭建了在真实本体上自动比较的框架 <span
+class="citation" data-cites="gardiner2006">(<a href="#ref-gardiner2006"
+role="doc-biblioref">Gardiner, Tsarkov, 和 Horrocks
+2006</a>)</span>。随后 OWL 推理机评测（ORE）
+研讨会在大型抽样语料上举办竞赛，2015 年那一届有详细报告 <span
 class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
-role="doc-biblioref">Parsia 等 2017</a>)</span>：</p>
-<ul>
-<li><p>语料是来自 BioPortal、Oxford Ontology Library 和一次网络爬取的
-1,920 个本体，合并 imports 并统一序列化
-成一种语法；抽样<em>按规模分层</em>；</p></li>
-<li><p>一致性、分类、realization 分赛道，分别在 OWL 2 DL 和 EL
-上进行；</p></li>
-<li><p>每个本体有时限（现场赛 180 s，其中推理
-150 s），在相同机器上有固定内存预算；</p></li>
-<li><p>按解出问题数排名，时间只用于打破平局。</p></li>
-</ul>
-<p>它的报告坦率地指出了弱点 <span class="citation"
+role="doc-biblioref">Parsia 等
+2017</a>)</span>。也有针对特定家族的独立研究，例如对 EL 推理机 <span
+class="citation" data-cites="dentler">(<a href="#ref-dentler"
+role="doc-biblioref">Dentler 等 2011</a>)</span>。</p>
+</section>
+</section>
+<section id="汇总运行时间" class="level3">
+<h3>汇总运行时间</h3>
+<section id="总时间均值与比值" class="level4">
+<h4>总时间、均值与比值</h4>
+<section id="总时间" class="level5">
+<h5>总时间</h5>
+<p>大输入权重最大。它是有这种工作负载的用户实际付出的代价，但一个慢输入就能决定结果。</p>
+</section>
+<section id="比值" class="level5">
+<h5>比值。</h5>
+<p>逐输入比较
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>r</mi><mi>i</mi></msub><mo>=</mo><msub><mi>t</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mi>/</mi><msub><mi>t</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r_i = t_i(B)/t_i(A)</annotation></semantics></math>，让每个输入权重相同。比值绝不能取算术平均：两个输入上
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+用时
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>
+秒和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math>
+秒，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+用时
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math>
+秒和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>
+秒。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mi>A</mi></msub><mi>/</mi><msub><mi>t</mi><mi>B</mi></msub></mrow><annotation encoding="application/x-tex">t_A/t_B</annotation></semantics></math>
+的算术平均是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>0.1</mn><mo>+</mo><mn>10</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn><mo>=</mo><mn>5.05</mn></mrow><annotation encoding="application/x-tex">(0.1+10)/2 = 5.05</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mi>B</mi></msub><mi>/</mi><msub><mi>t</mi><mi>A</mi></msub></mrow><annotation encoding="application/x-tex">t_B/t_A</annotation></semantics></math>
+的也是：两个 推理机看上去都比对方慢五倍。<em>几何平均</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo>∏</mo><msub><mi>r</mi><mi>i</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mrow><mn>1</mn><mi>/</mi><mi>n</mi></mrow></msup></mrow><annotation encoding="application/x-tex">(\prod r_i)^{1/n}</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>，并且满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">G</mi><mi mathvariant="normal">M</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>B</mi></msub><mi>/</mi><msub><mi>t</mi><mi>A</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>1</mn><mi>/</mi><mrow><mi mathvariant="normal">G</mi><mi mathvariant="normal">M</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>A</mi></msub><mi>/</mi><msub><mi>t</mi><mi>B</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{GM}(t_B/t_A)=1/\mathrm{GM}(t_A/t_B)</annotation></semantics></math>，选谁做基线不改变结论。Fleming
+和 Wallace 很早就在处理器基准上指出 了这一点 <span class="citation"
+data-cites="fleming1986">(<a href="#ref-fleming1986"
+role="doc-biblioref">Fleming 和 Wallace
+1986</a>)</span>。当接近零的时间使比值失控时，常用的补救是<em>平移</em>几何平均
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>exp</mi><mo>&#8289;</mo></mrow><mo minsize="120%" maxsize="120%" stretchy="true" form="prefix">(</mo><mfrac><mn>1</mn><mi>n</mi></mfrac><mo>∑</mo><mrow><mi>ln</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>i</mi></msub><mo>+</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo minsize="120%" maxsize="120%" stretchy="true" form="postfix">)</mo><mo>−</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\exp\big(\frac1n\sum\ln(t_i+s)\big)-s</annotation></semantics></math>，平移量
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+取 1 秒或 10 秒；要说明取了多少。</p>
+</section>
+<section id="超时" class="level5">
+<h5>超时。</h5>
+<p>未解出的输入没有时间。常见约定是记为限时的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+倍（<em>PAR-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math></em>
+分数，SAT 领域常用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">k=2</annotation></semantics></math>
+或 10）。这个约定是读表者为失败定的价格，不是测量值。例子中 PAR-1
+总时间是 183 和 115，PAR-2 是 363 和 115；
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><msub><mi>R</mi><mn>2</mn></msub></msub><mi>/</mi><msub><mi>t</mi><msub><mi>R</mi><mn>1</mn></msub></msub></mrow><annotation encoding="application/x-tex">t_{R_2}/t_{R_1}</annotation></semantics></math>
+在四个输入上的几何平均按 PAR-1 约为 2.9，按 PAR-2 约为 2.4（三个比值
+5，加上一个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>100</mn><mi>/</mi><mn>180</mn></mrow><annotation encoding="application/x-tex">100/180</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>100</mn><mi>/</mi><mn>360</mn></mrow><annotation encoding="application/x-tex">100/360</annotation></semantics></math>）。任何时间汇总旁边都要报告解出的输入数。</p>
+</section>
+</section>
+<section id="图" class="level4">
+<h4>图</h4>
+<p><em>cactus 图</em>把每个推理机解出的时间从小到大排序，把第
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+小的时间画在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>=</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">x=n</annotation></semantics></math>
+处：伸得最靠右的曲线解得最多， 位置更低的更快。本例如下：</p>
+<div class="center">
+<p><img src="/fig/l17-cactus.svg" alt="image" /></p>
+</div>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math>
+低，停在第 3
+个；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math>
+高一些，到达第 4 个（虚线是限时）。cactus
+图丢掉了配对信息：两条曲线可以很接近，而
+两个推理机解出的是完全不同的输入。<em>散点图</em>每个输入画一个点
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>A</mi></msub><mo>,</mo><msub><mi>t</mi><mi>B</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(t_A, t_B)</annotation></semantics></math>，两轴取对数，超时放在边上，能看出各
+自在哪些输入上胜出。两种图都应发布，或者发布逐输入的时间表。</p>
+</section>
+</section>
+<section id="设计一次比较" class="level3">
+<h3>设计一次比较</h3>
+<section id="语料" class="level4">
+<h4>语料</h4>
+<p>语料决定结果。手写的测试本体很小；生物医学术语体系很大且多属
+EL；表达力强的本体很少。好的语料应说明来源、日期和
+过滤方法，按规模或语言分层以免某一家族独大，而且不能用来调优正在其上接受评测的程序。</p>
+</section>
+<section id="竞赛规定了什么ore-2015" class="level4">
+<h4>竞赛规定了什么：ORE 2015</h4>
+<p>ORE 2015 是一套很好的协议范例 <span class="citation"
 data-cites="ore2015">(<a href="#ref-ore2015" role="doc-biblioref">Parsia
 等 2017</a>)</span>：</p>
 <ul>
-<li><p><em>正确性由多数投票决定。</em>故意不完全的推理机也投票；同一推理机的变体投好几次；正确的少数会输。DL
-赛道上确实存在分歧，部分原因是数据类型支持不完整。</p></li>
-<li><p><em>时间的量法不一致。</em>有些系统把加载计入推理时间；JVM
-启动开销在容易的输入上分量很重。</p></li>
-<li><p><em>跑完不等于答对。</em>264 个 DL realization
-问题中，有一个推理机解出 46 个，另有 140 个给出错误结果。</p></li>
+<li><p>1<span>,</span>920 个本体的语料，取自 BioPortal、Oxford Ontology
+Library 和一次网络爬取，导入被合并，统一序列化为函数式语法；
+<em>按规模分层</em>抽样，从 50 到 10
+万条公理以上分档，并加入部分本体的近似变体，使开发者无法针对公开来源调优；</p></li>
+<li><p>OWL 2 DL 与 EL 上的一致性、分类、实例化分设赛道；</p></li>
+<li><p>每个本体限时（现场赛 180 秒，其中 150
+秒用于推理，其余用于解析与输出），同样机器上固定内存预算，由框架强制执行；</p></li>
+<li><p>按解出题数排名，时间只用于打破平局。</p></li>
 </ul>
-<p>更早的一项 EL 推理机研究显示了其他变量：所用接口（OWL API
-还是命令行）、加载和预处理是否计时、所需堆内存、 取几次运行的平均 <span
+<p>其 DL 分类（306 个本体）的部分结果 <span class="citation"
+data-cites="ore2015">(<a href="#ref-ore2015" role="doc-biblioref">Parsia
+等 2017</a>)</span>：</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">推理机</th>
+<th style="text-align: right;">解出</th>
+<th style="text-align: right;">超时</th>
+<th style="text-align: right;">出错</th>
+<th style="text-align: right;">答错</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Konclude</td>
+<td style="text-align: right;">288</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr>
+<td style="text-align: left;">MORe</td>
+<td style="text-align: right;">247</td>
+<td style="text-align: right;">41</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">16</td>
+</tr>
+<tr>
+<td style="text-align: left;">HermiT</td>
+<td style="text-align: right;">236</td>
+<td style="text-align: right;">67</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;">FaCT++</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">87</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">2</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>注意四列之和是 306，答错的与解出的分开计。报告对弱点很坦率：</p>
+<ul>
+<li><p><em>正确性由多数投票决定。</em>故意不完备的推理机也投票；同一推理机的多个版本各投一票；正确的少数会输。DL
+赛道 分歧确实很多，部分原因是数据类型支持不完整。</p></li>
+<li><p><em>时间口径不一。</em>有的系统把加载算进推理时间，有的不算；JVM
+启动在简单输入上占比很大。时间采用墙钟时间， 因为 CPU
+时间会惩罚并行推理机。</p></li>
+<li><p><em>跑完不等于答对。</em>264 个 DL 实例化问题中，有一个推理机解出
+46 个，另有 140 个返回错误结果。</p></li>
+</ul>
+<p>更早的一项 EL 推理机研究展示了其他变量：所用接口（OWL API
+还是命令行）、是否计入加载和预处理、所需堆内存、取平均 的次数 <span
 class="citation" data-cites="dentler">(<a href="#ref-dentler"
 role="doc-biblioref">Dentler 等 2011</a>)</span>。它报告的 SNOMED CT
-分类时间从 28 s 到 6,794 s 不等，不含加载。</p>
+分类时间从 28 秒到 6<span>,</span>794 秒不等（不含加载）。</p>
 </section>
-<section id="测量一处改动" class="level3">
-<h3>测量一处改动</h3>
+<section id="协议清单" class="level4">
+<h4>协议清单</h4>
+<p>运行之前先写明：语料及选取方法；任务及什么算解出（与参考推理机层次一致，而不只是跑完）；时间限制及其包含什么；
+内存限制；机器及有多少任务并行；版本与命令行；重复次数；超时、出错和内存杀进程怎样进入每个数字。读者从你的报告里
+回答不了这些，就无法使用它。</p>
+</section>
+</section>
+<section id="正确地测量" class="level3">
+<h3>正确地测量</h3>
+<section id="限制与资源" class="level4">
+<h4>限制与资源</h4>
+<p>Beyer、Löwe 和 Wendler 列出了可靠基准测试的要求 <span
+class="citation" data-cites="beyer2019benchmarking">(<a
+href="#ref-beyer2019benchmarking" role="doc-biblioref">Beyer, Löwe, 和
+Wendler 2019</a>)</span>：测量并限制<em>整个进程树</em>的 CPU
+时间与内存；达到限制时杀掉所有子进程；有意识地分配 CPU
+核，因为超线程和共享缓存让相邻核上的运行互相干扰；注意非
+一致内存访问；避免换页；运行之间相互隔离。很多脚本做不到：<code>ulimit</code>
+加给顶层进程设超时会漏掉子进程；按虚拟
+内存限制会杀掉预留很多、实际用得很少的程序。在 Linux 上应当用 control
+groups，他们的工具 BenchExec 即如此。</p>
+<section id="墙钟时间还是-cpu-时间" class="level5">
+<h5>墙钟时间还是 CPU 时间？</h5>
+<p>墙钟时间是用户实际等待的时间，也是并行与串行推理机之间唯一公平的度量。CPU
+时间
+受其他负载影响小，并反映总工作量。涉及多线程时两者都报告。在共享机器上两者都不稳定；指令数和算法计数器（测试次数、
+规则应用数、分支点数）可复现得多。</p>
+</section>
+</section>
+<section id="偏差与噪声" class="level4">
+<h4>偏差与噪声</h4>
+<p><em>噪声</em>是重复运行间的散布，可以靠平均消除。<em>偏差</em>是实验装置的系统性影响，平均消除不了。Mytkowicz
+等人表明，
+环境变量大小或链接顺序这类看似无害的变化，带来的性能变动可能超过所研究的效应
+<span class="citation" data-cites="mytkowicz2009">(<a
+href="#ref-mytkowicz2009" role="doc-biblioref">Mytkowicz 等
+2009</a>)</span>。对策是随机化
+（链接顺序、运行顺序），并检查结论在两台机器上是否成立。Kalibera 和
+Jones 给出了在各层级（构建、进程启动、迭代） 确定重复次数的方法 <span
+class="citation" data-cites="kalibera2013">(<a href="#ref-kalibera2013"
+role="doc-biblioref">Kalibera 和 Jones
+2013</a>)</span>。一个最低限度的规则：每个测量都重复，报告散布，不相信小于程序与自身比较散布
+的差异。</p>
+</section>
+<section id="测量一处改动" class="level4">
+<h4>测量一处改动</h4>
 <ul>
-<li><p><strong>基线：</strong>构建已提交的父版本，而不是某次实验遗留的二进制。</p></li>
-<li><p><strong>同样的工作：</strong>先比较答案。更快地给出错误答案或
-“unknown” 不是加速。统计测试次数、规则应用次数
-或选择点数：它们与机器无关。</p></li>
-<li><p><strong>噪声：</strong>同一个二进制测两次。共享机器上 wall time
-可能波动几十个百分点；CPU time 较小；指令数小得多。</p></li>
-<li><p><strong>顺序：</strong>让各变体交错或打乱顺序并重复。把一个变体全部先跑完，机器负载的变化就会看起来像代码的变化。</p></li>
-<li><p><strong>限制：</strong>时间和内存从进程外部强制。被内存限制杀掉也是一种结果，脚本要能扛住。</p></li>
-<li><p><strong>硬件：</strong>要和已发表的数字比较，就在自己的机器上也跑一个已发表的系统。</p></li>
+<li><p><strong>基线：</strong>构建已提交的父版本，而不是实验遗留的二进制。</p></li>
+<li><p><strong>同样的工作：</strong>先比较答案。更快的错误答案或“未知”不是提速。</p></li>
+<li><p><strong>噪声：</strong>把同一二进制测两次（“A/A”对比），它显示的就是真实改动必须超过的幅度。</p></li>
+<li><p><strong>顺序：</strong>交错或打乱各变体并重复。先跑完一个变体，会让机器负载的变化看起来像代码的变化。</p></li>
+<li><p><strong>配对：</strong>逐输入比较并报告比值分布；平均值会掩盖那个慢了十倍的输入。</p></li>
+<li><p><strong>硬件：</strong>要与发表数字比较，就在你的机器上同时跑一个已发表的系统。</p></li>
 </ul>
+</section>
+<section id="时间花在哪里" class="level4">
+<h4>时间花在哪里</h4>
+<p>选优化之前先做性能剖析。采样剖析器指出哪些函数耗时；推理机自己的计数器指出哪些测试昂贵。两者结合能区分“这一步很
+慢”和“这一步跑了一百万次”，对策不同：前者要数据结构，后者要更好的算法或缓存。</p>
+<pre><code>  run(corpus, variants, limit, memory, repeats):
+      plan := all (input, variant, k) with k &lt; repeats, shuffled
+      for job in plan not already logged:
+          r := execute under limits(limit, memory)
+          log(job, outcome(r), cpu(r), wall(r), answer_hash(r))
+      compare answer_hash against the reference for every solved job</code></pre>
+<p>日志只追加，所以中断的运行可以续跑；答案哈希让行为变化立刻显现。</p>
+</section>
 </section>
 <section id="消融实验" class="level3">
 <h3>消融实验</h3>
+<section id="思想" class="level4">
+<h4>思想</h4>
 <p><em>消融实验</em>（ablation
-study）关掉一个优化、保留其余，测量损失。它回答的是“它<em>现在</em>贡献多少”，而不是
-“它单独能贡献多少”。</p>
-<ul>
-<li><p>效果不能相加。两个省去同一份工作的技术可能各自关掉时都看不出损失，一起关掉推理机就失败了。</p></li>
-<li><p>比值旁边要报告解出的输入数。只在共同解出的输入上算比值，会藏起丢掉的那些——恰恰是需要这项技术的那些。</p></li>
-<li><p>“无效果”只对这批负载成立。为某一个难本体加的技术，在不含它的测试集上什么也显示不出来。</p></li>
-<li><p>开关不得改变答案；每次运行都要检查。</p></li>
-</ul>
-<p>要发现相互作用，在删除任何东西之前，把可能互相掩盖的技术成对关掉。</p>
+study）关掉一项优化、保留其余，测量损失。它回答“它<em>现在</em>贡献了多少”，而不是“它单独能
+贡献多少”。后一个问题要做相反的实验：从朴素算法出发只加一项技术。两者都不是某项技术“唯一的”价值，因为技术之间有
+相互作用。</p>
 </section>
-<section id="实现中的陷阱" class="level3">
-<h3>实现中的陷阱</h3>
+<section id="相互作用" class="level4">
+<h4>相互作用</h4>
+<p>设机制
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+消除的是同一份冗余工作。那么只去掉一个什么也看不出：</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">时间（秒）</th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+开</th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+关</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+开</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+关</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">100</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>消融
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+和消融
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+各自都报告“无影响”，据此两个都删就是灾难。相反的情况也有：两个机制只有一起才起作用。要发现
+相互作用，删任何东西之前先把可能互相覆盖的成对机制一起关掉；完整的析因实验对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+个开关需要
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>k</mi></msup><annotation encoding="application/x-tex">2^k</annotation></semantics></math>
+个变体，所以 只挑可能互相覆盖的对。</p>
+</section>
+<section id="阅读消融表" class="level4">
+<h4>阅读消融表</h4>
 <ul>
-<li><p>对比值做算术平均：2 倍和 0.5 倍的平均是
-1.25。用总量之比或几何平均，并说明用的哪个。</p></li>
-<li><p>在你报告的基准上调参。留一部分语料不去看。</p></li>
-<li><p>基准语料有许可证；用脚本获取而不是拷进仓库，并记录校验和。</p></li>
-<li><p>对慢输入做 delta debugging
-时，阈值接近噪声水平会保留错误的公理。</p></li>
+<li><p>比值旁边报告解出的输入数。只在共同解出的输入上取比值，会掩盖丢掉的那些，而它们正是需要该技术的输入。</p></li>
+<li><p>“无影响”只对这套工作负载成立。为某个难本体加的技术，在不含它的测试集上什么也显示不出来。</p></li>
+<li><p>开关不能改变答案；每次运行都要检查。顺带关掉了与可靠性有关步骤的开关，做的就不是消融。</p></li>
+<li><p>开关不要放在热点路径上，否则它的开销进入基线。</p></li>
+</ul>
+</section>
+<section id="性能的-delta-debugging" class="level4">
+<h4>性能的 delta debugging</h4>
+<p>第 16 讲的 delta debugging
+也能隔离使输入变慢的公理：只要运行时间仍超过阈值就继续删公理。阈值必须远离噪声水平：
+靠得太近，缩减器保留的只是碰巧在负载尖峰时运行的东西。</p>
+</section>
+</section>
+<section id="实现陷阱" class="level3">
+<h3>实现陷阱</h3>
+<ul>
+<li><p>比值取算术平均：2 倍和 0.5 倍平均成
+1.25。用总时间之比或几何平均，并说明用了哪个。</p></li>
+<li><p>在你报告的基准上调优。保留一部分从不去看的语料。</p></li>
+<li><p>把没有任何输出的运行算作很快。</p></li>
+<li><p>基准语料有许可证；用脚本下载而不是拷进仓库，并记录校验和。</p></li>
+<li><p>拿在别的硬件上测得的发表数字比较，然后称之为提速。</p></li>
+<li><p>自己的系统报告多次中的最好成绩，别人的只跑一次。</p></li>
 </ul>
 </section>
 <section id="案例dali" class="level3">
 <h3>案例：Dali</h3>
 <section id="两个错误结论" class="level5">
 <h5>两个错误结论。</h5>
-<p>一个版本是在修复之前构建的二进制上测的，于是把实际的 13.2 s 报成
-7.1 s，下一处
-改动随之看起来变慢，被记为负面结果。在有负载的机器上，同一个二进制的
-wall time 波动 70%；一次阈值 8 s 的 delta debugging
-得到一个“慢”的核心，机器空闲时只要
-2.85 s。此后的规则：与已提交的父版本比较；在共享机器上 只解读 CPU time
-的大差距，小差距用指令数；阈值要远高于噪声。</p>
+<p>某个版本在一个修复之前构建的二进制上测量，于是把 13.2 秒报成了 7.1
+秒，下一项改动因此
+看上去变慢，被记成负面结果。在有负载的机器上，同一二进制的墙钟时间变动达
+70%；一次阈值为 8 秒的 delta debugging
+得到一个“慢”核心，它在空闲机器上只要 2.85
+秒。之后定下的规则：与已提交的父版本比较；在共享机器上只看 CPU 时间的
+大差距，小差距看指令数；阈值要远高于噪声。</p>
 </section>
 <section id="有偏的第一轮" class="level5">
 <h5>有偏的第一轮。</h5>
-<p>第一轮消融按变体顺序跑 ORE，而基线跑在机器较空闲时；许多比值偏高 10%
-到 20%。第二轮 打乱 ORE 运行顺序并重复三次。</p>
+<p>第一轮消融按固定顺序跑 ORE
+变体，基线又跑在较空闲的机器上，许多比值偏高 10% 到 20%。 第二轮打乱 ORE
+运行顺序并各重复三次。这就是实践中遇到的 Mytkowicz
+效应：第一轮按它自己的方式完全可复现，却是错的。</p>
 </section>
-<section id="消融结果" class="level5">
-<h5>消融结果。</h5>
-<p>模型剪枝（10 倍，14 个 ORE 任务解出 3
-个）、吸收、带索引的模型检查器、增量视图、扫描记忆、 规则查找器的表和
-ABox
-拆分最重要。八项机制在这些负载上没有可测效果，其中包括冲突学习：它是为解决某个本体与其他改动一起引入的，当时
-从未单独测过。没有任何变体给出错误的 OWL 2 答案。DL’98 上与 1 相差 7%
-以内的比值是噪声，而且该负载只在 第一轮跑过。</p>
+<section id="消融实验-1" class="level5">
+<h5>消融实验。</h5>
+<p>工作负载是 14 个 ORE 2015 分类任务、31 个 DL’98 层次和 381 个
+Approved 与 Extracredit 的 OWL 2 任务。影响最大的开关是模型剪枝（慢 10
+倍，14 个 ORE 任务只解出 3 个），其次是吸收、带索引的模型检查器、增量
+视图、扫描记忆、规则查找表和 ABox
+拆分。八种机制在这些负载上没有可测的效果，其中包括冲突学习：它当初是与其他改动
+一起为解决一个本体引入的，从未单独分离。没有任何变体给出错误的 OWL 2
+答案。DL’98 上偏离 1 不超过 7% 的比值是噪声，
+该负载只在第一轮跑过。表见第 18 讲。</p>
 </section>
-<section id="对照发表结果" class="level5">
-<h5>对照发表结果。</h5>
-<p>Dali 0.35.0 按 ORE 2015 规程（180 s、10 GB）运行，HermiT 和 ELK
-跑在同一台机器上：</p>
+<section id="对照已发表结果" class="level5">
+<h5>对照已发表结果。</h5>
+<p>Dali 0.35.0 按 ORE 2015 协议（180 秒、10 GB）运行，HermiT 和 ELK
+在同一台机器上：</p>
 <div class="center">
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">分类，解出数</th>
 <th style="text-align: right;">Dali</th>
-<th style="text-align: right;">本机 HermiT</th>
-<th style="text-align: right;">发表的 HermiT</th>
+<th style="text-align: right;">HermiT（本机）</th>
+<th style="text-align: right;">HermiT（发表值）</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">EL (298)</td>
+<td style="text-align: left;">EL（298）</td>
 <td style="text-align: right;">184</td>
 <td style="text-align: right;">272</td>
 <td style="text-align: right;">272</td>
 </tr>
 <tr>
-<td style="text-align: left;">DL (306)</td>
+<td style="text-align: left;">DL（306）</td>
 <td style="text-align: right;">89</td>
 <td style="text-align: right;">248</td>
 <td style="text-align: right;">236</td>
@@ -176,39 +458,78 @@ ABox
 </tbody>
 </table>
 </div>
-<p>两列 HermiT
-用来标定硬件。“解出”指层次结构与参考推理机相同，而不只是运行结束；Dali
-是三个本体并行跑的， 报告中写明了这一点。Dali 没有竞争力：超过 100,000
-条公理的本体一个也解不出。</p>
+<p>HermiT 两列用来校准硬件：新机器让 HermiT 在 DL 上大约多解 12
+个本体，EL 上没有差别。“解出”指与参考推理机层次一致， 不只是跑完；Dali
+是三个本体并行运行的，比较中写明了这一点。按规模分解，Dali 解出至多
+1<span>,</span>000 条公理的 90 个 EL 本体中的 87 个，超过 10 万条的 58
+个一个也没解出，ELK 是 58
+个。指出下一步做什么的是规模表而不是总数：先做针对 大型 EL
+术语的饱和过程（第 13 讲），再降低大 TBox 分类的代价。Dali
+目前没有竞争力，报告里照实这么写。</p>
 </section>
+</section>
+<section id="小结" class="level3">
+<h3>小结</h3>
+<p>看数字之前先选好汇总方式：解出数、逐输入比值的几何平均、带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+值的
+PAR-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>，以及显示配对关系的图。固定语料、限制
+和“解出”的定义；在整个进程树上强制限制；测量噪声与偏差；打乱顺序。消融测的是一项技术在其他技术存在时的边际价值，
+不是它单独的价值；两项技术可能互相掩盖。</p>
 </section>
 <section id="练习" class="level3">
 <h3>练习</h3>
 <div class="exercise">
-<p><strong>练习 1</strong>. <em>对开头的表格，假设
+<p><strong>练习 1</strong>. <em>对开头的表，以 60 秒和 600
+秒为限时，计算总时间比、比值的几何平均和解出数，假定
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math>
-在输入 4 上需要超过 600 s，在时限 60 s 和 600 s
-下计算总量之比、比值的几何平均和解出数。哪些说法会改变？</em></p>
+在输入 4 上 超过 600 秒。哪些结论变了？</em></p>
 </div>
 <div class="exercise">
 <p><strong>练习 2</strong>.
-<em>设计两个优化，使消融实验中单独关掉任一个都看不出损失，而两个都去掉则是致命的。</em></p>
+<em>为两个推理机在两个输入上找一组时间，使总时间比支持一方而比值的几何平均支持另一方。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 3</strong>. <em>在你的机器上把同一个二进制跑 20
-次，空闲和有负载各一组。报告 wall time、CPU time 以及（如可得）
-指令数的离散程度。</em></p>
+<p><strong>练习 3</strong>.
+<em>两个推理机在十个输入上各解出互不相交的一半且时间相同，画出 cactus
+图和散点图。两种图各掩盖了 什么？</em></p>
 </div>
 <div class="exercise">
 <p><strong>练习 4</strong>.
-<em>写一个运行器：强制时间和内存限制、记录错误、被杀后可续跑、并与参考答案比较。</em></p>
+<em>设计两项优化，使单独消融都无损失，同时去掉两项则是致命的。</em></p>
 </div>
-<section id="阅读" class="level5">
-<h5>阅读。</h5>
-<p><span class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
-role="doc-biblioref">Parsia 等 2017</a>)</span>；<span class="citation"
-data-cites="dentler">(<a href="#ref-dentler"
-role="doc-biblioref">Dentler 等 2011</a>)</span>。</p>
+<div class="exercise">
+<p><strong>练习 5</strong>.
+<em>在你的机器上分别于空闲和有负载时把一个二进制运行 20
+次。报告墙钟时间、CPU 时间和（如能获得）指令数 的散布。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 6</strong>.
+<em>写一个运行器：在进程树上强制时间和内存限制、记录错误、被杀后能续跑，并与参考答案比较。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 7</strong>.
+<em>拿一篇已发表的推理机比较，逐项填协议清单。哪些问题回答不了？</em></p>
+</div>
+<section id="延伸阅读" class="level5">
+<h5>延伸阅读。</h5>
+<p>ORE 2015 报告 <span class="citation" data-cites="ore2015">(<a
+href="#ref-ore2015" role="doc-biblioref">Parsia 等 2017</a>)</span>（<a
+href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/"
+class="uri">https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/</a>）；EL
+研究 <span class="citation" data-cites="dentler">(<a href="#ref-dentler"
+role="doc-biblioref">Dentler 等 2011</a>)</span>；Beyer、 Löwe 和
+Wendler 的可靠基准测试论文 <span class="citation"
+data-cites="beyer2019benchmarking">(<a href="#ref-beyer2019benchmarking"
+role="doc-biblioref">Beyer, Löwe, 和 Wendler 2019</a>)</span> （<a
+href="https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf"
+class="uri">https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf</a>），
+是关于测量最好的一篇；Mytkowicz 等 <span class="citation"
+data-cites="mytkowicz2009">(<a href="#ref-mytkowicz2009"
+role="doc-biblioref">Mytkowicz 等 2009</a>)</span> 讲偏差；Heiser 的
+UNSW 性能课件 （<a
+href="https://cgi.cse.unsw.edu.au/~cs9242/25/lectures/07a-perf.pdf"
+class="uri">https://cgi.cse.unsw.edu.au/~cs9242/25/lectures/07a-perf.pdf</a>）列了一批“基准测试罪状”。</p>
 </section>
 </section>
 </section>
@@ -216,11 +537,36 @@ role="doc-biblioref">Dentler 等 2011</a>)</span>。</p>
 <h2 class="unnumbered">参考文献</h2>
 <div id="refs" class="references csl-bib-body hanging-indent"
 data-entry-spacing="0" role="list">
+<div id="ref-beyer2019benchmarking" class="csl-entry" role="listitem">
+Beyer, Dirk, Stefan Löwe, 和 Philipp Wendler. 2019. <span>《Reliable
+Benchmarking: Requirements and Solutions》</span>. <em>International
+Journal on Software Tools for Technology Transfer</em> 21: 1–29. <a
+href="https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf">https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf</a>.
+</div>
 <div id="ref-dentler" class="csl-entry" role="listitem">
 Dentler, Kathrin, Ronald Cornet, Annette ten Teije, 和 Nicolette de
 Keizer. 2011. <span>《Comparison of Reasoners for Large Ontologies in
 the <span>OWL</span> 2 <span>EL</span> Profile》</span>. <em>Semantic
 Web</em> 2 (2): 71–87.
+</div>
+<div id="ref-fleming1986" class="csl-entry" role="listitem">
+Fleming, Philip J., 和 John J. Wallace. 1986. <span>《How Not to Lie
+with Statistics: The Correct Way to Summarize Benchmark
+Results》</span>. <em>Communications of the ACM</em> 29 (3): 218–21.
+</div>
+<div id="ref-gardiner2006" class="csl-entry" role="listitem">
+Gardiner, Tom, Dmitry Tsarkov, 和 Ian Horrocks. 2006. <span>《Framework
+for an Automated Comparison of Description Logic Reasoners》</span>.
+收入 <em>ISWC</em>, 654–67. LNCS 4273.
+</div>
+<div id="ref-kalibera2013" class="csl-entry" role="listitem">
+Kalibera, Tomas, 和 Richard Jones. 2013. <span>《Rigorous Benchmarking
+in Reasonable Time》</span>. 收入 <em>ISMM</em>, 63–74.
+</div>
+<div id="ref-mytkowicz2009" class="csl-entry" role="listitem">
+Mytkowicz, Todd, Amer Diwan, Matthias Hauswirth, 和 Peter F. Sweeney.
+2009. <span>《Producing Wrong Data Without Doing Anything Obviously
+Wrong!》</span> 收入 <em>ASPLOS</em>, 265–76.
 </div>
 <div id="ref-ore2015" class="csl-entry" role="listitem">
 Parsia, Bijan, Nicolas Matentzoglu, Rafael S. Gonçalves, Birte Glimm, 和

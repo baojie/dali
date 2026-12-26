@@ -8,122 +8,520 @@
 </head>
 <body class=deck>
 <nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/16-correctness/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-16-correctness-zh.pdf">PDF</a><a href="/slides/16-correctness/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>第 16 讲：正确性：测试与证书</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="错误答案看起来很正常" class="slide">
-<h2>错误答案看起来很正常</h2>
+<section class="slide on"><h1>第 16 讲：正确性：测试与证书</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/41</span></section><section id="学习目标" class="slide">
+<h2>学习目标</h2>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\equiv\neg B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>：所以
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
-不可满足</p></li>
-<li><p>吸收到有定义的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-上：回答“可满足”</p></li>
-<li><p>很快，不报错，多数本体上是对的</p></li>
+<li><p>知道错误答案有哪几类，用户能察觉哪些</p></li>
+<li><p>设计一致性、差分、随机与蜕变测试</p></li>
+<li><p>理解带证书的算法与推理机的证书</p></li>
+<li><p>写模型检查器和证明检查器并估计代价</p></li>
+<li><p>准确说出保证到哪里为止</p></li>
 </ul>
-<span class="num">2/11</span></section>
-<section id="测试" class="slide">
-<h2>测试</h2>
+<span class="num">2/41</span></section>
+<section id="提纲" class="slide">
+<h2>提纲</h2>
+<ol>
+<li><p>推理机为什么出错</p></li>
+<li><p>测试：四种办法及其局限</p></li>
+<li><p>带证书的算法</p></li>
+<li><p>形式验证与保证的边界</p></li>
+<li><p>Dali 案例</p></li>
+</ol>
+<span class="num">3/41</span></section>
+<section id="错误答案看起来很正常" class="slide">
+<h2>错误答案看起来很正常</h2>
+<p>崩溃令人恼火。错误答案更糟：它和其他答案看上去一样。</p>
+<p>错误来自优化：每项优化都在论证某些工作可以不做，而论证可能有错。</p>
+<span class="num">4/41</span></section>
+<section id="为什么这类软件难写" class="slide">
+<h2>为什么这类软件难写</h2>
+<ul>
+<li><p>OWL 2 DL 推理是 2NExpTime 完全的：可用的系统主要靠捷径。</p></li>
+<li><p>每条捷径都有前提；它们的相互作用正是没人想过的地方。</p></li>
+<li><p>答案不经查看就使用：没人逐条检查 10 万个类的层次。</p></li>
+<li><p>ORE 2015 只能靠投票裁决分歧。</p></li>
+</ul>
+<span class="num">5/41</span></section>
+<section id="四类失败" class="slide">
+<h2>四类失败</h2>
+<dl>
+<dt>不可靠</dt>
+<dd>
+<p>断言不成立的结论（丢掉选择、错误 clash）。</p>
+</dd>
+<dt>不完备</dt>
+<dd>
+<p>漏掉结论（阻塞过早、漏传播）。</p>
+</dd>
+<dt>未知</dt>
+<dd>
+<p>放弃并如实说明。不是错误。</p>
+</dd>
+<dt>崩溃</dt>
+<dd>
+<p>动静大，因而危害最小。</p>
+</dd>
+</dl>
+<span class="num">6/41</span></section>
+<section id="一个看上去正常的错误答案" class="slide">
+<h2>一个看上去正常的错误答案</h2>
+<p>TBox
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>A</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\equiv\neg B,\ A\sqsubseteq\bot\}</annotation></semantics></math>：则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>（即
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>）不可满足。</p>
+<ul>
+<li><p>把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>
+吸收进被定义名
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>，并惰性展开。</p></li>
+<li><p>测试
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+从不出现，回答“可满足”。</p></li>
+<li><p>快、不报错，且在不含这种公理对的本体上总是对的。</p></li>
+</ul>
+<span class="num">7/41</span></section>
+<section id="一致性测试" class="slide">
+<h2>一致性测试</h2>
+<ul>
+<li><p>带预期答案的输入，如 W3C OWL 2 测试用例。</p></li>
+<li><p>小输入上每种构造至少一次。</p></li>
+<li><p>很少覆盖优化组合。</p></li>
+<li><p>预期答案也可能错。</p></li>
+<li><p>最先跑，但不能作为最后依靠。</p></li>
+</ul>
+<span class="num">8/41</span></section>
+<section id="差分测试" class="slide">
+<h2>差分测试</h2>
+<ul>
+<li><p>两个推理机或两种配置处理同一输入。</p></li>
+<li><p>不需要预期答案；能扩展到真实本体。</p></li>
+<li><p>发现的是<em>分歧</em>，不是错误：谁对？</p></li>
+<li><p>同一程序的两种配置并不独立。</p></li>
+</ul>
+<span class="num">9/41</span></section>
+<section id="投票当裁判" class="slide">
+<h2>投票当裁判</h2>
+<ul>
+<li><p>ORE 2015：参赛者多数投票。</p></li>
+<li><p>不完备推理机也投票；共享代码的系统投两次。</p></li>
+<li><p>DL 分类中 13 例平局。</p></li>
+<li><p>组织者认为此法不令人满意。</p></li>
+</ul>
+<span class="num">10/41</span></section>
+<section id="justification-当裁判" class="slide">
+<h2>justification 当裁判</h2>
+<ul>
+<li><p>请断言
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+的推理机给出 justification。</p></li>
+<li><p>用全部推理机、再人工检验这个小集合。</p></li>
+<li><p>几千条公理上的争论变成几条公理上的争论（Lee 等）。</p></li>
+<li><p>其幻灯片：4 个推理机、190 个本体、181 个层次一致。</p></li>
+</ul>
+<span class="num">11/41</span></section>
+<section id="随机测试" class="slide">
+<h2>随机测试</h2>
+<ul>
+<li><p>大量小随机输入发现真实本体里缺少的相互作用。</p></li>
+<li><p>关于 KM
+的报告（预印本）：一个短生成器发现约八分之一的本体答错，真实语料库没有暴露。</p></li>
+<li><p>局限：生成器造不出的永远测不到。</p></li>
+<li><p>强制包含构造；固定种子；避免平凡分布。</p></li>
+</ul>
+<span class="num">12/41</span></section>
+<section id="蜕变测试" class="slide">
+<h2>蜕变测试</h2>
+<p>两个逻辑上必须一致的输入：</p>
+<ul>
+<li><p>重命名、打乱公理、添加只含新名字的公理；</p></li>
+<li><p>添加已蕴涵公理；添加任意公理都不丢结论；</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+写成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}1\,r.C</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>
+写成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>0</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}0\,r.\neg C</annotation></semantics></math>；</p></li>
+<li><p>ABox
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo>:</mo><mi>C</mi><mo>,</mo><mi>b</mi><mo>:</mo><mi>D</mi><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo>:</mo><mi>r</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{a:C, b:D, (a,b):r\}</annotation></semantics></math>
+对概念
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap\exists r.D</annotation></semantics></math>。</p></li>
+</ul>
+<span class="num">13/41</span></section>
+<section id="例单调性抓到缺陷" class="slide">
+<h2>例：单调性抓到缺陷</h2>
+<ul>
+<li><p>只有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>
+时
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+不可满足。</p></li>
+<li><p>加入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\equiv\neg B</annotation></semantics></math>
+不能使它变得可满足。</p></li>
+<li><p>有缺陷的推理机先看到定义，可能不再这么说。</p></li>
+<li><p>无需第二个推理机。</p></li>
+</ul>
+<span class="num">14/41</span></section>
+<section id="缩减失败输入delta-debugging" class="slide">
+<h2>缩减失败输入：delta debugging</h2>
+<ul>
+<li><p>删一半公理；失败仍在就保留删除。</p></li>
+<li><p>否则试更小的块，直到单条也删不掉。</p></li>
+<li><p>结构同计算 justification（第 15
+讲），但不单调：局部极小。</p></li>
+<li><p>缩减结果进缺陷报告和回归集。</p></li>
+</ul>
+<span class="num">15/41</span></section>
+<section id="思想" class="slide">
+<h2>思想</h2>
+<p><strong>带证书的算法</strong>给每个答案附一个见证，由小<strong>检查器</strong>验证。</p>
+<ul>
+<li><p>二分图：2-着色，或奇圈。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>gcd</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>g</mi></mrow><annotation encoding="application/x-tex">\gcd(a,b)=g</annotation></semantics></math>：满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>g</mi><mo>=</mo><mi>a</mi><mi>x</mi><mo>+</mo><mi>b</mi><mi>y</mi></mrow><annotation encoding="application/x-tex">g=ax+by</annotation></semantics></math>
+的整数。</p></li>
+<li><p>最大流：容量相等的割。</p></li>
+</ul>
+<span class="num">16/41</span></section>
+<section id="结构" class="slide">
+<h2>结构</h2>
+<div class="center">
+<p><img src="/fig/l16-certify.svg" alt="image" /></p>
+</div>
+<p>信任检查器而非求解器。拒绝只表示“未确立”，不表示“相反成立”。</p>
+<span class="num">17/41</span></section>
+<section id="推理的证书" class="slide">
+<h2>推理的证书</h2>
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">方法</th>
-<th style="text-align: left;">局限</th>
+<th style="text-align: left;">答案</th>
+<th style="text-align: left;">见证</th>
+<th style="text-align: left;">检查</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">一致性测试套件</td>
-<td style="text-align: left;">输入小；预期可能错</td>
+<td style="text-align: left;">可满足、不蕴涵</td>
+<td style="text-align: left;">模型</td>
+<td style="text-align: left;">逐条求值公理</td>
 </tr>
 <tr>
-<td style="text-align: left;">差分测试</td>
-<td style="text-align: left;">谁对？</td>
-</tr>
-<tr>
-<td style="text-align: left;">随机测试</td>
-<td style="text-align: left;">只测生成器产生的</td>
-</tr>
-<tr>
-<td style="text-align: left;">蜕变测试</td>
-<td style="text-align: left;">只测选定的关系</td>
+<td style="text-align: left;">不可满足、蕴涵</td>
+<td style="text-align: left;">关闭的 tableau 或证明</td>
+<td style="text-align: left;">逐步验证</td>
 </tr>
 </tbody>
 </table>
-<span class="num">3/11</span></section>
-<section id="表决" class="slide">
-<h2>表决</h2>
+<p>不对称：检查模型便宜；证明可能指数大。</p>
+<span class="num">18/41</span></section>
+<section id="例模型与-refutation" class="slide">
+<h2>例：模型与 refutation</h2>
+<p>左：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq\exists r.B,\ B\sqsubseteq\exists r.A\}</annotation></semantics></math>
+的模型。右：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>B</mi><mo>⊑</mo><mi>C</mi><mo>⊔</mo><mi>D</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>C</mi><mo>⊑</mo><mi>⊥</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>D</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq\exists r.B,\ B\sqsubseteq C\sqcup D,\ C\sqsubseteq\bot,\ D\sqsubseteq\bot\}</annotation></semantics></math>
+的关闭 tableau。</p>
+<div class="center">
+<p><img src="/fig/l16-models.svg" alt="image" /></p>
+</div>
+<span class="num">19/41</span></section>
+<section id="检查模型" class="slide">
+<h2>检查模型</h2>
+<pre><code>ext(A)          = I(A)
+ext(not D)      = all \ ext(D)
+ext(D and E)    = ext(D) ∩ ext(E)
+ext(exists r.D) = { x | some (x,y) in I(r), y in ext(D) }
+ext(forall r.D) = { x | every (x,y) in I(r) has y in ext(D) }
+ext(&gt;= n r.D)   = { x | at least n such y }
+check: for each C sq D in K, ext(C) is a subset of ext(D)
+       for each role axiom and assertion, test it on I</code></pre>
+<p>没有搜索、没有选择：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个元素、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+对关系时
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">|</mo><mi>K</mi><mo stretchy="false" form="prefix">|</mo><mi>⋅</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>+</mo><mi>m</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(|K|\cdot(n+m))</annotation></semantics></math>。</p>
+<span class="num">20/41</span></section>
+<section id="模型证书的局限" class="slide">
+<h2>模型证书的局限</h2>
 <ul>
-<li><p>ORE 2015：参赛者多数表决</p></li>
-<li><p>不完备的推理机也投票；共享代码重复计票</p></li>
-<li><p>DL 分类中 13 个平局</p></li>
+<li><p>TBox 可迫使模型有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+个元素（二进制计数）。</p></li>
+<li><p>有些可满足输入没有有限模型（第 2 讲）。</p></li>
+<li><p>证书须另寻：阻塞图加可展开性证明。</p></li>
 </ul>
-<span class="num">4/11</span></section>
-<section id="认证算法" class="slide">
-<h2>认证算法</h2>
+<span class="num">21/41</span></section>
+<section id="检查证明" class="slide">
+<h2>检查证明</h2>
+<pre><code>verify(G, tree):
+  clash-leaf      : G contains the named clash
+  step(a, t)      : precondition of a holds in G
+                    and verify(apply(a, G), t)
+  split(x, t1,t2) : x is a disjunction in G
+                    and verify(G + left,  t1)
+                    and verify(G + right, t2)</code></pre>
+<p>逐步重放；前提不成立的步骤被拒绝。</p>
+<span class="num">22/41</span></section>
+<section id="为什么通过的证明是对的" class="slide">
+<h2>为什么通过的证明是对的</h2>
+<p>归纳：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
+的任何模型都不能实现
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>。</p>
 <ul>
-<li><p>答案加见证；只信任检查器</p></li>
-<li><p>可满足：一个模型</p></li>
-<li><p>不可满足：一个证明</p></li>
-<li><p>检查失败：未知，而非错误</p></li>
-<li><p>每对类都有证明或反模型：层次完备</p></li>
+<li><p>clash 叶子：没有元素同时属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>。</p></li>
+<li><p>确定性步骤：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>
+的实现也是扩展图的实现。</p></li>
+<li><p>分裂：实现总取某一支，两个子节点都不可能。</p></li>
+<li><p>没有用到树是<em>怎样</em>找到的。</p></li>
 </ul>
-<span class="num">5/11</span></section>
-<section id="经过验证的推理机" class="slide">
-<h2>经过验证的推理机</h2>
+<span class="num">23/41</span></section>
+<section id="证明能有多大" class="slide">
+<h2>证明能有多大？</h2>
 <ul>
-<li><p>PVS 中的
+<li><p>相对一般 TBox 的可满足性对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
-tableau</p></li>
-<li><p>VEL：Coq 中的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><mrow><mi>+</mi><mo>+</mo></mrow></msup><annotation encoding="application/x-tex">\mathcal{EL}^{++}</annotation></semantics></math>；报告已发表证明中的两处错误（预印本）</p></li>
-<li><p>给出完备性；每项优化都要证明</p></li>
+已是 ExpTime 完全。</p></li>
+<li><p>多项式大小且多项式可检查的证书将推出 ExpTime
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>⊆</mo><annotation encoding="application/x-tex">\subseteq</annotation></semantics></math>
+NP。</p></li>
+<li><p>节省：共享子证明；只保留 clash 用到的。</p></li>
 </ul>
-<span class="num">6/11</span></section>
+<span class="num">24/41</span></section>
+<section id="为整个层次做证书" class="slide">
+<h2>为整个层次做证书</h2>
+<ul>
+<li><p>每个报告的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
+的 refutation。</p></li>
+<li><p>每个未报告的对：含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
+元素的模型。</p></li>
+<li><p>于是层次可靠<em>且完备</em>，无论搜索做了什么。</p></li>
+<li><p>一个模型服务许多非包含对；传递性省掉许多证明。</p></li>
+</ul>
+<span class="num">25/41</span></section>
+<section id="检查失败" class="slide">
+<h2>检查失败</h2>
+<ul>
+<li><p>不表示答案错了。</p></li>
+<li><p>表示答案未被确立：报告<strong>未知</strong>。</p></li>
+<li><p>可靠性缺陷变成完备性损失，计数上看得见。</p></li>
+</ul>
+<span class="num">26/41</span></section>
+<section id="经验证的推理机" class="slide">
+<h2>经验证的推理机</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+tableau 在 PVS 中验证；终止性最难。</p></li>
+<li><p>VEL：Coq 中的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><mrow><mi>+</mi><mo>+</mo></mrow></msup><annotation encoding="application/x-tex">\mathcal{EL}^{++}</annotation></semantics></math>；作者称发现某已发表完备性证明的两处错误（预印本）。</p></li>
+<li><p>原算法是否不完备，留作开放。</p></li>
+</ul>
+<span class="num">27/41</span></section>
+<section id="带证书与形式验证" class="slide">
+<h2>带证书与形式验证</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">带证书</th>
+<th style="text-align: left;">验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">证明对象</td>
+<td style="text-align: left;">检查器</td>
+<td style="text-align: left;">整个推理机</td>
+</tr>
+<tr>
+<td style="text-align: left;">覆盖</td>
+<td style="text-align: left;">得到的答案</td>
+<td style="text-align: left;">全部输入</td>
+</tr>
+<tr>
+<td style="text-align: left;">优化</td>
+<td style="text-align: left;">经检查即可加</td>
+<td style="text-align: left;">先证明</td>
+</tr>
+<tr>
+<td style="text-align: left;">完备性</td>
+<td style="text-align: left;">两类证书齐全时</td>
+<td style="text-align: left;">定理</td>
+</tr>
+<tr>
+<td style="text-align: left;">运行开销</td>
+<td style="text-align: left;">检查开销</td>
+<td style="text-align: left;">无</td>
+</tr>
+</tbody>
+</table>
+<span class="num">28/41</span></section>
 <section id="保证到哪里为止" class="slide">
 <h2>保证到哪里为止</h2>
+<div class="center">
+<p>文件
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+范式
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+搜索
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+证书
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+答案</p>
+</div>
 <ul>
-<li><p>语法分析与翻译</p></li>
-<li><p>编译器</p></li>
-<li><p>被证明的模型与实际运行的代码</p></li>
-<li><p>要问：哪个命题，关于哪些对象？</p></li>
+<li><p>范式上的检查器对翻译一无所知。</p></li>
+<li><p>定理与程序之间还有编译器。</p></li>
+<li><p>问：哪个命题、关于什么对象、运行的是不是被证明的代码？</p></li>
 </ul>
-<span class="num">7/11</span></section>
-<section id="案例dali" class="slide">
-<h2>案例：Dali</h2>
+<span class="num">29/41</span></section>
+<section id="一份值得警惕的报告" class="slide">
+<h2>一份值得警惕的报告</h2>
+<p>由编码代理编写的 OWL 推理机 KM（预印本，作者自述）：</p>
 <ul>
-<li><p><code>exec</code> 只执行有理由的动作；<code>run_sound</code>
-对任意规则查找成立</p></li>
-<li><p><code>Graph.check_sound</code>：通过检查的图是模型</p></li>
-<li><p>启发式、阻塞、模型构造：未证明</p></li>
+<li><p>无 admit 的 Lean 证明与错误答案长期并存。</p></li>
+<li><p>定理说的是子句集；缺陷在本体到子句之间。</p></li>
+<li><p>部分 Lean 定义与所刻画的 Rust 代码不一致。</p></li>
+<li><p>声称已认证的版本在基准测试中未启用检查器。</p></li>
 </ul>
-<span class="num">8/11</span></section>
-<section id="bug-变成了未知" class="slide">
-<h2>bug 变成了“未知”</h2>
+<span class="num">30/41</span></section>
+<section id="实现陷阱" class="slide">
+<h2>实现陷阱</h2>
 <ul>
-<li><p>传递角色的逆</p></li>
-<li><p>吸收到错误的角色上；吸收到有定义的名字上</p></li>
-<li><p>anywhere blocking 复制了过多的边</p></li>
-<li><p>记录到的一个错误答案出在读入器</p></li>
+<li><p>与搜索共享代码的检查器可能共享缺陷。</p></li>
+<li><p>用伪造证书测试检查器。</p></li>
+<li><p>检查器是热点代码：可优化，但要证明快版本相等。</p></li>
+<li><p>“未知”要一直区分到统计结果。</p></li>
+<li><p>测试脚本也要测：丢名字、合并类、空输出当“否”。</p></li>
 </ul>
-<span class="num">9/11</span></section>
-<section id="测试仍在上面" class="slide">
-<h2>测试仍在上面</h2>
+<span class="num">31/41</span></section>
+<section id="搜索与定理" class="slide">
+<h2>搜索与定理</h2>
+<pre><code>def run (K) (T) (find : CG -&gt; Act) : Nat -&gt; CG -&gt; GRes
+  | n+1, g =&gt; match exec K T g (find g) with
+    | .clash     =&gt; .unsat
+    | .one g&#39;    =&gt; run K T find n g&#39;
+    | .two g1 g2 =&gt; ... both must be unsatisfiable
+    | .done      =&gt; .sat g      -- checked separately
+    | .bad       =&gt; .unknown</code></pre>
+<p><code>run_sound</code>：返回 <code>unsat</code>
+的运行否证了输入，对<em>任意</em> <code>find</code> 成立。</p>
+<span class="num">32/41</span></section>
+<section id="保证在哪里" class="slide">
+<h2>保证在哪里</h2>
 <ul>
-<li><p>九组、每组 3000 个随机用例</p></li>
-<li><p>伪造的证书必须被拒绝</p></li>
-<li><p>预期答案错：有进一步经检查的证据才记为勘误</p></li>
+<li><p><code>exec</code>
+只执行有依据的动作（<code>run_sound</code>、<code>runLearn_sound</code>）。</p></li>
+<li><p><code>Graph.check_sound</code>：通过检查的图是模型。</p></li>
+<li><p>启发式、阻塞、模型构造：未证明。</p></li>
+<li><p>带索引检查器证明与朴素版本相等。</p></li>
 </ul>
-<span class="num">10/11</span></section>
+<span class="num">33/41</span></section>
+<section id="变成未知的缺陷" class="slide">
+<h2>变成“未知”的缺陷</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">未证明部分的错误</th>
+<th style="text-align: left;">表现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">传递角色的逆</td>
+<td style="text-align: left;">17 个模型失败</td>
+</tr>
+<tr>
+<td style="text-align: left;">吸收到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>
+之下的角色</td>
+<td style="text-align: left;">8 个模型失败</td>
+</tr>
+<tr>
+<td style="text-align: left;">吸收时定义未展开</td>
+<td style="text-align: left;">一个模型失败</td>
+</tr>
+<tr>
+<td style="text-align: left;">anywhere 阻塞复制过多边</td>
+<td style="text-align: left;">模型失败</td>
+</tr>
+</tbody>
+</table>
+<p>没有一个变成错误答案。</p>
+<span class="num">34/41</span></section>
+<section id="覆盖不了什么" class="slide">
+<h2>覆盖不了什么</h2>
+<ul>
+<li><p>OWL 读取器是未证明的 Python：证明说的是翻译后的公理。</p></li>
+<li><p>记录过的一个错误答案出在这里（本体头）。</p></li>
+<li><p>证明运行时被擦除：需信任 Lean 编译器。</p></li>
+<li><p>没有完备性和终止性定理。</p></li>
+</ul>
+<span class="num">35/41</span></section>
+<section id="证书之上的测试" class="slide">
+<h2>证书之上的测试</h2>
+<ul>
+<li><p>测试现在找<em>缺失</em>的答案。</p></li>
+<li><p>9 组各 3000 个随机用例，若干为差分或蜕变。</p></li>
+<li><p>任何计数变化都要解释。</p></li>
+<li><p>伪造步骤必须被拒绝。</p></li>
+</ul>
+<span class="num">36/41</span></section>
+<section id="错误的预期答案" class="slide">
+<h2>错误的预期答案</h2>
+<ul>
+<li><p>DL’98：LICENSED-VEHICLE 与 VEHICLE
+等价，参考层次却分开。</p></li>
+<li><p>两个 WebOnt 测试期望并不成立的结论。</p></li>
+<li><p>经检查证据后记为 <em>erratum</em>，绝不记为通过。</p></li>
+<li><p>一个经检查反模型胜过任意票数。</p></li>
+</ul>
+<span class="num">37/41</span></section>
+<section id="小结" class="slide">
+<h2>小结</h2>
+<ul>
+<li><p>不可靠与不完备的答案看起来都很普通。</p></li>
+<li><p>测试覆盖试过的情形；蜕变关系无需标准答案。</p></li>
+<li><p>带证书检查每个答案；验证证明整个程序。</p></li>
+<li><p>任何保证都有尽头：把它写下来。</p></li>
+</ul>
+<span class="num">38/41</span></section>
 <section id="练习" class="slide">
 <h2>练习</h2>
-<ul>
+<ol>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
-的证书</p></li>
+中一致性与非包含的证书；大小？</p></li>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCQ}</annotation></semantics></math>
-模型检查器</p></li>
-<li><p>分类的蜕变关系</p></li>
-<li><p>埋 bug，看检查器抓到哪些</p></li>
+模型检查器；运行时间？</p></li>
+<li><p>分类的三个蜕变关系，各漏掉什么缺陷？</p></li>
+<li><p>构造多项式大小、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mn>0</mn></msub><annotation encoding="application/x-tex">A_0</annotation></semantics></math>
+的模型需
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+元素的 TBox。</p></li>
+</ol>
+<span class="num">39/41</span></section>
+<section id="更多练习" class="slide">
+<h2>更多练习</h2>
+<ol start="5">
+<li><p>五票赞成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>、一个经检查反模型：谁对？若只对规范化公理检查过呢？</p></li>
+<li><p>给证明器加证明记录；在阻塞和回溯中埋缺陷，能抓到什么？</p></li>
+<li><p>写分歧缩减器；结果有多小？</p></li>
+</ol>
+<span class="num">40/41</span></section>
+<section id="阅读" class="slide">
+<h2>阅读</h2>
+<ul>
+<li><p>McConnell 等，<em>Certifying algorithms</em>；Brodal 的 Aarhus
+讲稿。</p></li>
+<li><p>验证：Hidalgo-Doblado 等；VEL。</p></li>
+<li><p>ORE 2015 报告；Lee 等用 justification 检验正确性。</p></li>
+<li><p>Zeller 与 Hildebrandt 的 delta debugging。</p></li>
 </ul>
-<span class="num">11/11</span></section>
+<span class="num">41/41</span></section>
 <div class="pager"><a href="/zh/slides/15-explanation/">← 15. 解释</a><a href="/zh/slides/17-benchmarking/">17. 基准测试与消融 →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

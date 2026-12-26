@@ -10,12 +10,37 @@
 <nav><span><a href="/">← Course</a></span><span><a href="/slides/07-search/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-07-search-en.pdf">PDF</a><a href="/zh/notes/07-search/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="search" class="level2">
 <h1>Lecture 7: Search</h1>
+<p>Lectures 4–6 built a tableau engine and removed as much
+nondeterminism as preprocessing can. What is left has to be searched.
+This lecture is about organizing that search so that it does not repeat
+work and does not explore choices that cannot matter. The ideas come
+mostly from propositional satisfiability, and they change shape when the
+propositions are concepts on the nodes of a graph.</p>
+<section id="learning-goals" class="level3">
+<h3>Learning goals</h3>
+<p>After this lecture you should be able to</p>
+<ul>
+<li><p>describe the search of a tableau reasoner as a tree and say what
+makes it large;</p></li>
+<li><p>apply semantic branching and Boolean constraint propagation, and
+argue that they are sound;</p></li>
+<li><p>compute dependency sets by hand and carry out backjumping,
+including the case where both branches fail;</p></li>
+<li><p>say what goes wrong when a dependency set is incomplete;</p></li>
+<li><p>explain how learning from conflicts differs from backjumping, and
+why ordering heuristics can conflict with both.</p></li>
+</ul>
+</section>
 <section id="the-problem" class="level3">
 <h3>The problem</h3>
 <p>Every disjunction in a label is a choice, and to answer
-“unsatisfiable” all choices must be closed. Plain backtracking tries
-them in a fixed nesting, whether or not they have anything to do with
-the clash.</p>
+“unsatisfiable” all choices must be closed. Also the number restriction
+rules choose (which two successors to merge), and so does the choose
+rule. The choices form a tree: each path from the root is a sequence of
+decisions, each leaf a clash or a complete graph. Plain
+<em>chronological backtracking</em> explores it depth first, in a fixed
+nesting, whether or not the decisions have anything to do with the
+clashes.</p>
 <div id="ex:thrash" class="example">
 <p><strong>Example 1</strong>. <em>Let one node have
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>D</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>…</mi><mo>,</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mi>n</mi></msub><mo>⊔</mo><msub><mi>D</mi><mi>n</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(C_1\sqcup D_1),\ldots,(C_n\sqcup D_n)</annotation></semantics></math>,
@@ -27,12 +52,50 @@ the disjunctions are expanded first, plain backtracking finds the clash
 in the successor under each of the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
 combinations <span class="citation" data-cites="horrocks-ch9">(<a
-href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks
 2003</a>)</span>.</em></p>
 </div>
+<div class="center">
+<p><img src="/fig/l07-thrash.svg" alt="image" /></p>
+</div>
+<p>The figure shows
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">n=2</annotation></semantics></math>:
+four leaves, four identical clashes. This repeated discovery of the same
+failure is called <em>thrashing</em>. It is made worse by blocking and
+by the usual rule order, which create successors only after the
+disjunctions of the node have been split, so that the inconsistent
+subproblem is met at the bottom of every path <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>.</p>
 <p>Three kinds of technique shrink the tree: choose the branches so that
 they do not overlap, derive what is forced before choosing, and learn
 from each clash what not to try again. A fourth chooses the order.</p>
+<section id="background" class="level4">
+<h4>Background</h4>
+<p>The satisfiability of propositional formulas was attacked by the
+Davis–Putnam–Logemann–Loveland procedure in the early 1960s: branch on a
+variable, propagate unit clauses, backtrack. Dependency-directed
+backtracking and <em>backjumping</em> come from constraint satisfaction
+and theorem proving; modern SAT solvers add clause learning. Description
+logic reasoners took these over in the 1990s: FaCT and DLP with semantic
+branching, propagation and backjumping <span class="citation"
+data-cites="horrocks-phd hps1999">(<a href="#ref-horrocks-phd"
+role="doc-biblioref">I. R. Horrocks 1997</a>; <a href="#ref-hps1999"
+role="doc-biblioref">I. Horrocks and Patel-Schneider 1999</a>)</span>,
+Pellet and HermiT with learned ordering and backjumping <span
+class="citation" data-cites="thp2007 msh2009">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider 2007</a>; <a
+href="#ref-msh2009" role="doc-biblioref">Motik, Shearer, and Horrocks
+2009</a>)</span>, Konclude with precise unsatisfiability caching, which
+plays the part of clause learning <span class="citation"
+data-cites="slg2012merging">(<a href="#ref-slg2012merging"
+role="doc-biblioref">Steigmiller, Liebig, and Glimm 2012</a>)</span>.
+The effect can be decisive: with backjumping switched off, FaCT and DLP
+met single satisfiability tests in classifying Galen that they could not
+solve after weeks of CPU time <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>.</p>
+</section>
 </section>
 <section id="semantic-branching" class="level3">
 <h3>Semantic branching</h3>
@@ -52,26 +115,36 @@ in a label and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
 unsatisfiable (say through a large subproblem),
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-may be refuted twice. <em>Semantic</em> branching, taken from the DPLL
-procedure, splits instead into
+may be refuted twice. <em>Semantic</em> branching, taken from DPLL,
+splits instead into
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
 <span class="citation" data-cites="horrocks-ch9 thp2007">(<a
-href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>; <a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks 2003</a>; <a
 href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
 Patel-Schneider 2007</a>)</span>: after adding
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
 fails, the second branch has
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>,
 and both disjunctions are then forced.</p>
+<div class="center">
+<p><img src="/fig/l07-branching.svg" alt="image" /></p>
+</div>
+<p>On the left, syntactic branching refutes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+twice; on the right, semantic branching does it once and finishes with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>.</p>
 <section id="why-it-is-correct." class="level5">
 <h5>Why it is correct.</h5>
 <p>In every model, an element satisfies
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
 or
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>;
-so the two branches lose no model. Equivalently,
+so the two branches lose no model, and each branch only adds
+constraints, so no false model is created. Equivalently,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C_1\sqcup C_2</annotation></semantics></math>
 is replaced by
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><mo stretchy="false" form="prefix">(</mo><mo>¬</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C_1\sqcup(\neg C_1\sqcap C_2)</annotation></semantics></math>.</p>
@@ -80,15 +153,21 @@ is replaced by
 <h5>When it does not help.</h5>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
 may be a large concept whose expansion costs work or even creates new
-choices and successors <span class="citation"
-data-cites="horrocks-ch9 steigmiller-phd">(<a href="#ref-horrocks-ch9"
-role="doc-biblioref">Horrocks 2003</a>; <a href="#ref-steigmiller-phd"
-role="doc-biblioref">Steigmiller 2016</a>)</span>. Reported experience
+choices and successors, for instance when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>=</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">D=\forall r.E</annotation></semantics></math>,
+since
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi><mo>=</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\neg D=\exists r.\neg E</annotation></semantics></math>
+<span class="citation" data-cites="horrocks-ch9 steigmiller-phd">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks 2003</a>; <a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>. A common restriction adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
+only when it is cheap, such as a negated name. Reported experience
 differs with the input: the handbook chapter found it very effective on
 over-constrained random problems and of little use in classifying
 realistic knowledge bases <span class="citation"
 data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
-role="doc-biblioref">Horrocks 2003</a>)</span>, while a later account
+role="doc-biblioref">I. Horrocks 2003</a>)</span>, while a later account
 says it seems to help on real ontologies and recommends restricting it
 in some cases <span class="citation" data-cites="steigmiller-phd">(<a
 href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
@@ -97,18 +176,43 @@ href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
 </section>
 <section id="boolean-constraint-propagation" class="level3">
 <h3>Boolean constraint propagation</h3>
-<p>Before choosing, simplify: if the negations of all disjuncts but one
+<p>Before choosing, simplify. If the negations of all disjuncts but one
 are in the label, add the remaining one; if the negations of all are
 there, report a clash <span class="citation"
 data-cites="horrocks-ch9 thp2007">(<a href="#ref-horrocks-ch9"
-role="doc-biblioref">Horrocks 2003</a>; <a href="#ref-thp2007"
+role="doc-biblioref">I. Horrocks 2003</a>; <a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>. This is unit propagation, and it never enlarges the
-search tree <span class="citation" data-cites="horrocks-ch9">(<a
-href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>)</span>.
-With semantic branching it gets more to work on, since failed disjuncts
-appear negated. It costs something without indexes: each new concept
-must find the disjunctions it falsifies or satisfies.</p>
+2007</a>)</span>. As inference rules,
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mrow><mo>¬</mo><msub><mi>C</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><mo>¬</mo><msub><mi>C</mi><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>,</mo><mspace width="1.0em"></mspace><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><mi>⋯</mi><mo>⊔</mo><msub><mi>C</mi><mi>n</mi></msub></mrow><msub><mi>C</mi><mi>n</mi></msub></mfrac><mspace width="2.0em"></mspace><mfrac><mrow><mo>¬</mo><msub><mi>C</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><mo>¬</mo><msub><mi>C</mi><mi>n</mi></msub><mo>,</mo><mspace width="1.0em"></mspace><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><mi>⋯</mi><mo>⊔</mo><msub><mi>C</mi><mi>n</mi></msub></mrow><mi>⊥</mi></mfrac><mi>.</mi></mrow><annotation encoding="application/x-tex">\frac{\neg C_1,\ldots,\neg C_{n-1},\quad C_1\sqcup\cdots\sqcup C_n}{C_n}
+\qquad
+\frac{\neg C_1,\ldots,\neg C_n,\quad C_1\sqcup\cdots\sqcup C_n}{\bot}.</annotation></semantics></math>
+This is unit propagation, and it never enlarges the search tree <span
+class="citation" data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>: it only performs
+steps that every surviving branch would have performed. With semantic
+branching it gets more to work on, since failed disjuncts appear
+negated.</p>
+<div class="example">
+<p><strong>Example 2</strong>. <em>Label:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>D</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C\sqcup(D_1\sqcap D_2)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊔</mo><mo>¬</mo><msub><mi>D</mi><mn>2</mn></msub><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg D_1\sqcup\neg D_2\sqcup C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>.
+Propagation on the first disjunction gives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>D</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">D_1\sqcap D_2</annotation></semantics></math>,
+hence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>D</mi><mn>1</mn></msub><mo>,</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">D_1,D_2</annotation></semantics></math>.
+Now every disjunct of the second is refuted: clash. No choice point was
+created <span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks
+2003</a>)</span>.</em></p>
+</div>
+<section id="cost." class="level5">
+<h5>Cost.</h5>
+<p>Without indexes each new concept must be compared with every
+disjunction. An index from concept numbers to the disjunctions that
+contain them, or the two watched literals of SAT solvers, makes the cost
+proportional to the affected disjunctions.</p>
+</section>
 <section id="trap." class="level5">
 <h5>Trap.</h5>
 <p>“The negation is in the label” is a syntactic test. It only works if
@@ -118,57 +222,188 @@ a concept and its negation have normal forms that can be recognized
 </section>
 <section id="backjumping" class="level3">
 <h3>Backjumping</h3>
+<section id="dependency-sets" class="level4">
+<h4>Dependency sets</h4>
 <p><em>Dependency-directed backtracking</em> labels every concept and
 edge with the set of choice points it depends on <span class="citation"
 data-cites="horrocks-ch9 thp2007 steigmiller-phd">(<a
-href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>; <a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks 2003</a>; <a
 href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
 Patel-Schneider 2007</a>; <a href="#ref-steigmiller-phd"
 role="doc-biblioref">Steigmiller 2016</a>)</span>. Facts of the input
 get the empty set. A deterministic rule gives its conclusion the union
-of the sets of its premises; a choice at point
+of the sets of its premises; the branch chosen at point
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
-adds
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>.
-A clash returns the union
+gets
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+(and the set of the disjunction). A clash returns the union
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
-of the sets of the clashing facts. When the branch of point
+of the sets of the clashing facts.</p>
+<pre><code>search(state, b):
+  propagate deterministically; if clash with set S:  return CLASH(S)
+  if no rule applies:                                 return SAT
+  pick a disjunction d; its set is Dd; its disjuncts C1..Cn
+  used := Dd
+  for i = 1..n:
+      add Ci with set  Dd + {b}
+      r := search(state&#39;, b+1)
+      if r is SAT:                 return SAT
+      if b not in r.S:             return r          -- b is irrelevant: jump
+      used := used union r.S
+      restore state
+  return CLASH(used - {b})</code></pre>
+<p>When the branch of point
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
 returns
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
 with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>∉</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">b\notin S</annotation></semantics></math>,
-the other branch is skipped and
+the remaining alternatives are skipped and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
-is passed further up. When both branches of
+is passed further up. When all alternatives of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
 have failed with sets
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>S</mi><mn>1</mn></msub><annotation encoding="application/x-tex">S_1</annotation></semantics></math>
-and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>S</mi><mn>2</mn></msub><annotation encoding="application/x-tex">S_2</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>S</mi><mi>i</mi></msub><annotation encoding="application/x-tex">S_i</annotation></semantics></math>,
 the point returns
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>S</mi><mn>1</mn></msub><mo>∪</mo><msub><mi>S</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">(S_1\cup S_2)\setminus\{b\}</annotation></semantics></math>,
-together with the dependencies of the disjunction itself. In Example <a
-href="#ex:thrash" data-reference-type="ref"
-data-reference="ex:thrash">1</a> the clash depends on none of the
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-points, and all of them are jumped over.</p>
-<section id="why-it-is-correct.-1" class="level5">
-<h5>Why it is correct.</h5>
-<p>If
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>∉</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">b\notin S</annotation></semantics></math>,
-every step that led to the clash used only facts that are still present
-when another alternative of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
-is taken. The same steps would lead to the same clash there, so the
-branch need not be searched.</p>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>S</mi><mn>1</mn></msub><mo>∪</mo><mi>⋯</mi><mo>∪</mo><msub><mi>S</mi><mi>n</mi></msub><mo>∪</mo><msub><mi>D</mi><mi>d</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">(S_1\cup\cdots\cup S_n\cup D_d)\setminus\{b\}</annotation></semantics></math>.
+An empty set reaching the root means unsatisfiable.</p>
+<div class="example">
+<p><strong>Example 3</strong>. <em>In Example <a href="#ex:thrash"
+data-reference-type="ref" data-reference="ex:thrash">1</a> with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">n=2</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>
+gets
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math>
+gets
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2\}</annotation></semantics></math>.
+The successor’s label comes from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap B)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\forall r.\neg A</annotation></semantics></math>,
+both with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∅</mi><annotation encoding="application/x-tex">\emptyset</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>
+and the edge have
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∅</mi><annotation encoding="application/x-tex">\emptyset</annotation></semantics></math>.
+The clash returns
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∅</mi><annotation encoding="application/x-tex">\emptyset</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo>∉</mo><mi>∅</mi></mrow><annotation encoding="application/x-tex">2\notin\emptyset</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>D</mi><mn>2</mn></msub><annotation encoding="application/x-tex">D_2</annotation></semantics></math>
+is not tried;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>∉</mo><mi>∅</mi></mrow><annotation encoding="application/x-tex">1\notin\emptyset</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>D</mi><mn>1</mn></msub><annotation encoding="application/x-tex">D_1</annotation></semantics></math>
+is not tried. One successor is built instead of four, and in general one
+instead of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>.</em></p>
+</div>
+<div class="example">
+<p><strong>Example 4</strong>. <em>The clash may depend on some choices
+but not others. Let a node have
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi><mo>⊔</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\forall r.\neg A\sqcup E</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>2</mn></msub><mo>⊔</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C_2\sqcup D_2</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>3</mn></msub><mo>⊔</mo><msub><mi>D</mi><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">C_3\sqcup D_3</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>.
+The first branches get
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\},\{2\},\{3\}</annotation></semantics></math>.
+In the successor,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+has
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∅</mi><annotation encoding="application/x-tex">\emptyset</annotation></semantics></math>
+(from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>)
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>
+has
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>
+(from the restriction chosen at point 1), so the clash returns
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>.
+Points 3 and 2 are jumped over, point 1 tries
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>,
+and the node is satisfiable.</em></p>
+</div>
+<div class="center">
+<p><img src="/fig/l07-jump.svg" alt="image" /></p>
+</div>
 </section>
-<section id="when-it-is-wrong." class="level5">
-<h5>When it is wrong.</h5>
+<section id="why-it-is-correct" class="level4">
+<h4>Why it is correct</h4>
+<p><em>Lemma.</em> If a clash has dependency set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>,
+then every state that contains the input facts and the decisions in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+leads, by the same deterministic steps, to a clash. <em>Proof
+sketch.</em> By induction over the steps: a fact with set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
+was derived from premises whose sets are included in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>,
+hence from facts that depend only on decisions in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>;
+the inputs need no decision. So if the decisions in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+are present, each step on the path to the clashing facts can be
+repeated. Consequently, if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>∉</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">b\notin S</annotation></semantics></math>,
+every alternative of point
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+leads to the same clash, and the branch need not be searched. If all
+alternatives at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+fail, then under the other decisions in the union no alternative works,
+so the returned set is again a sufficient reason for a clash.</p>
+</section>
+<section id="when-it-is-wrong" class="level4">
+<h4>When it is wrong</h4>
 <p>The argument needs the sets to be complete. A rule that forgets a
 premise makes the reasoner skip a branch that has a model and answer
-“unsatisfiable”. Premises are easy to forget: the disjuncts’ negations
-used by constraint propagation, the edge used by
+“unsatisfiable”.</p>
+<div class="example">
+<p><strong>Example 5</strong>. <em>Label:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊔</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\neg A\sqcup E</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcup B</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>.
+Point 1 adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>,
+propagation adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcup B</annotation></semantics></math>,
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+clashes with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>.
+The correct set of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>,
+because it was forced by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>;
+the clash returns
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+is tried. The label is satisfiable:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>,</mo><mi>A</mi><mo>,</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">E,A,\neg B</annotation></semantics></math>.
+If propagation gave
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+only the set of the disjunction,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∅</mi><annotation encoding="application/x-tex">\emptyset</annotation></semantics></math>,
+the clash would return
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∅</mi><annotation encoding="application/x-tex">\emptyset</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+would be skipped, and the reasoner would answer
+“unsatisfiable”.</em></p>
+</div>
+<p>Premises are easy to forget: the negated disjuncts used by
+propagation, the edge used by
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>,
 the decision that merged two nodes, the inequalities in a number clash
 <span class="citation" data-cites="thp2007 slg2012merging">(<a
@@ -176,7 +411,18 @@ href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
 Patel-Schneider 2007</a>; <a href="#ref-slg2012merging"
 role="doc-biblioref">Steigmiller, Liebig, and Glimm 2012</a>)</span>.
 Extra dependencies are harmless for correctness and only weaken the
-pruning.</p>
+pruning, so when in doubt, add.</p>
+</section>
+<section id="cost" class="level4">
+<h4>Cost</h4>
+<p>Sets must be stored with every fact and united at every step. Bit
+sets, or pointers to shared sets, keep this small. Recording only the
+largest point is simpler, but loses information and prunes less <span
+class="citation" data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>. The number of
+branches explored never grows <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>.</p>
 </section>
 </section>
 <section id="learning-from-conflicts" class="level3">
@@ -190,9 +436,21 @@ stored in a cache, it closes any later node whose label contains it
 href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, and
 Glimm 2012</a>; <a href="#ref-steigmiller-phd"
 role="doc-biblioref">Steigmiller 2016</a>)</span>. This plays the role
-of clause learning in SAT solvers. Under inverse roles and nominals the
-set is much harder to get right, because the facts involved may sit on
-several nodes <span class="citation" data-cites="slg2012merging">(<a
+of clause learning in SAT solvers. Compared with caching the whole label
+of a failing node, the small set hits far more often, and it gives exact
+dependencies when it hits.</p>
+<div class="example">
+<p><strong>Example 6</strong>. <em>A node fails with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo>∀</mo><mi>s</mi><mi>.</mi><mo>¬</mo><mi>A</mi><mo>,</mo><msub><mi>C</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>C</mi><mn>20</mn></msub><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\exists s.(A\sqcap B),\forall s.\neg A,C_1,\ldots,C_{20}\}</annotation></semantics></math>.
+The traceback shows that only the first two concepts were used. The
+stored set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo>∀</mo><mi>s</mi><mi>.</mi><mo>¬</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\exists s.(A\sqcap B),\forall s.\neg A\}</annotation></semantics></math>
+closes every node that contains them, whatever else it contains; the
+full label would close only supersets of all 22.</em></p>
+</div>
+<p>Under inverse roles and nominals the set is much harder to get right,
+because the facts involved may sit on several nodes <span
+class="citation" data-cites="slg2012merging">(<a
 href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, and
 Glimm 2012</a>)</span>; lecture 9 returns to this.</p>
 </section>
@@ -202,45 +460,134 @@ Glimm 2012</a>)</span>; lecture 9 returns to this.</p>
 time by orders of magnitude <span class="citation"
 data-cites="thp2007">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>.</p>
+2007</a>)</span>. There are two orders: which disjunction to split, and
+which alternative to try first.</p>
 <ul>
-<li><p><em>MOMS</em> picks the disjunct that occurs most often in the
-smallest disjunctions; Jeroslow–Wang counts all occurrences, weighting
-those in small disjunctions more <span class="citation"
+<li><p><em>MOMS</em> (maximum occurrences in clauses of minimum size)
+picks the disjunct that occurs most often in the smallest
+disjunctions.</p></li>
+<li><p><em>Jeroslow–Wang</em> counts all occurrences, weighting a
+disjunct by the size
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+of each disjunction containing it, typically by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mrow><mi>−</mi><mi>k</mi></mrow></msup><annotation encoding="application/x-tex">2^{-k}</annotation></semantics></math>.
+Both aim at more propagation <span class="citation"
 data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
-role="doc-biblioref">Horrocks 2003</a>)</span>. Both aim at more
-propagation. In FaCT, MOMS often made things much worse: it ignores
-dependencies and broke the accidental oldest-first order on which
-backjumping was living <span class="citation"
-data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
-role="doc-biblioref">Horrocks 2003</a>)</span>. Concepts also repeat
-across disjunctions far less than variables do in propositional problems
-<span class="citation" data-cites="horrocks-ch9">(<a
-href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks
-2003</a>)</span>.</p></li>
+role="doc-biblioref">I. Horrocks 2003</a>)</span>.</p></li>
 <li><p><em>Oldest first</em>: prefer disjunctions that depend on early
 choice points, so that jumps are long <span class="citation"
 data-cites="horrocks-ch9 thp2007">(<a href="#ref-horrocks-ch9"
-role="doc-biblioref">Horrocks 2003</a>; <a href="#ref-thp2007"
+role="doc-biblioref">I. Horrocks 2003</a>; <a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
 2007</a>)</span>.</p></li>
-<li><p>Static order of disjuncts by size, quantifier depth or frequency,
-computed once at load time <span class="citation"
+<li><p><em>Static</em> order of disjuncts by size, quantifier depth or
+frequency, computed once at load time <span class="citation"
 data-cites="thp2007">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
 2007</a>)</span>.</p></li>
 <li><p><em>Learned penalties</em>: raise the penalty of a disjunct that
-took part in a clash and try cheap ones first <span class="citation"
-data-cites="thp2007">(<a href="#ref-thp2007"
-role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>.</p></li>
+took part in a clash and try cheap ones first. Pellet does this; it is
+expected to help especially with disjunctions that appear on many
+nominal nodes <span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>.</p></li>
 </ul>
-<p>Which <em>rule</em> goes first matters as much: generating rules
-after propagation, disjunctions last <span class="citation"
-data-cites="thp2007">(<a href="#ref-thp2007"
+<section id="heuristics-can-fight-backjumping." class="level5">
+<h5>Heuristics can fight backjumping.</h5>
+<p>In FaCT, MOMS often made things much worse: the data structures had
+happened to expand older disjunctions first, which suited backjumping,
+and MOMS broke that order <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>. Concepts also repeat
+across disjunctions far less than variables do in propositional
+problems, so MOMS scores are often all equal <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>. Which <em>rule</em>
+goes first matters as much: generating rules after propagation,
+disjunctions last <span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span> (lecture 5). No order is best for all
+inputs; FaCT++ offers several and reasoners often choose by the input
+<span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span> (lecture 5). No order is best for all inputs; measure
-on several kinds.</p>
+2007</a>)</span>. Measure on several kinds of ontology.</p>
+</section>
+</section>
+<section id="a-complete-trace" class="level3">
+<h3>A complete trace</h3>
+<p>The following run shows propagation, both alternatives of a choice
+failing, a jump and a success. The root has
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>⊔</mo><mi>Q</mi><mo>,</mo><mspace width="1.0em"></mspace><mi>U</mi><mo>⊔</mo><mi>V</mi><mo>,</mo><mspace width="1.0em"></mspace><mi>R</mi><mo>⊔</mo><mi>S</mi><mo>,</mo><mspace width="1.0em"></mspace><mo>¬</mo><mi>R</mi><mo>⊔</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi><mo>,</mo><mspace width="1.0em"></mspace><mo>¬</mo><mi>S</mi><mo>⊔</mo><mo>¬</mo><mi>P</mi><mo>⊔</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi><mo>,</mo><mspace width="1.0em"></mspace><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>,</mo></mrow><annotation encoding="application/x-tex">P\sqcup Q,\quad U\sqcup V,\quad R\sqcup S,\quad \neg R\sqcup\forall r.\neg A,\quad \neg S\sqcup\neg P\sqcup\forall r.\neg A,\quad
+\exists r.A,</annotation></semantics></math> all with the empty set, and
+the search splits the first three disjunctions in this order.</p>
+<ol>
+<li><p>Point 1 adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>.
+Nothing is forced: the fifth disjunction still has two open
+disjuncts.</p></li>
+<li><p>Point 2 adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>U</mi><annotation encoding="application/x-tex">U</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2\}</annotation></semantics></math>.</p></li>
+<li><p>Point 3 adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>.
+Propagation on the fourth disjunction adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\forall r.\neg A</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>;
+the successor gets
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∅</mi><annotation encoding="application/x-tex">\emptyset</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>.
+The clash returns
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>.</p></li>
+<li><p>Point 3 adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>.
+In the fifth disjunction
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">\neg S</annotation></semantics></math>
+is refuted by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>P</mi></mrow><annotation encoding="application/x-tex">\neg P</annotation></semantics></math>
+by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\forall r.\neg A</annotation></semantics></math>
+is forced with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,3\}</annotation></semantics></math>.
+The clash returns
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,3\}</annotation></semantics></math>.</p></li>
+<li><p>Both alternatives of point 3 have failed: it returns
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">(\{3\}\cup\{1,3\})\setminus\{3\}=\{1\}</annotation></semantics></math>.</p></li>
+<li><p>Point 2 is not in this set and is not retried, although
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>V</mi><annotation encoding="application/x-tex">V</annotation></semantics></math>
+was never tried.</p></li>
+<li><p>Point 1 adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>.
+The search goes on, and finds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>,</mo><mi>U</mi><mo>,</mo><mi>S</mi><mo>,</mo><mo>¬</mo><mi>P</mi><mo>,</mo><mo>¬</mo><mi>R</mi></mrow><annotation encoding="application/x-tex">Q,U,S,\neg P,\neg R</annotation></semantics></math>:
+the node is satisfiable.</p></li>
+</ol>
+<p>The learned fact behind step 5 is worth noting: with these
+disjunctions,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+is impossible. A backjumping search uses it once and forgets it; a
+learning reasoner stores
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>P</mi><mo>,</mo><mi>…</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{P,\ldots\}</annotation></semantics></math>
+with the concepts that were involved and never tries it again under any
+other choice.</p>
 </section>
 <section id="implementation-traps" class="level3">
 <h3>Implementation traps</h3>
@@ -256,6 +603,8 @@ taking all dependencies of the label is safe and prunes less <span
 class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
 2007</a>)</span>.</p></li>
+<li><p>Merging moves facts; the decision to merge belongs in the set of
+every moved fact.</p></li>
 <li><p>A heuristic tuned on one hard input can cost more on many easy
 ones.</p></li>
 </ul>
@@ -278,10 +627,13 @@ unchanged.</p>
 version 0.24 the search instead works backwards from each closed branch
 to find what it used. Either way the analysis is not trusted: the
 refutation without the skipped branches is checked on the input, so a
-mistake costs time or gives “unknown”, not a wrong “unsatisfiable”. With
-dependency sets, a probe on one DL’98 concept went from 7130 rule
-proposals to 267, and DL’98 from 18 to 21 of 31 ontologies (the goal had
-been 28).</p>
+mistake costs time or gives “unknown”, not a wrong “unsatisfiable”. This
+is the answer to “when it is wrong” that does not rely on finding every
+premise by hand. With dependency sets, a probe on one DL’98 concept went
+from 7130 rule proposals to 267, and DL’98 from 18 to 21 of 31
+ontologies (the goal had been 28). The probe itself took
+12<span>,</span>790 ms with chronological search and 431 ms with
+backjumping.</p>
 </section>
 <section id="order-then-learning." class="level5">
 <h5>Order, then learning.</h5>
@@ -337,45 +689,96 @@ and
 </div>
 <p>“No effect” means on these inputs: learning was introduced for one
 ontology outside them, together with other changes, and was not measured
-alone then.</p>
+alone then. Note also that the ORE column is flat: those ontologies are
+hard for reasons that are not search.</p>
 </section>
+</section>
+<section id="summary" class="level3">
+<h3>Summary</h3>
+<p>The search tree of a tableau is made of disjunctions and other
+nondeterministic rules. Semantic branching removes overlap between
+branches, propagation performs forced steps, backjumping skips choices
+that did not contribute to a clash, and learning remembers small
+unsatisfiable sets. All rest on knowing what a conclusion depends on; an
+incomplete record gives wrong answers, an excessive one only slow ones.
+Ordering heuristics change the time greatly and interact with the
+pruning techniques.</p>
 </section>
 <section id="exercises" class="level3">
 <h3>Exercises</h3>
 <div class="exercise">
-<p><strong>Exercise 1</strong>. <em>Run Example <a href="#ex:thrash"
-data-reference-type="ref" data-reference="ex:thrash">1</a> with
+<p><strong>Exercise 1</strong>. <em>(warm-up) Run Example <a
+href="#ex:thrash" data-reference-type="ref"
+data-reference="ex:thrash">1</a> with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">n=2</annotation></semantics></math>
 and write the dependency set of every fact. Which points does the search
 jump over?</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2</strong>. <em>Give a label on which syntactic
-branching solves an unsatisfiable subproblem twice and semantic
-branching solves it once.</em></p>
+<p><strong>Exercise 2</strong>. <em>(warm-up) Give a label on which
+syntactic branching solves an unsatisfiable subproblem twice and
+semantic branching solves it once.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3</strong>. <em>Construct an input on which a
-constraint propagation step that records no dependency for the negated
-disjuncts yields a wrong “unsatisfiable”.</em></p>
+<p><strong>Exercise 3</strong>. <em>Construct an input, different from
+the one above, on which a propagation step that records no dependency
+for the negated disjuncts yields a wrong “unsatisfiable”.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Add constraint propagation, then
+<p><strong>Exercise 4</strong>. <em>A choice point has three
+alternatives whose clashes return
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>4</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,4\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>4</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2,4\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>4</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{4\}</annotation></semantics></math>;
+its number is 4 and the disjunction has set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>.
+What does it return, and where does the search continue?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 5</strong>. <em>Add constraint propagation, then
 backjumping, to your prover. Report choice points on random inputs for
 each of the four combinations.</em></p>
 </div>
-<section id="reading." class="level5">
-<h5>Reading.</h5>
-<p><span class="citation" data-cites="horrocks-ch9">(<a
-href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>)</span>,
-optimizing satisfiability testing; <span class="citation"
-data-cites="thp2007">(<a href="#ref-thp2007"
-role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>, sections 4.2–4.4; <span class="citation"
-data-cites="slg2012merging">(<a href="#ref-slg2012merging"
-role="doc-biblioref">Steigmiller, Liebig, and Glimm 2012</a>)</span> for
-precise unsatisfiability caching.</p>
+<div class="exercise">
+<p><strong>Exercise 6</strong>. <em>(harder) Make the lemma on
+dependency sets precise for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>,
+merging and the number clash, and prove it.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 7</strong>. <em>(harder) Design a unit test that
+compares backjumping with chronological search on random inputs. What
+properties of the random generator are needed to exercise the
+jumps?</em></p>
+</div>
 </section>
+<section id="further-reading" class="level3">
+<h3>Further reading</h3>
+<ul>
+<li><p><span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks
+2003</a>)</span>, optimizing satisfiability testing: branching,
+propagation, backjumping and heuristics, with a worked dependency
+computation.</p></li>
+<li><p><span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>, sections 4.2–4.4: backjumping and
+ordering in FaCT++.</p></li>
+<li><p><span class="citation" data-cites="slg2012merging">(<a
+href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, and
+Glimm 2012</a>)</span>: precise unsatisfiability caching and backjumping
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>.</p></li>
+<li><p><span class="citation" data-cites="steigmiller-phd">(<a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>: the dependency management behind Konclude.</p></li>
+<li><p>TU Dresden, <em>Deduction Systems</em>, optimizations for tableau
+procedures, <a
+href="https://ddll.inf.tu-dresden.de/w/images/d/d5/DS2020-L4-Optimizations.pdf"
+class="uri">https://ddll.inf.tu-dresden.de/w/images/d/d5/DS2020-L4-Optimizations.pdf</a>:
+a step by step backjumping example.</p></li>
+</ul>
 </section>
 </section>
 <section id="bibliography" class="level2 unnumbered">
@@ -387,6 +790,22 @@ Horrocks, Ian. 2003. <span>“Implementation and Optimisation
 Techniques.”</span> In <em>The Description Logic Handbook</em>.
 Cambridge University Press. <a
 href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf</a>.
+</div>
+<div id="ref-horrocks-phd" class="csl-entry" role="listitem">
+Horrocks, Ian R. 1997. <span>“Optimising Tableaux Decision Procedures
+for Description Logics.”</span> PhD thesis, University of Manchester. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/1997/phd.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/1997/phd.pdf</a>.
+</div>
+<div id="ref-hps1999" class="csl-entry" role="listitem">
+Horrocks, Ian, and Peter F. Patel-Schneider. 1999. <span>“Optimizing
+Description Logic Subsumption.”</span> <em>Journal of Logic and
+Computation</em> 9 (3): 267–93.
+</div>
+<div id="ref-msh2009" class="csl-entry" role="listitem">
+Motik, Boris, Rob Shearer, and Ian Horrocks. 2009. <span>“Hypertableau
+Reasoning for Description Logics.”</span> <em>Journal of Artificial
+Intelligence Research</em> 36: 165–228. <a
+href="https://arxiv.org/abs/1401.3485">https://arxiv.org/abs/1401.3485</a>.
 </div>
 <div id="ref-steigmiller-phd" class="csl-entry" role="listitem">
 Steigmiller, Andreas. 2016. <span>“Optimisation of Tableau-Based

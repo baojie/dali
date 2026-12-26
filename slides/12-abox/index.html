@@ -8,135 +8,574 @@
 </head>
 <body class=deck>
 <nav><span><a href="/">← Course</a></span><span><button type="button" id="play" title="f">Present</button><a href="/notes/12-abox/">Notes</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-12-abox-en.pdf">PDF</a><a href="/zh/slides/12-abox/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>Lecture 12: ABoxes and query answering</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="the-problem" class="slide">
-<h2>The problem</h2>
+<section class="slide on"><h1>Lecture 12: ABoxes and query answering</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/39</span></section><section id="goals" class="slide">
+<h2>Goals</h2>
+<p>After this lecture you can</p>
 <ul>
-<li><p>Small schema, huge data</p></li>
-<li><p>Certain answers: true in every model</p></li>
-<li><p>Unnamed objects:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\exists \mathit{teaches}.\mathit{Course}</annotation></semantics></math></p></li>
-<li><p>Case analysis:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">P\sqsubseteq A\sqcup C</annotation></semantics></math>,
+<li><p>define instance retrieval and certain answers;</p></li>
+<li><p>explain why a knowledge base is not a database;</p></li>
+<li><p>rewrite queries for DL-Lite and materialize with
+datalog;</p></li>
+<li><p>combine sound and complete bounds, and say when data can be
+ignored.</p></li>
+</ul>
+<span class="num">2/39</span></section>
+<section id="outline" class="slide">
+<h2>Outline</h2>
+<ol>
+<li><p>Certain answers and complexity</p></li>
+<li><p>Faster tableau retrieval</p></li>
+<li><p>DL-Lite rewriting</p></li>
+<li><p>Datalog materialization</p></li>
+<li><p>Lower and upper bounds</p></li>
+<li><p>When data can be ignored; Dali</p></li>
+</ol>
+<span class="num">3/39</span></section>
+<section id="small-schema-huge-data" class="slide">
+<h2>Small schema, huge data</h2>
+<ul>
+<li><p>Hundreds or thousands of TBox axioms; millions of
+assertions.</p></li>
+<li><p>A medical terminology and millions of patient records.</p></li>
+<li><p>Lectures 4–11 asked about the schema; now about the
+data.</p></li>
+</ul>
+<span class="num">4/39</span></section>
+<section id="three-lines-of-work" class="slide">
+<h2>Three lines of work</h2>
+<ul>
+<li><p>Reasoner side: tableau retrieval on large ABoxes (SHER).</p></li>
+<li><p>Database side: weak languages answered by SQL or datalog
+(DL-Lite, OBDA; OWL 2 QL and RL).</p></li>
+<li><p>Combined: bounds computed by datalog (PAGOdA).</p></li>
+</ul>
+<span class="num">5/39</span></section>
+<section id="definitions" class="slide">
+<h2>Definitions</h2>
+<dl>
+<dt>instance check</dt>
+<dd>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>a</mi><mi>ℐ</mi></msup><mo>∈</mo><msup><mi>C</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">a^\mathcal{I}\in C^\mathcal{I}</annotation></semantics></math>
+in every model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>.</p>
+</dd>
+<dt>retrieval</dt>
+<dd>
+<p>all individuals that pass it.</p>
+</dd>
+<dt>conjunctive query</dt>
+<dd>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>q</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>x</mi><mo accent="true">→</mo></mover><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo>∃</mo><mover><mi>y</mi><mo accent="true">→</mo></mover><mspace width="0.167em"></mspace><mi>φ</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>x</mi><mo accent="true">→</mo></mover><mo>,</mo><mover><mi>y</mi><mo accent="true">→</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q(\vec x)=\exists\vec y\,\varphi(\vec x,\vec y)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>φ</mi><annotation encoding="application/x-tex">\varphi</annotation></semantics></math>
+a conjunction of atoms.</p>
+</dd>
+<dt>certain answer</dt>
+<dd>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>⊨</mo><mi>q</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>a</mi><mo accent="true">→</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal K\models q(\vec a)</annotation></semantics></math>:
+true in every model.</p>
+</dd>
+</dl>
+<span class="num">6/39</span></section>
+<section id="unnamed-objects" class="slide">
+<h2>Unnamed objects</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\exists \mathit{teaches}.\mathit{Course}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Prof}(\mathit{ann})</annotation></semantics></math></p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>
+answers
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists y\,\mathit{teaches}(x,y)\wedge\mathit{Course}(y)</annotation></semantics></math>.</p></li>
+<li><p>No course is in the data: the witness exists in every model but
+has no name.</p></li>
+</ul>
+<span class="num">7/39</span></section>
+<section id="case-analysis" class="slide">
+<h2>Case analysis</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">P\sqsubseteq A\sqcup C</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq Q</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq Q</annotation></semantics></math></p></li>
-</ul>
-<span class="num">2/11</span></section>
-<section id="tableau-retrieval" class="slide">
-<h2>Tableau retrieval</h2>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq Q</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(\mathit{ann})</annotation></semantics></math></p>
 <ul>
-<li><p>One model: absent means no, deterministic means yes</p></li>
-<li><p>Test only the rest; reuse cached graphs</p></li>
-<li><p>Summarize: merge alike individuals; consistent summary excludes
-all of them</p></li>
-<li><p>Refine when the clash may be spurious (SHER)</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>
+is an instance of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math>,
+though of neither
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+nor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>.</p></li>
+<li><p>No single model or single rule chain shows it.</p></li>
 </ul>
-<span class="num">3/11</span></section>
-<section id="query-rewriting-dl-lite" class="slide">
-<h2>Query rewriting: DL-Lite</h2>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>⤳</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)\leadsto\mathit{Teacher}(x)\vee\mathit{Prof}(x)\vee\exists y\,\mathit{teaches}(x,y)</annotation></semantics></math></p>
+<span class="num">8/39</span></section>
+<section id="open-world-no-unique-names" class="slide">
+<h2>Open world, no unique names</h2>
 <ul>
-<li><p>Run on the unchanged database;
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>𝖠</mi><mi>𝖢</mi></mrow><mn>0</mn></msup><annotation encoding="application/x-tex">\mathsf{AC}^0</annotation></semantics></math>
-data complexity</p></li>
-<li><p>OWL 2 QL; ontology-based data access</p></li>
-<li><p>Rewritings can be exponential</p></li>
+<li><p>Absence of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑏</mi><mi>𝑜</mi><mi>𝑏</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Prof}(\mathit{bob})</annotation></semantics></math>
+does not give
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑏</mi><mi>𝑜</mi><mi>𝑏</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg\mathit{Prof}(\mathit{bob})</annotation></semantics></math>.</p></li>
+<li><p>Two names may denote one element unless stated
+otherwise.</p></li>
+<li><p>A database assumes the opposite in both cases.</p></li>
 </ul>
-<span class="num">4/11</span></section>
-<section id="materialization" class="slide">
-<h2>Materialization</h2>
+<span class="num">9/39</span></section>
+<section id="data-complexity" class="slide">
+<h2>Data complexity</h2>
 <ul>
-<li><p>Compile the TBox into rules, saturate the data</p></li>
-<li><p>OWL 2 RL: no new objects, no case analysis</p></li>
-<li><p>KAON2:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>
-to disjunctive datalog</p></li>
-<li><p>Updates need incremental maintenance</p></li>
+<li><p>Cost as a function of the ABox, TBox and query fixed.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>
+instance checking: coNP-complete; Horn fragment: P-complete.</p></li>
+<li><p>DL-Lite: as low as SQL
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>𝖠</mi><mi>𝖢</mi></mrow><mn>0</mn></msup><annotation encoding="application/x-tex">\mathsf{AC}^0</annotation></semantics></math>).</p></li>
+<li><p>Combined complexity is higher.</p></li>
 </ul>
-<span class="num">5/11</span></section>
-<section id="lower-and-upper-bounds-pagoda" class="slide">
-<h2>Lower and upper bounds (PAGOdA)</h2>
+<span class="num">10/39</span></section>
+<section id="the-naive-method" class="slide">
+<h2>The naive method</h2>
 <ul>
-<li><p>Weakened ontology: sound lower bound</p></li>
-<li><p>Strengthened ontology: complete upper bound</p></li>
-<li><p>Full reasoner only on the gap, on a small subset</p></li>
-<li><p>Over 99% of 4,000+ queries did not need it (authors’
-tests)</p></li>
+<li><p>For each
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>:
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal K\cup\{\neg C(a)\}</annotation></semantics></math>
+inconsistent?</p></li>
+<li><p>With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>6</mn></msup><annotation encoding="application/x-tex">10^6</annotation></semantics></math>
+individuals,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>6</mn></msup><annotation encoding="application/x-tex">10^6</annotation></semantics></math>
+tests, each loading the whole ABox.</p></li>
 </ul>
-<span class="num">6/11</span></section>
-<section id="implementation-traps" class="slide">
-<h2>Implementation traps</h2>
+<span class="num">11/39</span></section>
+<section id="one-model-does-most-of-the-work" class="slide">
+<h2>One model does most of the work</h2>
 <ul>
-<li><p>Unique name assumption: state it</p></li>
-<li><p>Check consistency first</p></li>
-<li><p>Weaken for soundness, strengthen for completeness</p></li>
-<li><p>Nominals: the ABox can change subsumptions</p></li>
+<li><p>Not in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+in the model: not an answer.</p></li>
+<li><p>In
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+deterministically: an answer.</p></li>
+<li><p>Test only the rest; reuse cached completion graphs.</p></li>
+<li><p>Test several at once: if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>a</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>…</mi><mo>,</mo><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>a</mi><mi>k</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal K\cup\{\neg C(a_1),\ldots,\neg C(a_k)\}</annotation></semantics></math>
+is consistent, none is an answer.</p></li>
 </ul>
-<span class="num">7/11</span></section>
-<section id="case-study-dali" class="slide">
-<h2>Case study: Dali</h2>
+<span class="num">12/39</span></section>
+<section id="summarization" class="slide">
+<h2>Summarization</h2>
 <ul>
-<li><p>No query answering or instance retrieval</p></li>
-<li><p>ABox set aside in classification, justified by a theorem
-(disjoint union)</p></li>
-<li><p>Ablation: 2.20 times without (13 of 14 solved)</p></li>
-<li><p>Building the union at run time was sound but too slow</p></li>
+<li><p>Merge individuals with the same asserted classes; keep the edges
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math>
+maps
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+to its class).</p></li>
+<li><p>Merged individuals must not be asserted different.</p></li>
+<li><p>The summary is often far smaller than the data.</p></li>
 </ul>
-<span class="num">8/11</span></section>
-<section id="when-the-split-does-not-apply" class="slide">
-<h2>When the split does not apply</h2>
+<span class="num">13/39</span></section>
+<section id="why-the-summary-is-sound" class="slide">
+<h2>Why the summary is sound</h2>
+<p>Claim: summary plus
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg C(f(a))</annotation></semantics></math>
+consistent
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>⇒</mo><annotation encoding="application/x-tex">\Rightarrow</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+is not an answer.</p>
 <ul>
-<li><p>16 or more nominals: start tests from the consistency graph; only
-checked models count</p></li>
-<li><p>Check
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>
-at the node of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math></p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\exists r.\{o\}</annotation></semantics></math>
-as an edge</p></li>
-<li><p>One ontology, 415 individuals: timeout at 180 s
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
-21 s</p></li>
+<li><p>Take a model
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+of it; set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>a</mi><mi>ℐ</mi></msup><mo>:=</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><msup><mo stretchy="false" form="postfix">)</mo><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">a^\mathcal{I}:=f(a)^\mathcal{I}</annotation></semantics></math>
+for every data individual.</p></li>
+<li><p>Each data assertion becomes a summary assertion, which
+holds.</p></li>
+<li><p>So
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+is a model of the data where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>∉</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">a\notin C</annotation></semantics></math>.</p></li>
 </ul>
-<span class="num">9/11</span></section>
-<section id="recap" class="slide">
-<h2>Recap</h2>
+<span class="num">14/39</span></section>
+<section id="a-spurious-clash" class="slide">
+<h2>A spurious clash</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.B\sqcap\exists s.B\sqsubseteq C</annotation></semantics></math>;
+query
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></p>
+<div class="center">
+<p><img src="/fig/l12-summary.svg" alt="image" /></p>
+</div>
+<span class="num">15/39</span></section>
+<section id="refinement" class="slide">
+<h2>Refinement</h2>
+<ul>
+<li><p>The justification uses
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>a</mi><mo accent="true">‾</mo></mover><mo>,</mo><mover><mi>b</mi><mo accent="true">‾</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(\bar a,\bar b)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>a</mi><mo accent="true">‾</mo></mover><mo>,</mo><mover><mi>b</mi><mo accent="true">‾</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">s(\bar a,\bar b)</annotation></semantics></math>,
+from different individuals.</p></li>
+<li><p>Split
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>a</mi><mo accent="true">‾</mo></mover><annotation encoding="application/x-tex">\bar a</annotation></semantics></math>
+by the edges used; the refined summary is consistent.</p></li>
+<li><p>Split down to the real individuals if needed: then the clash is
+real.</p></li>
+<li><p>Covers
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒩</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIN}</annotation></semantics></math>;
+experiments on millions of assertions (UOBM).</p></li>
+</ul>
+<span class="num">16/39</span></section>
+<section id="compile-the-tbox-into-the-query" class="slide">
+<h2>Compile the TBox into the query</h2>
+<p>DL-Lite core:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>B</mi><mn>1</mn></msub><mo>⊑</mo><msub><mi>B</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">B_1\sqsubseteq B_2</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>B</mi><mn>1</mn></msub><mo>⊑</mo><mo>¬</mo><msub><mi>B</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">B_1\sqsubseteq\neg B_2</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+a name,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">\exists r</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><msup><mi>r</mi><mo>−</mo></msup></mrow><annotation encoding="application/x-tex">\exists r^-</annotation></semantics></math>.
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>⤳</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)\leadsto\mathit{Teacher}(x)\vee\mathit{Prof}(x)\vee\exists y\,\mathit{teaches}(x,y)</annotation></semantics></math>
+The database evaluates it on unchanged data.</p>
+<span class="num">17/39</span></section>
+<section id="perfectref" class="slide">
+<h2>PerfectRef</h2>
+<ol>
+<li><p>Apply an inclusion backwards to one atom:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>
+by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>1</mn></msub><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A_1(x)</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>
+by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>_</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p(x,\_)</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>_</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p(x,\_)</annotation></semantics></math>
+by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>.</p></li>
+<li><p>Reduce: unify two atoms; a shared variable may become
+unshared.</p></li>
+</ol>
+<p>Repeat until nothing is new. Length never grows, so it
+terminates.</p>
+<span class="num">18/39</span></section>
+<section id="example-the-tbox-and-query" class="slide">
+<h2>Example: the TBox and query</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\mathit{Lecturer}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Lecturer}\sqsubseteq\exists\mathit{teaches}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><msup><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>−</mo></msup><mo>⊑</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\exists\mathit{teaches}^-\sqsubseteq\mathit{Course}</annotation></semantics></math>
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>q</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q(x)=\mathit{teaches}(x,y)\wedge\mathit{Course}(y)</annotation></semantics></math></p>
+<span class="num">19/39</span></section>
+<section id="example-the-rewriting" class="slide">
+<h2>Example: the rewriting</h2>
+<div class="center">
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">approach</th>
-<th style="text-align: left;">changes</th>
-<th style="text-align: left;">limit</th>
+<th style="text-align: left;">query</th>
+<th style="text-align: left;">obtained by</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">rewriting</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{teaches}(x,y),\mathit{Course}(y)</annotation></semantics></math></td>
 <td style="text-align: left;">the query</td>
-<td style="text-align: left;">weak TBox language</td>
 </tr>
 <tr>
-<td style="text-align: left;">materialization</td>
-<td style="text-align: left;">the data</td>
-<td style="text-align: left;">no new objects, no cases</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>_</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{teaches}(x,y),\mathit{teaches}(\_,y)</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><msup><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>−</mo></msup><mo>⊑</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\exists\mathit{teaches}^-\sqsubseteq\mathit{Course}</annotation></semantics></math></td>
 </tr>
 <tr>
-<td style="text-align: left;">bounds</td>
-<td style="text-align: left;">what is asked of the reasoner</td>
-<td style="text-align: left;">gap may be large</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>_</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{teaches}(x,\_)</annotation></semantics></math></td>
+<td style="text-align: left;">reduce</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Lecturer}(x)</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Lecturer}\sqsubseteq\exists\mathit{teaches}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Prof}(x)</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\mathit{Lecturer}</annotation></semantics></math></td>
 </tr>
 </tbody>
 </table>
-<span class="num">10/11</span></section>
-<section id="exercise" class="slide">
-<h2>Exercise</h2>
+</div>
+<span class="num">20/39</span></section>
+<section id="why-reduce-matters" class="slide">
+<h2>Why reduce matters</h2>
 <ul>
+<li><p>Without it
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+stays shared and the existential axiom never applies.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Prof}(\mathit{ann})</annotation></semantics></math>
+would be missed.</p></li>
+<li><p>The last three queries already cover the first two: redundancy to
+remove.</p></li>
+</ul>
+<span class="num">21/39</span></section>
+<section id="why-it-is-correct-the-chase" class="slide">
+<h2>Why it is correct: the chase</h2>
+<p>Add fresh unnamed successors for unmet existentials; certain answers
+are the answers there.</p>
+<div class="center">
+<p><img src="/fig/l12-chase.svg" alt="image" /></p>
+</div>
+<p>Each rewriting step undoes one chase step.</p>
+<span class="num">22/39</span></section>
+<section id="consistency" class="slide">
+<h2>Consistency</h2>
+<ul>
+<li><p>Disjointness axioms are not used in rewriting.</p></li>
+<li><p>They are checked first by their own queries.</p></li>
+<li><p>An inconsistent knowledge base entails every answer.</p></li>
+</ul>
+<span class="num">23/39</span></section>
+<section id="price-and-limits" class="slide">
+<h2>Price and limits</h2>
+<ul>
+<li><p>Data complexity of SQL; rewritings can be exponential.</p></li>
+<li><p>Effort goes into removing redundant subqueries and
+self-joins.</p></li>
+<li><p>With mappings to tables: ontology-based data access.</p></li>
+<li><p>Cannot say
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqsubseteq A</annotation></semantics></math>:
+reachability is not first-order.</p></li>
+</ul>
+<span class="num">24/39</span></section>
+<section id="saturate-the-data" class="slide">
+<h2>Saturate the data</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\exists\mathit{teaches}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>
+becomes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)</annotation></semantics></math>.</p>
+<ul>
+<li><p>Apply rules until nothing is new; then queries are
+lookups.</p></li>
+<li><p>Semi-naive: use at least one fact from the last round.</p></li>
+</ul>
+<span class="num">25/39</span></section>
+<section id="rewriting-or-materialization" class="slide">
+<h2>Rewriting or materialization?</h2>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">rewriting</th>
+<th style="text-align: left;">materialization</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">data</td>
+<td style="text-align: left;">unchanged</td>
+<td style="text-align: left;">grows, must be maintained</td>
+</tr>
+<tr>
+<td style="text-align: left;">query</td>
+<td style="text-align: left;">longer</td>
+<td style="text-align: left;">unchanged</td>
+</tr>
+<tr>
+<td style="text-align: left;">suits</td>
+<td style="text-align: left;">huge, changing data</td>
+<td style="text-align: left;">many queries, stable data</td>
+</tr>
+</tbody>
+</table>
+</div>
+<span class="num">26/39</span></section>
+<section id="beyond-owl-2-rl" class="slide">
+<h2>Beyond OWL 2 RL</h2>
+<ul>
+<li><p>Datalog cannot create the unnamed course or reason by
+cases.</p></li>
+<li><p>KAON2:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>
+to disjunctive datalog with the same ground consequences; magic
+sets.</p></li>
+<li><p>The program can be exponentially large.</p></li>
+</ul>
+<span class="num">27/39</span></section>
+<section id="pagoda" class="slide">
+<h2>PAGOdA</h2>
+<ol>
+<li><p>Datalog gives a sound lower bound
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
+(weakened ontology).</p></li>
+<li><p>And a complete upper bound
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>U</mi><annotation encoding="application/x-tex">U</annotation></semantics></math>
+(disjunctions become conjunctions, existentials get constants).</p></li>
+<li><p>A full reasoner tests only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>U</mi><mo>\</mo><mi>L</mi></mrow><annotation encoding="application/x-tex">U\setminus L</annotation></semantics></math>,
+on a relevant subset.</p></li>
+</ol>
+<span class="num">28/39</span></section>
+<section id="bounds-worked" class="slide">
+<h2>Bounds, worked</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">P\sqsubseteq A\sqcup C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq Q</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq Q</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(\mathit{ann})</annotation></semantics></math>;
+query
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">Q(x)</annotation></semantics></math></p>
+<ul>
+<li><p>Lower: only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq Q</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq Q</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mi>∅</mi></mrow><annotation encoding="application/x-tex">L=\emptyset</annotation></semantics></math>.</p></li>
+<li><p>Upper:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>⊑</mo><mi>A</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">P\sqsubseteq A\sqcap C</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>U</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">U=\{\mathit{ann}\}</annotation></semantics></math>.</p></li>
+<li><p>Reasoner confirms
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>.
+For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>
+it rejects it.</p></li>
+</ul>
+<span class="num">29/39</span></section>
+<section id="the-effect" class="slide">
+<h2>The effect</h2>
+<ul>
+<li><p>Authors’ tests: over 99% of more than 4,000 queries on 8
+ontologies never reached the full reasoner.</p></li>
+<li><p>General pattern: cheap sound and cheap complete methods leave
+only the difference.</p></li>
+</ul>
+<span class="num">30/39</span></section>
+<section id="can-classification-ignore-the-abox" class="slide">
+<h2>Can classification ignore the ABox?</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>⊤</mi><mo>⊑</mo><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{\top\sqsubseteq\{o\}\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>B</mi><mo stretchy="false" form="prefix">(</mo><mi>o</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal A=\{B(o)\}</annotation></semantics></math></p>
+<ul>
+<li><p>Every model has one element, which is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>.</p></li>
+<li><p>So
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+follows for every
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>:
+the data changed the hierarchy.</p></li>
+</ul>
+<span class="num">31/39</span></section>
+<section id="disjoint-union-lemma" class="slide">
+<h2>Disjoint union lemma</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>
+without nominals and data ranges,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℐ</mi><mo>⊨</mo><mi>𝒦</mi></mrow><annotation encoding="application/x-tex">\mathcal{I}\models\mathcal K</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒥</mi><mo>⊨</mo><mi>𝒯</mi></mrow><annotation encoding="application/x-tex">\mathcal J\models\mathcal{T}</annotation></semantics></math>:
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℐ</mi><mo>⊎</mo><mi>𝒥</mi><mo>⊨</mo><mi>𝒦</mi></mrow><annotation encoding="application/x-tex">\mathcal{I}\uplus\mathcal J\models\mathcal K</annotation></semantics></math>.</p>
+<ul>
+<li><p>No role edge crosses the parts and no concept names the other
+part.</p></li>
+<li><p>So each element keeps its concept memberships
+(induction).</p></li>
+</ul>
+<span class="num">32/39</span></section>
+<section id="consequence" class="slide">
+<h2>Consequence</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒥</mi><mo>⊭</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\mathcal J\not\models A\sqsubseteq B</annotation></semantics></math>
+gives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>⊭</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\mathcal K\not\models A\sqsubseteq B</annotation></semantics></math>.</p></li>
+<li><p>What
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>
+proves,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+proves.</p></li>
+<li><p>One consistency check of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>,
+then classify with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>
+alone.</p></li>
+</ul>
+<span class="num">33/39</span></section>
+<section id="implementation-traps" class="slide">
+<h2>Implementation traps</h2>
+<ul>
+<li><p>State your name assumption; check consistency first.</p></li>
+<li><p>Weaken for soundness, strengthen for completeness.</p></li>
+<li><p>Nominals: never drop the ABox.</p></li>
+<li><p>Minimize rewritings; partition data by connectivity.</p></li>
+</ul>
+<span class="num">34/39</span></section>
+<section id="dali-setting-the-abox-aside" class="slide">
+<h2>Dali: setting the ABox aside</h2>
+<ul>
+<li><p>No query answering, retrieval, summaries or
+materialization.</p></li>
+<li><p>No nominals or data ranges: classify with the TBox, by a theorem
+proved in Lean.</p></li>
+<li><p>48 s
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+15 s; a timeout
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+1.2 s; ablation factor 2.20 (13 of 14 solved).</p></li>
+<li><p>Building the union at run time was sound but too slow.</p></li>
+</ul>
+<span class="num">35/39</span></section>
+<section id="dali-when-the-split-does-not-apply" class="slide">
+<h2>Dali: when the split does not apply</h2>
+<ul>
+<li><p>16 or more nominals: start tests from the consistency graph; only
+checked models count.</p></li>
+<li><p>Check
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>
+at the node of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>;
+treat
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\exists r.\{o\}</annotation></semantics></math>
+as an edge.</p></li>
+<li><p>415 individuals: timeout at 180 s
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+21 s; 1<span>,</span>063 individuals: still times out.</p></li>
+</ul>
+<span class="num">36/39</span></section>
+<section id="summary" class="slide">
+<h2>Summary</h2>
+<ul>
+<li><p>Certain answers quantify over all models.</p></li>
+<li><p>Reuse models, summarize, rewrite, materialize or bound.</p></li>
+<li><p>Each method has a language or a precondition.</p></li>
+</ul>
+<span class="num">37/39</span></section>
+<section id="exercises" class="slide">
+<h2>Exercises</h2>
+<ol>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(a)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo>,</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(b,a)</annotation></semantics></math>:
+certain answers of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists y\,r(x,y)</annotation></semantics></math>?</p></li>
 <li><p>Rewrite
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists y\,\mathit{teaches}(x,y)</annotation></semantics></math>
 under
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\mathit{Teacher}\sqsubseteq\exists\mathit{teaches}</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑙</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{lectures}\sqsubseteq\mathit{teaches}</annotation></semantics></math></p></li>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑙</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{lectures}\sqsubseteq\mathit{teaches}</annotation></semantics></math>.</p></li>
+<li><p>Bounds for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>,</mo><mi>A</mi><mo>,</mo><mi>C</mi><mo>,</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">P,A,C,Q</annotation></semantics></math>;
+the gap for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>.</p></li>
+<li><p>Prove the disjoint union lemma for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCHIQ}</annotation></semantics></math>.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqsubseteq A</annotation></semantics></math>:
+no first-order rewriting of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>.</p></li>
+</ol>
+<span class="num">38/39</span></section>
+<section id="further-reading" class="slide">
+<h2>Further reading</h2>
+<ul>
+<li><p>Bienvenu and Ortiz (2015); Calvanese et al. (2007); Xiao et
+al. (2018).</p></li>
+<li><p>Hustadt et al. (KAON2); Zhou et al. (PAGOdA); Dolby et
+al. (SHER).</p></li>
+<li><p>Calvanese’s and Özçep’s OBDA slides (links in the
+notes).</p></li>
 </ul>
-<span class="num">11/11</span></section>
+<span class="num">39/39</span></section>
 <div class="pager"><a href="/slides/11-classification/">← 11. Classification and realization</a><a href="/slides/13-saturation/">13. Consequence-based reasoning and saturation →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

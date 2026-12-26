@@ -10,8 +10,24 @@
 <nav><span><a href="/">← Course</a></span><span><a href="/slides/14-modules/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-14-modules-en.pdf">PDF</a><a href="/zh/notes/14-modules/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="modules-increments-parallelism" class="level2">
 <h1>Lecture 14: Modules, increments, parallelism</h1>
-<section id="the-problem" class="level3">
-<h3>The problem</h3>
+<section id="goals." class="level5">
+<h5>Goals.</h5>
+<p>After this lecture you should be able to</p>
+<ul>
+<li><p>define modules and locality, extract a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-module
+by hand, and prove that it preserves consequences;</p></li>
+<li><p>explain how modules let a fast reasoner do most of the work of an
+expensive one;</p></li>
+<li><p>maintain the result of a saturation under additions and
+deletions, including recursive rules;</p></li>
+<li><p>say which parts of classification run in parallel, and why
+speedup is limited;</p></li>
+<li><p>judge when a GPU could help.</p></li>
+</ul>
+</section>
+<section id="background-and-motivation" class="level3">
+<h3>Background and motivation</h3>
 <p>The previous lectures made a single computation cheaper. Three
 questions remain. A large ontology has parts that have nothing to do
 with a given question: can they be left out? After a small edit, must
@@ -19,12 +35,33 @@ everything be computed again? And machines have many cores: can the work
 be shared? A reasoner that ignores all three tests anatomy axioms while
 asking about infections, reclassifies the whole ontology after one new
 class, and leaves fifteen of sixteen cores idle.</p>
+<p>The first question was asked first by ontology <em>engineers</em>. To
+reuse part of a large vocabulary in a new project one wants the fragment
+that says everything relevant about some terms, without the rest. The
+logical account of this is the theory of <em>conservative
+extensions</em> and <em>modules</em> <span class="citation"
+data-cites="modularity">(<a href="#ref-modularity"
+role="doc-biblioref">Cuenca Grau et al. 2008</a>)</span>; reasoners then
+found that the same fragments speed up reasoning <span class="citation"
+data-cites="more">(<a href="#ref-more" role="doc-biblioref">Armas
+Romero, Cuenca Grau, and Horrocks 2012</a>)</span>. The second question
+came from database research on <em>view maintenance</em>, long before
+ontologies <span class="citation" data-cites="dred">(<a href="#ref-dred"
+role="doc-biblioref">Motik et al. 2019</a>)</span>. The third has been
+studied for every kind of reasoner, with very different results <span
+class="citation"
+data-cites="elk motik2014parallel konclude largescale">(<a
+href="#ref-elk" role="doc-biblioref">Kazakov, Krötzsch, and Simančík
+2014</a>; <a href="#ref-motik2014parallel" role="doc-biblioref">Motik et
+al. 2014</a>; <a href="#ref-konclude" role="doc-biblioref">Steigmiller,
+Liebig, and Glimm 2014</a>; <a href="#ref-largescale"
+role="doc-biblioref">Antoniou et al. 2018</a>)</span>.</p>
 </section>
-<section id="modules" class="level3">
-<h3>Modules</h3>
+<section id="conservative-extensions-and-modules" class="level3">
+<h3>Conservative extensions and modules</h3>
 <p>Let
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-be a set of names, the <em>signature</em> of interest. A subset
+be a set of names, the <em>signature</em> of interest. We say that
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊆</mo><mi>O</mi></mrow><annotation encoding="application/x-tex">M\subseteq O</annotation></semantics></math>
 is a <em>module</em> for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
@@ -33,55 +70,219 @@ if every model of
 can be changed, on the names outside
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
 only, into a model of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>.
-Then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+<span class="citation" data-cites="modularity more">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau et al. 2008</a>;
+<a href="#ref-more" role="doc-biblioref">Armas Romero, Cuenca Grau, and
+Horrocks 2012</a>)</span>. (This is the <em>model-theoretic</em> notion;
+a weaker <em>deductive</em> one only asks that
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
 have the same consequences over
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-<span class="citation" data-cites="modularity more">(<a
-href="#ref-modularity" role="doc-biblioref">Cuenca Grau et al. 2008</a>;
-<a href="#ref-more" role="doc-biblioref">Armas Romero, Cuenca Grau, and
-Horrocks 2012</a>)</span>. Deciding this is undecidable already for
-fairly weak logics <span class="citation" data-cites="more">(<a
-href="#ref-more" role="doc-biblioref">Armas Romero, Cuenca Grau, and
-Horrocks 2012</a>)</span>, so one uses a sufficient condition,
-<em>locality</em>. Replace every concept name outside
+in a given language. The first implies the second.)</p>
+<section id="why-this-preserves-consequences." class="level5">
+<h5>Why this preserves consequences.</h5>
+<p>Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+use only names in
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-by
+and suppose
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">M\not\models\alpha</annotation></semantics></math>.
+Take a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+falsifying
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+and change it on the other names into a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>.
+The truth of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+did not change, so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\not\models\alpha</annotation></semantics></math>.
+Hence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\models\alpha</annotation></semantics></math>
+iff
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">M\models\alpha</annotation></semantics></math>.</p>
+</section>
+<section id="why-we-cannot-just-compute-it." class="level5">
+<h5>Why we cannot just compute it.</h5>
+<p>Deciding whether a subset is a module, or whether an ontology is safe
+for a signature, is undecidable already for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>ℐ</mi><mi>𝒬</mi><mi>𝒪</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCIQO}</annotation></semantics></math>
+<span class="citation" data-cites="modularity">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau et al.
+2008</a>)</span>. So one uses a <em>sufficient</em> condition.</p>
+</section>
+</section>
+<section id="locality" class="level3">
+<h3>Locality</h3>
+<p>An axiom is <em>local</em> for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
+if it becomes a tautology whatever the other names mean, when they are
+interpreted in a fixed simple way, for instance as empty. For
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-locality</em>
+every concept name outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
+is read as
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
 and every role outside
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-by the empty role; if the axiom becomes a tautology, it is local for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-(<em>semantic</em>
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∅</mi><annotation encoding="application/x-tex">\emptyset</annotation></semantics></math>-locality,
-which still needs a reasoner to test). <em>Syntactic</em>
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-locality
-is a further approximation: a cheap test on the shape of the axiom that
-guarantees the former <span class="citation"
-data-cites="modularity more">(<a href="#ref-modularity"
-role="doc-biblioref">Cuenca Grau et al. 2008</a>; <a href="#ref-more"
-role="doc-biblioref">Armas Romero, Cuenca Grau, and Horrocks
-2012</a>)</span>. Below,
-“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local”
-means the syntactic test. The
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-module
-is the fixpoint:</p>
-<blockquote>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>:=</mo><mi>∅</mi></mrow><annotation encoding="application/x-tex">M:=\emptyset</annotation></semantics></math>;
-while some axiom in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>M</mi></mrow><annotation encoding="application/x-tex">O\setminus M</annotation></semantics></math>
-is not
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local
+as the empty role. <em>Semantic</em> locality tests this with a
+reasoner; <em>syntactic</em> locality is a test on the shape of the
+axiom that is linear in its size and implies the semantic one <span
+class="citation" data-cites="modularity">(<a href="#ref-modularity"
+role="doc-biblioref">Cuenca Grau et al. 2008</a>)</span>. Define by
+mutual recursion the concepts that are “surely empty”
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>)
+and “surely everything”
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>)
 for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Σ</mi><mo>∪</mo><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">g</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>M</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Sigma\cup\mathrm{sig}(M)</annotation></semantics></math>,
-move it into
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>.</p>
-</blockquote>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+(equal to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>)</th>
+<th
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+(equal to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∉</mo><mi mathvariant="normal">Σ</mi></mrow><annotation encoding="application/x-tex">A\notin\Sigma</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">\neg F</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\neg E</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math>
+if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math>
+if both are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>
+if both are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>
+if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>∉</mo><mi mathvariant="normal">Σ</mi></mrow><annotation encoding="application/x-tex">r\notin\Sigma</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>
+if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>∉</mo><mi mathvariant="normal">Σ</mi></mrow><annotation encoding="application/x-tex">r\notin\Sigma</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>An axiom is syntactically
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local
+if it is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>,
+or a role axiom (inclusion, transitivity, functionality) whose left or
+only role is outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>.
+Number restrictions follow the pattern of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>.
+Anything the test does not know must be treated as <em>not</em>
+local.</p>
 <div class="example">
-<p><strong>Example 1</strong>. </p>
+<p><strong>Example 1</strong>. <em>For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Σ</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\Sigma=\{A\}</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq A</annotation></semantics></math>
+is local
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊥</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\bot\sqsubseteq A</annotation></semantics></math>).
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+is not. Now take
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq A\sqcup B</annotation></semantics></math>.
+With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+empty it reads
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq A</annotation></semantics></math>,
+a tautology, so it is semantically local; the syntactic test sees the
+right side
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcup B</annotation></semantics></math>,
+which is not in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>,
+so it is not syntactically local <span class="citation"
+data-cites="modularity">(<a href="#ref-modularity"
+role="doc-biblioref">Cuenca Grau et al. 2008</a>)</span>. The test
+trades precision for speed.</em></p>
+</div>
+</section>
+<section id="extracting-a-module" class="level3">
+<h3>Extracting a module</h3>
+<blockquote>
+<p>M := {}; R := O<br />
+repeat<br />
+for each axiom a in R:<br />
+if a is not bot-local for Sigma + sig(M):<br />
+move a from R to M<br />
+until M did not change<br />
+return M</p>
+</blockquote>
+<p>The signature grows while the module grows, so an axiom judged local
+earlier can stop being local, which is why the loop repeats. A good
+implementation indexes axioms by the names in them and re-examines an
+axiom only when one of its names enters the signature <span
+class="citation" data-cites="modularity">(<a href="#ref-modularity"
+role="doc-biblioref">Cuenca Grau et al. 2008</a>)</span>. The result is
+the unique smallest
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-module
+<span class="citation" data-cites="more">(<a href="#ref-more"
+role="doc-biblioref">Armas Romero, Cuenca Grau, and Horrocks
+2012</a>)</span>.</p>
+<div class="example">
+<p><strong>Example 2</strong>. </p>
 <div class="center">
 <table>
 <tbody>
@@ -109,13 +310,58 @@ Axiom (1) reads
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Dog}\sqsubseteq\bot</annotation></semantics></math>:
 not a tautology, take it, and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow><annotation encoding="application/x-tex">\mathit{Mammal}</annotation></semantics></math>
-joins. Then (2), then (5). Axiom (3) reads
+joins. Then (2), then (5), and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐹</mi><mi>𝑜</mi><mi>𝑜</mi><mi>𝑑</mi></mrow><annotation encoding="application/x-tex">\mathit{Food}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑒</mi><mi>𝑎</mi><mi>𝑡</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{eats}</annotation></semantics></math>
+join. Axiom (3) reads
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊥</mi><mo>⊑</mo><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow></mrow><annotation encoding="application/x-tex">\bot\sqsubseteq\mathit{Mammal}</annotation></semantics></math>
 and (4) has an empty role on the left: both are tautologies. The module
 is
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mn>2</mn><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mn>5</mn><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{(1),(2),(5)\}</annotation></semantics></math>.</em></p>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mn>2</mn><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mn>5</mn><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{(1),(2),(5)\}</annotation></semantics></math>.
+In the picture, the green nodes are in the module’s signature:</em></p>
+<div class="center">
+<p><img src="/fig/l14-module.svg" alt="image" /></p>
 </div>
-<p>For classification there is a sharper fact: if
+</div>
+<section id="why-the-bot-module-is-a-module." class="level5">
+<h5>Why the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-module
+is a module.</h5>
+<p>Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+be the result and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><mo>=</mo><mi mathvariant="normal">Σ</mi><mo>∪</mo><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">g</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>M</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Sigma&#39;=\Sigma\cup\mathrm{sig}(M)</annotation></semantics></math>.
+Every axiom outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><annotation encoding="application/x-tex">\Sigma&#39;</annotation></semantics></math>.
+Take a model
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+and give every name outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><annotation encoding="application/x-tex">\Sigma&#39;</annotation></semantics></math>
+the empty set. This does not change
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+on the names of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+still holds; and every axiom outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+is now a tautology by locality, so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+holds. This is the module condition, for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><annotation encoding="application/x-tex">\Sigma&#39;</annotation></semantics></math>
+and therefore for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>.</p>
+</section>
+<section id="a-sharper-fact-for-classification." class="level5">
+<h5>A sharper fact for classification.</h5>
+<p>If
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
 is the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-module
@@ -130,67 +376,155 @@ exactly when
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">M\models A\sqsubseteq B</annotation></semantics></math>
 <span class="citation" data-cites="more">(<a href="#ref-more"
 role="doc-biblioref">Armas Romero, Cuenca Grau, and Horrocks
-2012</a>)</span>. So the subsumers of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-can be computed in the module of
+2012</a>)</span>. <em>Proof.</em> One direction is monotonicity. Suppose
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊭</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">M\not\models A\sqsubseteq B</annotation></semantics></math>,
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>∈</mo><msup><mi>A</mi><mi>ℐ</mi></msup><mo>\</mo><msup><mi>B</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x\in A^\mathcal{I}\setminus B^\mathcal{I}</annotation></semantics></math>.
+Empty the names outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><annotation encoding="application/x-tex">\Sigma&#39;</annotation></semantics></math>
+as above;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+holds.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">A\in\Sigma&#39;</annotation></semantics></math>
+keeps
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>.
+If
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>∈</mo><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">B\in\Sigma&#39;</annotation></semantics></math>
+it keeps its value, and if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>∉</mo><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">B\notin\Sigma&#39;</annotation></semantics></math>
+it is now empty; either way
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>∉</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">x\notin B</annotation></semantics></math>.
+So
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊭</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">O\not\models A\sqsubseteq B</annotation></semantics></math>.
+Hence all subsumers of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
-even those that are not in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>.</p>
-<section id="when-it-does-not-help." class="level5">
-<h5>When it does not help.</h5>
+even those outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>,
+can be computed in the module of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>.</p>
+</section>
+<section id="how-big-are-modules" class="level5">
+<h5>How big are modules?</h5>
+<p>In experiments that extract a module for every class name,
+locality-based modules had an average size of 0.08% of NCI, 0.05% of
+SNOMED CT and 3.5% of the large GALEN, with maxima of 0.8%, 0.5% and
+29.8%; for the small upper ontology DOLCE-Lite the average was 24.6%
+<span class="citation" data-cites="modularity">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau et al.
+2008</a>)</span>. Cyclic dependencies make modules large: every class in
+a cycle drags in the whole cycle.</p>
+</section>
+<section id="when-modules-do-not-help." class="level5">
+<h5>When modules do not help.</h5>
 <p>Locality is an approximation, so a module may be larger than needed.
 An axiom such as
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq C</annotation></semantics></math>
-with a class name
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq C</annotation></semantics></math>,
 or
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg A\sqsubseteq B</annotation></semantics></math>,
-whose left side becomes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg A\sqsubseteq B</annotation></semantics></math>
+(whose left side becomes
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>
-and right side
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
-when both names are emptied, is not local even for the empty signature
+when the names are emptied), is not local even for the empty signature
 and goes into every module. The
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-module
 goes upward in the hierarchy; for a class near the bottom of a richly
-defined ontology it can be most of the ontology.</p>
+defined ontology it can be most of the ontology. Other localities
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>-locality,
+and alternating the two) go downward or give smaller modules <span
+class="citation" data-cites="modularity">(<a href="#ref-modularity"
+role="doc-biblioref">Cuenca Grau et al. 2008</a>)</span>.</p>
 </section>
 </section>
 <section id="modular-combination-of-reasoners" class="level3">
 <h3>Modular combination of reasoners</h3>
 <p>MORe uses modules to give most of the work to a fast reasoner for a
 fragment
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>,
-such as EL <span class="citation" data-cites="more">(<a href="#ref-more"
-role="doc-biblioref">Armas Romero, Cuenca Grau, and Horrocks
-2012</a>)</span>. It looks for a signature
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
+such as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>,
+and only the rest to a full reasoner <span class="citation"
+data-cites="more">(<a href="#ref-more" role="doc-biblioref">Armas
+Romero, Cuenca Grau, and Horrocks 2012</a>)</span>.</p>
+<ol>
+<li><p>Find a signature
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>,
-as large as it can, whose module contains only
+as large as possible, whose module contains only
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>-axioms:
 start with all names, make the
 non-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
-axioms local by removing names, check which module axioms now use
-removed names, and repeat until stable. Classes in
+axioms local by removing names from the signature, check which module
+axioms now use removed names, and repeat until stable.</p></li>
+<li><p>Classify the classes of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>
-are classified by the
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>-reasoner;
-the others by a full reasoner on the module of the remaining names. In
-their algorithm the full reasoner runs first, and its subsumptions are
-added to the
+with the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>-reasoner,
+in their module.</p></li>
+<li><p>Classify the remaining classes with the full reasoner, in the
+module of the remaining names.</p></li>
+</ol>
+<p>By the sharper fact, both halves give exactly the subsumers of their
+classes. In the published algorithm the full reasoner runs first and its
+subsumptions are added to the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>-module
 before the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>-reasoner
-completes the hierarchy. Neither reasoner is modified. In the authors’
-measurement, an NCI Thesaurus version with 65 axioms outside OWL 2 EL
-took 84 seconds with HermiT alone and 29 seconds with the combination;
-where many axioms are outside the fragment the gain is small <span
-class="citation" data-cites="more">(<a href="#ref-more"
-role="doc-biblioref">Armas Romero, Cuenca Grau, and Horrocks
-2012</a>)</span>. Compare the tighter coupling of lecture 13, which
-shares data structures instead of splitting the ontology.</p>
+completes the hierarchy. Neither reasoner is modified. For an NCI
+Thesaurus version with 65 axioms outside OWL 2 EL, HermiT alone needed
+84 seconds and the combination 29; where many axioms lie outside the
+fragment the gain is small <span class="citation" data-cites="more">(<a
+href="#ref-more" role="doc-biblioref">Armas Romero, Cuenca Grau, and
+Horrocks 2012</a>)</span>. Compare the tighter coupling of lecture 13,
+which shares data structures instead of splitting the ontology.</p>
+<div class="example">
+<p><strong>Example 3</strong>. <em>Add to the five axioms above (6)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mrow><mi>𝐻</mi><mi>𝑎</mi><mi>𝑝</mi><mi>𝑝</mi><mi>𝑦</mi></mrow><mo>⊔</mo><mrow><mi>𝐵</mi><mi>𝑢</mi><mi>𝑠</mi><mi>𝑦</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Owner}\sqsubseteq\mathit{Happy}\sqcup\mathit{Busy}</annotation></semantics></math>,
+which is not in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>.
+Start with all names in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>.
+Axiom (6) is local only if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><annotation encoding="application/x-tex">\mathit{Owner}</annotation></semantics></math>
+is removed. But then (4),
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\exists \mathit{owns}.\mathit{Dog}\sqsubseteq\mathit{Owner}</annotation></semantics></math>,
+reads
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\exists \mathit{owns}.\mathit{Dog}\sqsubseteq\bot</annotation></semantics></math>:
+not local, so it enters the module, brings
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><annotation encoding="application/x-tex">\mathit{Owner}</annotation></semantics></math>
+back into the signature, and (6) follows it. So we must also remove
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{owns}</annotation></semantics></math>;
+now (4) reads
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊥</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\bot\sqsubseteq\bot</annotation></semantics></math>
+and is local. With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>
+equal to all names except
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><annotation encoding="application/x-tex">\mathit{Owner}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{owns}</annotation></semantics></math>,
+the module is (1), (2), (3), (5), all in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>.
+For the remaining class, the module of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>,</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{Owner},\mathit{owns}\}</annotation></semantics></math>
+is just (6): (4) has
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><annotation encoding="application/x-tex">\mathit{Dog}</annotation></semantics></math>
+outside, so its left side is empty. The
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+reasoner classifies seven classes and the full reasoner sees a single
+axiom.</em></p>
+</div>
+<p>The example also shows the weakness: one axiom outside the fragment
+removed names that have nothing
+non-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+about them. In an ontology where the hard axioms use central roles,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>
+becomes small and most of the work returns to the full reasoner. Which
+names to remove is a choice, and different choices give different
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>;
+finding a largest one is a search, so implementations use a greedy
+heuristic.</p>
 </section>
 <section id="incremental-reasoning" class="level3">
 <h3>Incremental reasoning</h3>
+<p>Ontologies are edited: a class is added, an axiom corrected, and the
+editor wants the new hierarchy at once.</p>
 <section id="with-modules." class="level5">
 <h5>With modules.</h5>
 <p>Our own argument from the definitions above: adding axioms that are
@@ -203,52 +537,155 @@ leaves
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>M</mi><mi>A</mi></msub><annotation encoding="application/x-tex">M_A</annotation></semantics></math>
 the module of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
-because the extraction takes the same steps; hence the subsumers of
+because extraction takes the same steps; hence the subsumers of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
 are unchanged, apart from class names that the edit introduces, which
-must still be checked. Only classes whose modules are touched need to be
-recomputed.</p>
+must still be checked. Only classes whose modules are touched need
+recomputing.</p>
 </section>
-<section id="with-derivations." class="level5">
-<h5>With derivations.</h5>
-<p>A saturation or a datalog materialization stores consequences.
-Addition is easy: continue from the old result with the new axioms or
-facts. Deletion is hard, because a consequence may have another
-derivation. <em>Counting</em> keeps the number of derivations of each
-fact, but with recursive rules, facts can support each other in a cycle
-and keep a positive count after their real support is gone (a more
-elaborate counting algorithm handles this <span class="citation"
-data-cites="dred">(<a href="#ref-dred" role="doc-biblioref">Motik et al.
-2019</a>)</span>). <em>DRed</em> (delete and rederive) first deletes
-everything that used a removed fact, then rederives what still follows
-from the rest, then adds the consequences of the insertions <span
-class="citation" data-cites="dred">(<a href="#ref-dred"
-role="doc-biblioref">Motik et al. 2019</a>)</span>. With edges
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\to b</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">b\to c</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a\to c</annotation></semantics></math>
-and transitive closure, deleting the edge
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a\to c</annotation></semantics></math>
-overdeletes the path
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(a,c)</annotation></semantics></math>
-and rederives it through
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>.
-When facts have many derivations, much is deleted only to be put back;
-the Forward/Backward/Forward algorithm checks for an alternative proof
-first, and no one of the algorithms is best on all inputs <span
+<section id="with-stored-consequences." class="level5">
+<h5>With stored consequences.</h5>
+<p>A saturation or a datalog materialization stores what it derived.
+<em>Addition</em> is easy: continue semi-naive evaluation from the old
+result, with the new facts as the first round. <em>Deletion</em> is
+hard, because a consequence may have another derivation. Consider three
+ideas.</p>
+<dl>
+<dt>Counting</dt>
+<dd>
+<p>store with each fact the number of its derivations; on deletion
+decrement, and delete facts that reach zero. Exact for non-recursive
+rules. With recursive rules facts can support each other in a cycle and
+keep a positive count after the real support is gone <span
 class="citation" data-cites="dred">(<a href="#ref-dred"
 role="doc-biblioref">Motik et al. 2019</a>)</span>.</p>
+</dd>
+<dt>DRed</dt>
+<dd>
+<p>(delete and rederive) first delete everything that used a removed
+fact, then rederive what still follows from the rest, then add
+consequences of insertions <span class="citation" data-cites="dred">(<a
+href="#ref-dred" role="doc-biblioref">Motik et al. 2019</a>)</span>.</p>
+</dd>
+<dt>FBF</dt>
+<dd>
+<p>before deleting a fact, search backwards for an alternative proof of
+it <span class="citation" data-cites="dred">(<a href="#ref-dred"
+role="doc-biblioref">Motik et al. 2019</a>)</span>.</p>
+</dd>
+</dl>
+<div class="example">
+<p><strong>Example 4</strong>. <em>Counting fails:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑠</mi><mi>𝑡</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(x)\leftarrow\mathit{start}(x)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(y)\leftarrow\mathit{reach}(x),
+\mathit{edge}(x,y)</annotation></semantics></math>, with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑠</mi><mi>𝑡</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{start}(a)</annotation></semantics></math>
+and edges
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\to b</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">b\to c</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">c\to b</annotation></semantics></math>.
+Then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(b)</annotation></semantics></math>
+has two derivations (from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+and from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math>)
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(c)</annotation></semantics></math>
+one (from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>).
+Delete
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\to b</annotation></semantics></math>.
+The count of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(b)</annotation></semantics></math>
+drops to 1, so it stays, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(c)</annotation></semantics></math>
+stays because of it: each is the only support of the other. Nothing
+reaches
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+from the start any more. DRed overdeletes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(b)</annotation></semantics></math>,
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(c)</annotation></semantics></math>,
+finds no rule instance that rederives either from what remains, and
+stops with only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(a)</annotation></semantics></math>,
+which is correct.</em></p>
+</div>
+<blockquote>
+<p>DRed(program P, facts E, result I, deletions D):<br />
+over := consequences (in I) of rule instances that use a fact of D,
+transitively, plus D<br />
+I := I - over; E := E - D<br />
+again := facts of over that are in E or follow from I in one rule
+step<br />
+I := seminaive closure of I plus again<br />
+return I</p>
+</blockquote>
+<div class="example">
+<p><strong>Example 5</strong>. <em>Edges
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\to b</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">b\to c</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a\to c</annotation></semantics></math>,
+and the rules
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(x,y)\leftarrow\mathit{edge}(x,y)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(x,z)\leftarrow\mathit{path}(x,y),\mathit{edge}(y,z)</annotation></semantics></math>.
+Delete the edge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a\to c</annotation></semantics></math>.</em></p>
+<div class="center">
+<p><img src="/fig/l14-dred.svg" alt="image" /></p>
+</div>
+<p><em>Overdeletion removes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{edge}(a,c)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(a,c)</annotation></semantics></math>,
+because one derivation of the latter used the deleted edge. Rederivation
+then finds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(a,b)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{edge}(b,c)</annotation></semantics></math>
+and puts
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(a,c)</annotation></semantics></math>
+back. Work was spent twice on a fact that never stopped being
+true.</em></p>
+</div>
+<p>When chains are long and facts have many derivations, DRed deletes
+much only to restore it; FBF avoids this by checking for another proof
+first, at the price of the backward search. Neither is best on all
+inputs; on pure additions both behave like semi-naive evaluation <span
+class="citation" data-cites="dred">(<a href="#ref-dred"
+role="doc-biblioref">Motik et al. 2019</a>)</span>. For DL reasoning the
+same question arises with the derivations of saturation (lecture 13):
+each conclusion records which premises it used, and a deletion walks the
+same graph.</p>
+</section>
+<section id="caches-and-tableaux." class="level5">
+<h5>Caches and tableaux.</h5>
+<p>A tableau reasoner stores models and unsatisfiable cores (lecture 9).
+After adding axioms, an unsatisfiable core stays unsatisfiable; a cached
+<em>model</em> may violate the new axioms and must be rechecked. After
+deleting axioms it is the other way round. Keeping the justification of
+each core (lecture 15) tells which cores survive a deletion.</p>
 </section>
 </section>
 <section id="parallelism" class="level3">
 <h3>Parallelism</h3>
+<section id="what-is-independent." class="level5">
+<h5>What is independent.</h5>
+<p>Classification is many satisfiability tests; inside one test the
+branches of a disjunction are independent; saturation is many rule
+applications. All three can run in parallel. None is free: tests share
+caches, branches must be cancelled when one succeeds, and rules meet on
+shared sets.</p>
+</section>
 <section id="saturation." class="level5">
 <h5>Saturation.</h5>
 <p>Rule applications commute, so they can run concurrently, but a shared
 queue and a shared closed set become the bottleneck. ELK splits the
 conclusions into <em>contexts</em>, one per concept: all premises of an
 inference meet in one context, each context has its own queue and set,
-and one worker at a time owns it. Then only the queues must be
+and one worker owns it at a time. Then only the queues must be
 thread-safe <span class="citation" data-cites="elk">(<a href="#ref-elk"
 role="doc-biblioref">Kazakov, Krötzsch, and Simančík 2014</a>)</span>.
 On a machine with 4 physical cores, 8 workers gave a speedup of 3.8 on
@@ -272,29 +709,36 @@ href="#ref-largescale" role="doc-biblioref">Antoniou et al.
 </section>
 <section id="tableau." class="level5">
 <h5>Tableau.</h5>
-<p>Subsumption tests are independent, and so are the branches of a
-disjunction. Konclude runs both in parallel: tests as tasks that share
-results through caches, and non-deterministic alternatives, which must
-be cancelled when a sibling succeeds. Its 2014 description says that
-preprocessing and saturation were still sequential <span
-class="citation" data-cites="konclude">(<a href="#ref-konclude"
-role="doc-biblioref">Steigmiller, Liebig, and Glimm 2014</a>)</span>.
-The catch for classification is that the best pruning is sequential: a
-test run in parallel may be one that an earlier answer would have made
-unnecessary.</p>
+<p>Konclude runs tests in parallel as tasks that share results through
+caches, and also explores non-deterministic alternatives in parallel;
+its 2014 description says preprocessing and saturation were still
+sequential <span class="citation" data-cites="konclude">(<a
+href="#ref-konclude" role="doc-biblioref">Steigmiller, Liebig, and Glimm
+2014</a>)</span>. The catch for classification is that the best pruning
+is <em>sequential</em>: a test run in parallel may be one that an
+earlier answer would have made unnecessary. Amdahl’s law bounds the
+rest: if a fraction
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+of the time is sequential,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+workers give at most
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mi>p</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">1/(s+(1-s)/p)</annotation></semantics></math>.
+With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">s=0.5</annotation></semantics></math>,
+even infinitely many workers give a factor of 2.</p>
 </section>
 </section>
 <section id="what-gpus-can-and-cannot-do" class="level3">
 <h3>What GPUs can and cannot do</h3>
-<p>A GPU applies the same operation to very many data items; it wants
-dense arrays and little branching. Set-oriented joins fit: a GPU datalog
-engine reports up to 45 times the speed of a CPU engine on a program
-analysis task <span class="citation" data-cites="sun2024gpulog">(<a
-href="#ref-sun2024gpulog" role="doc-biblioref">Sun et al.
-2025</a>)</span>. Transfer and memory are the limits: an earlier RDFS
-reasoner had a shorter kernel time on the GPU but a longer total time
-because data had to be copied <span class="citation"
-data-cites="largescale">(<a href="#ref-largescale"
+<p>A GPU applies the same operation to very many data items at once; it
+wants dense arrays and little branching. Set-oriented joins fit: a GPU
+datalog engine reports up to 45 times the speed of a CPU engine on a
+program analysis task <span class="citation"
+data-cites="sun2024gpulog">(<a href="#ref-sun2024gpulog"
+role="doc-biblioref">Sun et al. 2025</a>)</span>. Transfer and memory
+are the limits: an earlier RDFS reasoner had a shorter kernel time on
+the GPU but a longer total time, because data had to be copied <span
+class="citation" data-cites="largescale">(<a href="#ref-largescale"
 role="doc-biblioref">Antoniou et al. 2018</a>)</span>. A tableau search,
 with irregular graphs, pointers and backtracking, fits badly. We know of
 no GPU reasoner for an expressive description logic; our search was not
@@ -304,17 +748,17 @@ exhaustive.</p>
 <h3>Implementation traps</h3>
 <ul>
 <li><p>Module extraction by rescanning all axioms is quadratic; index
-axioms by name and track when each becomes non-local.</p></li>
-<li><p>Run locality on the normalized or the original axioms
-consistently, and treat the constructors the test does not know as
-non-local.</p></li>
-<li><p>A module preserves consequences, not the answer to every task:
-explanations outside it, or ABox data with individuals of other parts,
-need their own argument.</p></li>
+axioms by name and recheck an axiom when one of its names joins the
+signature.</p></li>
+<li><p>Treat unknown constructors as non-local; run the test
+consistently on the original or the normalized axioms.</p></li>
+<li><p>A module preserves consequences over its signature, not the
+answer to every task: explanations outside it, or ABox data of other
+parts, need their own argument.</p></li>
 <li><p>Incremental state can go stale silently. Compare with a run from
 scratch in the tests.</p></li>
 <li><p>Parallel runs change the order of results and of pruning. Test
-that the hierarchy is the same, not the trace; and measure memory, which
+that the hierarchy is the same, not the trace; measure memory, which
 grows with the number of workers.</p></li>
 </ul>
 </section>
@@ -324,15 +768,15 @@ grows with the number of workers.</p></li>
 parallelism inside the reasoner; only the test runners run ontologies in
 parallel. What it has is one special case of splitting. When the TBox
 and the definitions have no nominals and no data ranges, classification
-leaves the ABox out, and this is justified by a theorem proved in Lean:
-the disjoint union of a model of the knowledge base with a model of the
-TBox is again a model. The first attempt built this union at run time
-and checked it with the model checker; checking unions for about a
-thousand models was slower than not splitting at all (one ontology went
-from 48 seconds to more than 300). Proving the split once costs nothing
-at run time. For a certifying reasoner this is the general question
-about every technique in this lecture: a module or a reused result needs
-a proof that it is allowed, preferably a theorem used once rather than a
+leaves the ABox out, justified by a theorem proved in Lean: the disjoint
+union of a model of the knowledge base with a model of the TBox is again
+a model (lecture 12). The first attempt built this union at run time and
+checked it with the model checker; checking unions for about a thousand
+models was slower than not splitting at all (one ontology went from 48
+seconds to more than 300). Proving the split once costs nothing at run
+time. For a certifying reasoner this is the general question about every
+technique in this lecture: a module or a reused result needs a proof
+that it is allowed, preferably a theorem used once rather than a
 certificate checked every time.</p>
 <section id="a-first-attempt-at-parallel-tests." class="level5">
 <h5>A first attempt at parallel tests.</h5>
@@ -352,18 +796,41 @@ the CPU side first, and leaves GPU code on paper until a workload is
 large enough to need it.</p>
 </section>
 </section>
+<section id="summary" class="level3">
+<h3>Summary</h3>
+<p>A module is a part of an ontology that is as good as the whole for
+some names;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-locality
+finds one by a syntactic fixpoint, with a short proof of correctness,
+and lets a fast reasoner do most of a slow one’s job. Stored
+consequences can be updated: additions are easy, deletions need
+counting, overdelete-and-rederive or a backward search. Parallelism
+works where tasks are independent and state is partitioned, and is
+limited by sequential parts and by pruning that wants an order.</p>
+</section>
 <section id="exercises" class="level3">
 <h3>Exercises</h3>
 <div class="exercise">
-<p><strong>Exercise 1</strong>. <em>In the example, compute the modules
-of
+<p><strong>Exercise 1</strong>. <em>(easy) In the example, compute the
+modules of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝐶</mi><mi>𝑎</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{Cat}\}</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{Owner}\}</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mo>,</mo><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{owns},\mathit{Dog}\}</annotation></semantics></math>.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2</strong>. <em>Let
+<p><strong>Exercise 2</strong>. <em>(easy) Is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqsubseteq B</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A,B\}</annotation></semantics></math>?
+For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>r</mi><mo>,</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{r,B\}</annotation></semantics></math>?
+For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>r</mi><mo>,</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{r,A\}</annotation></semantics></math>?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>(medium) Let
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
 be the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-module
@@ -383,31 +850,43 @@ is some module of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>?</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3</strong>. <em>Give a datalog program and a
-deletion for which counting keeps a fact that no longer follows. Run
+<p><strong>Exercise 4</strong>. <em>(medium) Give a datalog program and
+a deletion for which counting keeps a fact that no longer follows. Run
 DRed on it by hand.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Classify an ontology by running your
-satisfiability and subsumption tests in parallel processes. How many
-more tests are run than sequentially with pruning, and what is the net
-gain?</em></p>
+<p><strong>Exercise 5</strong>. <em>(harder) Find a small ontology where
+a semantically local axiom that is not syntactically local makes the
+syntactic module strictly larger.</em></p>
 </div>
-<section id="reading." class="level5">
-<h5>Reading.</h5>
-<p><span class="citation" data-cites="modularity">(<a
-href="#ref-modularity" role="doc-biblioref">Cuenca Grau et al.
-2008</a>)</span>, the parts on conservative extensions and locality;
-<span class="citation" data-cites="more">(<a href="#ref-more"
-role="doc-biblioref">Armas Romero, Cuenca Grau, and Horrocks
-2012</a>)</span>; <span class="citation" data-cites="dred">(<a
-href="#ref-dred" role="doc-biblioref">Motik et al. 2019</a>)</span>, the
-introduction and DRed; <span class="citation" data-cites="elk">(<a
-href="#ref-elk" role="doc-biblioref">Kazakov, Krötzsch, and Simančík
-2014</a>)</span>, section 6; <span class="citation"
-data-cites="largescale">(<a href="#ref-largescale"
-role="doc-biblioref">Antoniou et al. 2018</a>)</span>.</p>
+<div class="exercise">
+<p><strong>Exercise 6</strong>. <em>(project) Classify an ontology by
+running your satisfiability and subsumption tests in parallel processes.
+How many more tests are run than sequentially with pruning, and what is
+the net gain?</em></p>
+</div>
 </section>
+<section id="further-reading" class="level3">
+<h3>Further reading</h3>
+<ul>
+<li><p><span class="citation" data-cites="modularity">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau et al.
+2008</a>)</span>: conservative extensions, safety, locality, extraction,
+with experiments.</p></li>
+<li><p><span class="citation" data-cites="more">(<a href="#ref-more"
+role="doc-biblioref">Armas Romero, Cuenca Grau, and Horrocks
+2012</a>)</span>: the modular combination of reasoners, short.</p></li>
+<li><p><span class="citation" data-cites="dred">(<a href="#ref-dred"
+role="doc-biblioref">Motik et al. 2019</a>)</span>: a survey of the
+maintenance problem and three algorithms.</p></li>
+<li><p><span class="citation" data-cites="elk">(<a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, and Simančík 2014</a>)</span>,
+section 6: concurrency; <span class="citation"
+data-cites="motik2014parallel">(<a href="#ref-motik2014parallel"
+role="doc-biblioref">Motik et al. 2014</a>)</span>; <span
+class="citation" data-cites="largescale">(<a href="#ref-largescale"
+role="doc-biblioref">Antoniou et al. 2018</a>)</span>.</p></li>
+</ul>
 </section>
 </section>
 <section id="bibliography" class="level2 unnumbered">

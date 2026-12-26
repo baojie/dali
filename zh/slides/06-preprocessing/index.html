@@ -8,32 +8,142 @@
 </head>
 <body class=deck>
 <nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/06-preprocessing/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-06-preprocessing-zh.pdf">PDF</a><a href="/slides/06-preprocessing/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>第 6 讲：预处理</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="问题" class="slide">
-<h2>问题</h2>
+<section class="slide on"><h1>第 6 讲：预处理</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/43</span></section><section id="学习目标" class="slide">
+<h2>学习目标</h2>
+<p>学完本讲，应当能够</p>
 <ul>
-<li><p>每条一般公理在每个节点上都是一个析取</p></li>
-<li><p>10 个节点
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>×</mi><annotation encoding="application/x-tex">\times</annotation></semantics></math>
-10 条公理：最多
+<li><p>解释一般公理为什么昂贵；</p></li>
+<li><p>规范化概念，使明显的冲突无需扩展；</p></li>
+<li><p>说出惰性展开何时正确、为什么；</p></li>
+<li><p>手工执行吸收，包括角色、nominal 和二元吸收；</p></li>
+<li><p>识别不可靠的改写。</p></li>
+</ul>
+<span class="num">2/43</span></section>
+<section id="提纲" class="slide">
+<h2>提纲</h2>
+<ol>
+<li><p>一般公理的代价</p></li>
+<li><p>规范化与化简</p></li>
+<li><p>惰性展开及其正确性</p></li>
+<li><p>吸收及其变体</p></li>
+<li><p>其他改写</p></li>
+<li><p>案例：Dali</p></li>
+</ol>
+<span class="num">3/43</span></section>
+<section id="公理变成析取" class="slide">
+<h2>公理变成析取</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+即每个元素满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcup D</annotation></semantics></math>。</p></li>
+<li><p><em>内化</em>把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcup D</annotation></semantics></math>
+加到每个节点上。</p></li>
+<li><p>正确，但大 TBox 上毫无希望：多数析取与所在节点无关。</p></li>
+</ul>
+<span class="num">4/43</span></section>
+<section id="算一算代价" class="slide">
+<h2>算一算代价</h2>
+<ul>
+<li><p>10 个节点、10 条一般公理：100 个析取，多达
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mn>100</mn></msup><annotation encoding="application/x-tex">2^{100}</annotation></semantics></math>
-种展开</p></li>
-<li><p>Galen 有一千多条一般公理</p></li>
-<li><p>改写一次，每次测试受益</p></li>
+种展开。</p></li>
+<li><p>医学本体 Galen 有 1214 条一般公理。</p></li>
+<li><p>关于肾脏的公理在描述手指的节点上分支。</p></li>
 </ul>
-<span class="num">2/11</span></section>
-<section id="规范化与化简" class="slide">
-<h2>规范化与化简</h2>
+<span class="num">5/43</span></section>
+<section id="两条公理四个叶子" class="slide">
+<h2>两条公理，四个叶子</h2>
+<div class="center">
+<p><img src="/fig/l06-gci.svg" alt="image" /></p>
+</div>
+<p>节点里没提
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mn>1</mn></msub><annotation encoding="application/x-tex">A_1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mn>2</mn></msub><annotation encoding="application/x-tex">A_2</annotation></semantics></math>，下面每个冲突却要在每个叶子里重找一遍。</p>
+<span class="num">6/43</span></section>
+<section id="历史" class="slide">
+<h2>历史</h2>
 <ul>
-<li><p>让同义的概念更常同形</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>⊤</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqcap\top\equiv C</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>C</mi><mo>≡</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqcap\neg C\equiv\bot</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>≡</mo><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\forall r.\top\equiv\top</annotation></semantics></math></p></li>
-<li><p>每个概念存一份，比较编号</p></li>
-<li><p>陷阱：急着化 NNF 会掩盖冲突</p></li>
+<li><p>早期 tableau 系统：定义组成的术语集，惰性展开。</p></li>
+<li><p>医学本体里有不是定义的公理。</p></li>
+<li><p>FaCT：吸收。后来：正确性理论、二元吸收、hypertableau
+子句。</p></li>
 </ul>
-<span class="num">3/11</span></section>
-<section id="惰性展开" class="slide">
-<h2>惰性展开</h2>
+<span class="num">7/43</span></section>
+<section id="galen" class="slide">
+<h2>Galen</h2>
+<div class="block">
+<p><span>《描述逻辑手册》的记载</span> 不做吸收时，FaCT 和 DLP 花几周
+CPU 时间也证不出 Galen 的 TBox 可满足；做了吸收，时间小到无法测量。</p>
+</div>
+<p>预处理只做一次，每次测试受益。</p>
+<span class="num">8/43</span></section>
+<section id="藏起来的冲突" class="slide">
+<h2>藏起来的冲突</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap B</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo>⊓</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg(B\sqcap A)</annotation></semantics></math>
+矛盾。</p></li>
+<li><p>只查
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>
+的检查器要展开两者再搜索。</p></li>
+<li><p>对策：让同样的意思更常有同样的语法。</p></li>
+</ul>
+<span class="num">9/43</span></section>
+<section id="一种规范形式" class="slide">
+<h2>一种规范形式</h2>
+<pre><code>norm(not C)     = simp(not norm(C))
+norm(C1 and...) = simp(AND {norm(C1), ...})   -- a set
+norm(C1 or ...) = norm(not (not C1 and ...))
+norm(exists r.C)= norm(not forall r.not C)
+simp(not not C) = C
+simp(AND S)     = bottom  if bottom in S, or C and not C in S
+simp(forall r.top) = top</code></pre>
+<span class="num">10/43</span></section>
+<section id="每个形式只存一份" class="slide">
+<h2>每个形式只存一份</h2>
+<ul>
+<li><p>每个不同的规范形式得到一个编号。</p></li>
+<li><p>判等是整数比较。</p></li>
+<li><p>复合概念间的冲突不展开就可见。</p></li>
+<li><p>代价：线性或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">n\log n</annotation></semantics></math>，每个知识库一次。</p></li>
+</ul>
+<span class="num">11/43</span></section>
+<section id="例顺序有影响" class="slide">
+<h2>例：顺序有影响</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo>⊓</mo><mi>D</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mo>¬</mo><mi>D</mi><mo>⊔</mo><mo>¬</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(C\sqcap D)\sqcap(\neg D\sqcup\neg C)</annotation></semantics></math></p>
+<ul>
+<li><p>先给合取命名：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>⊓</mi><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo>,</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mo>¬</mo><mi>⊓</mi><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo>,</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\sqcap\{C,D\},\neg\sqcap\{C,D\}\}</annotation></semantics></math>，立即冲突。</p></li>
+<li><p>先展平：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo>,</mo><mi>D</mi><mo>,</mo><mo>¬</mo><mi>⊓</mi><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo>,</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{C,D,\neg\sqcap\{C,D\}\}</annotation></semantics></math>，互补对没了。</p></li>
+</ul>
+<span class="num">12/43</span></section>
+<section id="陷阱与局限" class="slide">
+<h2>陷阱与局限</h2>
+<ul>
+<li><p>急着化 NNF 会掩盖
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mo>¬</mo><mi>A</mi><mo>⊔</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(A\sqcap B)\sqcap(\neg A\sqcup\neg B)</annotation></semantics></math>
+这样的冲突。</p></li>
+<li><p>对生成的输入帮助最大；对手写本体主要靠共享。</p></li>
+<li><p>有些改写只在一般公理和吸收公理里划算。</p></li>
+</ul>
+<span class="num">13/43</span></section>
+<section id="tbox-分两部分" class="slide">
+<h2>TBox 分两部分</h2>
+<ul>
+<li><p><em>可展开</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>u</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_u</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math>；每名至多一个定义、二者不兼有、定义无环。</p></li>
+<li><p><em>一般</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>g</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_g</annotation></semantics></math>：其余；只有这部分需要内化。</p></li>
+</ul>
+<span class="num">14/43</span></section>
+<section id="三条规则" class="slide">
+<h2>三条规则</h2>
+<div class="center">
 <table>
 <thead>
 <tr>
@@ -69,30 +179,155 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tr>
 </tbody>
 </table>
+</div>
 <ul>
-<li><p>每个名字一个定义；不能经定义成环</p></li>
-<li><p>保留名字：名字之间早早冲突</p></li>
+<li><p>公理本身不引入选择。</p></li>
+<li><p>保留标记中的名字：名字间的冲突省掉展开。</p></li>
 </ul>
-<span class="num">4/11</span></section>
-<section id="吸收" class="slide">
-<h2>吸收</h2>
-<p>把
+<span class="num">15/43</span></section>
+<section id="例" class="slide">
+<h2>例</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝒯</mi><mi>u</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>D</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>C</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>D</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>E</mi><mo>⊑</mo><mi>F</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>F</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}_u=\{A\sqsubseteq B\sqcup D,\ C\sqsubseteq\exists s.D,\ E\sqsubseteq F,\ F\sqsubseteq\bot\}</annotation></semantics></math>，测试
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqcap\exists r.C</annotation></semantics></math>。</p>
+<div class="center">
+<p><img src="/fig/l06-unfold.svg" alt="image" /></p>
+</div>
+<p>只有一个选择点；关于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+的公理从未被看。内化则每个节点放四个析取。</p>
+<span class="num">16/43</span></section>
+<section id="正确性构造模型" class="slide">
+<h2>正确性：构造模型</h2>
+<ul>
+<li><p>取一张应用过惰性规则的完备无冲突图。</p></li>
+<li><p>元素是节点，角色来自边。</p></li>
+<li><p><em>原子名</em>恰好在标记含它的节点上成立。</p></li>
+</ul>
+<span class="num">17/43</span></section>
+<section id="原子包含" class="slide">
+<h2>原子包含</h2>
+<ul>
+<li><p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>∈</mo><msup><mi>A</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x\in A^\mathcal{I}</annotation></semantics></math>，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\in\mathcal{L}(x)</annotation></semantics></math>。</p></li>
+<li><p>于是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+已加进
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math>。</p></li>
+<li><p>对概念归纳得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>∈</mo><msup><mi>C</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x\in C^\mathcal{I}</annotation></semantics></math>，故
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>
+成立。</p></li>
+</ul>
+<span class="num">18/43</span></section>
+<section id="定义" class="slide">
+<h2>定义</h2>
+<ul>
+<li><p>无环性：给被定义名排序，每个只用到前面的。</p></li>
+<li><p>按序令
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>A</mi><mi>ℐ</mi></msup><mo>:=</mo><msup><mi>C</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">A^\mathcal{I}:=C^\mathcal{I}</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math>
+按构造成立。</p></li>
+<li><p>标记仍为真：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\in\mathcal{L}(x)</annotation></semantics></math>
+给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C\in\mathcal{L}(x)</annotation></semantics></math>；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg A\in\mathcal{L}(x)</annotation></semantics></math>
+给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg C\in\mathcal{L}(x)</annotation></semantics></math>。</p></li>
+<li><p>唯一性：两个定义可能要求两个外延。</p></li>
+</ul>
+<span class="num">19/43</span></section>
+<section id="环" class="slide">
+<h2>环</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.A</annotation></semantics></math>
+可以留在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>u</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_u</annotation></semantics></math>：阻塞会截断。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\equiv\neg A</annotation></semantics></math>
+不行：TBox 无模型，但不含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的概念会报为可满足。</p></li>
+</ul>
+<span class="num">20/43</span></section>
+<section id="局限" class="slide">
+<h2>局限</h2>
+<ul>
+<li><p>左边不是名字的公理动不了。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq A</annotation></semantics></math>
+方向只经由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>，而它只在有人断言时出现。</p></li>
+</ul>
+<span class="num">21/43</span></section>
+<section id="想法" class="slide">
+<h2>想法</h2>
+<ul>
+<li><p>把
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
-读作
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo>,</mo><mo>¬</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">S=\{C,\neg D\}</annotation></semantics></math>：没有元素同时满足
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
-中全部。</p>
-<ul>
-<li><p>展平合取</p></li>
-<li><p>原子名
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">A\in S</annotation></semantics></math>：输出
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mi>S</mi><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg\mathop{\sqcap}(S\setminus\{A\})</annotation></semantics></math></p></li>
-<li><p>展开定义；拆分析取</p></li>
-<li><p>否则仍是一般公理</p></li>
+读成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo>,</mo><mo>¬</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">S=\{C,\neg D\}</annotation></semantics></math>：没有元素满足全部。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+中可作触发项的成员挪到包含式左边。</p></li>
 </ul>
-<span class="num">5/11</span></section>
-<section id="什么时候是错的" class="slide">
-<h2>什么时候是错的</h2>
+<span class="num">22/43</span></section>
+<section id="算法" class="slide">
+<h2>算法</h2>
+<pre><code>absorb(S):
+  if (C1 and C2) in S:   absorb(S - it + C1 + C2)
+  else if primitive name A in S:  Tu += [A sub not AND(S - A)]
+  else if A or not A in S, A == E:  absorb(S with E for A)
+  else if (C1 or C2) in S:  absorb(S-it+C1); absorb(S-it+C2)
+  else                     Tg += [top sub not AND(S)]</code></pre>
+<span class="num">23/43</span></section>
+<section id="例三个角" class="slide">
+<h2>例：三个角</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>⊓</mo><mo>∃</mo><mi>a</mi><mi>.</mi><mi>T</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>T</mi></mrow><annotation encoding="application/x-tex">F\sqcap\exists a.T\sqsubseteq\exists s.T</annotation></semantics></math>：图形、三个角、三条边。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>F</mi><mo>,</mo><mo>∃</mo><mi>a</mi><mi>.</mi><mi>T</mi><mo>,</mo><mo>¬</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>T</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">S=\{F,\exists a.T,\neg\exists s.T\}</annotation></semantics></math>。</p></li>
+<li><p>吸收得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>⊑</mo><mo>∀</mo><mi>a</mi><mi>.</mi><mo>¬</mo><mi>T</mi><mo>⊔</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>T</mi></mrow><annotation encoding="application/x-tex">F\sqsubseteq\forall a.\neg T\sqcup\exists s.T</annotation></semantics></math>。</p></li>
+<li><p>析取还在，但只在图形上。</p></li>
+</ul>
+<span class="num">24/43</span></section>
+<section id="例部分成功" class="slide">
+<h2>例：部分成功</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊔</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">B\sqcup\exists r.C\sqsubseteq D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+是原子名。</p></li>
+<li><p>拆分：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>B</mi><mo>,</mo><mo>¬</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{B,\neg D\}</annotation></semantics></math>
+给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq D</annotation></semantics></math>。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>,</mo><mo>¬</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\exists r.C,\neg D\}</annotation></semantics></math>
+没有名字；除非角色吸收接手，否则仍是一般公理。</p></li>
+</ul>
+<span class="num">25/43</span></section>
+<section id="正确性不止于等价" class="slide">
+<h2>正确性不止于等价</h2>
+<ul>
+<li><p>每一步保持
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝒯</mi><mi>u</mi></msub><mo>∪</mo><msub><mi>𝒯</mi><mi>g</mi></msub></mrow><annotation encoding="application/x-tex">\mathcal{T}_u\cup\mathcal{T}_g</annotation></semantics></math>
+与原 TBox 等价。</p></li>
+<li><p>但惰性规则只按一个方向读
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>u</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_u</annotation></semantics></math>。</p></li>
+<li><p><em>正确的吸收</em>：应用过规则的每张完备无冲突图都给出整个 TBox
+的模型。</p></li>
+</ul>
+<span class="num">26/43</span></section>
+<section id="使它成立的两个事实" class="slide">
+<h2>使它成立的两个事实</h2>
+<ul>
+<li><p>向
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>g</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_g</annotation></semantics></math>
+加一般公理保持正确性。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>u</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_u</annotation></semantics></math>
+中无定义时，加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>
+保持正确性：外延来自标记。</p></li>
+</ul>
+<span class="num">27/43</span></section>
+<section id="什么时候错" class="slide">
+<h2>什么时候错</h2>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝒯</mi><mi>u</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}_u=\{A\equiv\neg B\}</annotation></semantics></math>，又把
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>
 吸收到
@@ -100,56 +335,166 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <ul>
 <li><p>测试
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>：没有规则提到
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>，回答“可满足”</p></li>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>，回答“可满足”。</p></li>
 <li><p>但
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
-即
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>，而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+之外的元素都在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-为空</p></li>
-<li><p>只能吸收到<em>没有定义</em>的名字上</p></li>
+中，而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+为空。</p></li>
+<li><p>只向原子名吸收。</p></li>
 </ul>
-<span class="num">6/11</span></section>
-<section id="变体" class="slide">
-<h2>变体</h2>
+<span class="num">28/43</span></section>
+<section id="domain-与-range" class="slide">
+<h2>domain 与 range</h2>
 <ul>
-<li><p>角色（domain）吸收：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.\top\sqsubseteq D</annotation></semantics></math></p></li>
-<li><p>nominal
-吸收：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mi>o</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>o</mi><mi>n</mi></msub><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\{o_1,\ldots,o_n\}\sqsubseteq D</annotation></semantics></math></p></li>
-<li><p>二元吸收：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqcap B\sqsubseteq C</annotation></semantics></math></p></li>
-<li><p>hypertableau 子句涵盖这些变体</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.\top\sqsubseteq D</annotation></semantics></math>：节点得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-边时加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>，无析取。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\forall r.C</annotation></semantics></math>：沿边应用。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+中有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}n\,r.C</annotation></semantics></math>：有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继的节点得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo>⊓</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">\neg\mathop{\sqcap}S</annotation></semantics></math>。</p></li>
 </ul>
-<span class="num">7/11</span></section>
-<section id="其他改写" class="slide">
-<h2>其他改写</h2>
+<span class="num">29/43</span></section>
+<section id="把触发项挪到另一端" class="slide">
+<h2>把触发项挪到另一端</h2>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>⊥</mi><mo>⇔</mo><mi>C</mi><mo>⊓</mo><mo>∃</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>X</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">X\sqcap\exists r.C\sqsubseteq\bot\iff C\sqcap\exists r^-.X\sqsubseteq\bot</annotation></semantics></math></p>
+<div class="center">
+<p><img src="/fig/l06-rolepush.svg" alt="image" /></p>
+</div>
+<p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+含名字，右式就能被吸收。</p>
+<span class="num">30/43</span></section>
+<section id="nominal-吸收" class="slide">
+<h2>nominal 吸收</h2>
 <ul>
-<li><p>同义词替换；told 环消除</p></li>
-<li><p>冗余包含消除</p></li>
-<li><p>定义恢复</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mi>o</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>o</mi><mi>n</mi></msub><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\{o_1,\ldots,o_n\}\sqsubseteq D</annotation></semantics></math>
+把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+加到 nominal 节点上。</p></li>
+<li><p>否则写成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>
+的 ABox 断言，每条都是每个节点上的析取。</p></li>
 </ul>
-<span class="num">8/11</span></section>
-<section id="实现陷阱" class="slide">
-<h2>实现陷阱</h2>
+<span class="num">31/43</span></section>
+<section id="二元吸收" class="slide">
+<h2>二元吸收</h2>
 <ul>
-<li><p>给触发条件建索引，别扫公理表</p></li>
-<li><p>每个知识库做一次，而非每次测试</p></li>
-<li><p>用于分类时，不能只保可满足性</p></li>
-<li><p>先消除 told 环再吸收</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqcap B\sqsubseteq C</annotation></semantics></math>：普通吸收给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg B\sqcup C</annotation></semantics></math>，每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+节点一个析取。</p></li>
+<li><p>二元规则：两个名字都在才加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>，确定性。</p></li>
+<li><p>代价：按名字对建索引。</p></li>
+<li><p>hypertableau 更进一步：任意子句体（第 8 讲）。</p></li>
 </ul>
-<span class="num">9/11</span></section>
-<section id="案例dali" class="slide">
-<h2>案例：Dali</h2>
+<span class="num">32/43</span></section>
+<section id="选哪个名字" class="slide">
+<h2>选哪个名字</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqcap B\sqsubseteq C</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg B\sqcup C</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mo>¬</mo><mi>A</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq\neg A\sqcup C</annotation></semantics></math>。</p></li>
+<li><p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+是 <em>Person</em> 而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+少见，后者析取少得多。</p></li>
+<li><p>没有公认的“最优吸收”。</p></li>
+</ul>
+<span class="num">33/43</span></section>
+<section id="启发式" class="slide">
+<h2>启发式</h2>
+<ul>
+<li><p>确定性结果优先于析取结果。</p></li>
+<li><p>具体名字优先于笼统名字。</p></li>
+<li><p>尽量多保留可展开的定义。</p></li>
+<li><p>数实际产生的析取，而不是剩下的公理。</p></li>
+</ul>
+<span class="num">34/43</span></section>
+<section id="更多改写" class="slide">
+<h2>更多改写</h2>
+<ul>
+<li><p>同义词替换：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\equiv B</annotation></semantics></math>
+只留一个名字。</p></li>
+<li><p>told 环消除：合并明显互相包含的名字。</p></li>
+<li><p>冗余包含：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>
+中顶层的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>。</p></li>
+<li><p>定义恢复：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq A</annotation></semantics></math>
+得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math>。</p></li>
+</ul>
+<span class="num">35/43</span></section>
+<section id="守住原来的问题" class="slide">
+<h2>守住原来的问题</h2>
+<ul>
+<li><p>改写后 KB 的模型与原 KB
+的模型能互相转换，且被问名字不变。</p></li>
+<li><p>只保持整个 TBox 可满足对分类不够。</p></li>
+<li><p>顺序：先消 told 环再吸收，否则可能不终止。</p></li>
+</ul>
+<span class="num">36/43</span></section>
+<section id="策略不证步骤有证" class="slide">
+<h2>策略不证，步骤有证</h2>
+<ul>
+<li><p>步骤顺序按 Pellet 的吸收。</p></li>
+<li><p>启发式提出每一步，带检查的函数执行。</p></li>
+<li><p>因此无论启发式如何，结果都是逻辑后承。</p></li>
+<li><p>“可满足”对照原始公理检查。</p></li>
+</ul>
+<span class="num">37/43</span></section>
+<section id="效果的量级" class="slide">
+<h2>效果的量级</h2>
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">小型 ABox 示例</th>
+<th style="text-align: left;">0.5 版（内核证明）</th>
 <th style="text-align: right;">时间</th>
 <th style="text-align: right;">内存</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">不吸收复合左部</td>
+<td style="text-align: left;">不吸收（初稿）</td>
+<td style="text-align: right;">跑不完</td>
+<td style="text-align: right;">超过 200 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">nominal 吸收</td>
+<td style="text-align: right;">78 s</td>
+<td style="text-align: right;">7.5 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">手工改写 TBox</td>
+<td style="text-align: right;">3.5 s</td>
+<td style="text-align: right;">0.8 GB</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">0.6 版，ABox 示例</th>
+<th style="text-align: right;">时间</th>
+<th style="text-align: right;">内存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">复合左部不吸收</td>
 <td style="text-align: right;">210 s</td>
 <td style="text-align: right;">7.4 GB</td>
 </tr>
@@ -158,23 +503,72 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <td style="text-align: right;">7.2 s</td>
 <td style="text-align: right;">0.75 GB</td>
 </tr>
+<tr>
+<td style="text-align: left;">手工改写</td>
+<td style="text-align: right;">6.8 s</td>
+<td style="text-align: right;">0.74 GB</td>
+</tr>
 </tbody>
 </table>
+<span class="num">38/43</span></section>
+<section id="两个发现" class="slide">
+<h2>两个发现</h2>
 <ul>
-<li><p>消融：去掉后 ORE 慢 3.70 倍（13/14），DL’98 慢 5.69
-倍（30/31）</p></li>
-<li><p>启发式提议，带检查的函数执行</p></li>
+<li><p>用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>
+的真子角色吸收
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+可靠但丢
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-边：八个模型未过检查。</p></li>
+<li><p>见析取就拆分使一例超时；现在两半都可吸收才拆。</p></li>
 </ul>
-<span class="num">10/11</span></section>
+<span class="num">39/43</span></section>
+<section id="消融实验" class="slide">
+<h2>消融实验</h2>
+<ul>
+<li><p>关掉复合左部吸收：14 个 ORE 任务 CPU 时间
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>×</mi><mn>3.70</mn></mrow><annotation encoding="application/x-tex">\times 3.70</annotation></semantics></math>（解出
+13），DL’98
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>×</mi><mn>5.69</mn></mrow><annotation encoding="application/x-tex">\times 5.69</annotation></semantics></math>（31
+中解出 30）。</p></li>
+<li><p>关掉定义恢复：ORE 只解出 12/14，OWL 2 少过 7 个。</p></li>
+</ul>
+<span class="num">40/43</span></section>
+<section id="小结" class="slide">
+<h2>小结</h2>
+<ul>
+<li><p>一般公理让每个节点多一个析取。</p></li>
+<li><p>规范化，再惰性展开，再吸收剩下的。</p></li>
+<li><p>正确性是模型构造，不只是等价。</p></li>
+<li><p>没有最优吸收，要测量。</p></li>
+</ul>
+<span class="num">41/43</span></section>
 <section id="练习" class="slide">
 <h2>练习</h2>
+<ol>
+<li><p>规范化
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo>⊓</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg\exists r.(A\sqcap B)\sqcap\exists r.(B\sqcap A)</annotation></semantics></math>，需要
+tableau 规则吗？</p></li>
+<li><p>吸收
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqcap\exists r.B\sqsubseteq C</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.B\sqsubseteq C</annotation></semantics></math>。</p></li>
+<li><p>给出两种吸收顺序搜索树差别很大的 TBox。</p></li>
+<li><p>证明同义词替换保持可满足性。</p></li>
+<li><p>给证明器加惰性展开、吸收、二元吸收，数选择点。</p></li>
+<li><p>证明中无环性用在何处？给出缺它时的反例。</p></li>
+</ol>
+<span class="num">42/43</span></section>
+<section id="延伸阅读" class="slide">
+<h2>延伸阅读</h2>
 <ul>
-<li><p>给证明器加上惰性展开和概念吸收</p></li>
-<li><p>在大量
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqcap B\sqsubseteq C</annotation></semantics></math>
-公理上统计选择点</p></li>
+<li><p>Horrocks，手册第 9 章：规范化、展开、吸收。</p></li>
+<li><p>Horrocks、Tobies 2000：吸收何时正确。</p></li>
+<li><p>Tsarkov 等 2007 第 3 节：FaCT++ 的预处理。</p></li>
+<li><p>Motik 等 2009 第 3 节：超越吸收。</p></li>
+<li><p>TU Dresden <em>Deduction Systems</em>：tableau 优化。</p></li>
 </ul>
-<span class="num">11/11</span></section>
+<span class="num">43/43</span></section>
 <div class="pager"><a href="/zh/slides/05-architecture/">← 5. 推理机的架构</a><a href="/zh/slides/07-search/">7. 搜索 →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

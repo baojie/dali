@@ -10,16 +10,72 @@
 <nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/15-explanation/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-15-explanation-zh.pdf">PDF</a><a href="/notes/15-explanation/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="解释" class="level2">
 <h1>第 15 讲：解释</h1>
-<section id="问题" class="level3">
-<h3>问题</h3>
+<section id="学习目标" class="level4 unnumbered">
+<h4 class="unnumbered">学习目标</h4>
+<p>学完本讲，你应当能够：</p>
+<ul>
+<li><p>说清
+justification（解释公理集）、修复（repair）和证明分别是什么、有何区别；</p></li>
+<li><p>用删除法和分治法计算一个
+justification，并估计各自需要多少次蕴涵测试；</p></li>
+<li><p>用 hitting set tree 和 SAT 求解器计算全部 justification
+和全部极小修复，并证明两种方法都不会遗漏；</p></li>
+<li><p>说明推理机怎样记录所需信息（glass box 方法），以及这件事在
+tableau 中为什么比看上去难；</p></li>
+<li><p>读懂一个证明，按大小比较不同的证明，并在容易的情形下算出最小证明；</p></li>
+<li><p>说出一项解释服务在这些算法之外还需要什么。</p></li>
+</ul>
+</section>
+<section id="为什么需要解释" class="level3">
+<h3>为什么需要解释</h3>
+<section id="问题" class="level4">
+<h4>问题</h4>
 <p>推理机报告
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}</annotation></semantics></math>
-不可满足。本体作者并无此意，而本体有几千条公理。在能修复之前，编辑者需要
-回答“这个结论为什么成立？”SNOMED CT
-的一个旧版本蕴涵“手指截肢是手截肢”；要在约 30 万条公理里手工找出
-责任公理毫无希望 <span class="citation" data-cites="explain">(<a
-href="#ref-explain" role="doc-biblioref">Koopmann
-2025</a>)</span>。看这五条公理：</p>
+不可满足。本体作者并无此意，而本体有几千条公理。在能够修复之前，编辑者必须先
+回答“这个结论为什么成立？”。一句干巴巴的“是的，它被蕴涵”既正确又无用：找不到错误就改不了错误，看不懂一个
+出人意料的推论也就无法相信它。</p>
+<p>经典的例子来自医学。SNOMED CT 的某个版本蕴涵“手指截肢是手截肢”<span
+class="citation" data-cites="explain">(<a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>)</span>。看到这一结论的建模者要在
+数十万条公理的术语体系里找出少数几条责任公理。Baader 和 Peñaloza
+给出的数字是：责任公理有 6 条，而公理总数 超过 35 万 <span
+class="citation" data-cites="baaderpenaloza2010">(<a
+href="#ref-baaderpenaloza2010" role="doc-biblioref">Baader 和 Peñaloza
+2010</a>)</span>。靠阅读在 35 万条里找出 6 条，是办不到的。</p>
+<p>因此解释并不是给成品推理机锦上添花。本体编辑器把它当作标准功能，它主要用于三种场合。<em>调试</em>：某个类
+不可满足或本体不一致，建模者要找出元凶。<em>核对</em>：某个推论出人意料，但未必是错的。<em>复用</em>：一个本体
+导入另一个之后，出现了双方作者都没有想要的新结论。</p>
+</section>
+<section id="简史" class="level4">
+<h4>简史</h4>
+<p>解释答案的历史比描述逻辑长：20
+世纪七八十年代的专家系统就能打印出触发过的规则链。对描述逻辑而言，决定性的
+一步是把问题看成关于<em>公理集合</em>的问题。1987 年 Reiter
+发表了诊断理论：给定一个行为异常的系统，利用极小 “冲突集”及其 hitting
+set，求出能解释异常的极小故障部件集 <span class="citation"
+data-cites="reiter1987">(<a href="#ref-reiter1987"
+role="doc-biblioref">Reiter 1987</a>)</span>。2003 年 Schlobach 与
+Cornet 把 这一思想用于术语公理集，通过修改过的 tableau
+算法计算使概念不可满足的极小公理集，并给这个任务起名为
+<em>公理定位</em>（axiom pinpointing）<span class="citation"
+data-cites="schlobach2003 baaderpenaloza2010">(<a
+href="#ref-schlobach2003" role="doc-biblioref">Schlobach 和 Cornet
+2003</a>; <a href="#ref-baaderpenaloza2010" role="doc-biblioref">Baader
+和 Peñaloza 2010</a>)</span>。Kalyanpur 等人在此基础上做出了 OWL
+调试工具 <span class="citation" data-cites="kalyanpur2005">(<a
+href="#ref-kalyanpur2005" role="doc-biblioref">Kalyanpur 等
+2005</a>)</span>；Manchester 大学 Horridge 的博士论文系统研究了以
+justification 为基础的 解释，追问它们在什么条件下对人足够好 <span
+class="citation" data-cites="horridge2011">(<a href="#ref-horridge2011"
+role="doc-biblioref">Horridge
+2011</a>)</span>。近年的工作把解释扩展到证明、插值，以及针对
+“不蕴涵”的溯因 <span class="citation" data-cites="explain">(<a
+href="#ref-explain" role="doc-biblioref">Koopmann 2025</a>)</span>。</p>
+</section>
+<section id="贯穿全讲的例子" class="level4">
+<h4>贯穿全讲的例子</h4>
+<p>全讲使用下面五条公理。</p>
 <div class="center">
 <table>
 <tbody>
@@ -41,165 +97,717 @@ href="#ref-explain" role="doc-biblioref">Koopmann
 </tbody>
 </table>
 </div>
+<p>它们蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>。任务是说清为什么。</p>
+</section>
 </section>
 <section id="justification" class="level3">
 <h3>Justification</h3>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\models\alpha</annotation></semantics></math>
-的一个 <em>justification</em> 是满足
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J\models\alpha</annotation></semantics></math>
-的极小子集
+<section id="定义" class="level4">
+<h4>定义</h4>
+<p>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+是有限公理集，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+是公理且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\models\alpha</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\models\alpha</annotation></semantics></math>
+的一个 <em>justification</em>是满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J\models\alpha</annotation></semantics></math>、且任何真子集
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>J</mi><mo>′</mo></msup><mo>⊂</mo><mi>J</mi></mrow><annotation encoding="application/x-tex">J&#39;\subset J</annotation></semantics></math>
+都有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>J</mi><mo>′</mo></msup><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J&#39;\not\models\alpha</annotation></semantics></math>
+的子集
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊆</mo><mi>O</mi></mrow><annotation encoding="application/x-tex">J\subseteq O</annotation></semantics></math>
 <span class="citation" data-cites="glimmkazakov explain">(<a
 href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov 2019</a>;
 <a href="#ref-explain" role="doc-biblioref">Koopmann
-2025</a>)</span>；计算 justification 也叫<em>公理定位</em>（axiom
-pinpointing）。对
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>
-有两个：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mn>1</mn></msub><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J_1=\{1,2,3\}</annotation></semantics></math>
+2025</a>)</span>。关键在于极小性：justification
+里的每一条公理都是必需的，所以每一条
+都是可能要改的对象。文献中它还叫极小公理集、MinA，针对不可满足性时叫
+MUPS（保持不可满足的极小子 TBox）。</p>
+<div class="example">
+<p><strong>例 1</strong>.
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>
+恰有两个
+justification：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mn>1</mn></msub><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J_1=\{1,2,3\}</annotation></semantics></math>
 和
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mn>2</mn></msub><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J_2=\{3,5\}</annotation></semantics></math>。justification
-的个数相对本体大小可以 是指数级的 <span class="citation"
-data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm 和 Kazakov 2019</a>)</span>。</p>
-<section id="求一个" class="level5">
-<h5>求一个。</h5>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mn>2</mn></msub><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J_2=\{3,5\}</annotation></semantics></math>。公理
+(4) 不在任何一个里： 删掉它不影响
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}</annotation></semantics></math>
+是否可满足。公理 (3) 在两个里都有：它是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\neg\mathit{Flies}</annotation></semantics></math>
+的唯一来源。</em></p>
+</div>
+<p>有两个事实决定了后面的一切。第一，蕴涵成立时至少有一个
+justification，因为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+有限：在蕴涵仍成立的前提下 不断缩小
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+即可。第二，justification 可以有<em>指数多个</em>。取公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>⊑</mo><msub><mi>B</mi><mi>i</mi></msub><mo>⊓</mo><msub><mi>C</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">A_{i-1}\sqsubseteq B_i\sqcap C_i</annotation></semantics></math>
+以及
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>B</mi><mi>i</mi></msub><mo>⊑</mo><msub><mi>A</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">B_i\sqsubseteq A_i</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mi>i</mi></msub><mo>⊑</mo><msub><mi>A</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">C_i\sqsubseteq A_i</annotation></semantics></math>（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>=</mo><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">i=1,\dots,n</annotation></semantics></math>）。于是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>0</mn></msub><mo>⊑</mo><msub><mi>A</mi><mi>n</mi></msub></mrow><annotation encoding="application/x-tex">A_0\sqsubseteq A_n</annotation></semantics></math>
+成立，而在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+步中的每一步都可以走
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>B</mi><mi>i</mi></msub><annotation encoding="application/x-tex">B_i</annotation></semantics></math>
+或走
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>i</mi></msub><annotation encoding="application/x-tex">C_i</annotation></semantics></math>。共
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>3</mn><mi>n</mi></mrow><annotation encoding="application/x-tex">3n</annotation></semantics></math>
+条公理，却有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+个 justification。任何列出全部 justification
+的算法，无论多聪明，都不可能 是输入规模的多项式时间 <span
+class="citation" data-cites="glimmkazakov explain">(<a
+href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov 2019</a>;
+<a href="#ref-explain" role="doc-biblioref">Koopmann
+2025</a>)</span>。</p>
+</section>
+<section id="用删除法求一个" class="level4">
+<h4>用删除法求一个</h4>
 <p>从
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>=</mo><mi>O</mi></mrow><annotation encoding="application/x-tex">J=O</annotation></semantics></math>
-开始，对每条公理
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>，若
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J\setminus\{\beta\}\models\alpha</annotation></semantics></math>
-就删掉它。
-每条公理做一次蕴涵测试。其正确性来自蕴涵的单调性：早先删不掉的公理，以后也删不掉
-<span class="citation" data-cites="glimmkazakov">(<a
+开始，依次考察每条公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>，若去掉它之后剩下的仍蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+就去掉。</p>
+<pre><code>  Minimize(O, alpha):          # precondition: O entails alpha
+      J := O
+      for beta in O:
+          if J \ {beta} entails alpha:
+              J := J \ {beta}
+      return J</code></pre>
+<p>每条公理恰好做一次蕴涵测试。</p>
+<section id="为什么正确" class="level5">
+<h5>为什么正确。</h5>
+<p>结果
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>，因为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+只会被换成仍蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+的集合。假设最后还有某个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>β</mi><mo>∈</mo><mi>J</mi></mrow><annotation encoding="application/x-tex">\beta\in J</annotation></semantics></math>
+可删，即
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J\setminus\{\beta\}\models\alpha</annotation></semantics></math>。考察
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>
+的时刻，当时的集合
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mi>t</mi></msub><annotation encoding="application/x-tex">J_t</annotation></semantics></math>
+包含最终的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>，
+所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mi>t</mi></msub><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo>⊇</mo><mi>J</mi><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J_t\setminus\{\beta\}\supseteq J\setminus\{\beta\}</annotation></semantics></math>。一阶逻辑的蕴涵是<em>单调</em>的：增加公理不会失去结论。
+故
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mi>t</mi></msub><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J_t\setminus\{\beta\}\models\alpha</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>
+当时就应被删掉。所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+是极小的。论证完全没有用到描述逻辑的 性质，因此该算法适用于任何单调逻辑
+<span class="citation" data-cites="glimmkazakov horridge2011">(<a
+href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov 2019</a>;
+<a href="#ref-horridge2011" role="doc-biblioref">Horridge
+2011</a>)</span>。</p>
+</section>
+<section id="得到哪一个" class="level5">
+<h5>得到哪一个。</h5>
+<p>公理顺序决定返回哪个 justification。按 (1) 到 (5) 的顺序会立即删掉
+(1) 和 (2)（因为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>
+还在），得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>2</mn></msub><annotation encoding="application/x-tex">J_2</annotation></semantics></math>。按
+(5) 到 (1) 则删掉 (5) 和 (4)，得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>1</mn></msub><annotation encoding="application/x-tex">J_1</annotation></semantics></math>。任何
+justification 都有一个能产生它的
+顺序：把它的公理排在最后。想要<em>最短</em>或最易读的那个，就必须搜索，不能只跑一遍循环。</p>
+</section>
+<section id="代价" class="level5">
+<h5>代价。</h5>
+<p>当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>O</mi><mo stretchy="false" form="prefix">|</mo><mo>=</mo><mn>300</mn><mo>,</mo><mn>000</mn></mrow><annotation encoding="application/x-tex">|O|=300{,}000</annotation></semantics></math>
+时，循环要做 30 万次测试，每次都在一个大本体上。即使每次只要十分之一秒，
+解释一个结论也要八个多小时。下面两个想法让 justification
+计算变得可用。</p>
+</section>
+</section>
+<section id="从小处开始" class="level4">
+<h4>从小处开始</h4>
+<p>循环只需要从<em>某个</em>蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+的子集开始，不必从整个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+开始。常见的小起点有两种。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+中名字的 <em>locality 模块</em>（第 14 讲）蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+在这些名字上的全部结论，可以代替
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+<span class="citation" data-cites="modularity glimmkazakov">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等 2008</a>; <a
 href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov
-2019</a>)</span>。 删除顺序决定找到哪一个：从 (1) 到 (5) 得到
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>2</mn></msub><annotation encoding="application/x-tex">J_2</annotation></semantics></math>，从
-(5) 到 (1) 得到
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>1</mn></msub><annotation encoding="application/x-tex">J_1</annotation></semantics></math>。减少测试次数的两种办法：</p>
-<ul>
-<li><p><em>从小处开始</em>：先限制到一个仍蕴涵
+2019</a>)</span>。 另一种是<em>扩张</em>：从提到
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-的子集，例如
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-中名字的 locality 模块 （第 14 讲）<span class="citation"
-data-cites="glimmkazakov modularity">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm 和 Kazakov 2019</a>; <a
-href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等
-2008</a>)</span>。</p></li>
-<li><p><em>分治</em>：把公理分成两半；若某一半已蕴涵
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>，丢掉另一半；若两半都不行，就保留后一半、
-极小化前一半，再保留前一半剩下的部分、极小化后一半 <span
-class="citation" data-cites="explain">(<a href="#ref-explain"
-role="doc-biblioref">Koopmann 2025</a>)</span>。大本体里的小
-justification 因此不必逐条测试就能找到。</p></li>
-</ul>
-<p>这些是<em>黑盒</em>（black
-box）方法：只调用推理机。<em>玻璃盒</em>（glass
-box）方法修改推理机，记录每个
-结论用了哪些公理；黑盒方法可以有竞争力，而且适用于任何推理机 <span
-class="citation" data-cites="explain">(<a href="#ref-explain"
+中名字的公理开始，再加入提到已引入名字的公理，直到蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>；这就是
+“扩张—收缩”算法的扩张阶段 <span class="citation"
+data-cites="horridge2011">(<a href="#ref-horridge2011"
+role="doc-biblioref">Horridge
+2011</a>)</span>。两者都让收缩阶段的测试更少，每次测试也更便宜。</p>
+</section>
+<section id="分治" class="level4">
+<h4>分治</h4>
+<p>如果 justification
+很小而集合很大，大多数公理都无关，逐条测试就很浪费。更好的做法是把候选公理分成两半，尽可能
+整半地丢弃。这是 Junker 为约束问题设计的 <span
+class="smallcaps">QuickXplain</span> 的思想 <span class="citation"
+data-cites="junker2004">(<a href="#ref-junker2004"
+role="doc-biblioref">Junker 2004</a>)</span>，<span class="citation"
+data-cites="explain">(<a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>)</span> 中把它用于
+本体。算法有两个参数：固定部分
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>（可以使用但不做极小化）和可变部分
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>V</mi><annotation encoding="application/x-tex">V</annotation></semantics></math>，并保持不变式
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>∪</mo><mi>V</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">F\cup V\models\alpha</annotation></semantics></math>
+且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">F\not\models\alpha</annotation></semantics></math>。</p>
+<pre><code>  QX(F, V, alpha):             # F and V entail alpha, F alone does not
+      if |V| = 1: return V
+      split V into nonempty halves V1, V2
+      if F + V1 entails alpha: return QX(F, V1, alpha)
+      if F + V2 entails alpha: return QX(F, V2, alpha)
+      W1 := QX(F + V2, V1, alpha)     # minimize V1, keeping V2
+      W2 := QX(F + W1, V2, alpha)     # minimize V2, keeping W1
+      return W1 + W2
+
+  Justify(O, alpha):
+      if {} entails alpha: return {}      # alpha is a tautology
+      return QX({}, O, alpha)</code></pre>
+<section id="为什么正确-1" class="level5">
+<h5>为什么正确。</h5>
+<p>每次调用时不变式都成立（逐一检查四处递归调用即可）。由归纳，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="monospace">𝚀𝚇</mtext><mo stretchy="false" form="prefix">(</mo><mi>F</mi><mo>,</mo><mi>V</mi><mo>,</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\texttt{QX}(F,V,\alpha)</annotation></semantics></math>
+返回使
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>∪</mo><mi>W</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">F\cup W\models\alpha</annotation></semantics></math>
+的极小
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>⊆</mo><mi>V</mi></mrow><annotation encoding="application/x-tex">W\subseteq V</annotation></semantics></math>。在最后一个分支中，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
+相对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>V</mi><mn>2</mn></msub><annotation encoding="application/x-tex">V_2</annotation></semantics></math>
+极小，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>2</mn></msub><annotation encoding="application/x-tex">W_2</annotation></semantics></math>
+相对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
+极小。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
+中的公理删不掉：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>∪</mo><msub><mi>V</mi><mn>2</mn></msub><mo>∪</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>W</mi><mn>1</mn></msub><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">F\cup V_2\cup(W_1\setminus\{\beta\})\not\models\alpha</annotation></semantics></math>，由单调性，
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>∪</mo><msub><mi>W</mi><mn>2</mn></msub><mo>∪</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>W</mi><mn>1</mn></msub><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">F\cup W_2\cup(W_1\setminus\{\beta\})</annotation></semantics></math>
+同样不蕴涵。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>2</mn></msub><annotation encoding="application/x-tex">W_2</annotation></semantics></math>
+中的公理则直接由归纳得到。</p>
+</section>
+<section id="代价-1" class="level5">
+<h5>代价。</h5>
+<p>通向结果中某条公理的递归分支每层把候选减半，深度为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mn>2</mn></msub><mi>n</mi></mrow><annotation encoding="application/x-tex">\log_2 n</annotation></semantics></math>，每层至多两次测试。大小为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+的 justification 在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+条公理中，测试次数的量级是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mi>/</mi><mi>k</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mi>k</mi></mrow><annotation encoding="application/x-tex">k\log(n/k)+k</annotation></semantics></math>，而删除法是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>1</mn><mo>,</mo><mn>024</mn></mrow><annotation encoding="application/x-tex">n=1{,}024</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">k=1</annotation></semantics></math>
+时约 20 次， 而不是 1<span>,</span>024
+次。输入很小时优势消失：在五条公理上，分治法要 6 次测试找到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>，删除法要
+5 次。当 justification 占了
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+的很大一部分时，拆分丢不掉什么，删除法一样好。</p>
+<div class="example">
+<p><strong>例 2</strong>.
+<em>五条公理：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">V=\{1,\dots,5\}</annotation></semantics></math>
+分成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2\}</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,4,5\}</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2\}</annotation></semantics></math>
+不蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>，
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,4,5\}</annotation></semantics></math>
+蕴涵，于是对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,4,5\}</annotation></semantics></math>
+递归：两半
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{4,5\}</annotation></semantics></math>
+都不够。固定
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{4,5\}</annotation></semantics></math>
+极小化
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>，
+返回
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>。固定
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+极小化
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{4,5\}</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,4\}</annotation></semantics></math>
+失败，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>
+成功，结果为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{5\}</annotation></semantics></math>。合起来是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>。</em></p>
+</div>
+</section>
+</section>
+<section id="黑盒与玻璃盒" class="level4">
+<h4>黑盒与玻璃盒</h4>
+<p>上面两个算法都只调用推理机，称为<em>黑盒</em>（black
+box）方法：适用于任何推理机，能享受它的全部优化，一百行就能
+写完。<em>玻璃盒</em>（glass
+box）方法则修改推理机，记录每个结论用了哪些公理。它可能一次运行（或几次）就找到
+justification，但必须在一个复杂程序内部实现和维护，而且每项优化都要保证记录仍然正确。Koopmann
+综述的比较中， 黑盒方法与玻璃盒实现相比有竞争力 <span class="citation"
+data-cites="explain">(<a href="#ref-explain"
 role="doc-biblioref">Koopmann 2025</a>)</span>。</p>
 </section>
 </section>
-<section id="求全部-justificationhitting-set" class="level3">
-<h3>求全部 justification：hitting set</h3>
-<p>要修复本体，必须从<em>每个</em> justification
-中删掉一条公理：<em>修复</em>（repair）是全部 justification 的 一个
-hitting set，这里的极小修复是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,5\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2,5\}</annotation></semantics></math>。Reiter
-的 <em>hitting set tree</em> 用 搜索找出全部 justification：先算一个
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>；对每个
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>β</mi><mo>∈</mo><mi>J</mi></mrow><annotation encoding="application/x-tex">\beta\in J</annotation></semantics></math>
-开一个删掉
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>
-的分支，在那里算新的 justification；当
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-不再被蕴涵时分支结束 <span class="citation"
+<section id="在-tableau-内部做定位" class="level3">
+<h3>在 tableau 内部做定位</h3>
+<section id="标记" class="level4">
+<h4>标记</h4>
+<p>tableau 的玻璃盒思路是给 completion graph
+中每个断言标上它所依据的公理，于是一个 clash 就指出一组公理。由于有
+多个分支，同一断言也可能有多种推导方式，一个集合就不够了；标记要改成命题公式，每条公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>i</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(i)</annotation></semantics></math>
+对应一个变量
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mi>i</mi></msub><annotation encoding="application/x-tex">p_i</annotation></semantics></math>。关闭的
+tableau 给出一个<em>定位公式</em>（pinpointing
+formula）<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ϕ</mi><annotation encoding="application/x-tex">\phi</annotation></semantics></math>，性质是：
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">(</mo><mi>i</mi><mo stretchy="false" form="postfix">)</mo><mo>:</mo><msub><mi>p</mi><mi>i</mi></msub><mrow><mspace width="0.333em"></mspace><mtext mathvariant="normal"> 为真</mtext></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{(i): p_i \text{ 为真}\}</annotation></semantics></math>
+蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>，当且仅当该赋值满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ϕ</mi><annotation encoding="application/x-tex">\phi</annotation></semantics></math>
+<span class="citation" data-cites="baaderpenaloza2010">(<a
+href="#ref-baaderpenaloza2010" role="doc-biblioref">Baader 和 Peñaloza
+2010</a>)</span>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ϕ</mi><annotation encoding="application/x-tex">\phi</annotation></semantics></math>
+的极小 可满足赋值就是各个 justification。</p>
+<div class="example">
+<p><strong>例 3</strong>. <em>证明
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}</annotation></semantics></math>
+不可满足：从
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow></mrow><annotation encoding="application/x-tex">x:\mathit{Penguin}</annotation></semantics></math>
+开始，标记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>。公理
+(1) 加入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mrow><mi>𝐵</mi><mi>𝑖</mi><mi>𝑟</mi><mi>𝑑</mi></mrow></mrow><annotation encoding="application/x-tex">x:\mathit{Bird}</annotation></semantics></math>，标记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>1</mn></msub><annotation encoding="application/x-tex">p_1</annotation></semantics></math>；公理
+(2) 加入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">x:\mathit{Flies}</annotation></semantics></math>，标记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>1</mn></msub><mo>∧</mo><msub><mi>p</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">p_1\wedge p_2</annotation></semantics></math>。公理
+(3) 加入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">x:\neg\mathit{Flies}</annotation></semantics></math>，标记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>3</mn></msub><annotation encoding="application/x-tex">p_3</annotation></semantics></math>。
+公理 (5) 也推出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">x:\mathit{Flies}</annotation></semantics></math>，标记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>5</mn></msub><annotation encoding="application/x-tex">p_5</annotation></semantics></math>；该断言的标记变为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>1</mn></msub><mo>∧</mo><msub><mi>p</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><msub><mi>p</mi><mn>5</mn></msub></mrow><annotation encoding="application/x-tex">(p_1\wedge p_2)\vee p_5</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{Flies}</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\neg\mathit{Flies}</annotation></semantics></math>
+的冲突给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϕ</mi><mo>=</mo><msub><mi>p</mi><mn>3</mn></msub><mo>∧</mo><mo minsize="120%" maxsize="120%" stretchy="true" form="prefix">(</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>1</mn></msub><mo>∧</mo><msub><mi>p</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><msub><mi>p</mi><mn>5</mn></msub><mo minsize="120%" maxsize="120%" stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\phi = p_3\wedge\big((p_1\wedge p_2)\vee p_5\big)</annotation></semantics></math>，其极小模型正是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2,3\}</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>。</em></p>
+</div>
+</section>
+<section id="难点在哪里" class="level4">
+<h4>难点在哪里</h4>
+<p>这样扩展 tableau 并非例行公事。普通 tableau
+中某条规则因为结论已经存在而不起作用，在这里如果它给出一条
+<em>新的理由</em>，就必须再次触发（上例中公理 (2) 之后的公理
+(5)）。这可能破坏终止性：Baader 和 Peñaloza 证明， 终止性一般不能从
+tableau 传递到它的定位扩展，并给出了可以传递的条件 <span
+class="citation" data-cites="baaderpenaloza2010">(<a
+href="#ref-baaderpenaloza2010" role="doc-biblioref">Baader 和 Peñaloza
+2010</a>)</span>。阻塞（blocking）
+也要重新考虑：相对某组公理被阻塞的节点，相对另一组公理未必应被阻塞。真实推理机还有一层障碍：预处理（第
+6 讲） 会拆分、合并、吸收和化简公理，缓存（第 9
+讲）等优化复用结果时丢掉了理由。玻璃盒解释通常意味着关掉其中一些。</p>
+</section>
+</section>
+<section id="求全部-justification" class="level3">
+<h3>求全部 justification</h3>
+<section id="修复与-hitting-set" class="level4">
+<h4>修复与 hitting set</h4>
+<p>要消除一个不想要的结论，必须从<em>每个</em> justification
+中至少删一条公理。若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>R</mi><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\setminus R\not\models\alpha</annotation></semantics></math>，
+称公理集
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>
+为<em>修复</em>（repair）；若其任何真子集都不是修复，则称极小。若集合
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>
+与一个集合族中每个成员都 相交，称
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>
+是该集合族的<em>hitting set</em>（碰集）。</p>
+<div class="example">
+<p><strong>例 4</strong>. <em>五条公理的极小修复是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,5\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2,5\}</annotation></semantics></math>：恰好是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\{1,2,3\},\{3,5\}\}</annotation></semantics></math>
+的全部极小 hitting set。</em></p>
+</div>
+<p>这不是巧合。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>R</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\setminus R\models\alpha</annotation></semantics></math>
+当且仅当某个 justification 在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>R</mi></mrow><annotation encoding="application/x-tex">O\setminus R</annotation></semantics></math>
+中幸存，即避开
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>。所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>
+是修复当且仅当它击中每个
+justification。对偶地，一个集合是全部极小修复的极小 hitting set
+当且仅当它是 justification <span class="citation"
 data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm 和 Kazakov 2019</a>)</span>。本例中根可以是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>。删掉
-3 分支结束（得到一个修复）。删掉 5 得到
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2,3\}</annotation></semantics></math>，再删其中任一公理，这些分支都结束。</p>
+role="doc-biblioref">Glimm 和 Kazakov
+2019</a>)</span>。下面的算法都利用了这个<em>hitting set
+对偶性</em>。</p>
+</section>
+<section id="reiter-的-hitting-set-tree" class="level4">
+<h4>Reiter 的 hitting set tree</h4>
+<p>先算一个 justification
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>。要找另一个，就必须丢掉
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+中至少一条公理，于是对每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>β</mi><mo>∈</mo><mi>J</mi></mrow><annotation encoding="application/x-tex">\beta\in J</annotation></semantics></math>
+开一个删除
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>
+的分支，在那里算新的 justification。当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+不再被蕴涵时分支结束。得到一棵树：节点标记为
+justification，边标记为删掉的公理，叶子是修复 <span class="citation"
+data-cites="reiter1987 glimmkazakov">(<a href="#ref-reiter1987"
+role="doc-biblioref">Reiter 1987</a>; <a href="#ref-glimmkazakov"
+role="doc-biblioref">Glimm 和 Kazakov 2019</a>)</span>。</p>
+<pre><code>  AllJustifications(O, alpha):
+      S := {}                      # justifications found
+      Q := { {} }                  # sets H of removed axioms
+      while Q not empty:
+          take H from Q
+          if O \ H entails alpha:
+              J := an element of S disjoint from H, if there is one,
+                   else Minimize(O \ H, alpha)
+              add J to S
+              for beta in J: add H + {beta} to Q
+          else: H is a repair
+      return S</code></pre>
+<div class="center">
+<p><img src="/fig/l15-hstree.svg" alt="image" /></p>
+</div>
+<p>图中根为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>。删去
+3 分支立即结束：剩下的公理不蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>，所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+是修复。删去 5 得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2,3\}</annotation></semantics></math>，再删其中任意一条，分支都结束。四个叶子对应修复
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,5\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2,5\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>；最后
+一个不是极小的，因为单删
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+就够了。</p>
 <section id="为什么能找全" class="level5">
 <h5>为什么能找全。</h5>
 <p>设
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>
-是任一 justification。沿着只删除
+是任一 justification。从根出发走一条只删除
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>
-之外公理的路径走。路径上
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-始终被蕴涵，所以不会结束；若某节点的标记是不同于
+之外公理的路径：此时
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>J</mi><mo>′</mo></msup><mo>⊆</mo><mi>O</mi><mo>\</mo><mi>H</mi></mrow><annotation encoding="application/x-tex">J&#39;\subseteq O\setminus H</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+仍被蕴涵，路径不会结束。若当前节点的标记是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>≠</mo><msup><mi>J</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">J\ne J&#39;</annotation></semantics></math>，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊈</mo><msup><mi>J</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">J\not\subseteq J&#39;</annotation></semantics></math>
+（两者都极小），所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+中有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>
-的 justification，它含有一条不在
+之外的公理，可沿它把路径延长。本体有限，路径不能无限延长，所以它必定到达
+一个标记为
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>
-中的公理， 路径可以继续延长。本体有限，因此路径上某个节点的标记就是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>
-<span class="citation" data-cites="glimmkazakov">(<a
+的节点 <span class="citation" data-cites="glimmkazakov">(<a
 href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov
 2019</a>)</span>。</p>
 </section>
 <section id="改进" class="level5">
 <h5>改进。</h5>
-<p>若先前找到的某个 justification
-避开了已删公理，直接复用；已删集合包含某个已知的
-“不蕴涵”集合时剪掉分支；深度优先遍历以节省内存 <span class="citation"
+<p>三种削减代价很小。<em>复用</em>：若已知的某个 justification 避开了
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>，直接用它作标记。
+<em>提前终止</em>：若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>
+包含某个已知为修复的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>H</mi><mo>′</mo></msup><annotation encoding="application/x-tex">H&#39;</annotation></semantics></math>，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>H</mi></mrow><annotation encoding="application/x-tex">O\setminus H</annotation></semantics></math>
+蕴涵的不会多于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><msup><mi>H</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">O\setminus H&#39;</annotation></semantics></math>，节点即叶子，
+无需测试。<em>深度优先</em>：一次只处理一个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>，只需保存当前路径，长度至多
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>O</mi><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|O|</annotation></semantics></math>
+<span class="citation" data-cites="glimmkazakov">(<a
+href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov
+2019</a>)</span>。它们都不 改变找到的结果。</p>
+</section>
+</section>
+<section id="树为什么可能大得多" class="level4">
+<h4>树为什么可能大得多</h4>
+<p>考虑
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>n</mi></mrow><annotation encoding="application/x-tex">2n</annotation></semantics></math>
+条公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>β</mi><mi>i</mi></msub><mo>=</mo><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><msub><mi>D</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">\beta_i = A\sqsubseteq B\sqcap D_i</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>γ</mi><mi>i</mi></msub><mo>=</mo><mi>B</mi><mo>⊑</mo><mi>C</mi><mo>⊓</mo><msub><mi>D</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">\gamma_i = B\sqsubseteq C\sqcap D_i</annotation></semantics></math>（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>=</mo><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">i=1,\dots,n</annotation></semantics></math>），<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\alpha = A\sqsubseteq C</annotation></semantics></math>。
+justification 是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
+个对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mi>β</mi><mi>i</mi></msub><mo>,</mo><msub><mi>γ</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\beta_i,\gamma_j\}</annotation></semantics></math>，极小修复只有两个：全部
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>β</mi><mi>i</mi></msub><annotation encoding="application/x-tex">\beta_i</annotation></semantics></math>
+或全部
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>γ</mi><mi>j</mi></msub><annotation encoding="application/x-tex">\gamma_j</annotation></semantics></math>。树的每个
+叶子都是修复，所以深度至少为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>；每个内部节点有两个子节点，分别对应
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>β</mi><mi>i</mi></msub><annotation encoding="application/x-tex">\beta_i</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>γ</mi><mi>j</mi></msub><annotation encoding="application/x-tex">\gamma_j</annotation></semantics></math>。因此叶子至少
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+个，而 justification 只有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
+个 <span class="citation" data-cites="glimmkazakov">(<a
+href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov
+2019</a>)</span>。浪费在于树沿不同路径一遍遍访问
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+的同一些子集。</p>
+</section>
+<section id="用-sat-求解器枚举" class="level4">
+<h4>用 SAT 求解器枚举</h4>
+<p>利用对偶性避免重复。维护两个集合：已找到的 justification 集
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+和已找到的极小修复集
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>。新的
+justification 必须与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+中每个修复相交，并且漏掉
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+中每个 justification 的某条公理。于是对每条公理引入命题变量
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mi>β</mi></msub><annotation encoding="application/x-tex">p_\beta</annotation></semantics></math>，并维护公式
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mspace width="0.278em"></mspace><mo>=</mo><mspace width="0.278em"></mspace><munder><mo>⋀</mo><mrow><mi>J</mi><mo>∈</mo><mi>S</mi></mrow></munder><mspace width="0.278em"></mspace><munder><mo>⋁</mo><mrow><mi>β</mi><mo>∈</mo><mi>J</mi></mrow></munder><mo>¬</mo><msub><mi>p</mi><mi>β</mi></msub><mspace width="0.278em"></mspace><mspace width="0.278em"></mspace><mo>∧</mo><mspace width="0.278em"></mspace><mspace width="0.278em"></mspace><munder><mo>⋀</mo><mrow><mi>R</mi><mo>∈</mo><mi>P</mi></mrow></munder><mspace width="0.278em"></mspace><munder><mo>⋁</mo><mrow><mi>β</mi><mo>∈</mo><mi>R</mi></mrow></munder><msub><mi>p</mi><mi>β</mi></msub><mi>.</mi></mrow><annotation encoding="application/x-tex">F \;=\; \bigwedge_{J\in S}\;\bigvee_{\beta\in J}\neg p_\beta \;\;\wedge\;\;
+\bigwedge_{R\in P}\;\bigvee_{\beta\in R} p_\beta .</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+的一个模型挑出一个尚未被解释的公理子集
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>。测试它。若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">M\models\alpha</annotation></semantics></math>，用
+<code>Minimize</code> 缩成一个
+justification，并加入禁止其全部超集的子句。否则把它贪心地扩大为仍不蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+的极大子集
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>；于是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>N</mi></mrow><annotation encoding="application/x-tex">O\setminus N</annotation></semantics></math>
+是一个极小修复，对应的子句禁止
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>
+的全部子集。</p>
+<pre><code>  Enumerate(O, alpha):
+      S := {}; F := true
+      while F is satisfiable:
+          M := the axioms true in a model of F
+          if M entails alpha:
+              J := Minimize(M, alpha);  add J to S
+              F := F and OR { not p_b : b in J }
+          else:
+              N := Maximize(O, M, alpha)
+              F := F and OR { p_b : b in O \ N }
+      return S</code></pre>
+<p>每一轮加入的子句都使当前模型为假，所以没有子集被检查两次。当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+变为不可满足时，全部 justification 和全部 极小修复都已找到：漏掉的
+justification
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+本身就是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+的模型，漏掉的修复的补集也是 <span class="citation"
 data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm 和 Kazakov
-2019</a>)</span>。即便如此，树仍可能比 justification
-的个数指数级地大。另一种办法让 SAT 求解器选下一个要试的子集：每找到一个
-justification 或修复就加一个
-子句，于是没有子集被检查两次；公式变为不可满足时，全部已经找到 <span
-class="citation" data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
+role="doc-biblioref">Glimm 和 Kazakov 2019</a>)</span>。 轮数为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>S</mi><mo stretchy="false" form="prefix">|</mo><mi>+</mi><mo stretchy="false" form="prefix">|</mo><mi>P</mi><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|S|+|P|</annotation></semantics></math>，上一段的例子上是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>n</mi><mn>2</mn></msup><mo>+</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">n^2+2</annotation></semantics></math>
+轮，而不是超过
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>。代价是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>P</mi><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|P|</annotation></semantics></math>
+本身也可能是指数级的。</p>
+<div class="example">
+<p><strong>例 5</strong>.
+<em>五条公理上：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>=</mo><mrow><mi>𝑡</mi><mi>𝑟</mi><mi>𝑢</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">F=\mathit{true}</annotation></semantics></math>
+的第一个模型可以是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>=</mo><mi>∅</mi></mrow><annotation encoding="application/x-tex">M=\emptyset</annotation></semantics></math>。它不蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>；扩大后例如得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">N=\{1,2,4,5\}</annotation></semantics></math>，即修复
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+和子句
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>3</mn></msub><annotation encoding="application/x-tex">p_3</annotation></semantics></math>。下一个模型含公理
+3；若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">M=\{3,5\}</annotation></semantics></math>，它蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>，得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>2</mn></msub><annotation encoding="application/x-tex">J_2</annotation></semantics></math>
+和 子句
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><msub><mi>p</mi><mn>3</mn></msub><mo>∨</mo><mo>¬</mo><msub><mi>p</mi><mn>5</mn></msub></mrow><annotation encoding="application/x-tex">\neg p_3\vee\neg p_5</annotation></semantics></math>。再过几轮得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>1</mn></msub><annotation encoding="application/x-tex">J_1</annotation></semantics></math>
+以及修复
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,5\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2,5\}</annotation></semantics></math>，之后
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+不可满足。</em></p>
+</div>
+</section>
+<section id="归结与记录下来的推理" class="level4">
+<h4>归结与记录下来的推理</h4>
+<p>如果推理机能输出它执行过的推理步（consequence-based
+过程天然如此），就可以只根据这份记录枚举 justification，
+不必再调用推理机：用 SAT 求解器，或对这些推理步做归结 <span
+class="citation" data-cites="kazakov2018resolution glimmkazakov">(<a
+href="#ref-kazakov2018resolution" role="doc-biblioref">Kazakov 和
+Skočovský 2018</a>; <a href="#ref-glimmkazakov"
 role="doc-biblioref">Glimm 和 Kazakov 2019</a>)</span>。</p>
+</section>
+</section>
+<section id="公理集合之外" class="level3">
+<h3>公理集合之外</h3>
+<section id="多余成分与掩蔽" class="level4">
+<h4>多余成分与掩蔽</h4>
+<p>justification 作为公理的集合是极小的，作为信息的集合却未必。在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mi>C</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J=\{A\sqsubseteq B\sqcap C,\; B\sqsubseteq\bot\}</annotation></semantics></math>
+中合取支
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+毫无作用。<em>laconic</em>（简洁）justification
+把公理削弱到没有任何多余部分；这里是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq B,\;B\sqsubseteq\bot\}</annotation></semantics></math>。
+粒度太粗还会<em>掩蔽</em>理由：单条公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi><mo>⊓</mo><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcap\neg B\sqcap C\sqcap\neg C</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>
+的一个 justification，里面却 包含两个独立的理由。Horridge
+分析了这两种现象，并先把本体改写成小公理再计算 laconic justification
+<span class="citation" data-cites="horridge2011">(<a
+href="#ref-horridge2011" role="doc-biblioref">Horridge
+2011</a>)</span>。要注意，删除整条公理的修复可能删掉了超出必要的内容。</p>
+</section>
+<section id="根不可满足类与派生不可满足类" class="level4">
+<h4>根不可满足类与派生不可满足类</h4>
+<p>一个建模错误常常使许多类不可满足：若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+不可满足且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\exists r.D</annotation></semantics></math>，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+也不可满足。这样的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+是
+<em>派生的</em>；不可满足性不依赖其他不可满足类的类是<em>根</em>。先解释根、修复后重新分类，可以把几百条报错减少到
+几条 <span class="citation" data-cites="kalyanpur2005">(<a
+href="#ref-kalyanpur2005" role="doc-biblioref">Kalyanpur 等
+2005</a>)</span>。判定派生的一个充分条件是：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\bot</annotation></semantics></math>
+的某个 justification 真包含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq\bot</annotation></semantics></math>
+的某个 justification。</p>
 </section>
 </section>
 <section id="证明" class="level3">
 <h3>证明</h3>
 <p>justification
-只说<em>哪些</em>公理，不说<em>怎样</em>推出。<em>证明</em>是从公理到
+说明<em>哪些</em>公理，不说明<em>怎样</em>推出。读者拿到医学本体的 6
+条公理，仍可能看不出论证。 <em>证明</em>是从
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+的公理到
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-的小步推理构成的 有向无环图 <span class="citation"
+的小步可靠推理构成的有向无环图 <span class="citation"
 data-cites="explain">(<a href="#ref-explain"
-role="doc-biblioref">Koopmann
-2025</a>)</span>。只要每个结论记住自己的前提，consequence-based 过程（第
-13 讲）就顺带给出证明； 对
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>：由
-(5)，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}</annotation></semantics></math>
-属于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{Flies}</annotation></semantics></math>；由
-(3)，它属于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\neg\mathit{Flies}</annotation></semantics></math>；故它
-属于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>。证明通常有很多个。可以要求最小的：对
-EL 演算，树大小最小的证明可在多项式时间内算出；而按
-推理步数最小化时，判定问题是 NP 完全的 <span class="citation"
+role="doc-biblioref">Koopmann 2025</a>)</span>。形式上是一组推理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mfrac><mrow><msub><mi>η</mi><mn>1</mn></msub><mspace width="0.222em"></mspace><mi>…</mi><mspace width="0.222em"></mspace><msub><mi>η</mi><mi>m</mi></msub></mrow><mi>η</mi></mfrac><annotation encoding="application/x-tex">\frac{\eta_1\ \dots\ \eta_m}{\eta}</annotation></semantics></math>，其中每个前提要么是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+的公理，要么是另一推理的结论；没有结论被推出两次； 没有环。</p>
+<div class="example">
+<p><strong>例 6</strong>. <em>由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq\exists r.C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\exists r.D\sqsubseteq E</annotation></semantics></math>
+可得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>。用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+的完备规则（第 13 讲）：</em></p>
+<div class="center">
+<p><img src="/fig/l15-proof.svg" alt="image" /></p>
+</div>
+<p><em>先由前两条公理复合得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.C</annotation></semantics></math>。由于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>，该后继属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>，故
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.D</annotation></semantics></math>，从而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>。</em></p>
+</div>
+<section id="证明从哪里来" class="level4">
+<h4>证明从哪里来</h4>
+<p>consequence-based 过程（第 13
+讲）几乎免费地给出证明：每条导出公理记下导出它的前提即可。ELK 就在
+Protégé 里提供这样的证明 <span class="citation"
+data-cites="explain elk">(<a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>; <a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>。对企鹅例子，由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>
+得到的一个证明是：由 (5)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\mathit{Flies}</annotation></semantics></math>，由
+(3)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\neg\mathit{Flies}</annotation></semantics></math>，故
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>。
+保存全部推理可能与结论本身占用同样多的内存；只按需追踪给定目标所需的部分可以减少开销
+<span class="citation" data-cites="glimmkazakov">(<a
+href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov
+2019</a>)</span>。 tableau
+帮助较小：正面的蕴涵意味着寻找反模型在每个分支上都失败了。失败的搜索可以写成一个
+refutation，但它遵循
+演算本身，带着否定的目标和分情况讨论，并非人论证的方式。</p>
+</section>
+<section id="选哪个证明" class="level4">
+<h4>选哪个证明</h4>
+<p>证明通常很多，工具必须选一个。两种自然的度量是证明的<em>大小</em>（推理步数，复用的引理只算一次）和
+<em>树大小</em>（展开成树后的节点数，复用重复计数）。对 ELK 的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+演算，判定是否存在大小不超过
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+的证明（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+用一进制书写）已经是 NP
+完全的；而当可能的推理集是多项式规模时，树大小最小的证明可以在多项式时间
+内算出 <span class="citation" data-cites="explain">(<a
+href="#ref-explain" role="doc-biblioref">Koopmann
+2025</a>)</span>。算法是把 Dijkstra 最短路推广到超边：</p>
+<pre><code>  cost(eta) := 0 for eta in O, infinity otherwise
+  repeat:
+      take the unfinished eta with the smallest cost; finish it
+      for every inference  (premises P) / c  whose premises are all finished:
+          v := 1 + sum of cost(p) for p in P
+          if v &lt; cost(c): cost(c) := v; best(c) := this inference
+  until alpha is finished</code></pre>
+<p>它正确，是因为结论的代价不小于每个前提的代价，所以未完成结论中的最小代价以后不会再下降。沿
+<code>best</code>
+回溯即可读出证明。对普通的大小，求和是错的，因为共享的前提被数了两次，而这正是问题变难的原因。
+<span class="citation" data-cites="explain">(<a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>)</span>
+报告的实验显示，实际中的证明很少超过约二十步推理，所以即使最坏情况很难，穷举优化往往也可行。</p>
+</section>
+<section id="为什么推不出来" class="level4">
+<h4>为什么推不出来</h4>
+<p>对于<em>不蕴涵</em>，自然的解释是反模型：一个满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+而不满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+的解释（第 16 讲）。反模型说明可能出现的
+情形，而不是缺少什么。反过来问“要让
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+成立需要<em>增加</em>哪些公理”，这是<em>溯因</em>（abduction）；不加
+限制就有平凡答案（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+本身），所以假设要限制在某个符号集或某种形式内 <span class="citation"
 data-cites="explain">(<a href="#ref-explain"
-role="doc-biblioref">Koopmann
-2025</a>)</span>。记录下来的推理步还可以用来枚举 justification
-而不再调用推理机，用 SAT 求解器或归结都行 <span class="citation"
-data-cites="glimmkazakov kazakov2018resolution">(<a
-href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov 2019</a>;
-<a href="#ref-kazakov2018resolution" role="doc-biblioref">Kazakov 和
-Skočovský
-2018</a>)</span>。保存全部推理步所需内存可能与结论本身一样多；只针对给定目标
-做追踪可以减少这一开销 <span class="citation"
-data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm 和 Kazakov 2019</a>)</span>。</p>
-<p>tableau
-在这里帮助较小：正面的蕴涵意味着寻找反模型在所有分支上都失败了。失败的搜索可以记成一个
-refutation，但它遵循演算本身，带着否定的目标和分情况讨论，不是人论证的方式。</p>
+role="doc-biblioref">Koopmann 2025</a>)</span>。</p>
+</section>
 </section>
 <section id="实现陷阱" class="level3">
 <h3>实现陷阱</h3>
 <ul>
-<li><p>要针对用户写的公理给出
-justification。预处理会拆分、合并、吸收公理；保留回到原公理的映射。</p></li>
+<li><p>要针对用户写的公理给出解释。预处理会拆分、合并、吸收公理；保留回到原公理的映射。</p></li>
 <li><p>超时的测试不等于“不蕴涵”。保留该公理仍保证
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J\models\alpha</annotation></semantics></math>，但不保证极小，报告必须说明。</p></li>
-<li><p>不可满足类会传播：先解释<em>根</em>不可满足类，即其不可满足性不依赖于别的不可满足类的那些。</p></li>
-<li><p>justification
-中的长公理可能只有一部分起作用；公理级的粒度是粗的。</p></li>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J\models\alpha</annotation></semantics></math>，但不保证极小，报告里必须说明。</p></li>
+<li><p>不完备的推理机给出的集合能蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+但未必极小，或者明明存在 justification 却找不到。</p></li>
 <li><p>重言式结论的 justification 是空集。</p></li>
+<li><p>同一个 justification
+计算中的各次测试彼此相似，跨测试复用缓存有帮助，但用某个公理集填充的缓存对更小的
+公理集并不有效（第 9 讲）。</p></li>
+<li><p>按论证顺序向读者展示公理，名字先定义后使用。顺序杂乱的正确
+justification 很难读懂。</p></li>
 </ul>
 </section>
 <section id="案例dali" class="level3">
@@ -207,52 +815,103 @@ justification。预处理会拆分、合并、吸收公理；保留回到原公�
 <p>Dali 没有解释服务：它不为用户计算
 justification，也不生成证明。但它有证明对象。“不可满足”的答案是一个
 <em>refutation</em>：由关闭、扩展或分裂 completion graph
-的动作组成的树，每个动作经由已证明可靠的函数重放；
-加到节点上的每个概念都带有所用规则的依据（某个合取支、某条吸收公理、一条边和一个全称限制）。回跳会重建
-这样的树并再次检查；指导跳转的依赖标记只供搜索使用，不被信任。</p>
+的动作组成的树，每个动作经由已证明可靠的函数重放；加到节点
+上的每个概念都带有所用规则的依据（某个合取支、某条吸收公理、一条边和一个全称限制）。回跳会重建这样的树并再次
+检查；指导回跳的依赖标记只供搜索使用，不被信任。</p>
 <p>这还不是解释。树引用的是吸收后的 TBox
-而非原公理，包含的是搜索碰巧走过的步骤，也没有任何极小化。黑盒
+而非原公理，包含搜索碰巧走过的步骤，也没有做任何极小化。黑盒
 justification
 与带证书的设计很契合：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
 的答案是一个 refutation，极小性可以由每个
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J\setminus\{\beta\}</annotation></semantics></math>
-的
-一个经过检查的反模型见证。这只是我们对设计的设想，尚未实现，而且还有缺口：有限的反模型未必存在或找得到；
-从用户公理到知识库的翻译也没有证明。</p>
+的一个
+经过检查的反模型见证。注意第二类证书的作用：它把“这个集合是极小的”从关于搜索过程的声明变成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>J</mi><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|J|</annotation></semantics></math>
+个任何人都能
+求值的小对象。这只是我们对设计的设想，尚未实现，而且还有缺口：有限反模型未必存在或找得到；从用户公理到知识库
+的翻译没有证明。</p>
 <p>另一个方向用户已经能看到。从 0.40
-版起，命令行在回答“否”时打印经过检查的反模型：一个满足全部公理、
-而结论不成立的解释，它说明了为什么推不出来。对于蕴含成立的情形，用户仍然只看到“已证明”。</p>
+版起，命令行在回答“否”时打印经过检查的反模型：一个满足全部公理、而结论
+不成立的解释，它说明了为什么推不出来。对于蕴涵成立的情形，用户仍然只看到“已证明”。</p>
+</section>
+<section id="小结" class="level3">
+<h3>小结</h3>
+<p>justification 是蕴涵结论的极小公理集；修复是全部 justification 的
+hitting set。求一个 justification，删除法要
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+次蕴涵测试，当它很小时分治法少得多。全部 justification
+可能有指数多个；Reiter 树能找全但会重复访问，SAT
+求解器则避免重复。玻璃盒方法在推理机内部记录理由，必须应对阻塞、预处理和缓存。证明说明“怎样”推出，不只是
+“哪些”公理；对 consequence-based
+过程几乎免费，树大小最小的证明可高效算出。</p>
 </section>
 <section id="练习" class="level3">
 <h3>练习</h3>
 <div class="exercise">
 <p><strong>练习 1</strong>. <em>按顺序 3、1、2、4、5
-对五条公理运行删除算法。结果是什么？为什么公理 3 不可能被删掉？</em></p>
+对五条公理运行删除算法。结果是什么？为什么无论什么顺序，公理 3
+都删不掉？</em></p>
 </div>
 <div class="exercise">
 <p><strong>练习 2</strong>. <em>画出根标记为
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2,3\}</annotation></semantics></math>
-的完整 hitting set tree，读出各叶子给出的修复。哪些是极小的？</em></p>
+的完整 hitting set tree，读出叶子给出的修复。哪些是极小的？</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 3</strong>. <em>给出一个含
+<p><strong>练习 3</strong>.
+<em>把顺序反过来（5、4、3、2、1）对五条公理运行分治算法。找到哪个
+justification，用了几次测试？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 4</strong>. <em>给出一个含
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-对公理的本体，使某个结论有
+对公理的本体，使某结论有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
-个 justification。</em></p>
+个 justification，并说出它的极小修复。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 4</strong>. <em>围绕你的证明器实现删除法与分治法。在
-1000 条公理的本体中找大小为 3 的 justification，
-统计蕴涵测试次数。</em></p>
+<p><strong>练习 5</strong>.
+<em>只用单调性和有限性证明：每个极小修复都是全部 justification
+的一个极小 hitting set。</em></p>
 </div>
-<section id="阅读" class="level5">
-<h5>阅读。</h5>
-<p><span class="citation" data-cites="glimmkazakov">(<a
+<div class="exercise">
+<p><strong>练习 6</strong>. <em>对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mi>⊥</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>C</mi><mo>⊑</mo><mi>⊥</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>A</mi><mo>⊑</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq B\sqcup C,\; B\sqsubseteq\bot,\; C\sqsubseteq\bot,\; A\sqsubseteq B\}</annotation></semantics></math>
+与概念
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>，用公式标记
+tableau，算出定位 公式，列出 justification。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 7</strong>. <em>围绕你的证明器实现删除法与分治法。在
+1<span>,</span>000 条公理的本体中找大小为 3 的 justification，对这
+三条公理的不同位置统计蕴涵测试次数。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 8</strong>.
+<em>（较难）给出一个推理集，使树大小最小的证明不是大小最小的证明。</em></p>
+</div>
+<section id="延伸阅读" class="level5">
+<h5>延伸阅读。</h5>
+<p>Glimm 和 Kazakov <span class="citation" data-cites="glimmkazakov">(<a
 href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov
-2019</a>)</span> 第 4 节；<span class="citation"
-data-cites="explain">(<a href="#ref-explain"
-role="doc-biblioref">Koopmann 2025</a>)</span> 第 3、4 节。</p>
+2019</a>)</span> 第 4 节给出算法、运行示例和练习 （<a
+href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2019/GliKaz19Classical.pdf"
+class="uri">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2019/GliKaz19Classical.pdf</a>）。
+Koopmann 的教程 <span class="citation" data-cites="explain">(<a
+href="#ref-explain" role="doc-biblioref">Koopmann 2025</a>)</span>
+涵盖证明、插值和溯因。Horridge 的博士论文 <span class="citation"
+data-cites="horridge2011">(<a href="#ref-horridge2011"
+role="doc-biblioref">Horridge 2011</a>)</span> 是对面向人的
+justification 的长篇研究，包括 laconic justification 和掩蔽。hitting set
+tree 源自 Reiter <span class="citation" data-cites="reiter1987">(<a
+href="#ref-reiter1987" role="doc-biblioref">Reiter
+1987</a>)</span>，定位 tableau 的一般理论见 Baader 和 Peñaloza <span
+class="citation" data-cites="baaderpenaloza2010">(<a
+href="#ref-baaderpenaloza2010" role="doc-biblioref">Baader 和 Peñaloza
+2010</a>)</span>。想看简短的讲稿式调试综述，可读 Dragisic 与 Liu
+的幻灯片（Linköping， <a
+href="https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf"
+class="uri">https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf</a>）。</p>
 </section>
 </section>
 </section>
@@ -260,6 +919,12 @@ role="doc-biblioref">Koopmann 2025</a>)</span> 第 3、4 节。</p>
 <h2 class="unnumbered">参考文献</h2>
 <div id="refs" class="references csl-bib-body hanging-indent"
 data-entry-spacing="0" role="list">
+<div id="ref-baaderpenaloza2010" class="csl-entry" role="listitem">
+Baader, Franz, 和 Rafael Peñaloza. 2010. <span>《Axiom Pinpointing in
+General Tableaux》</span>. <em>Journal of Logic and Computation</em> 20
+(1): 5–34. <a
+href="https://ddll.inf.tu-dresden.de/w/images/9/91/BaaPen-JLC08.pdf">https://ddll.inf.tu-dresden.de/w/images/9/91/BaaPen-JLC08.pdf</a>.
+</div>
 <div id="ref-modularity" class="csl-entry" role="listitem">
 Cuenca Grau, Bernardo, Ian Horrocks, Yevgeny Kazakov, 和 Ulrike Sattler.
 2008. <span>《Modular Reuse of Ontologies: Theory and Practice》</span>.
@@ -270,6 +935,27 @@ Glimm, Birte, 和 Yevgeny Kazakov. 2019. <span>《Classical Algorithms for
 Reasoning and Explanation in Description Logics》</span>. 收入
 <em>Reasoning Web</em>, 1–64. <a
 href="https://doi.org/10.1007/978-3-030-31423-1_1">https://doi.org/10.1007/978-3-030-31423-1_1</a>.
+</div>
+<div id="ref-horridge2011" class="csl-entry" role="listitem">
+Horridge, Matthew. 2011. <span>《Justification Based Explanation in
+Ontologies》</span>. Phdthesis, University of Manchester. <a
+href="https://www.bcs.org/media/2146/dd-2012-matthew-horridge.pdf">https://www.bcs.org/media/2146/dd-2012-matthew-horridge.pdf</a>.
+</div>
+<div id="ref-junker2004" class="csl-entry" role="listitem">
+Junker, Ulrich. 2004. <span>《<span>QuickXplain</span>: Preferred
+Explanations and Relaxations for Over-Constrained Problems》</span>.
+收入 <em>AAAI</em>, 167–72.
+</div>
+<div id="ref-kalyanpur2005" class="csl-entry" role="listitem">
+Kalyanpur, Aditya, Bijan Parsia, Evren Sirin, 和 James Hendler. 2005.
+<span>《Debugging Unsatisfiable Classes in <span>OWL</span>
+Ontologies》</span>. <em>Journal of Web Semantics</em> 3 (4): 268–93.
+</div>
+<div id="ref-elk" class="csl-entry" role="listitem">
+Kazakov, Yevgeny, Markus Krötzsch, 和 František Simančík. 2014.
+<span>《The Incredible <span>ELK</span>》</span>. <em>Journal of
+Automated Reasoning</em> 53 (1): 1–61. <a
+href="https://doi.org/10.1007/s10817-013-9296-3">https://doi.org/10.1007/s10817-013-9296-3</a>.
 </div>
 <div id="ref-kazakov2018resolution" class="csl-entry" role="listitem">
 Kazakov, Yevgeny, 和 Peter Skočovský. 2018. <span>《Enumerating
@@ -282,6 +968,17 @@ Koopmann, Patrick. 2025. <span>《Explaining Reasoning Results for
 Description Logic Ontologies》</span>. 收入 <em>Reasoning Web</em>,
 6:1–29. OASIcs 138. <a
 href="https://doi.org/10.4230/OASIcs.RW.2024/2025.6">https://doi.org/10.4230/OASIcs.RW.2024/2025.6</a>.
+</div>
+<div id="ref-reiter1987" class="csl-entry" role="listitem">
+Reiter, Raymond. 1987. <span>《A Theory of Diagnosis from First
+Principles》</span>. <em>Artificial Intelligence</em> 32 (1): 57–95. <a
+href="https://doi.org/10.1016/0004-3702(87)90062-2">https://doi.org/10.1016/0004-3702(87)90062-2</a>.
+</div>
+<div id="ref-schlobach2003" class="csl-entry" role="listitem">
+Schlobach, Stefan, 和 Ronald Cornet. 2003. <span>《Non-Standard
+Reasoning Services for the Debugging of Description Logic
+Terminologies》</span>. 收入 <em>IJCAI</em>, 355–62. <a
+href="https://ijcai.org/proceedings/2003/53">https://ijcai.org/proceedings/2003/53</a>.
 </div>
 </div>
 </section>

@@ -8,29 +8,125 @@
 </head>
 <body class=deck>
 <nav><span><a href="/">← Course</a></span><span><button type="button" id="play" title="f">Present</button><a href="/notes/13-saturation/">Notes</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-13-saturation-en.pdf">PDF</a><a href="/zh/slides/13-saturation/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>Lecture 13: Consequence-based reasoning and saturation</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="the-problem" class="slide">
-<h2>The problem</h2>
+<section class="slide on"><h1>Lecture 13: Consequence-based reasoning and saturation</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/38</span></section><section id="goals" class="slide">
+<h2>Goals</h2>
+<p>After this lecture you can</p>
+<ul>
+<li><p>say why tableau classification wastes work on large
+ontologies;</p></li>
+<li><p>apply the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+completion rules;</p></li>
+<li><p>prove them sound, complete and polynomial;</p></li>
+<li><p>explain the extensions beyond Horn and coupling with
+tableaux.</p></li>
+</ul>
+<span class="num">2/38</span></section>
+<section id="outline" class="slide">
+<h2>Outline</h2>
+<ol>
+<li><p>The problem and history</p></li>
+<li><p>EL, normal form, completion rules</p></li>
+<li><p>A worked example</p></li>
+<li><p>Soundness, completeness, complexity</p></li>
+<li><p>Implementation; speed</p></li>
+<li><p>Beyond Horn; coupling; Dali</p></li>
+</ol>
+<span class="num">3/38</span></section>
+<section id="one-question-at-a-time" class="slide">
+<h2>One question at a time</h2>
 <ul>
 <li><p>Classification by tableau: up to
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
-tests, one model each</p></li>
-<li><p>SNOMED CT: about 5 million subsumptions, under 0.01% of all
-pairs</p></li>
-<li><p>Saturation: apply rules until nothing new follows</p></li>
-<li><p>No model, no guessing, no backtracking</p></li>
+tests, one model each.</p></li>
+<li><p>SNOMED CT: about 300<span>,</span>000 concepts;
+25<span>,</span>000 hours at 1 ms per pair.</p></li>
+<li><p>Only about 5 million subsumptions: under 0.01% of pairs.</p></li>
 </ul>
-<span class="num">2/11</span></section>
-<section id="el-completion-rules" class="slide">
-<h2>EL completion rules</h2>
+<span class="num">4/38</span></section>
+<section id="saturation" class="slide">
+<h2>Saturation</h2>
+<ul>
+<li><p>Apply rules to the axioms until nothing new follows.</p></li>
+<li><p>Read all subsumptions off the result at once.</p></li>
+<li><p>No model, no guessing, no backtracking; non-subsumptions are
+never looked at.</p></li>
+</ul>
+<span class="num">5/38</span></section>
+<section id="history" class="slide">
+<h2>History</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>:
+only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>;
+yet most large biomedical ontologies stay near it.</p></li>
+<li><p>2005: Baader, Brandt, Lutz show which extensions stay
+polynomial.</p></li>
+<li><p>CEL, jcel, Snorocket, ELK (since 2011). OWL 2 EL.</p></li>
+<li><p>2009 onwards:
+Horn-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>,
+then beyond Horn to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>.</p></li>
+</ul>
+<span class="num">6/38</span></section>
+<section id="normal-form" class="slide">
+<h2>Normal form</h2>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>A</mi><mn>2</mn></msub><mo>⊑</mo><mi>B</mi><mo>,</mo><mspace width="1.0em"></mspace><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="1.0em"></mspace><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>,</mo><mspace width="1.0em"></mspace><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A_1\sqcap A_2\sqsubseteq B,\quad A\sqsubseteq\exists r.B,\quad \exists r.A\sqsubseteq B,\quad A\sqsubseteq B</annotation></semantics></math></p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo>⊓</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.(B\sqcap C)</annotation></semantics></math>
+becomes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>X</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.X</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq B</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq C</annotation></semantics></math>.</p></li>
+<li><p>A conservative extension: old subsumptions unchanged.</p></li>
+<li><p>ELK works on the occurring concepts without it.</p></li>
+</ul>
+<span class="num">7/38</span></section>
+<section id="what-is-derived" class="slide">
+<h2>What is derived</h2>
+<ul>
+<li><p>Subsumptions
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>.</p></li>
+<li><p>Links
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>:
+every
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+has an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+that is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(C)</annotation></semantics></math>:
+we are interested in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>.
+Start with every name.</p></li>
+</ul>
+<span class="num">8/38</span></section>
+<section id="rules-1" class="slide">
+<h2>Rules (1)</h2>
+<div class="center">
 <table>
 <thead>
 <tr>
+<th style="text-align: left;">rule</th>
 <th style="text-align: left;">premises</th>
 <th style="text-align: left;">conclusion</th>
 </tr>
 </thead>
 <tbody>
 <tr>
+<td style="text-align: left;">start</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(C)</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq C</annotation></semantics></math>
+(and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>⊤</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\top</annotation></semantics></math>
+*)</td>
+</tr>
+<tr>
+<td style="text-align: left;">told</td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>,
 axiom
@@ -40,6 +136,8 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tr>
 <tr>
 <td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\sqcap^-</annotation></semantics></math></td>
+<td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1\sqcap D_2</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1</annotation></semantics></math>,
@@ -47,114 +145,425 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tr>
 <tr>
 <td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\sqcap^+</annotation></semantics></math></td>
+<td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_2</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1\sqcap D_2</annotation></semantics></math>
 *</td>
 </tr>
+</tbody>
+</table>
+</div>
+<p>* if the concept occurs negatively (in the left side of an axiom)</p>
+<span class="num">9/38</span></section>
+<section id="rules-2" class="slide">
+<h2>Rules (2)</h2>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">rule</th>
+<th style="text-align: left;">premises</th>
+<th style="text-align: left;">conclusion</th>
+</tr>
+</thead>
+<tbody>
 <tr>
 <td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\exists^-</annotation></semantics></math></td>
+<td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\exists r.D</annotation></semantics></math></td>
-<td style="text-align: left;">link
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">reach</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>D</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(D)</annotation></semantics></math></td>
 </tr>
 <tr>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math></td>
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math></td>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\exists r.E</annotation></semantics></math>
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq^*s</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\exists s.E</annotation></semantics></math>
 *</td>
 </tr>
 <tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq\bot</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\bot</annotation></semantics></math></td>
 </tr>
+<tr>
+<td style="text-align: left;">chain</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><msub><mi>r</mi><mn>1</mn></msub></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r_1}{\to}D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mover><mo>→</mo><msub><mi>r</mi><mn>2</mn></msub></mover><mi>E</mi></mrow><annotation encoding="application/x-tex">D\stackrel{r_2}{\to}E</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>r</mi><mn>1</mn></msub><mo>∘</mo><msub><mi>r</mi><mn>2</mn></msub><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r_1\circ r_2\sqsubseteq s</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>s</mi></mover><mi>E</mi></mrow><annotation encoding="application/x-tex">C\stackrel{s}{\to}E</annotation></semantics></math></td>
+</tr>
 </tbody>
 </table>
-<p>only if the concept occurs on the left side of an axiom</p>
-<span class="num">3/11</span></section>
-<section id="example" class="slide">
-<h2>Example</h2>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.C\sqsubseteq D</annotation></semantics></math>,
+</div>
+<p>The side conditions keep concepts from growing.</p>
+<span class="num">10/38</span></section>
+<section id="example-axioms" class="slide">
+<h2>Example: axioms</h2>
+<p>(1)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>
+(2)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math>
+(3)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.C\sqsubseteq D</annotation></semantics></math>
+(4)
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊓</mo><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqcap A\sqsubseteq E</annotation></semantics></math></p>
-<ol>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq A</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mover><mo>→</mo><mi>r</mi></mover><mi>B</mi></mrow><annotation encoding="application/x-tex">A\stackrel{r}{\to}B</annotation></semantics></math></p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq B</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math></p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.C</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D</annotation></semantics></math></p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi><mo>⊓</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D\sqcap A</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math></p></li>
-</ol>
-<span class="num">4/11</span></section>
-<section id="why-it-is-correct" class="slide">
-<h2>Why it is correct</h2>
 <ul>
-<li><p>Sound: each rule is a valid inference</p></li>
-<li><p>Complete: one element
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>C</mi></msub><annotation encoding="application/x-tex">x_C</annotation></semantics></math>
-per concept, read from the conclusions</p></li>
-<li><p>That canonical model refutes every underived
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math></p></li>
-<li><p>Polynomially many conclusions</p></li>
+<li><p>Negative occurrences:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊓</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">D\sqcap A</annotation></semantics></math>.</p></li>
+<li><p>Start:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(A)</annotation></semantics></math>.</p></li>
 </ul>
-<span class="num">5/11</span></section>
-<section id="when-it-is-not-complete" class="slide">
-<h2>When it is not complete</h2>
+<span class="num">11/38</span></section>
+<section id="example-step-1" class="slide">
+<h2>Example: step 1</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq A</annotation></semantics></math>
+(start).</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>
+(told, 1), link
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mover><mo>→</mo><mi>r</mi></mover><mi>B</mi></mrow><annotation encoding="application/x-tex">A\stackrel{r}{\to}B</annotation></semantics></math>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\exists^-</annotation></semantics></math>),
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(B)</annotation></semantics></math>.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq B</annotation></semantics></math>,
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math>
+(told, 2).</p></li>
+</ul>
+<span class="num">12/38</span></section>
+<section id="example-step-2" class="slide">
+<h2>Example: step 2</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.C</annotation></semantics></math>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math>
+on the link and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math>).</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D</annotation></semantics></math>
+(told, 3).</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi><mo>⊓</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D\sqcap A</annotation></semantics></math>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\sqcap^+</annotation></semantics></math>),
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>
+(told, 4).</p></li>
+<li><p>Nothing outside the input was created; context
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+was processed once.</p></li>
+</ul>
+<span class="num">13/38</span></section>
+<section id="cycles-need-no-blocking" class="slide">
+<h2>Cycles need no blocking</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.A</annotation></semantics></math>
+gives one link from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+to itself.</p></li>
+<li><p>The tableau needs blocking; saturation just stops.</p></li>
+</ul>
+<span class="num">14/38</span></section>
+<section id="soundness" class="slide">
+<h2>Soundness</h2>
+<ul>
+<li><p>Each rule is a valid inference in every model of its premises and
+the axioms.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math>:
+every
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+has a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>-successor,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>:
+so every
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+has an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>-successor.</p></li>
+<li><p>Induction on derivations.</p></li>
+</ul>
+<span class="num">15/38</span></section>
+<section id="the-canonical-model" class="slide">
+<h2>The canonical model</h2>
+<ul>
+<li><p>One element
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>C</mi></msub><annotation encoding="application/x-tex">x_C</annotation></semantics></math>
+per initialized
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+without
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\bot</annotation></semantics></math>.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">x_C\in A</annotation></semantics></math>
+iff
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq A</annotation></semantics></math>
+derived.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>C</mi></msub><mo>,</mo><msub><mi>x</mi><mi>D</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">(x_C,x_D)\in r</annotation></semantics></math>
+iff a link
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>s</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{s}{\to}D</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>r</mi></mrow><annotation encoding="application/x-tex">s\sqsubseteq^*r</annotation></semantics></math>.</p></li>
+</ul>
+<span class="num">16/38</span></section>
+<section id="two-facts" class="slide">
+<h2>Two facts</h2>
+<ol>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+derived
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>⇒</mo><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\Rightarrow x_C\in D</annotation></semantics></math>
+(use
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\sqcap^-</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\exists^-</annotation></semantics></math>,
+start).</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">x_C\in D</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+negative
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>⇒</mo><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\Rightarrow C\sqsubseteq D</annotation></semantics></math>
+derived (use
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\sqcap^+</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math>).</p></li>
+</ol>
+<span class="num">17/38</span></section>
+<section id="completeness" class="slide">
+<h2>Completeness</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">x_C\in D</annotation></semantics></math>
+with axiom
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>,
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq E</annotation></semantics></math>,
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">x_C\in E</annotation></semantics></math>.</p></li>
+<li><p>So the canonical model is a model.</p></li>
+<li><p>If
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+was not derived,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>A</mi></msub><annotation encoding="application/x-tex">x_A</annotation></semantics></math>
+is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+and not in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>.</p></li>
+</ul>
+<span class="num">18/38</span></section>
+<section id="one-model-refutes-everything" class="slide">
+<h2>One model refutes everything</h2>
+<div class="center">
+<p><img src="/fig/l13-canonical.svg" alt="image" /></p>
+</div>
+<p>It refutes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq A</annotation></semantics></math>,
+… all at once.</p>
+<span class="num">19/38</span></section>
+<section id="complexity" class="slide">
+<h2>Complexity</h2>
+<ul>
+<li><p>All concepts and roles in conclusions come from the
+input.</p></li>
+<li><p>Polynomially many conclusions, each derived once.</p></li>
+<li><p>A tableau has no such guarantee on cyclic terminologies.</p></li>
+</ul>
+<span class="num">20/38</span></section>
+<section id="outside-el-incomplete" class="slide">
+<h2>Outside EL: incomplete</h2>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\forall r.C</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.C\sqsubseteq D</annotation></semantics></math></p>
 <ul>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D</annotation></semantics></math>
-follows</p></li>
+follows.</p></li>
 <li><p>Skip the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
-axiom and it is never derived</p></li>
-<li><p>Derived results: trust. Missing results: do not.</p></li>
+axiom and it is never derived.</p></li>
+<li><p>Trust what is derived, not what is missing.</p></li>
 </ul>
-<span class="num">6/11</span></section>
-<section id="beyond-horn" class="slide">
-<h2>Beyond Horn</h2>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mi>D</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>C</mi><mo>⊑</mo><mi>D</mi><mspace width="0.278em"></mspace><mo>⇒</mo><mspace width="0.278em"></mspace><mi>A</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcup C,\; B\sqsubseteq D,\; C\sqsubseteq D\;\Rightarrow\; A\sqsubseteq D</annotation></semantics></math></p>
+<span class="num">21/38</span></section>
+<section id="the-main-loop" class="slide">
+<h2>The main loop</h2>
+<pre><code>todo := {init(A)}; closed := {}
+while todo not empty:
+  e := take(todo); if e in closed: continue
+  add e to closed
+  for each rule with premise e:
+    find partners in closed and indexes
+    put conclusions into todo</code></pre>
+<span class="num">22/38</span></section>
+<section id="indexing-and-redundancy" class="slide">
+<h2>Indexing and redundancy</h2>
 <ul>
-<li><p>Derive clauses in contexts; combine as resolution does</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>ℋ</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCH}</annotation></semantics></math>;
-then counting (equality reasoning); then nominals</p></li>
-<li><p>No backtracking; exponentially many clauses in the worst
-case</p></li>
+<li><p>Index axioms by left side, negative conjunctions and existentials
+by their parts, links by target.</p></li>
+<li><p>Do not decompose what
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\sqcap^+</annotation></semantics></math>
+has just built.</p></li>
+<li><p>SNOMED CT: 26.3 s
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+19.8 s with the existential case.</p></li>
 </ul>
-<span class="num">7/11</span></section>
-<section id="coupling-with-tableaux" class="slide">
-<h2>Coupling with tableaux</h2>
+<span class="num">23/38</span></section>
+<section id="from-subsumptions-to-a-taxonomy" class="slide">
+<h2>From subsumptions to a taxonomy</h2>
 <ul>
-<li><p>Saturate inside the reasoner: one reusable node per
-concept</p></li>
-<li><p>Mark <em>critical</em> nodes where the result may be
-incomplete</p></li>
-<li><p>The rest is complete; the tableau reuses clashes and
-subsumers</p></li>
-<li><p>Pay as you go</p></li>
+<li><p>The naive direct-subsumer test fails with two equivalent
+subsumers.</p></li>
+<li><p>Collect equivalences first; compare each candidate with the
+direct subsumers found so far.</p></li>
 </ul>
-<span class="num">8/11</span></section>
+<span class="num">24/38</span></section>
+<section id="measured-speed" class="slide">
+<h2>Measured speed</h2>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">ontology (s)</th>
+<th style="text-align: right;">ELK</th>
+<th style="text-align: right;">Snorocket</th>
+<th style="text-align: right;">FaCT++</th>
+<th style="text-align: right;">HermiT</th>
+<th style="text-align: right;">Pellet</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">SNOMED CT</td>
+<td style="text-align: right;">5.1</td>
+<td style="text-align: right;">25.8</td>
+<td style="text-align: right;">425.2</td>
+<td style="text-align: right;">time</td>
+<td style="text-align: right;">mem</td>
+</tr>
+<tr>
+<td style="text-align: left;">GALEN-OWL</td>
+<td style="text-align: right;">1.2</td>
+<td style="text-align: right;">2.9</td>
+<td style="text-align: right;">time</td>
+<td style="text-align: right;">time</td>
+<td style="text-align: right;">mem</td>
+</tr>
+<tr>
+<td style="text-align: left;">FMA</td>
+<td style="text-align: right;">1.0</td>
+<td style="text-align: right;">7.1</td>
+<td style="text-align: right;">5.6</td>
+<td style="text-align: right;">20.7</td>
+<td style="text-align: right;">736.4</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>From Kazakov et al.; their machine and versions, classification
+only.</p>
+<span class="num">25/38</span></section>
+<section id="horn-shiq" class="slide">
+<h2>Horn-SHIQ</h2>
+<ul>
+<li><p>No disjunction: each context still has one canonical
+model.</p></li>
+<li><p>Inverses and functionality; a large GALEN version no other
+reasoner could classify then.</p></li>
+</ul>
+<span class="num">26/38</span></section>
+<section id="disjunction" class="slide">
+<h2>Disjunction</h2>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mi>D</mi><mspace width="0.278em"></mspace><mo>⇒</mo><mspace width="0.278em"></mspace><mi>A</mi><mo>⊑</mo><mi>D</mi><mo>⊔</mo><mi>C</mi><mo>;</mo><mspace width="2.0em"></mspace><mi>C</mi><mo>⊑</mo><mi>D</mi><mspace width="0.278em"></mspace><mo>⇒</mo><mspace width="0.278em"></mspace><mi>A</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcup C,\; B\sqsubseteq D\;\Rightarrow\; A\sqsubseteq D\sqcup C;\qquad C\sqsubseteq D\;\Rightarrow\; A\sqsubseteq D</annotation></semantics></math></p>
+<ul>
+<li><p>Clauses in contexts, combined as in resolution.</p></li>
+<li><p>Only refutationally complete: decide
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+with context
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>.</p></li>
+<li><p>Worst case exponential; on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+input, the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+rules.</p></li>
+</ul>
+<span class="num">27/38</span></section>
+<section id="universals-propagate-into-contexts" class="slide">
+<h2>Universals propagate into contexts</h2>
+<div class="center">
+<p><img src="/fig/l13-contexts.svg" alt="image" /></p>
+</div>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\forall r.C</annotation></semantics></math>
+adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+to the successor context; then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.C\sqsubseteq D</annotation></semantics></math>
+applies.</p>
+<span class="num">28/38</span></section>
+<section id="further-counting-and-nominals" class="slide">
+<h2>Further: counting and nominals</h2>
+<ul>
+<li><p>Number restrictions need equality reasoning.</p></li>
+<li><p>Nominals with inverses and counting: NExpTime-hard.</p></li>
+<li><p>Tena Cucala et al.: a calculus for OWL 2 DL without
+datatypes.</p></li>
+</ul>
+<span class="num">29/38</span></section>
+<section id="saturation-inside-a-tableau" class="slide">
+<h2>Saturation inside a tableau</h2>
+<ul>
+<li><p>One reusable node per concept, data structures like completion
+graphs.</p></li>
+<li><p>Expressive constructors only partly handled.</p></li>
+</ul>
+<span class="num">30/38</span></section>
+<section id="critical-nodes" class="slide">
+<h2>Critical nodes</h2>
+<ul>
+<li><p>Mark where something may be missing: an unprocessed disjunction,
+an at-most that may merge, nominal interactions, and
+dependents.</p></li>
+<li><p>Other nodes: complete. Reuse consequences, clashes,
+subsumers.</p></li>
+<li><p>Pay as you go.</p></li>
+</ul>
+<span class="num">31/38</span></section>
+<section id="cost-and-limits" class="slide">
+<h2>Cost and limits</h2>
+<ul>
+<li><p>Subsumptions can be quadratic: memory.</p></li>
+<li><p>Beyond Horn: clauses can grow exponentially; search may
+win.</p></li>
+<li><p>A few expensive axioms can spoil a complete method: coupling,
+modules.</p></li>
+</ul>
+<span class="num">32/38</span></section>
 <section id="implementation-traps" class="slide">
 <h2>Implementation traps</h2>
 <ul>
-<li><p>Index premises; process each conclusion once</p></li>
-<li><p>Negative-occurrence conditions give termination</p></li>
-<li><p>Transitive reduction with equivalent classes</p></li>
-<li><p>An ignored axiom makes the result a lower bound</p></li>
+<li><p>Index premises; process each conclusion once.</p></li>
+<li><p>Negative-occurrence conditions give termination.</p></li>
+<li><p>Equivalent classes in transitive reduction.</p></li>
+<li><p>An ignored axiom leaves only a lower bound.</p></li>
 </ul>
-<span class="num">9/11</span></section>
-<section id="case-study-dali-has-no-saturation" class="slide">
-<h2>Case study: Dali has no saturation</h2>
+<span class="num">33/38</span></section>
+<section id="dali-has-no-saturation" class="slide">
+<h2>Dali has no saturation</h2>
+<div class="center">
 <table>
 <thead>
 <tr>
@@ -166,37 +575,68 @@ subsumers</p></li>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">all 298</td>
+<td style="text-align: left;">all (298)</td>
 <td style="text-align: right;">184</td>
 <td style="text-align: right;">272</td>
 <td style="text-align: right;">298</td>
 </tr>
 <tr>
-<td style="text-align: left;">over 100,000 axioms (58)</td>
+<td style="text-align: left;">over 100<span>,</span>000 axioms (58)</td>
 <td style="text-align: right;">0</td>
 <td style="text-align: right;">33</td>
 <td style="text-align: right;">58</td>
 </tr>
 </tbody>
 </table>
+</div>
+<p>Its largest known gap.</p>
+<span class="num">34/38</span></section>
+<section id="dali-the-planned-design" class="slide">
+<h2>Dali: the planned design</h2>
 <ul>
-<li><p>Plan: derivations from proved rules; the canonical model goes to
-the checker</p></li>
-<li><p>Not written yet</p></li>
+<li><p>Prove the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+rules sound once in Lean: each subsumption has a derivation.</p></li>
+<li><p>Build the canonical model and give it to the model checker: all
+non-subsumptions at once.</p></li>
+<li><p>Not written yet.</p></li>
 </ul>
-<span class="num">10/11</span></section>
-<section id="exercise" class="slide">
-<h2>Exercise</h2>
+<span class="num">35/38</span></section>
+<section id="summary" class="slide">
+<h2>Summary</h2>
 <ul>
-<li><p>Implement the
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>
-and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
-rules with a to-do queue</p></li>
-<li><p>Compare with your tableau prover on long chains
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq\exists r.A_{i+1}</annotation></semantics></math></p></li>
+<li><p>Saturation computes what follows instead of testing what
+might.</p></li>
+<li><p>EL: rules, a queue, indexes; the canonical model proves
+completeness.</p></li>
+<li><p>Clauses in contexts beyond Horn; coupling with tableaux.</p></li>
 </ul>
-<span class="num">11/11</span></section>
+<span class="num">36/38</span></section>
+<section id="exercises" class="slide">
+<h2>Exercises</h2>
+<ol>
+<li><p>Saturate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo>⊓</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.(B\sqcap C)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq\exists s.D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>s</mi><mi>.</mi><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\exists s.D\sqsubseteq E</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo>⊓</mo><mi>E</mi><mo stretchy="false" form="postfix">)</mo><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">\exists r.(C\sqcap E)\sqsubseteq F</annotation></semantics></math>.</p></li>
+<li><p>Normalize
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊑</mo><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap B)\sqsubseteq C\sqcap D</annotation></semantics></math>.</p></li>
+<li><p>Check all axioms in the canonical model of the example.</p></li>
+<li><p>Implement the rules with a to-do queue; compare with your tableau
+on long chains.</p></li>
+</ol>
+<span class="num">37/38</span></section>
+<section id="further-reading" class="slide">
+<h2>Further reading</h2>
+<ul>
+<li><p>Kazakov, Krötzsch, Simančík, The Incredible ELK.</p></li>
+<li><p>Baader, Brandt, Lutz (2005); Kazakov (2009); Simančík et
+al. (2011); Steigmiller and Glimm (2015).</p></li>
+<li><p>Slides of Bourgaux and Thomazo (ENS), handout of Bienvenu (links
+in the notes).</p></li>
+</ul>
+<span class="num">38/38</span></section>
 <div class="pager"><a href="/slides/12-abox/">← 12. ABoxes and query answering</a><a href="/slides/14-modules/">14. Modules, increments, parallelism →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

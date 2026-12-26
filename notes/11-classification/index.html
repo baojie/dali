@@ -10,36 +10,127 @@
 <nav><span><a href="/">← Course</a></span><span><a href="/slides/11-classification/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-11-classification-en.pdf">PDF</a><a href="/zh/notes/11-classification/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="classification-and-realization" class="level2">
 <h1>Lecture 11: Classification and realization</h1>
-<section id="the-problem" class="level3">
-<h3>The problem</h3>
-<p><em>Classification</em> finds, for all class names
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>,</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A,B</annotation></semantics></math>
-of an ontology, whether
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\mathcal{T}\models A\sqsubseteq B</annotation></semantics></math>.
-<em>Realization</em> finds, for every individual, the most specific
-classes it belongs to. Both reduce to satisfiability:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
-holds iff
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
-is unsatisfiable. With
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-names there are about
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
-pairs, and most answers are “no”. At 1 ms per test, 2000 names take over
-an hour <span class="citation" data-cites="steigmiller-phd">(<a
-href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
-2016</a>)</span>. A classifier is good if it asks few questions, and
-answers them cheaply.</p>
+<section id="goals." class="level5">
+<h5>Goals.</h5>
+<p>After this lecture you should be able to</p>
+<ul>
+<li><p>define classification, realization and the taxonomy, and count
+the cost of the naive method;</p></li>
+<li><p>run enhanced traversal by hand, and explain why each pruning step
+is correct;</p></li>
+<li><p>use told information, model summaries and deterministic labels to
+avoid tests;</p></li>
+<li><p>say under which conditions each shortcut is unsound, and give
+counterexamples;</p></li>
+<li><p>build a classifier that never claims more than it has
+proved.</p></li>
+</ul>
 </section>
-<section id="told-subsumers-and-traversal" class="level3">
-<h3>Told subsumers and traversal</h3>
-<p>Some answers can be read from the axioms. If
+<section id="background-and-motivation" class="level3">
+<h3>Background and motivation</h3>
+<p>An ontology editor asks a reasoner one question above all: <em>what
+is below what?</em> The modeler writes definitions such as “a viral
+pneumonia is a pneumonia caused by a virus”, and the reasoner computes
+the class hierarchy that follows, including edges that nobody stated and
+classes that turn out to be empty. This service,
+<em>classification</em>, is what users see, and it is the usual measure
+of reasoner performance, for instance in the ORE competitions <span
+class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
+role="doc-biblioref">Parsia et al. 2017</a>)</span>.</p>
+<p>The problem is older than OWL. Classifiers were a feature of the
+early terminological representation systems, and by the early 1990s
+their implementers already measured how many subsumption tests different
+strategies need <span class="citation" data-cites="baader1994">(<a
+href="#ref-baader1994" role="doc-biblioref">Baader et al.
+1994</a>)</span>. The techniques of this lecture come from there and
+from the tableau reasoners FaCT, RACER and FaCT++ <span class="citation"
+data-cites="thp2007 horrocks-ch9">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider 2007</a>; <a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>)</span>,
+and later from HermiT and Konclude <span class="citation"
+data-cites="glimm2012 konclude">(<a href="#ref-glimm2012"
+role="doc-biblioref">Glimm et al. 2012</a>; <a href="#ref-konclude"
+role="doc-biblioref">Steigmiller, Liebig, and Glimm
+2014</a>)</span>.</p>
+<p>A satisfiability test can take microseconds or minutes;
+classification multiplies it. With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+class names there are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">n(n-1)</annotation></semantics></math>
+ordered pairs. At 1 ms per test, 2000 names take over an hour <span
+class="citation" data-cites="steigmiller-phd">(<a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>; 100<span>,</span>000 names would take months. Yet most
+pairs are not subsumptions: a real hierarchy is sparse, and in most
+ontologies the answer to
+“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>?”
+is “no”. A classifier is good if it asks few questions and answers the
+remaining ones cheaply. All the ideas here attack one of the two.</p>
+</section>
+<section id="definitions" class="level3">
+<h3>Definitions</h3>
+<p>Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>
+be a TBox (with role axioms) and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>
+its set of class names.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\mathcal{T}\models A\sqsubseteq B</annotation></semantics></math>
+means
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>A</mi><mi>ℐ</mi></msup><mo>⊆</mo><msup><mi>B</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">A^\mathcal{I}\subseteq B^\mathcal{I}</annotation></semantics></math>
+in every model
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>.
+Note the reduction to satisfiability:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\mathcal{T}\models A\sqsubseteq B</annotation></semantics></math>
+iff
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
+is unsatisfiable
+w.r.t. <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>.</p>
+<dl>
+<dt>Classification</dt>
+<dd>
+<p>computes all pairs
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>,</mo><mi>B</mi><mo>∈</mo><mi>N</mi><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mi>⊤</mi><mo>,</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">A,B\in N\cup\{\top,\bot\}</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\mathcal{T}\models A\sqsubseteq B</annotation></semantics></math>.</p>
+</dd>
+<dt>The taxonomy</dt>
+<dd>
+<p>is this preorder with equivalent names collected into one node, and
+each node linked only to its <em>direct</em> (immediate) superclasses: a
+Hasse diagram.</p>
+</dd>
+<dt>Realization</dt>
+<dd>
+<p>finds, for every individual
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+of the ABox, the most specific names
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>⊨</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal K\models A(a)</annotation></semantics></math>.</p>
+</dd>
+</dl>
+<p>Unsatisfiable names are equivalent to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+and subsumed by everything, so they are found first and set aside.</p>
+<section id="the-naive-method" class="level5">
+<h5>The naive method</h5>
+<p>tests every ordered pair:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">n(n-1)</annotation></semantics></math>
+tests. The rest of this lecture brings this number down, ideally close
+to the number of <em>edges</em> in the taxonomy.</p>
+</section>
+</section>
+<section id="told-subsumers" class="level3">
+<h3>Told subsumers</h3>
+<p>Some answers can be read from the axioms, before any reasoning. From
+the axiom
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">A\sqsubseteq C_1\sqcap C_2</annotation></semantics></math>
-or
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">A\equiv C_1\sqcap C_2</annotation></semantics></math>
-is an axiom,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>
-and
+(or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">A\equiv C_1\sqcap C_2</annotation></semantics></math>)
+the names
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math>
 are <em>told subsumers</em> of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
@@ -52,154 +143,535 @@ and
 <span class="citation" data-cites="horrocks-ch9 thp2007">(<a
 href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>; <a
 href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
-Patel-Schneider 2007</a>)</span>. <em>Told disjoints</em>
-(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg B\sqcap C</annotation></semantics></math>)
-give negative answers <span class="citation" data-cites="thp2007">(<a
+Patel-Schneider 2007</a>)</span>. Told information is sound because
+every such pair follows from the axiom that states it, by elementary
+semantics. It is a closure computation on a graph of names, so it costs
+almost nothing.</p>
+<p><em>Told disjoints</em> give the negative answers: from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg B\sqcap C</annotation></semantics></math>
+one knows that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+are disjoint, so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>
+provided
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+is satisfiable <span class="citation" data-cites="thp2007">(<a
 href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
-Patel-Schneider 2007</a>)</span>. Told subsumption cycles must be merged
-first.</p>
-<p><em>Enhanced traversal</em> inserts the names into a growing
-hierarchy one at a time <span class="citation"
+Patel-Schneider 2007</a>)</span>.</p>
+<section id="cycles." class="level5">
+<h5>Cycles.</h5>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq A</annotation></semantics></math>
+make the two names equivalent; merge such cycles into one node first,
+otherwise a traversal that wants “all told subsumers before
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>”
+has no order to follow.</p>
+</section>
+</section>
+<section id="enhanced-traversal" class="level3">
+<h3>Enhanced traversal</h3>
+<p>Instead of testing all pairs, <em>insert the names one at a time</em>
+into a growing hierarchy <span class="citation"
 data-cites="baader1994 thp2007">(<a href="#ref-baader1994"
 role="doc-biblioref">Baader et al. 1994</a>; <a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>:</p>
-<ul>
-<li><p><em>top search</em>: walk down from
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>
-to find the most specific subsumers of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>.
-Ask
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
-only if
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-is below every parent of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>;
-if
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>,
+2007</a>)</span>. To insert
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>,
+find its most specific subsumers (<em>top search</em>) and its most
+general subsumees (<em>bottom search</em>).</p>
+<section id="top-search." class="level5">
+<h5>Top search.</h5>
+<p>Walk down from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>.
+A child
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+of a node known to subsume
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+can subsume
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+only if <em>all</em> parents of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+subsume
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>,
+so ask
+“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq B</annotation></semantics></math>?”
+only then. If
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\not\sqsubseteq B</annotation></semantics></math>,
 nothing below
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-is asked.</p></li>
-<li><p><em>bottom search</em>: walk up from
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>,
-symmetrically, to find the most general subsumees, restricted to names
-below all subsumers just found.</p></li>
-</ul>
-<p>Both prunings are transitivity: from
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>
+needs a test.</p>
+<blockquote>
+<p>top(X):marked :=
+{<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>};
+no := {}<br />
+visit nodes breadth first from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>:<br />
+for each child B of a marked node:<br />
+if every parent of B is marked and B is not in no:<br />
+if B is a told subsumer of X or test(X
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>⊑</mo><annotation encoding="application/x-tex">\sqsubseteq</annotation></semantics></math>
+B): mark B<br />
+else add B and everything below B to no<br />
+parents(X) := the marked nodes with no marked child</p>
+</blockquote>
+</section>
+<section id="why-it-is-correct." class="level5">
+<h5>Why it is correct.</h5>
+<p>Both prunings are transitivity. If
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\not\sqsubseteq B</annotation></semantics></math>
 and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>B</mi><mo>′</mo></msup><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">B&#39;\sqsubseteq B</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>B</mi><mo>′</mo></msup><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">B&#39;\sqsubseteq B</annotation></semantics></math>,
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⋢</mo><msup><mi>B</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">X\not\sqsubseteq B&#39;</annotation></semantics></math>,
+since
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><msup><mi>B</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">X\sqsubseteq B&#39;</annotation></semantics></math>
+would give
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq B</annotation></semantics></math>.
+And if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq B</annotation></semantics></math>
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+is below every superclass of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>,
+so a node with an unmarked parent cannot subsume
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>.
+The second rule assumes the hierarchy built so far is complete for the
+names already in it, which holds by induction.</p>
+</section>
+<section id="bottom-search." class="level5">
+<h5>Bottom search.</h5>
+<p>Symmetrically, walk up from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+to find subsumees of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>.
+It is restricted to names below <em>all</em> subsumers found by the top
+search, since a subsumee of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+is below every subsumer of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>;
+and if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⋢</mo><mi>X</mi></mrow><annotation encoding="application/x-tex">B\not\sqsubseteq X</annotation></semantics></math>,
+nothing above
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+is below
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+either.</p>
+<div class="example">
+<p><strong>Example 1</strong>. <em>The hierarchy built so far is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊃</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\top\supset C</annotation></semantics></math>,
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+above
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+below
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+below
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>.
+We insert
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>,
+defined by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>≡</mo><mi>B</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">X\equiv B\sqcap D</annotation></semantics></math>.</em></p>
+<div class="center">
+<p><img src="/fig/l11-hierarchy.svg" alt="image" /></p>
+</div>
+<p><em>Told subsumers give
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>,
+and through them
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>:
+no test needed. The top search then asks only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq A</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq F</annotation></semantics></math>,
+both “no”; so the parents of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>.
+The bottom search considers names below both
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>:
+there are none besides
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+is not below
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+not below
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>,
+which the hierarchy already shows). So the insertion costs 2 tests,
+against 10 for the naive method (five old names, both directions), and 5
+for top search without told subsumers
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>C</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>D</mi><mo>,</mo><mi>A</mi><mo>,</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq C,B,D,A,F</annotation></semantics></math>).</em></p>
+</div>
+</section>
+<section id="insertion-order" class="level4">
+<h4>Insertion order</h4>
+<p>The order of insertion changes the cost. Insert in <em>definition
+order</em>: a name after the names its definition uses, told subsumers
+first. Then when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+arrives, what it is built from is already in place. For a purely
+definitional (unfoldable) TBox there is more: when inserted in
+definition order, a <em>primitive</em> name can only subsume its told
+subsumees, so its bottom search can be skipped, as Baader and others
+observed <span class="citation" data-cites="baader1994 thp2007">(<a
+href="#ref-baader1994" role="doc-biblioref">Baader et al. 1994</a>; <a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>.</p>
+<p>This is wrong with general axioms. Take
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊑</mo><mi>D</mi><mo>,</mo><mspace width="0.278em"></mspace><msub><mi>C</mi><mn>2</mn></msub><mo>⊑</mo><mi>D</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>⊤</mi><mo>⊑</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{C_1\sqsubseteq D,\; C_2\sqsubseteq D,\; \top\sqsubseteq C_1\sqcup C_2\}</annotation></semantics></math>:
+here
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+is equivalent to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>,
+but nothing in the definition of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+says so; without the bottom search
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+gets the wrong position <span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>. A variant that ignores references
+under quantifiers (“quasi-definition order”) lets more bottom searches
+be skipped, but it is unsound with inverse roles: from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq\exists r.\forall r^-.C</annotation></semantics></math>
 follows
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><msup><mi>B</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B&#39;</annotation></semantics></math>.
-Insert names in <em>definition order</em>, told subsumers first. In an
-unfoldable TBox a primitive name then subsumes only its told subsumees,
-and its bottom search can be skipped. With general axioms this is wrong:
-in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>,</mo><mspace width="0.222em"></mspace><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq\exists r.C,\ \exists r.C\sqsubseteq B\}</annotation></semantics></math>
-nothing tells that
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
-<span class="citation" data-cites="horrocks-ch9">(<a
-href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks
-2003</a>)</span>.</p>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq C</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>≡</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\equiv D</annotation></semantics></math>,
+while the order would place
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+strictly above
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+<span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>. (An element of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+has an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>∈</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">y\in\forall r^-.C</annotation></semantics></math>,
+and the element is an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>-successor
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>,
+so it is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>.)</p>
+</section>
+<section id="wide-hierarchies-and-completely-defined-names"
+class="level4">
+<h4>Wide hierarchies and completely defined names</h4>
 <p>Flat hierarchies defeat traversal: a node with hundreds of children
-costs hundreds of failed tests. <em>Clustering</em> puts a virtual class
+costs hundreds of failed tests. <em>Clustering</em> inserts a virtual
+class
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>D</mi><mn>1</mn></msub><mo>⊔</mo><mi>⋯</mi><mo>⊔</mo><msub><mi>D</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">D_1\sqcup\cdots\sqcup D_k</annotation></semantics></math>
 above a group of children; one test
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊔</mo><mi>⋯</mi><mo>⊔</mo><msub><mi>D</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq D_1\sqcup\cdots\sqcup D_k</annotation></semantics></math>
-discards the group <span class="citation" data-cites="thp2007">(<a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⋢</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊔</mo><mi>⋯</mi><mo>⊔</mo><msub><mi>D</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">X\not\sqsubseteq D_1\sqcup\cdots\sqcup D_k</annotation></semantics></math>
+discards the whole group <span class="citation" data-cites="thp2007">(<a
 href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
-Patel-Schneider 2007</a>)</span>. <em>Completely defined</em>
-names—primitive names whose definition
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><msub><mi>B</mi><mn>1</mn></msub><mo>⊓</mo><mi>⋯</mi><mo>⊓</mo><msub><mi>B</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">A\sqsubseteq B_1\sqcap\cdots\sqcap B_k</annotation></semantics></math>
-uses only names of the same kind—need no test at all in an acyclic TBox
-without general axioms; this cut the time for the NCI thesaurus about
-twentyfold, and did nothing for Galen <span class="citation"
+Patel-Schneider 2007</a>)</span>. When the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>D</mi><mi>i</mi></msub><annotation encoding="application/x-tex">D_i</annotation></semantics></math>
+are primitive this one test is cheap, because a model summary (below)
+usually settles it.</p>
+<p>A primitive name
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+is <em>completely defined</em> (CD) if its axiom is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><mi>⋯</mi><mo>⊓</mo><msub><mi>C</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq C_1\sqcap\cdots\sqcap C_k</annotation></semantics></math>
+with all
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>i</mi></msub><annotation encoding="application/x-tex">C_i</annotation></semantics></math>
+primitive and none a told subsumer of another. In an acyclic TBox of CD
+names and no general axioms, the told subsumers <em>are</em> the
+hierarchy: no test is needed <span class="citation"
 data-cites="thp2007">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>.</p>
+2007</a>)</span>. FaCT++ uses this to classify the CD part first, then
+the rest. Tsarkov, Horrocks and Patel-Schneider measured it (FaCT++
+0.99.6, a 2.2 GHz Pentium 4) <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">ontology</th>
+<th style="text-align: right;">CD names</th>
+<th style="text-align: right;">other names</th>
+<th style="text-align: right;">time without (s)</th>
+<th style="text-align: right;">with (s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">NCI thesaurus</td>
+<td style="text-align: right;">15<span>,</span>195</td>
+<td style="text-align: right;">12<span>,</span>457</td>
+<td style="text-align: right;">49.27</td>
+<td style="text-align: right;">2.06</td>
+</tr>
+<tr>
+<td style="text-align: left;">Gene Ontology</td>
+<td style="text-align: right;">11<span>,</span>718</td>
+<td style="text-align: right;">2<span>,</span>211</td>
+<td style="text-align: right;">4.06</td>
+<td style="text-align: right;">1.48</td>
+</tr>
+<tr>
+<td style="text-align: left;">SNOMED</td>
+<td style="text-align: right;">200<span>,</span>295</td>
+<td style="text-align: right;">179<span>,</span>396</td>
+<td style="text-align: right;">5<span>,</span>816</td>
+<td style="text-align: right;">4<span>,</span>523</td>
+</tr>
+<tr>
+<td style="text-align: left;">GALEN</td>
+<td style="text-align: right;">546</td>
+<td style="text-align: right;">2<span>,</span>201</td>
+<td style="text-align: right;">102.44</td>
+<td style="text-align: right;">101.56</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The effect depends entirely on the shape of the ontology: a factor of
+20 on NCI, nothing on GALEN. The same paper notes that for NCI all
+subsumption tests are answered cheaply from cached models.</p>
+</section>
 </section>
 <section id="using-models" class="level3">
 <h3>Using models</h3>
-<p>A satisfiability test that succeeds has built a model. It answers far
-more than the question asked.</p>
-<section id="pseudo-model-merging." class="level5">
-<h5>Pseudo-model merging.</h5>
+<p>A satisfiability test that succeeds has built (a representation of) a
+model. It answers far more than the question asked.</p>
+<section id="pseudo-model-merging" class="level4">
+<h4>Pseudo-model merging</h4>
 <p>Keep, for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
 and for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>,
-a summary of the root node: its names and the roles of its existentials,
-universals and number restrictions. If the two summaries cannot interact
+a summary of the root node: its names, and the roles of its existential,
+universal and number restrictions. If the two summaries cannot interact
 — no complementary names, no
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">\exists r</annotation></semantics></math>
 or
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi></mrow><annotation encoding="application/x-tex">{\geq}n\,r</annotation></semantics></math>
 on one side meeting a
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">\forall r</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\forall s</annotation></semantics></math>
 or
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>m</mi><mspace width="0.167em"></mspace><mi>r</mi></mrow><annotation encoding="application/x-tex">{\leq}m\,r</annotation></semantics></math>
-on the other (sub-roles included), and no axiom triggered only by the
-two sides together — then the two models can be joined at the root, so
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
-is satisfiable and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>.
-A failed merge says nothing. With nominals the two models can also
-interact through a named node, and the test must give up <span
-class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>m</mi><mspace width="0.167em"></mspace><mi>s</mi></mrow><annotation encoding="application/x-tex">{\leq}m\,s</annotation></semantics></math>
+on the other with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq^* s</annotation></semantics></math>,
+and no axiom triggered only by the two sides together — then the two
+models can be glued at their roots: the union is a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>,
+hence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>
+<span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>.</p>
+2007</a>)</span>. The argument needs that the models interact only at
+the root, which holds for tree-shaped models.</p>
+<div class="center">
+<p><img src="/fig/l11-pseudo.svg" alt="image" /></p>
+</div>
+<p>In the figure,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>’s
+summary has
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>’s
+has
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\forall s.D</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⋢</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\not\sqsubseteq s</annotation></semantics></math>:
+no interaction, so the union is a model and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>.
+If
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>,
+the successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+would also need
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+and the merge fails. A failed merge says <em>nothing</em>: the two
+particular models may be unsuitable although others exist. With nominals
+the two models can also interact through a named node, and the test must
+give up: FaCT++ abandons it if more than one of the models used a
+nominal <span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>. The test costs time linear in the two
+summaries, against a tableau run.</p>
 </section>
-<section id="known-and-possible-subsumers." class="level5">
-<h5>Known and possible subsumers.</h5>
-<p>Instead of building the hierarchy directly, keep a set
+<section id="known-and-possible-subsumers" class="level4">
+<h4>Known and possible subsumers</h4>
+<p>Instead of building the hierarchy top down, keep a set
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
 of proved pairs and a set
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
-of pairs still open, and shrink
+of pairs still open, initially all pairs not decided by told
+information, and shrink
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
 until it is empty <span class="citation" data-cites="glimm2012">(<a
 href="#ref-glimm2012" role="doc-biblioref">Glimm et al.
-2012</a>)</span>. One pre-model for
+2012</a>)</span>. A pre-model built for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
 tells:</p>
 <ul>
 <li><p>a name
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-added to the root <em>deterministically</em> is a <em>known</em>
-subsumer: it holds in every model;</p></li>
+added to the root <em>deterministically</em>, without any choice, is a
+<em>known</em> subsumer: it holds in every model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>;</p></li>
 <li><p>a node labeled
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
 but not
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
-can remove
+(in a suitable sense of “not”) removes
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
 from the possible subsumers of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>:
-that node is a counterexample. This also works for names whose
+that node is a counterexample. This also covers names whose
 satisfiability was never tested.</p></li>
 </ul>
-<p>The second rule needs care. With lazy unfolding, a defined name
+<section id="the-trap." class="level5">
+<h5>The trap.</h5>
+<p>With lazy unfolding, a defined name
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
-may be true at a node without being in its label. Take
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>≡</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">E\equiv B</annotation></semantics></math>
-and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>:
-a graph for
+may be <em>true</em> at a node without being in its label. Take
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcap\exists r.D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>≡</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">E\equiv B\sqcap\exists r.C</annotation></semantics></math>.
+The graph for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
 labels the root
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>,
-not
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.D</annotation></semantics></math>
+and a successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>;
+it does not add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+to the root, because unfolding
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+only happens when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+is in a label. Yet
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>
+holds. So absence from a label may be trusted only for names whose truth
+is forced into labels: primitive names in an unfoldable TBox, or all
+names if the calculus guarantees it <span class="citation"
+data-cites="glimm2012">(<a href="#ref-glimm2012"
+role="doc-biblioref">Glimm et al. 2012</a>)</span>. Otherwise evaluate
+the definition in the model before removing
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>.</p>
+<div class="example">
+<p><strong>Example 2</strong>. <em>Take
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcap\exists r.D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>≡</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">E\equiv B\sqcap\exists r.C</annotation></semantics></math>
+with the names
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>,</mo><mi>…</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A,\ldots,E</annotation></semantics></math>:
+20 ordered pairs, of which told information gives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq C</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq B</annotation></semantics></math>.
+Test the five names for satisfiability.</em></p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"><em>test</em></th>
+<th style="text-align: left;"><em>pre-model (root; successor)</em></th>
+<th style="text-align: left;"><em>what it decides</em></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A,B,\exists r.D\}</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>D</mi><mo>,</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{D,C\}</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>C</mi><mo>,</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq C,D</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq A,B,E</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq A,B,E</annotation></semantics></math></em></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{B\}</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>C</mi><mo>,</mo><mi>D</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">B\not\sqsubseteq A,C,D,E</annotation></semantics></math></em></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{C\}</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>D</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq A,B,D,E</annotation></semantics></math></em></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>D</mi><mo>,</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{D,C\}</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq A,B,E</annotation></semantics></math></em></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>E</mi><mo>,</mo><mi>B</mi><mo>,</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{E,B,\exists r.C\}</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{C\}</annotation></semantics></math></em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>C</mi><mo>,</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">E\not\sqsubseteq A,C,D</annotation></semantics></math></em></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><em>In the graph of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+the root lacks
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>,
-yet
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>.
-So absence may be trusted only for primitive names (names without a
-definition, in an unfoldable TBox), unless the calculus guarantees it
-for all names <span class="citation" data-cites="glimm2012">(<a
-href="#ref-glimm2012" role="doc-biblioref">Glimm et al.
-2012</a>)</span>.</p>
-<p>Transitivity propagates both kinds of answer. In particular, from
+but evaluating
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>’s
+definition there gives “true”
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+holds and the successor is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>),
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>
+stays possible. One pair remains open,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>;
+one subsumption test proves it. That is 6 satisfiability tests in total
+instead of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>20</mn><annotation encoding="application/x-tex">20</annotation></semantics></math>
+subsumption tests plus 5.</em></p>
+</div>
+</section>
+<section id="propagation." class="level5">
+<h5>Propagation.</h5>
+<p>Transitivity propagates both kinds of answer. From
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+follow all consequences for names above
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>;
+and from
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq F</annotation></semantics></math>
 and
@@ -207,15 +679,24 @@ and
 follows
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math>
 <span class="citation" data-cites="glimm2012">(<a href="#ref-glimm2012"
-role="doc-biblioref">Glimm et al. 2012</a>)</span>. Names left in
+role="doc-biblioref">Glimm et al. 2012</a>)</span>. (If
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math>,
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi><mo>⊑</mo><mi>E</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D\sqsubseteq E\sqsubseteq F</annotation></semantics></math>.)
+The names left in
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
-are tested with a variant of top search over the possible subsumers
-only. In HermiT this replaced enhanced traversal; on the FMA 2.0 class
-hierarchy the number of tests fell from 49,851 to 11,001 and the time
-from 6,786 s to 659 s, part of it from not testing unsatisfiable classes
-again and again <span class="citation" data-cites="glimm2012">(<a
-href="#ref-glimm2012" role="doc-biblioref">Glimm et al.
-2012</a>)</span>. When models are very non-deterministic,
+are then tested with a variant of the top search over the possible
+subsumers only.</p>
+</section>
+<section id="effect." class="level5">
+<h5>Effect.</h5>
+<p>In HermiT this replaced enhanced traversal; on the FMA 2.0 class
+hierarchy the number of tests fell from 49<span>,</span>851 to
+11<span>,</span>001 and the time from 6<span>,</span>786 s to 659 s,
+part of it from not testing unsatisfiable classes again and again <span
+class="citation" data-cites="glimm2012">(<a href="#ref-glimm2012"
+role="doc-biblioref">Glimm et al. 2012</a>)</span>. When models are very
+non-deterministic,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
 can stay close to quadratic in size, and traversal may then be better
 <span class="citation" data-cites="steigmiller-phd">(<a
@@ -223,56 +704,123 @@ href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
 2016</a>)</span>.</p>
 </section>
 </section>
+</section>
 <section id="realization-and-properties" class="level3">
 <h3>Realization and properties</h3>
-<p>Realization uses the same pattern: one consistency check yields a
-model in which the deterministic types of each individual are known, the
-absent ones impossible, and only the rest must be tested <span
-class="citation" data-cites="steigmiller-phd">(<a
+<p>Realization uses the same pattern. One consistency check yields a
+model of the whole knowledge base. The types of each individual that
+were added deterministically are known, types absent from the node are
+impossible (with the caveat on defined names), and only the rest need a
+test, each asking whether
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mo>¬</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal K\cup\{\neg A(a)\}</annotation></semantics></math>
+is inconsistent <span class="citation" data-cites="steigmiller-phd">(<a
 href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
-2016</a>)</span>. The caveat about defined names applies here too.
-Property hierarchies are not just the closure of the asserted
+2016</a>)</span>. Test the most general candidates first: if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>∉</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">a\notin A</annotation></semantics></math>
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+is in no subclass of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>.
+Lecture 12 looks at the data side.</p>
+<p>Property hierarchies are not just the closure of the asserted
 inclusions: existentials and functionality can imply more. They can be
-reduced to class classification with fresh names <span class="citation"
-data-cites="glimm2012">(<a href="#ref-glimm2012"
-role="doc-biblioref">Glimm et al. 2012</a>)</span>.</p>
+reduced to class classification with a fresh name
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>
+iff
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>X</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>X</mi></mrow><annotation encoding="application/x-tex">\exists r.X\sqsubseteq\exists s.X</annotation></semantics></math>
+<span class="citation" data-cites="glimm2012">(<a href="#ref-glimm2012"
+role="doc-biblioref">Glimm et al. 2012</a>)</span>. (If some model has
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,b)</annotation></semantics></math>
+but not
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">s(a,b)</annotation></semantics></math>,
+interpreting the fresh
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{b\}</annotation></semantics></math>
+gives a counterexample.)</p>
+</section>
+<section id="a-classifier-end-to-end" class="level3">
+<h3>A classifier, end to end</h3>
+<p>Putting the pieces together gives the outline that most classifiers
+follow, whatever engine does the tests.</p>
+<blockquote>
+<p>classify(T):<br />
+normalize T; compute told subsumers and disjoints; merge told
+cycles<br />
+check consistency of T<br />
+for each name A (definition order): test A; if unsatisfiable put it at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math><br />
+otherwise record the model: known and possible subsumers<br />
+while some pair is open:<br />
+pick a name and its possible subsumers, most general first<br />
+test; on “yes” propagate; on “no” use the counter-model to remove more
+pairs<br />
+collapse equivalent names; reduce the preorder to the taxonomy</p>
+</blockquote>
+<p>Three design choices remain open and matter in practice: the order of
+the pairs (a proof found high in the hierarchy saves more tests than one
+low down), how much to cache from each model (memory against tests), and
+what to do with a test that runs out of time. The last one is a matter
+of honesty, not only of speed: a classifier that stops waiting and
+reports “not a subsumer” produces a hierarchy with missing edges that no
+user can distinguish from a correct one.</p>
+</section>
+<section id="cost-and-when-it-does-not-help" class="level3">
+<h3>Cost, and when it does not help</h3>
+<p>Traversal pays off on deep, narrow hierarchies and does little on
+flat ones; CD names help taxonomies of primitive inclusions; model-based
+methods help when tests produce informative and reusable models, and
+less when every model depends on many choices. All of them have
+bookkeeping costs: for large
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+a quadratic table of pairs costs more memory than the reasoning. When
+almost all the time is in one hard satisfiability test, no
+classification technique helps: the test itself has to get faster.</p>
 </section>
 <section id="implementation-traps" class="level3">
 <h3>Implementation traps</h3>
 <ul>
-<li><p>Test satisfiability of each name first; an unsatisfiable name is
+<li><p>Test each name for satisfiability first; an unsatisfiable name is
 below everything.</p></li>
-<li><p>A timeout is not a “no”. Keep “unknown” as a third value and do
-not propagate from it.</p></li>
-<li><p>Distinguish deterministic from guessed labels, or a known
+<li><p>A timeout is not a “no”. Keep “unknown” as a third value and
+never propagate from it.</p></li>
+<li><p>Distinguish deterministic from guessed labels, or a “known”
 subsumer will be wrong after backtracking.</p></li>
 <li><p>The loop over all pairs can cost more than the tests: index which
 names are in which label.</p></li>
+<li><p>Equivalent names: build the taxonomy from the preorder, then
+collapse cycles; a naive transitive reduction removes all edges between
+equivalent names.</p></li>
 </ul>
 </section>
 <section id="case-study-dali" class="level3">
 <h3>Case study: Dali</h3>
 <p>Dali keeps candidate subsumers per name. A name is tested for
 satisfiability unless an earlier model already contains it. Each model
-that passes the checker clears, at every node, the candidates not true
-there; the name list is read off the labels through an index. The
-checker recomputes defined names, so the lazy unfolding problem above
-does not arise. Every “yes” carries a proof and every “no” a checked
-countermodel. Rows with few candidates are done first, and proving
+that passes the checker clears, at every node, the candidates that are
+not true there; the names true at a node are read off its labels through
+an index. The checker recomputes defined names, so the lazy unfolding
+trap above does not arise. Every “yes” carries a proof and every “no” a
+checked counter-model, so a wrong pruning rule cannot produce a wrong
+answer. Rows with few candidates (high in the hierarchy) are done first,
+and proving
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
 adds all known subsumers of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
 to
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>:
-the part of enhanced traversal that keeps answers certified by
+the part of enhanced traversal that keeps every answer certified by
 transitivity. On one ORE 2015 ontology this needs 75 subsumption tests
-instead of 8,576.</p>
+instead of 8<span>,</span>576.</p>
 <p>Dali has no full top and bottom search, no clustering, no told
 disjoints, no completely defined names, no property classification and
 no realization service; told subsumers are only a syntactic check before
 a test, and it does not take known subsumers from deterministic labels.
-For small inputs it overlays two models at their roots, a form of model
-merging whose result is accepted only if the checker accepts it.</p>
+For small inputs (at most 64 axioms, graphs of at most 16 nodes
+together) it overlays two models at their roots, a form of model merging
+whose result is accepted only if the checker accepts it, so it needs no
+completeness argument.</p>
 <div class="center">
 <table>
 <thead>
@@ -303,12 +851,31 @@ merging whose result is accepted only if the checker accepts it.</p>
 </div>
 <p>The numbers are CPU time relative to all optimizations on, over the
 inputs both solve. Once models prune the candidates, little is left for
-the other two on these inputs.</p>
+the other two on these inputs. The effects are not additive: each
+measures what one technique adds when all others are present.</p>
+</section>
+<section id="summary" class="level3">
+<h3>Summary</h3>
+<p>Classification is a quadratic question with a sparse answer. Told
+information answers for free what the axioms state; enhanced traversal
+asks only where transitivity leaves a doubt; models answer many
+questions at once, negatively everywhere and positively for
+deterministic consequences. Each shortcut has a precondition — general
+axioms, inverse roles, nominals, lazy unfolding — and a classifier is
+correct only if it respects them or checks its conclusions.</p>
 </section>
 <section id="exercises" class="level3">
 <h3>Exercises</h3>
 <div class="exercise">
-<p><strong>Exercise 1</strong>. <em>Run enhanced traversal on
+<p><strong>Exercise 1</strong>. <em>(easy) Write the told subsumers of
+every name for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcap\neg C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊔</mo><mi>F</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">E\sqcup F\sqsubseteq A</annotation></semantics></math>.
+Which told disjoints are there?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>(easy) Run enhanced traversal on
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq C</annotation></semantics></math>,
@@ -317,7 +884,7 @@ inserting in definition order. Count the tests with and without told
 subsumers.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2</strong>. <em>Prove the rule: from
+<p><strong>Exercise 3</strong>. <em>(medium) Prove: from
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq F</annotation></semantics></math>
 and
@@ -326,7 +893,7 @@ follows
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math>.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3</strong>. <em>Give
+<p><strong>Exercise 4</strong>. <em>(medium) Give
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
 with
@@ -338,23 +905,56 @@ and
 cannot be merged.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Add model-based pruning to your
-prover. Report the number of tests on an ontology of your choice, before
-and after.</em></p>
+<p><strong>Exercise 5</strong>. <em>(medium) Build a TBox with a general
+axiom where skipping the bottom search of a primitive name is wrong,
+different from the one in the text.</em></p>
 </div>
-<section id="reading." class="level5">
-<h5>Reading.</h5>
-<p><span class="citation" data-cites="glimm2012">(<a
-href="#ref-glimm2012" role="doc-biblioref">Glimm et al.
-2012</a>)</span>; <span class="citation" data-cites="thp2007">(<a
-href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
-Patel-Schneider 2007</a>)</span>, section 5; <span class="citation"
-data-cites="baader1994">(<a href="#ref-baader1994"
-role="doc-biblioref">Baader et al. 1994</a>)</span> for the origin of
-the traversal; <span class="citation" data-cites="steigmiller-phd">(<a
-href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
-2016</a>)</span>, section 3.1.3.</p>
+<div class="exercise">
+<p><strong>Exercise 6</strong>. <em>(harder) Show that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>⊨</mo><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\mathcal{T}\models r\sqsubseteq s</annotation></semantics></math>
+iff
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>⊨</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>X</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>X</mi></mrow><annotation encoding="application/x-tex">\mathcal{T}\models\exists r.X\sqsubseteq\exists s.X</annotation></semantics></math>
+for a fresh
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>,
+in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>ℋ</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCH}</annotation></semantics></math>.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 7</strong>. <em>(project) Add model-based pruning to
+your prover. Report the number of tests on an ontology of your choice,
+before and after.</em></p>
+</div>
 </section>
+<section id="further-reading" class="level3">
+<h3>Further reading</h3>
+<ul>
+<li><p><span class="citation" data-cites="baader1994">(<a
+href="#ref-baader1994" role="doc-biblioref">Baader et al.
+1994</a>)</span>: the origin of enhanced traversal, with
+measurements.</p></li>
+<li><p><span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>, section 5: taxonomy order, told
+information, pseudo-models, clustering and completely defined names,
+with the table above.</p></li>
+<li><p><span class="citation" data-cites="glimm2012">(<a
+href="#ref-glimm2012" role="doc-biblioref">Glimm et al.
+2012</a>)</span>: known and possible subsumers; read it for the proofs
+of the pruning conditions.</p></li>
+<li><p><span class="citation" data-cites="steigmiller-phd">(<a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>, section 3.1.3: a comparison of the strategies in
+Konclude.</p></li>
+<li><p>B. Parsia’s ESSLLI 2013 slides on classification (<a
+href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2013/Parsia13EssliClassification.pdf"
+class="uri">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2013/Parsia13EssliClassification.pdf</a>)
+and the University of Freiburg lecture on semantic networks and
+description logics (<a
+href="https://gki.informatik.uni-freiburg.de/teaching/ws0506/krr/krr15.pdf"
+class="uri">https://gki.informatik.uni-freiburg.de/teaching/ws0506/krr/krr15.pdf</a>),
+which draws the traversal step by step and also describes insertion into
+chains.</p></li>
+</ul>
 </section>
 </section>
 <section id="bibliography" class="level2 unnumbered">
@@ -381,11 +981,24 @@ Techniques.”</span> In <em>The Description Logic Handbook</em>.
 Cambridge University Press. <a
 href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf</a>.
 </div>
+<div id="ref-ore2015" class="csl-entry" role="listitem">
+Parsia, Bijan, Nicolas Matentzoglu, Rafael S. Gonçalves, Birte Glimm,
+and Andreas Steigmiller. 2017. <span>“The <span>OWL</span> Reasoner
+Evaluation (<span>ORE</span>) 2015 Competition Report.”</span>
+<em>Journal of Automated Reasoning</em> 59 (4): 455–82. <a
+href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/">https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/</a>.
+</div>
 <div id="ref-steigmiller-phd" class="csl-entry" role="listitem">
 Steigmiller, Andreas. 2016. <span>“Optimisation of Tableau-Based
 Reasoning Systems for Expressive Description Logics.”</span> PhD thesis,
 Universit<span>ä</span>t Ulm. <a
 href="https://doi.org/10.18725/OPARU-4003">https://doi.org/10.18725/OPARU-4003</a>.
+</div>
+<div id="ref-konclude" class="csl-entry" role="listitem">
+Steigmiller, Andreas, Thorsten Liebig, and Birte Glimm. 2014.
+<span>“<span>Konclude</span>: System Description.”</span> <em>Journal of
+Web Semantics</em> 27–28: 78–85. <a
+href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf</a>.
 </div>
 <div id="ref-thp2007" class="csl-entry" role="listitem">
 Tsarkov, Dmitry, Ian Horrocks, and Peter F. Patel-Schneider. 2007.

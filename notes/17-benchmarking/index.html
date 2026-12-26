@@ -10,6 +10,23 @@
 <nav><span><a href="/">← Course</a></span><span><a href="/slides/17-benchmarking/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-17-benchmarking-en.pdf">PDF</a><a href="/zh/notes/17-benchmarking/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="benchmarking-and-ablation" class="level2">
 <h1>Lecture 17: Benchmarking and ablation</h1>
+<section id="learning-goals" class="level4 unnumbered">
+<h4 class="unnumbered">Learning goals</h4>
+<p>After this lecture you should be able to</p>
+<ul>
+<li><p>summarize run times with timeouts without misleading yourself,
+and draw a cactus and a scatter plot;</p></li>
+<li><p>design a comparison protocol: corpus, task, limits, correctness,
+scoring;</p></li>
+<li><p>enforce time and memory limits and measure what you mean to
+measure;</p></li>
+<li><p>estimate the noise of a measurement and decide whether a
+difference is real;</p></li>
+<li><p>run and interpret an ablation study, including interactions
+between optimizations;</p></li>
+<li><p>read a published benchmark critically.</p></li>
+</ul>
+</section>
 <section id="the-problem" class="level3">
 <h3>The problem</h3>
 <p>Two reasoners on four inputs, limit 180 s:</p>
@@ -48,37 +65,222 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 is five times faster” is true of the inputs both solve.
 “<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math>
 solves more” is true too. With the timeout charged at the limit the
-totals are 183 s and 115 s; charged at twice the limit, 363 s. Every
-summary number chooses what to forget. This lecture is about measuring
-so that the conclusion survives the choice.</p>
+totals are 183 s and 115 s; charged at twice the limit, 363 s against
+115 s. Every summary number chooses what to forget. This lecture is
+about measuring so that the conclusion survives the choice.</p>
+<section id="why-this-is-hard-for-reasoners" class="level4">
+<h4>Why this is hard for reasoners</h4>
+<p>Three properties make reasoners awkward to benchmark. Run times vary
+over many orders of magnitude, from milliseconds to more than a day, on
+inputs of similar size. Many runs do not finish, so the most interesting
+values are censored: we know only that they exceed the limit. And an
+answer can be wrong, so speed has to be reported together with
+correctness. A measurement that ignores any of the three can declare the
+wrong winner.</p>
 </section>
-<section id="what-a-competition-fixes-ore-2015" class="level3">
-<h3>What a competition fixes: ORE 2015</h3>
-<p>The OWL Reasoner Evaluation is a good model of a protocol <span
+<section id="history" class="level4">
+<h4>History</h4>
+<p>Early description logic systems were compared on synthetic formulas
+and on a few small knowledge bases; the DL’98 workshop’s systems
+comparison is the best known set, still used for regression testing. In
+2006 Gardiner, Tsarkov and Horrocks built a framework for automated
+comparison on real ontologies <span class="citation"
+data-cites="gardiner2006">(<a href="#ref-gardiner2006"
+role="doc-biblioref">Gardiner, Tsarkov, and Horrocks 2006</a>)</span>.
+The OWL Reasoner Evaluation (ORE) workshops then held competitions on
+large sampled corpora, with the 2015 edition described in detail <span
 class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
-role="doc-biblioref">Parsia et al. 2017</a>)</span>:</p>
-<ul>
-<li><p>a corpus of 1,920 ontologies drawn from BioPortal, the Oxford
-Ontology Library and a web crawl, merged with their imports and
-serialized in one syntax; samples are <em>stratified by
-size</em>;</p></li>
-<li><p>separate tracks for consistency, classification and realization,
-in OWL 2 DL and EL;</p></li>
-<li><p>a limit per ontology (180 s live, of which 150 s for reasoning)
-and a fixed memory budget on identical machines;</p></li>
-<li><p>ranking by the number of problems solved, time only breaking
-ties.</p></li>
-</ul>
-<p>Its report is frank about the weak points <span class="citation"
+role="doc-biblioref">Parsia et al. 2017</a>)</span>. Independent studies
+compared reasoners for particular families, for instance for EL <span
+class="citation" data-cites="dentler">(<a href="#ref-dentler"
+role="doc-biblioref">Dentler et al. 2011</a>)</span>.</p>
+</section>
+</section>
+<section id="summarizing-run-times" class="level3">
+<h3>Summarizing run times</h3>
+<section id="totals-means-and-ratios" class="level4">
+<h4>Totals, means and ratios</h4>
+<section id="total-time" class="level5">
+<h5>Total time</h5>
+<p>weights large inputs most. It is what a user with that workload pays,
+but one slow input decides it.</p>
+</section>
+<section id="ratios." class="level5">
+<h5>Ratios.</h5>
+<p>Comparing per input,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>r</mi><mi>i</mi></msub><mo>=</mo><msub><mi>t</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mi>/</mi><msub><mi>t</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r_i = t_i(B)/t_i(A)</annotation></semantics></math>,
+weights every input equally. Never average ratios arithmetically: on two
+inputs,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+takes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math>
+seconds,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+takes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>.
+The arithmetic mean of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mi>A</mi></msub><mi>/</mi><msub><mi>t</mi><mi>B</mi></msub></mrow><annotation encoding="application/x-tex">t_A/t_B</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>0.1</mn><mo>+</mo><mn>10</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn><mo>=</mo><mn>5.05</mn></mrow><annotation encoding="application/x-tex">(0.1+10)/2 = 5.05</annotation></semantics></math>,
+and so is that of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mi>B</mi></msub><mi>/</mi><msub><mi>t</mi><mi>A</mi></msub></mrow><annotation encoding="application/x-tex">t_B/t_A</annotation></semantics></math>:
+each reasoner appears five times slower than the other. The
+<em>geometric mean</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo>∏</mo><msub><mi>r</mi><mi>i</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mrow><mn>1</mn><mi>/</mi><mi>n</mi></mrow></msup></mrow><annotation encoding="application/x-tex">(\prod r_i)^{1/n}</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>,
+and it satisfies
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">G</mi><mi mathvariant="normal">M</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>B</mi></msub><mi>/</mi><msub><mi>t</mi><mi>A</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>1</mn><mi>/</mi><mrow><mi mathvariant="normal">G</mi><mi mathvariant="normal">M</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>A</mi></msub><mi>/</mi><msub><mi>t</mi><mi>B</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{GM}(t_B/t_A)=1/\mathrm{GM}(t_A/t_B)</annotation></semantics></math>,
+so the choice of baseline does not change the conclusion. Fleming and
+Wallace made this point long ago for processor benchmarks <span
+class="citation" data-cites="fleming1986">(<a href="#ref-fleming1986"
+role="doc-biblioref">Fleming and Wallace 1986</a>)</span>. When times
+near zero make ratios wild, one common remedy is a <em>shifted</em>
+geometric mean,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>exp</mi><mo>&#8289;</mo></mrow><mo minsize="120%" maxsize="120%" stretchy="true" form="prefix">(</mo><mfrac><mn>1</mn><mi>n</mi></mfrac><mo>∑</mo><mrow><mi>ln</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>i</mi></msub><mo>+</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo minsize="120%" maxsize="120%" stretchy="true" form="postfix">)</mo><mo>−</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\exp\big(\frac1n\sum\ln(t_i+s)\big)-s</annotation></semantics></math>,
+with a shift
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+such as 1 or 10 seconds; say which shift.</p>
+</section>
+<section id="timeouts." class="level5">
+<h5>Timeouts.</h5>
+<p>An unsolved input has no time. The usual convention charges it
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+times the limit (the
+<em>PAR-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math></em>
+score, with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">k=2</annotation></semantics></math>
+or 10 common in the SAT community). The convention is a price for
+failing, chosen by the reader of the table, not a measurement. In the
+example, PAR-1 totals are 183 and 115, PAR-2 totals 363 and 115; the
+geometric mean of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><msub><mi>R</mi><mn>2</mn></msub></msub><mi>/</mi><msub><mi>t</mi><msub><mi>R</mi><mn>1</mn></msub></msub></mrow><annotation encoding="application/x-tex">t_{R_2}/t_{R_1}</annotation></semantics></math>
+over all four inputs is about 2.9 with PAR-1 and 2.4 with PAR-2 (the
+three ratios of 5 and one of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>100</mn><mi>/</mi><mn>180</mn></mrow><annotation encoding="application/x-tex">100/180</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>100</mn><mi>/</mi><mn>360</mn></mrow><annotation encoding="application/x-tex">100/360</annotation></semantics></math>).
+Report the number of inputs solved <em>next to</em> any time
+summary.</p>
+</section>
+</section>
+<section id="plots" class="level4">
+<h4>Plots</h4>
+<p>A <em>cactus plot</em> sorts each reasoner’s solved times and draws
+the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>th
+smallest time at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>=</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">x=n</annotation></semantics></math>:
+the curve that reaches farthest to the right solves the most inputs, and
+the lower curve is faster. For the example:</p>
+<div class="center">
+<p><img src="/fig/l17-cactus.svg" alt="image" /></p>
+</div>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math>
+is low and ends at three,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math>
+is higher and reaches four (the dashed line is the limit). A cactus plot
+loses the pairing: two curves can be close while the reasoners solve
+entirely different inputs. A <em>scatter plot</em> draws one point per
+input,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>A</mi></msub><mo>,</mo><msub><mi>t</mi><mi>B</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(t_A, t_B)</annotation></semantics></math>
+on logarithmic axes with the timeouts on an edge, and shows which inputs
+each side wins. Publish both, or the table of per-input times.</p>
+</section>
+</section>
+<section id="designing-a-comparison" class="level3">
+<h3>Designing a comparison</h3>
+<section id="corpus" class="level4">
+<h4>Corpus</h4>
+<p>A corpus decides the outcome. Ontologies written by hand for tests
+are small; biomedical terminologies are large and mostly in EL; the
+expressive ontologies are few. A good corpus states its source, date and
+filtering, is stratified by size or by language so that one family
+cannot dominate, and is not used to tune the program that is being
+evaluated on it.</p>
+</section>
+<section id="what-a-competition-fixes-ore-2015" class="level4">
+<h4>What a competition fixes: ORE 2015</h4>
+<p>ORE 2015 is a good model of a protocol <span class="citation"
 data-cites="ore2015">(<a href="#ref-ore2015" role="doc-biblioref">Parsia
 et al. 2017</a>)</span>:</p>
 <ul>
+<li><p>a corpus of 1<span>,</span>920 ontologies drawn from BioPortal,
+the Oxford Ontology Library and a web crawl, merged with their imports
+and serialized in functional syntax; samples <em>stratified by size</em>
+into bins from 50 to over 100<span>,</span>000 axioms, with approximated
+variants of some ontologies added so that developers could not tune to
+the public sources;</p></li>
+<li><p>separate tracks for consistency, classification and realization,
+in OWL 2 DL and EL;</p></li>
+<li><p>a limit per ontology (180 s in the live competition, of which
+150 s for reasoning, the rest for parsing and output) and a fixed memory
+budget on identical machines, enforced by the harness;</p></li>
+<li><p>ranking by the number of problems solved, time only breaking
+ties.</p></li>
+</ul>
+<p>Part of its results, for DL classification on 306 ontologies <span
+class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
+role="doc-biblioref">Parsia et al. 2017</a>)</span>:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">reasoner</th>
+<th style="text-align: right;">solved</th>
+<th style="text-align: right;">timeout</th>
+<th style="text-align: right;">error</th>
+<th style="text-align: right;">wrong</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Konclude</td>
+<td style="text-align: right;">288</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr>
+<td style="text-align: left;">MORe</td>
+<td style="text-align: right;">247</td>
+<td style="text-align: right;">41</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">16</td>
+</tr>
+<tr>
+<td style="text-align: left;">HermiT</td>
+<td style="text-align: right;">236</td>
+<td style="text-align: right;">67</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;">FaCT++</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">87</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">2</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Note that the four columns add to 306, and that wrong answers are
+counted separately from solved ones. The report is frank about the weak
+points:</p>
+<ul>
 <li><p><em>Correctness is decided by majority vote.</em> Deliberately
 incomplete reasoners vote; variants of one reasoner vote several times;
-a correct minority loses. On DL tracks there was real disagreement,
+a correct minority loses. On the DL tracks there was real disagreement,
 partly because of incomplete datatype support.</p></li>
 <li><p><em>Time is not measured alike.</em> Some systems report loading
-as part of reasoning; the JVM start-up weighs on easy inputs.</p></li>
+as part of reasoning, others do not; the JVM start-up weighs on easy
+inputs. Times were wall-clock, because CPU time would penalize parallel
+reasoners.</p></li>
 <li><p><em>Finishing is not being right.</em> Of 264 DL realization
 problems, one reasoner solved 46 and returned wrong results on
 140.</p></li>
@@ -88,48 +290,187 @@ used (OWL API or command line), whether loading and preprocessing are
 timed, heap needed, number of runs averaged <span class="citation"
 data-cites="dentler">(<a href="#ref-dentler"
 role="doc-biblioref">Dentler et al. 2011</a>)</span>. On SNOMED CT the
-classification times it reports range from 28 s to 6,794 s, without
-loading.</p>
+classification times it reports range from 28 s to 6<span>,</span>794 s,
+without loading.</p>
 </section>
-<section id="measuring-one-change" class="level3">
-<h3>Measuring one change</h3>
+<section id="a-protocol-checklist" class="level4">
+<h4>A protocol checklist</h4>
+<p>State, before running: the corpus and how it was chosen; the task and
+what counts as solved (the same hierarchy as a reference, not merely
+termination); the time limit and what it includes; the memory limit; the
+machine, and how many runs shared it; the versions and command lines;
+the number of repetitions; how timeouts, errors and memory kills enter
+every number. A reader who cannot answer these from your report cannot
+use it.</p>
+</section>
+</section>
+<section id="measuring-correctly" class="level3">
+<h3>Measuring correctly</h3>
+<section id="limits-and-resources" class="level4">
+<h4>Limits and resources</h4>
+<p>Beyer, Löwe and Wendler list what reliable benchmarking needs <span
+class="citation" data-cites="beyer2019benchmarking">(<a
+href="#ref-beyer2019benchmarking" role="doc-biblioref">Beyer, Löwe, and
+Wendler 2019</a>)</span>: measure and limit CPU time and memory <em>of
+the whole process tree</em>; kill all child processes when a limit is
+reached; assign CPU cores deliberately, since hyperthreads and shared
+caches make runs on neighboring cores interfere; respect non-uniform
+memory access; avoid swapping; and isolate runs from each other. Many
+scripts do none of this: <code>ulimit</code> and a timeout on the top
+process miss children; a memory limit that counts virtual memory kills
+programs that reserve much and use little. On Linux the control groups
+do it properly, which is what their tool BenchExec uses.</p>
+<section id="wall-time-or-cpu-time" class="level5">
+<h5>Wall time or CPU time?</h5>
+<p>Wall time is what a user waits for and is the only fair measure
+between a parallel and a sequential reasoner. CPU time is less sensitive
+to other load and shows the total work. Report both if threads are
+involved. On a shared machine neither is stable; counts of instructions,
+and counters of the algorithm (tests, rule applications, branching
+points), are far more reproducible.</p>
+</section>
+</section>
+<section id="bias-and-noise" class="level4">
+<h4>Bias and noise</h4>
+<p><em>Noise</em> is scatter between repeated runs and can be averaged.
+<em>Bias</em> is a systematic effect of the setup and cannot. Mytkowicz
+and co-authors showed that innocent changes such as the size of the
+environment variables or the order of linking can shift performance by
+more than the effect being studied <span class="citation"
+data-cites="mytkowicz2009">(<a href="#ref-mytkowicz2009"
+role="doc-biblioref">Mytkowicz et al. 2009</a>)</span>. Remedies are
+randomization (of link order, of run order) and checking that a
+conclusion holds on two machines. Kalibera and Jones give a method for
+choosing how many repetitions are needed at each level (builds, process
+starts, iterations) <span class="citation" data-cites="kalibera2013">(<a
+href="#ref-kalibera2013" role="doc-biblioref">Kalibera and Jones
+2013</a>)</span>. A minimal rule: repeat each measurement, report the
+spread, and do not believe a difference smaller than the spread of the
+same program against itself.</p>
+</section>
+<section id="measuring-one-change" class="level4">
+<h4>Measuring one change</h4>
 <ul>
 <li><p><strong>Baseline:</strong> build the committed parent, not a
 binary left over from an experiment.</p></li>
 <li><p><strong>Same work:</strong> compare the answers first. A faster
-wrong or “unknown” is not a speed-up. Count tests, rule applications or
-choice points; they do not depend on the machine.</p></li>
-<li><p><strong>Noise:</strong> measure the same binary twice. Wall time
-on a shared machine can vary by tens of percent; CPU time less;
-instruction counts much less.</p></li>
+wrong answer or “unknown” is not a speed-up.</p></li>
+<li><p><strong>Noise:</strong> measure the same binary twice (an “A/A”
+comparison). Whatever it shows is what a real change must
+exceed.</p></li>
 <li><p><strong>Order:</strong> interleave or shuffle the variants and
 repeat. Running all of one variant first lets a change in machine load
 look like a change in the code.</p></li>
-<li><p><strong>Limits:</strong> time and memory, enforced from outside
-the process. A memory kill is a result, and the script must survive
-it.</p></li>
+<li><p><strong>Pairing:</strong> compare per input and report the
+distribution of ratios; an average hides the input that became ten times
+slower.</p></li>
 <li><p><strong>Hardware:</strong> to compare with published numbers, run
 a published system on your machine too.</p></li>
 </ul>
 </section>
+<section id="where-the-time-goes" class="level4">
+<h4>Where the time goes</h4>
+<p>Before choosing what to optimize, profile. A sampling profiler shows
+which functions consume time; a reasoner’s own counters show which tests
+are expensive. The two together separate “this step is slow” from “this
+step is run a million times”, which have different cures: a data
+structure for the first, a better algorithm or a cache for the
+second.</p>
+<pre><code>  run(corpus, variants, limit, memory, repeats):
+      plan := all (input, variant, k) with k &lt; repeats, shuffled
+      for job in plan not already logged:
+          r := execute under limits(limit, memory)
+          log(job, outcome(r), cpu(r), wall(r), answer_hash(r))
+      compare answer_hash against the reference for every solved job</code></pre>
+<p>The log is append-only, so an interrupted run resumes; the answer
+hash makes a change of behavior visible at once.</p>
+</section>
+</section>
 <section id="ablation" class="level3">
 <h3>Ablation</h3>
+<section id="the-idea" class="level4">
+<h4>The idea</h4>
 <p>An <em>ablation study</em> switches one optimization off, keeps the
 others, and measures the loss. It answers “what does this contribute
-<em>now</em>?”, not “what would it contribute alone?”.</p>
+<em>now</em>?”, not “what would it contribute alone?”. The second
+question is answered by the opposite experiment: start from the plain
+algorithm and add one technique. Neither is “the” value of a technique,
+because techniques interact.</p>
+</section>
+<section id="interactions" class="level4">
+<h4>Interactions</h4>
+<p>Suppose two mechanisms
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+both remove the same redundant work. Then removing one shows
+nothing:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">time (s)</th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+on</th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+on</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+off</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">100</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Ablating
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+and ablating
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+each report “no effect”, and deleting both on that basis is a disaster.
+The opposite also occurs: two mechanisms that only help together. To
+find interactions, switch off plausible covering pairs together before
+removing anything; a full factorial experiment needs
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>k</mi></msup><annotation encoding="application/x-tex">2^k</annotation></semantics></math>
+variants for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+switches, so one chooses the pairs that could cover each other.</p>
+</section>
+<section id="reading-an-ablation-table" class="level4">
+<h4>Reading an ablation table</h4>
 <ul>
-<li><p>Effects do not add up. Two techniques that avoid the same work
-can each show no loss, and the reasoner fail without both.</p></li>
 <li><p>Report the number of inputs solved next to the ratio. A ratio
 over the common inputs hides the ones that were lost, which are the ones
 that needed the technique.</p></li>
 <li><p>“No effect” holds for the workload. A technique added for one
 hard ontology will show nothing on a suite without it.</p></li>
-<li><p>Switches must not change the answers; check that in every
-run.</p></li>
+<li><p>Switches must not change the answers; check that in every run. A
+switch that also disables a soundness-relevant step is not an
+ablation.</p></li>
+<li><p>Keep the switches out of the hot path, or their cost enters the
+baseline.</p></li>
 </ul>
-<p>To find interactions, switch off plausible covering pairs together
-before removing anything.</p>
+</section>
+<section id="delta-debugging-performance" class="level4">
+<h4>Delta debugging performance</h4>
+<p>The delta debugging of lecture 16 also isolates the axioms that make
+an input slow: keep removing axioms while the run still takes longer
+than a threshold. The threshold must be far from the noise level: near
+it, the reducer keeps whatever happens to run during a load spike.</p>
+</section>
 </section>
 <section id="implementation-traps" class="level3">
 <h3>Implementation traps</h3>
@@ -139,10 +480,13 @@ before removing anything.</p>
 say which.</p></li>
 <li><p>Tuning on the benchmark you report. Keep a part of the corpus you
 do not look at.</p></li>
+<li><p>Counting a run that produced no output as fast.</p></li>
 <li><p>Benchmark corpora have licenses; fetch them with a script instead
 of copying them into the repository, and record a checksum.</p></li>
-<li><p>Delta debugging a slow input with a threshold near the noise
-level keeps the wrong axioms.</p></li>
+<li><p>Comparing with a published number obtained on other hardware and
+calling it a speed-up.</p></li>
+<li><p>Reporting the best of several runs for your system and the single
+run for the others.</p></li>
 </ul>
 </section>
 <section id="case-study-dali" class="level3">
@@ -162,19 +506,22 @@ set thresholds well above the noise.</p>
 <h5>A biased first run.</h5>
 <p>The first ablation round ran the ORE variants in order, with the
 baselines on a quieter machine; many ratios came out 10 to 20% too high.
-The second round shuffled the ORE runs and repeated them three
-times.</p>
+The second round shuffled the ORE runs and repeated them three times.
+This is Mytkowicz’s effect met in practice: the first round was
+perfectly reproducible in its own way and wrong.</p>
 </section>
 <section id="the-ablation." class="level5">
 <h5>The ablation.</h5>
-<p>Model pruning (10 times, 3 of 14 ORE tasks solved), absorption, the
-indexed model checker, the incremental view, the scan memory, the rule
-finder’s tables and the ABox split matter most. Eight mechanisms showed
-no measurable effect on these workloads, among them conflict learning,
-which had been introduced together with other changes to solve one
-ontology and was never separated then. No variant gave a wrong OWL 2
-answer. DL’98 ratios within 7% of 1 are noise, and that workload was run
-in round 1 only.</p>
+<p>The workloads were 14 ORE 2015 classification tasks, the 31 DL’98
+hierarchies and the 381 Approved and Extracredit OWL 2 tasks. Switching
+off model pruning (10 times slower, 3 of 14 ORE tasks solved),
+absorption, the indexed model checker, the incremental view, the scan
+memory, the rule finder’s tables or the ABox split matters most. Eight
+mechanisms showed no measurable effect on these workloads, among them
+conflict learning, which had been introduced together with other changes
+to solve one ontology and was never separated then. No variant gave a
+wrong OWL 2 answer. DL’98 ratios within 7% of 1 are noise, and that
+workload was run in round 1 only. The table is in lecture 18.</p>
 </section>
 <section id="against-published-results." class="level5">
 <h5>Against published results.</h5>
@@ -206,11 +553,30 @@ and ELK on the same machine:</p>
 </tbody>
 </table>
 </div>
-<p>The HermiT columns calibrate the hardware. “Solved” means the same
-hierarchy as a reference reasoner, not merely termination, and Dali ran
-three ontologies in parallel, which the comparison states. Dali is not
-competitive: it solves no ontology with more than 100,000 axioms.</p>
+<p>The HermiT columns calibrate the hardware: the newer machine is worth
+about 12 DL ontologies to HermiT, and nothing on EL. “Solved” means the
+same hierarchy as a reference reasoner, not merely termination, and Dali
+ran three ontologies in parallel, which the comparison states. Broken
+down by size, Dali solves 87 of 90 EL ontologies with at most
+1<span>,</span>000 axioms and none of the 58 with more than
+100<span>,</span>000, against ELK’s 58. The size table, not the total,
+says what to work on next: a saturation procedure for large EL
+terminologies (lecture 13), then cheaper classification of large TBoxes.
+Dali is not competitive, and the report says so.</p>
 </section>
+</section>
+<section id="summary" class="level3">
+<h3>Summary</h3>
+<p>Choose the summary before looking at the numbers: solved counts,
+geometric means of per-input ratios,
+PAR-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+only with its
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>,
+and plots that show the pairing. Fix corpus, limits and definition of
+“solved”; enforce limits on the whole process tree; measure noise and
+bias; shuffle. Ablation measures the marginal value of a technique in
+the presence of the others, not its value alone, and two techniques can
+hide each other.</p>
 </section>
 <section id="exercises" class="level3">
 <h3>Exercises</h3>
@@ -222,25 +588,55 @@ solved, with limits 60 s and 600 s, assuming that
 needs more than 600 s on input 4. Which statements change?</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2</strong>. <em>Design two optimizations that each
+<p><strong>Exercise 2</strong>. <em>Find times for two reasoners on two
+inputs such that the ratio of totals favors one and the geometric mean
+of ratios the other.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Draw cactus and scatter plots for
+two reasoners that solve disjoint halves of ten inputs with equal times.
+What does each plot hide?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Design two optimizations that each
 show no loss in ablation although removing both is fatal.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3</strong>. <em>Run one binary 20 times on your
+<p><strong>Exercise 5</strong>. <em>Run one binary 20 times on your
 machine, idle and loaded. Report the spread of wall time, CPU time and,
 if available, instructions.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Write a runner that enforces time
-and memory limits, records errors, can resume after being killed, and
-compares answers with a reference.</em></p>
+<p><strong>Exercise 6</strong>. <em>Write a runner that enforces time
+and memory limits on the process tree, records errors, can resume after
+being killed, and compares answers with a reference.</em></p>
 </div>
-<section id="reading." class="level5">
-<h5>Reading.</h5>
-<p><span class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
-role="doc-biblioref">Parsia et al. 2017</a>)</span>; <span
-class="citation" data-cites="dentler">(<a href="#ref-dentler"
-role="doc-biblioref">Dentler et al. 2011</a>)</span>.</p>
+<div class="exercise">
+<p><strong>Exercise 7</strong>. <em>Take a published reasoner comparison
+and fill in the protocol checklist. Which questions cannot be
+answered?</em></p>
+</div>
+<section id="further-reading." class="level5">
+<h5>Further reading.</h5>
+<p>The ORE 2015 report <span class="citation" data-cites="ore2015">(<a
+href="#ref-ore2015" role="doc-biblioref">Parsia et al. 2017</a>)</span>
+(<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/"
+class="uri">https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/</a>); the
+EL study <span class="citation" data-cites="dentler">(<a
+href="#ref-dentler" role="doc-biblioref">Dentler et al.
+2011</a>)</span>; Beyer, Löwe and Wendler on reliable benchmarking <span
+class="citation" data-cites="beyer2019benchmarking">(<a
+href="#ref-beyer2019benchmarking" role="doc-biblioref">Beyer, Löwe, and
+Wendler 2019</a>)</span> (<a
+href="https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf"
+class="uri">https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf</a>),
+the best single text on measurement; Mytkowicz et al. <span
+class="citation" data-cites="mytkowicz2009">(<a
+href="#ref-mytkowicz2009" role="doc-biblioref">Mytkowicz et al.
+2009</a>)</span> on bias; Heiser’s UNSW lecture on performance (<a
+href="https://cgi.cse.unsw.edu.au/~cs9242/25/lectures/07a-perf.pdf"
+class="uri">https://cgi.cse.unsw.edu.au/~cs9242/25/lectures/07a-perf.pdf</a>),
+with a catalogue of “benchmarking crimes”.</p>
 </section>
 </section>
 </section>
@@ -248,11 +644,36 @@ role="doc-biblioref">Dentler et al. 2011</a>)</span>.</p>
 <h2 class="unnumbered">References</h2>
 <div id="refs" class="references csl-bib-body hanging-indent"
 data-entry-spacing="0" role="list">
+<div id="ref-beyer2019benchmarking" class="csl-entry" role="listitem">
+Beyer, Dirk, Stefan Löwe, and Philipp Wendler. 2019. <span>“Reliable
+Benchmarking: Requirements and Solutions.”</span> <em>International
+Journal on Software Tools for Technology Transfer</em> 21: 1–29. <a
+href="https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf">https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf</a>.
+</div>
 <div id="ref-dentler" class="csl-entry" role="listitem">
 Dentler, Kathrin, Ronald Cornet, Annette ten Teije, and Nicolette de
 Keizer. 2011. <span>“Comparison of Reasoners for Large Ontologies in the
 <span>OWL</span> 2 <span>EL</span> Profile.”</span> <em>Semantic
 Web</em> 2 (2): 71–87.
+</div>
+<div id="ref-fleming1986" class="csl-entry" role="listitem">
+Fleming, Philip J., and John J. Wallace. 1986. <span>“How Not to Lie
+with Statistics: The Correct Way to Summarize Benchmark Results.”</span>
+<em>Communications of the ACM</em> 29 (3): 218–21.
+</div>
+<div id="ref-gardiner2006" class="csl-entry" role="listitem">
+Gardiner, Tom, Dmitry Tsarkov, and Ian Horrocks. 2006. <span>“Framework
+for an Automated Comparison of Description Logic Reasoners.”</span> In
+<em>ISWC</em>, 654–67. LNCS 4273.
+</div>
+<div id="ref-kalibera2013" class="csl-entry" role="listitem">
+Kalibera, Tomas, and Richard Jones. 2013. <span>“Rigorous Benchmarking
+in Reasonable Time.”</span> In <em>ISMM</em>, 63–74.
+</div>
+<div id="ref-mytkowicz2009" class="csl-entry" role="listitem">
+Mytkowicz, Todd, Amer Diwan, Matthias Hauswirth, and Peter F. Sweeney.
+2009. <span>“Producing Wrong Data Without Doing Anything Obviously
+Wrong!”</span> In <em>ASPLOS</em>, 265–76.
 </div>
 <div id="ref-ore2015" class="csl-entry" role="listitem">
 Parsia, Bijan, Nicolas Matentzoglu, Rafael S. Gonçalves, Birte Glimm,

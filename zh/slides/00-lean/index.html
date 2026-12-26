@@ -8,68 +8,190 @@
 </head>
 <body class=deck>
 <nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/00-lean/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-00-lean-zh.pdf">PDF</a><a href="/slides/00-lean/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>第 0 讲：Lean 语言入门</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/19</span></section><section id="为什么用-lean" class="slide">
-<h2>为什么用 Lean</h2>
+<section class="slide on"><h1>第 0 讲：Lean 语言入门</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/48</span></section><section id="学习目标" class="slide">
+<h2>学习目标</h2>
+<p>学完本讲，你应当能够：</p>
 <ul>
-<li><p>程序和证明用同一种语言</p></li>
-<li><p>本课程的案例是 Lean 代码</p></li>
-<li><p>只用核心库</p></li>
+<li><p>读懂按模式匹配定义的数据类型和函数，并说明它们为什么终止；</p></li>
+<li><p>区分命题（<code>Prop</code>）和计算出的真值（<code>Bool</code>）；</p></li>
+<li><p>读懂定理、跟得上简短证明，包括对概念的归纳；</p></li>
+<li><p>解释“不可满足”和“可满足”两种答案上的带证书模式；</p></li>
+<li><p>指出程序附带证明时还要信任什么。</p></li>
 </ul>
-<span class="num">2/19</span></section>
+<span class="num">2/48</span></section>
+<section id="提纲" class="slide">
+<h2>提纲</h2>
+<ol>
+<li><p>背景：为什么要带证明的程序</p></li>
+<li><p>值、函数、归纳类型、列表</p></li>
+<li><p>用函数表达语义</p></li>
+<li><p>命题、证明、归纳</p></li>
+<li><p>两个证书检查器及其可靠性定理</p></li>
+<li><p>需要信任什么；陷阱；在 Dali 里看哪里</p></li>
+</ol>
+<span class="num">3/48</span></section>
+<section id="推理机必须是对的" class="slide">
+<h2>推理机必须是对的</h2>
+<ul>
+<li><p>人们用它的答案，是因为答案由公理必然推出：作者据此改本体，软件据此行动。</p></li>
+<li><p>推理机又是一个庞大、重度优化的程序。</p></li>
+<li><p>错误藏在优化里：漏掉条件的缓存，多剪一个分支的规则。</p></li>
+<li><p>测试能发现很多错误，但只能说明试过的输入。</p></li>
+</ul>
+<span class="num">4/48</span></section>
+<section id="得到更强保证的两条路" class="slide">
+<h2>得到更强保证的两条路</h2>
+<dl>
+<dt>验证程序</dt>
+<dd>
+<p>一次性证明每次运行都正确。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+和 OWL EL 有经过验证的推理机。证明与代码绑在一起。</p>
+</dd>
+<dt>给每个答案发证书</dt>
+<dd>
+<p>程序随答案返回证书，由小检查器判断它是否支持答案。只有检查器需要正确。</p>
+</dd>
+</dl>
+<p>Dali 走第二条路，用 Lean 证明检查器。</p>
+<span class="num">5/48</span></section>
+<section id="证明助手" class="slide">
+<h2>证明助手</h2>
+<ul>
+<li><p>证明助手检查在其中写下的定义、命题和证明。</p></li>
+<li><p>想法可追溯到 de Bruijn 的 Automath；今天有 Isabelle、Coq、Lean
+等。</p></li>
+<li><p>其中好几个系统的设计原则：巧妙工具构造的结果由很小的<em>内核</em>重新检查。</p></li>
+<li><p>这就是高一层的带证书模式。</p></li>
+</ul>
+<span class="num">6/48</span></section>
+<section id="lean" class="slide">
+<h2>Lean</h2>
+<ul>
+<li><p>由 Leonardo de Moura 等人从 2012 年开始开发。</p></li>
+<li><p>Lean 4 同时是一门能编译成高效代码的实用编程语言。</p></li>
+<li><p>于是一个文件里可以放下快到能用的推理机，以及关于它的定理。</p></li>
+<li><p>工具链：<code>elan</code> 安装版本；<code>lean File.lean</code>
+检查文件；<code>lake build</code> 构建项目。</p></li>
+</ul>
+<span class="num">7/48</span></section>
 <section id="值类型函数要点" class="slide">
 <h2>值、类型、函数：要点</h2>
 <ul>
-<li><p>每个表达式都有类型：<code>21 : Nat</code></p></li>
-<li><p><code>def</code> 给值或函数命名</p></li>
-<li><p><code>double 21</code>：调用不用括号</p></li>
-<li><p><code>#eval</code> 计算，<code>#check</code> 看类型</p></li>
+<li><p>每个表达式都有类型：<code>21 : Nat</code>。</p></li>
+<li><p><code>def</code> 给值或函数命名。</p></li>
+<li><p>函数调用不加括号：<code>double 21</code>。</p></li>
+<li><p>以 <code>#</code> 开头的是命令：<code>#eval</code>
+计算，<code>#check</code> 显示类型。</p></li>
+<li><p><code>Nat -&gt; Nat -&gt; Nat</code> 从右读起；<code>f 2 3</code>
+即 <code>(f 2) 3</code>。</p></li>
 </ul>
-<span class="num">3/19</span></section>
+<span class="num">8/48</span></section>
 <section id="值类型函数" class="slide">
 <h2>值、类型、函数</h2>
 <pre><code>def double (n : Nat) : Nat := n + n
 
 #eval double 21</code></pre>
-<span class="num">4/19</span></section>
-<section id="归纳类型与递归要点" class="slide">
-<h2>归纳类型与递归：要点</h2>
-<ul>
-<li><p>概念是树；每个 <code>|</code> 是一种构造方式</p></li>
-<li><p>函数分情形写，每个构造子一个</p></li>
-<li><p>只对组成部分递归，因此终止；Lean 会检查</p></li>
-<li><p>这里只有一个角色：<code>ex c</code> 即
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math></p></li>
-</ul>
-<span class="num">5/19</span></section>
-<section id="归纳类型与递归" class="slide">
-<h2>归纳类型与递归</h2>
+<p><code>#eval</code> 打印
+42。语言里没有赋值：命令式程序更新变量的地方，函数式程序把新值传下去。</p>
+<span class="num">9/48</span></section>
+<section id="归纳类型概念是树" class="slide">
+<h2>归纳类型：概念是树</h2>
 <pre><code>inductive Concept where
   | atom (name : Nat)
   | not (c : Concept)
   | and (c d : Concept)
   | or (c d : Concept)
   | ex (c : Concept)
-  | all (c : Concept)
-
-def Concept.size : Concept -&gt; Nat
+  | all (c : Concept)</code></pre>
+<p>每个带 <code>|</code>
+的行是一个<em>构造子</em>：构造概念的一种方式，此外没有别的。只有一个角色：<code>ex c</code>
+即
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>。</p>
+<span class="num">10/48</span></section>
+<section id="作为树的概念" class="slide">
+<h2>作为树的概念</h2>
+<p>把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+编号为 0，概念
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg A</annotation></semantics></math>
+就是值 <code>.and (.atom 0) (.not (.atom 0))</code>。</p>
+<div class="center">
+<p><img src="/fig/l00-tree.svg" alt="image" /></p>
+</div>
+<span class="num">11/48</span></section>
+<section id="分情形定义函数" class="slide">
+<h2>分情形定义函数</h2>
+<pre><code>def Concept.size : Concept -&gt; Nat
   | .atom _  =&gt; 1
   | .not c   =&gt; c.size + 1
   | .and c d =&gt; c.size + d.size + 1
   | .or c d  =&gt; c.size + d.size + 1
   | .ex c    =&gt; c.size + 1
-  | .all c   =&gt; c.size + 1</code></pre>
-<span class="num">6/19</span></section>
-<section id="用函数表达语义要点" class="slide">
-<h2>用函数表达语义：要点</h2>
+  | .all c   =&gt; c.size + 1
+
+#eval (Concept.and (.atom 0) (.not (.atom 0))).size</code></pre>
+<p>每个构造子一个情形；模式 <code>.and c d</code>
+给两部分命名；<code>_</code> 忽略一部分。命令打印 4。</p>
+<span class="num">12/48</span></section>
+<section id="为什么终止" class="slide">
+<h2>为什么终止</h2>
 <ul>
-<li><p>解释：论域、概念名、角色</p></li>
-<li><p><code>Prop</code> 是命题的类型</p></li>
-<li><p><code>c.sem I x</code>：“x 属于 C”</p></li>
-<li><p>它定义什么是对的，并不计算出真假</p></li>
+<li><p><code>Concept.size</code>
+只在参数的<em>组成部分</em>上调用自身：结构递归。</p></li>
+<li><p>值是有限的树，所以会结束；Lean 检查这一点。</p></li>
+<li><p>可能死循环的函数会被拒绝（除非标记
+<code>partial</code>），因为死循环能“证明”任何东西。</p></li>
+<li><p>tableau 不断建新节点，需要单独的终止性论证（第 4 讲）；Dali
+靠递减的<em>燃料</em>。</p></li>
 </ul>
-<span class="num">7/19</span></section>
-<section id="把语义写成函数" class="slide">
-<h2>把语义写成函数</h2>
+<span class="num">13/48</span></section>
+<section id="列表与缺失值" class="slide">
+<h2>列表与缺失值</h2>
+<pre><code>def second (l : List Nat) : Option Nat :=
+  match l with
+  | _ :: y :: _ =&gt; some y
+  | _ =&gt; none
+
+#eval second [10, 20, 30]
+#eval second [10]
+
+def names : Concept -&gt; List Nat
+  | .atom a  =&gt; [a]
+  | .not c   =&gt; names c
+  | .and c d =&gt; names c ++ names d
+  | .or c d  =&gt; names c ++ names d
+  | .ex c    =&gt; names c
+  | .all c   =&gt; names c
+
+#eval names (.and (.atom 0) (.ex (.atom 1)))</code></pre>
+<span class="num">14/48</span></section>
+<section id="列表与-option发生了什么" class="slide">
+<h2>列表与 <code>Option</code>：发生了什么</h2>
+<ul>
+<li><p>列表要么是 <code>[]</code>，要么是
+<code>x :: rest</code>；列表上的函数按分情形来写。</p></li>
+<li><p><code>Option</code> 是 <code>some v</code> 或
+<code>none</code>：没有空指针和异常，两种情况都必须处理。</p></li>
+<li><p>三条命令打印 <code>some 20</code>、<code>none</code> 和
+<code>[0, 1]</code>。</p></li>
+<li><p>Dali 还常用
+<code>map</code>、<code>filterMap</code>、<code>any</code>、<code>all</code>、<code>contains</code>。</p></li>
+</ul>
+<span class="num">15/48</span></section>
+<section id="什么是解释" class="slide">
+<h2>什么是解释</h2>
+<ul>
+<li><p>一个论域；每个概念名有哪些元素；角色联系哪些元素对。</p></li>
+<li><p><code>structure</code> 把它们打包；<code>I.D</code> 是
+<code>I</code> 的论域。</p></li>
+<li><p><code>Prop</code> 是命题类型：<code>atom a x</code>
+是命题“<code>x</code> 属于名字 <code>a</code>”。</p></li>
+<li><p><code>fun y =&gt; e</code> 是把 <code>y</code> 映到
+<code>e</code> 的函数。</p></li>
+</ul>
+<span class="num">16/48</span></section>
+<section id="用函数表达语义" class="slide">
+<h2>用函数表达语义</h2>
 <pre><code>structure Interp where
   D : Type
   atom : Nat -&gt; D -&gt; Prop
@@ -82,38 +204,130 @@ def Concept.sem (I : Interp) : Concept -&gt; I.D -&gt; Prop
   | .or c d,  x =&gt; c.sem I x \/ d.sem I x
   | .ex c,    x =&gt; Exists fun y =&gt; I.role x y /\ c.sem I y
   | .all c,   x =&gt; forall y, I.role x y -&gt; c.sem I y</code></pre>
-<span class="num">8/19</span></section>
-<section id="命题即类型要点" class="slide">
-<h2>命题即类型：要点</h2>
-<ul>
-<li><p>命题是类型，证明是值</p></li>
-<li><p>检查证明就是类型检查</p></li>
-<li><p>项式证明，或 <code>by</code> 之后的策略</p></li>
-<li><p><code>intro</code>、<code>cases</code>、<code>exact</code></p></li>
-</ul>
-<span class="num">9/19</span></section>
+<span class="num">17/48</span></section>
+<section id="读语义" class="slide">
+<h2>读语义</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">概念</th>
+<th style="text-align: left;">Lean</th>
+<th style="text-align: left;">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math></td>
+<td style="text-align: left;"><code>/\</code>|</td>
+<td style="text-align: left;">两者都成立</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
+</tr>
+<tr>
+<td style="text-align: left;">/</td>
+<td style="text-align: left;">至少一个成立</td>
+<td style="text-align: left;"></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math></td>
+<td style="text-align: left;"><code>Exists fun y =&gt; ...</code></td>
+<td style="text-align: left;">某个后继属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math></td>
+<td style="text-align: left;"><code>forall y, ...</code></td>
+<td style="text-align: left;">每个后继都属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+<p>它不能<em>运行</em>：论域可能无限。它定义的是“我们要对什么负责”。</p>
+<span class="num">18/48</span></section>
 <section id="命题即类型" class="slide">
 <h2>命题即类型</h2>
+<ul>
+<li><p>命题是类型；证明是该类型的值（Curry–Howard 对应）。</p></li>
+<li><p>“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>”：两个证明的对子。“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+蕴涵
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>”：从证明到证明的函数。</p></li>
+<li><p>“存在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+使
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>”：一个值连同它满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+的证明。</p></li>
+<li><p>检查证明就是类型检查。</p></li>
+<li><p>两种写法：直接构造项，或在 <code>by</code> 之后写策略。</p></li>
+</ul>
+<span class="num">19/48</span></section>
+<section id="定理" class="slide">
+<h2>定理</h2>
 <pre><code>theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
   And.intro h.right h.left
 
 theorem and_swap&#39; (p q : Prop) : p /\ q -&gt; q /\ p := by
   intro h
   cases h with
-  | intro hp hq =&gt; exact And.intro hq hp</code></pre>
-<span class="num">10/19</span></section>
-<section id="归纳证明要点" class="slide">
-<h2>归纳证明：要点</h2>
+  | intro hp hq =&gt; exact And.intro hq hp
+
+theorem sem_and_comm (I : Interp) (x : I.D) (c d : Concept)
+    (h : (Concept.and c d).sem I x) : (Concept.and d c).sem I x := by
+  simp only [Concept.sem] at h
+  exact And.intro h.right h.left</code></pre>
+<span class="num">20/48</span></section>
+<section id="读这三个证明" class="slide">
+<h2>读这三个证明</h2>
 <ul>
-<li><p>每个构造子一个情形</p></li>
-<li><p><code>ih</code>：组成部分上的事实</p></li>
-<li><p><code>rfl</code>、<code>simp</code>、<code>omega</code></p></li>
-<li><p>漏掉情形会报错</p></li>
+<li><p><code>h.left</code>、<code>h.right</code>：对子的两半；<code>And.intro</code>
+造新对子。</p></li>
+<li><p><code>intro h</code>：引入前提。<code>cases h</code>：拆成
+<code>hp</code>、<code>hq</code>。</p></li>
+<li><p><code>exact t</code>：目标正是 <code>t</code> 所证。</p></li>
+<li><p><code>simp only [Concept.sem] at h</code>：把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>
+的语义换成定义。</p></li>
+<li><p>最后一条是第一个 DL
+事实：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi><mo>⊑</mo><mi>D</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqcap D\sqsubseteq D\sqcap C</annotation></semantics></math>。</p></li>
 </ul>
-<span class="num">11/19</span></section>
-<section id="归纳法" class="slide">
-<h2>归纳法</h2>
-<pre><code>theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
+<span class="num">21/48</span></section>
+<section id="prop-与-bool" class="slide">
+<h2><code>Prop</code> 与 <code>Bool</code></h2>
+<pre><code>example : double 21 = 42 := rfl
+example : second [10, 20, 30] = some 20 := by decide</code></pre>
+<p><code>Bool</code> 是算出来的；<code>Prop</code>
+是陈述的。能用程序算出真假的命题叫<em>可判定</em>的：<code>rfl</code> 与
+<code>decide</code> 让内核做计算。Dali 禁用
+<code>native_decide</code>。</p>
+<span class="num">22/48</span></section>
+<section id="对概念做归纳" class="slide">
+<h2>对概念做归纳</h2>
+<ul>
+<li><p>要证关于<em>任意</em>概念的事实：对原子证，对每个构造子在“部分已成立”的假设下证。</p></li>
+<li><p>关于部分的假设叫<em>归纳假设</em> <code>ih</code>。</p></li>
+<li><p>例子：<code>mirror</code> 交换运算数；证明它保持大小。</p></li>
+</ul>
+<span class="num">23/48</span></section>
+<section id="归纳证明" class="slide">
+<h2>归纳：证明</h2>
+<pre><code>def mirror : Concept -&gt; Concept
+  | .atom a  =&gt; .atom a
+  | .not c   =&gt; .not (mirror c)
+  | .and c d =&gt; .and (mirror d) (mirror c)
+  | .or c d  =&gt; .or (mirror d) (mirror c)
+  | .ex c    =&gt; .ex (mirror c)
+  | .all c   =&gt; .all (mirror c)
+
+theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
   induction c with
   | atom a =&gt; rfl
   | not c ih =&gt; simp [mirror, Concept.size, ih]
@@ -121,16 +335,28 @@ theorem and_swap&#39; (p q : Prop) : p /\ q -&gt; q /\ p := by
   | or c d ihc ihd =&gt; simp [mirror, Concept.size, ihc, ihd]; omega
   | ex c ih =&gt; simp [mirror, Concept.size, ih]
   | all c ih =&gt; simp [mirror, Concept.size, ih]</code></pre>
-<span class="num">12/19</span></section>
-<section id="证书与检查器要点" class="slide">
-<h2>证书与检查器：要点</h2>
+<span class="num">24/48</span></section>
+<section id="读-and-情形" class="slide">
+<h2>读 <code>and</code> 情形</h2>
 <ul>
-<li><p>找理由难，查理由易</p></li>
-<li><p>证书：纯数据</p></li>
-<li><p>检查器：返回 <code>Bool</code> 的函数</p></li>
-<li><p>定理：<code>true</code> 意味着什么</p></li>
+<li><p>目标：<code>(mirror (.and c d)).size = (Concept.and c d).size</code>。</p></li>
+<li><p>假设：<code>ihc : (mirror c).size = c.size</code>，<code>d</code>
+上是 <code>ihd</code>。</p></li>
+<li><p><code>simp</code> 展开并改写；剩下
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>+</mo><mi>c</mi><mo>+</mo><mn>1</mn><mo>=</mo><mi>c</mi><mo>+</mo><mi>d</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">d+c+1=c+d+1</annotation></semantics></math>。</p></li>
+<li><p><code>omega</code>
+判定线性算术。<code>rfl</code>：两边算出相同结果。</p></li>
+<li><p>漏掉构造子是错误：证明不能跳过情形。</p></li>
 </ul>
-<span class="num">13/19</span></section>
+<span class="num">25/48</span></section>
+<section id="找理由与查理由" class="slide">
+<h2>找理由与查理由</h2>
+<div class="center">
+<p><img src="/fig/l00-certify.svg" alt="image" /></p>
+</div>
+<p>搜索产生<em>证书</em>（纯数据）；检查器返回 <code>true</code> 或
+<code>false</code>；定理说明 <code>true</code> 意味着什么。</p>
+<span class="num">26/48</span></section>
 <section id="证书与检查器" class="slide">
 <h2>证书与检查器</h2>
 <pre><code>/-- A claimed contradiction: the positions of a concept and of its negation -/
@@ -147,9 +373,34 @@ def check (label : List Concept) (k : Clash) : Bool :=
   match label[k.pos]?, label[k.neg]? with
   | some c, some d =&gt; isAtomPair c d
   | _, _ =&gt; false</code></pre>
-<span class="num">14/19</span></section>
-<section id="检查通过意味着什么" class="slide">
-<h2>检查通过意味着什么</h2>
+<span class="num">27/48</span></section>
+<section id="检查器做什么" class="slide">
+<h2>检查器做什么</h2>
+<ul>
+<li><p><code>Clash</code>：标记中某原子与其否定的位置。</p></li>
+<li><p><code>label[k.pos]?</code> 越界返回
+<code>none</code>，坏证书直接被拒绝。</p></li>
+<li><p>检查器本身什么也不保证。</p></li>
+<li><p>保证是：<em>若</em>返回
+<code>true</code>，则任何解释中<em>没有</em>元素属于标记的全部概念。</p></li>
+</ul>
+<span class="num">28/48</span></section>
+<section id="成对检查的可靠性" class="slide">
+<h2>成对检查的可靠性</h2>
+<pre><code>theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
+    (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
+  unfold isAtomPair at h
+  split at h
+  next a b =&gt;
+    simp only [Concept.sem] at hc hd
+    have hab : a = b := by simpa using h
+    exact hd (hab ▸ hc)
+  next =&gt; contradiction</code></pre>
+<p><code>split at h</code> 沿 <code>match</code> 的分支走；只有能返回
+<code>true</code> 的分支需要论证。</p>
+<span class="num">29/48</span></section>
+<section id="检查器的可靠性" class="slide">
+<h2>检查器的可靠性</h2>
 <pre><code>/-- If the check succeeds, no element satisfies the whole label -/
 theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true)
     (I : Interp) (x : I.D) : Not (forall c, c ∈ label -&gt; c.sem I x) := by
@@ -160,7 +411,9 @@ theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true
     exact isAtomPair_sound I x c d h
       (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
   next =&gt; contradiction</code></pre>
-<span class="num">15/19</span></section>
+<p><code>hall</code>：<code>x</code>
+属于标记中每个概念；两次查找得到的都是成员。<strong>读定理陈述</strong>：你信任的正是它。</p>
+<span class="num">30/48</span></section>
 <section id="搜索不需要证明" class="slide">
 <h2>搜索不需要证明</h2>
 <pre><code>/-- The search may be any program at all -/
@@ -169,35 +422,226 @@ partial def findClash (label : List Concept) : Option Clash := Id.run do
     for j in List.range label.length do
       if check label { pos := i, neg := j } then
         return some { pos := i, neg := j }
-  return none</code></pre>
-<span class="num">16/19</span></section>
+  return none
+
+#eval (findClash [.atom 0, .ex (.atom 1), .not (.atom 0)]).map fun k =&gt; (k.pos, k.neg)
+
+#print axioms check_sound</code></pre>
+<span class="num">31/48</span></section>
+<section id="不受信任的搜索" class="slide">
+<h2>不受信任的搜索</h2>
+<ul>
+<li><p><code>Id.run do</code> 允许循环和
+<code>return</code>；它是函数式代码的记法。</p></li>
+<li><p>命令打印 <code>some (0, 2)</code>。</p></li>
+<li><p><code>partial</code>：没有定理谈论它。它可以用启发式，也可以出错。</p></li>
+<li><p>用哈希表代替两层循环，不改任何定理。</p></li>
+</ul>
+<span class="num">32/48</span></section>
+<section id="模型就是证书" class="slide">
+<h2>模型就是证书</h2>
+<ul>
+<li><p>“可满足”的自然理由是一个模型。</p></li>
+<li><p>解释的关系是命题，不能当数据传递。</p></li>
+<li><p><em>有限</em>解释可以：成员关系表加边表。</p></li>
+<li><p>这样成员关系可计算，检查器就能写出来。</p></li>
+</ul>
+<span class="num">33/48</span></section>
+<section id="作为数据的有限模型" class="slide">
+<h2>作为数据的有限模型</h2>
+<pre><code>/-- A finite interpretation as plain data -/
+structure FinModel where
+  atoms : List (Nat × Nat)   -- (name, element)
+  edges : List (Nat × Nat)   -- (from, to)
+
+def FinModel.toInterp (m : FinModel) : Interp where
+  D := Nat
+  atom a x := (a, x) ∈ m.atoms
+  role x y := (x, y) ∈ m.edges</code></pre>
+<span class="num">34/48</span></section>
+<section id="模型检查器" class="slide">
+<h2>模型检查器</h2>
+<pre><code>def holds (m : FinModel) : Concept -&gt; Nat -&gt; Bool
+  | .atom a,  x =&gt; decide ((a, x) ∈ m.atoms)
+  | .not c,   x =&gt; !(holds m c x)
+  | .and c d, x =&gt; holds m c x &amp;&amp; holds m d x
+  | .or c d,  x =&gt; holds m c x || holds m d x
+  | .ex c,    x =&gt; m.edges.any fun e =&gt; e.1 == x &amp;&amp; holds m c e.2
+  | .all c,   x =&gt; m.edges.all fun e =&gt; e.1 != x || holds m c e.2
+
+/-- ∃r.A ⊓ ∃r.¬A, and a model of it -/
+def twoSucc : Concept := .and (.ex (.atom 0)) (.ex (.not (.atom 0)))
+def witness : FinModel := { atoms := [(0, 1)], edges := [(0, 1), (0, 2)] }
+
+#eval holds witness twoSucc 0
+#eval holds witness twoSucc 1</code></pre>
+<span class="num">35/48</span></section>
+<section id="见证模型" class="slide">
+<h2>见证模型</h2>
+<div class="center">
+<p><img src="/fig/l00-model.svg" alt="image" /></p>
+</div>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqcap\exists r.\neg A</annotation></semantics></math>
+的模型：元素 0 有一个属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的后继和一个不属于的。<code>holds</code> 在 0 处返回
+<code>true</code>，在 1 处返回 <code>false</code>。</p>
+<span class="num">36/48</span></section>
+<section id="定理简单情形" class="slide">
+<h2>定理：简单情形</h2>
+<pre><code>theorem holds_iff (m : FinModel) (c : Concept) :
+    forall x : Nat, holds m c x = true &lt;-&gt; c.sem m.toInterp x := by
+  induction c with
+  | atom a =&gt; intro x; simp [holds, Concept.sem, FinModel.toInterp]
+  | not c ih =&gt; intro x; simp [holds, Concept.sem, &lt;- ih x]
+  | and c d ihc ihd =&gt; intro x; simp [holds, Concept.sem, ihc x, ihd x]
+  | or c d ihc ihd =&gt; intro x; simp [holds, Concept.sem, ihc x, ihd x]</code></pre>
+<span class="num">37/48</span></section>
+<section id="定理后继" class="slide">
+<h2>定理：后继</h2>
+<pre><code>  | ex c ih =&gt;
+    intro x
+    simp only [holds, Concept.sem, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · intro ⟨e, he, hx, hc⟩
+      exact ⟨e.2, hx ▸ he, (ih e.2).1 hc⟩
+    · intro ⟨y, hr, hc⟩
+      exact ⟨(x, y), hr, rfl, (ih y).2 hc⟩
+  | all c ih =&gt;
+    intro x
+    simp only [holds, Concept.sem, List.all_eq_true, Bool.or_eq_true, bne_iff_ne]
+    constructor
+    · intro h y hr
+      cases h (x, y) hr with
+      | inl hne =&gt; exact absurd rfl hne
+      | inr hc =&gt; exact (ih y).1 hc
+    · intro h e he
+      by_cases hx : e.1 = x
+      · exact Or.inr ((ih e.2).2 (h e.2 (hx ▸ he)))
+      · exact Or.inl hx</code></pre>
+<span class="num">38/48</span></section>
+<section id="为什么要对所有元素归纳" class="slide">
+<h2>为什么要对所有元素归纳</h2>
+<ul>
+<li><p><code>forall x</code>
+是目标的一部分：归纳假设用在<em>后继</em>上，不是 <code>x</code>
+上。</p></li>
+<li><p>布尔的 <code>&amp;&amp;</code>、<code>||</code>、<code>!</code>
+对应联结词；<code>simp</code> 知道。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>：<code>any</code>
+找到的边给出见证，见证给出边。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>：对偶。</p></li>
+</ul>
+<span class="num">39/48</span></section>
+<section id="可满足性的证明" class="slide">
+<h2>可满足性的证明</h2>
+<pre><code>/-- A checked model proves satisfiability -/
+theorem sat_of_holds (m : FinModel) (c : Concept) (x : Nat) (h : holds m c x = true) :
+    Exists fun I : Interp =&gt; Exists fun y : I.D =&gt; c.sem I y :=
+  ⟨m.toInterp, x, (holds_iff m c x).1 h⟩
+
+theorem twoSucc_sat : Exists fun I : Interp =&gt; Exists fun y : I.D =&gt; twoSucc.sem I y :=
+  sat_of_holds witness twoSucc 0 (by decide)
+
+#print axioms twoSucc_sat</code></pre>
+<p>Dali 的 <code>Graph.check_sound</code>
+就是这个形状：搜索建图，检查器运行，定理把 <code>true</code>
+变成知识。</p>
+<span class="num">40/48</span></section>
+<section id="两种证书并不对称" class="slide">
+<h2>两种证书并不对称</h2>
+<ul>
+<li><p>可满足：一个对象，即模型。</p></li>
+<li><p>不可满足：理由必须覆盖构造模型的所有方式。</p></li>
+<li><p>有析取时它是一棵分情形的树；我们的单个冲突只是一片叶子（第 4
+讲）。</p></li>
+</ul>
+<span class="num">41/48</span></section>
 <section id="需要信任什么" class="slide">
 <h2>需要信任什么</h2>
 <ul>
-<li><p><code>#print axioms</code> 显示定理依赖什么</p></li>
-<li><p><code>sorry</code> 在那里可见</p></li>
-<li><p>信任内核；读清定理陈述</p></li>
+<li><p><code>#print axioms</code>：这里是
+<code>propext</code>、<code>Classical.choice</code>、<code>Quot.sound</code>；<code>sorry</code>
+会显示为 <code>sorryAx</code>。</p></li>
+<li><p>Lean 内核；运行期检查还要信任编译器和硬件。</p></li>
+<li><p>各个<em>陈述</em>：把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+的语义写错，定理照样通过。</p></li>
+<li><p>进入逻辑之前的一切，例如读文件。</p></li>
 </ul>
-<span class="num">17/19</span></section>
-<section id="用-lean-写推理机的陷阱" class="slide">
-<h2>用 Lean 写推理机的陷阱</h2>
+<span class="num">42/48</span></section>
+<section id="写推理机的陷阱" class="slide">
+<h2>写推理机的陷阱</h2>
 <ul>
-<li><p>数组多一个引用，更新就变成复制</p></li>
-<li><p>内核中的 <code>decide</code> 又慢又吃内存</p></li>
-<li><p><code>partial</code> 放在不受信任的一侧</p></li>
+<li><p>数组只有单一引用时才原地更新。Dali
+曾对每条事实复制一张表，变成平方复杂度。</p></li>
+<li><p>内核里的 <code>decide</code> 很慢，可能要很多 GB 内存。</p></li>
+<li><p><code>partial</code> 函数无法推理：放在不受信任侧。</p></li>
+<li><p>检查器里的数据结构要证明；搜索里的不必。</p></li>
 </ul>
-<span class="num">18/19</span></section>
+<span class="num">43/48</span></section>
+<section id="在-dali-里看哪里" class="slide">
+<h2>在 Dali 里看哪里</h2>
+<dl>
+<dt>Dali/Syntax.lean、Semantics.lean</dt>
+<dd>
+<p>完整定义：角色、数量、nominal、数据。</p>
+</dd>
+<dt>Dali/Tableau.lean</dt>
+<dd>
+<p>简短的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+tableau 及其可靠性定理（第 4 讲）。</p>
+</dd>
+<dt>Dali/Graph.lean</dt>
+<dd>
+<p>有限模型及其检查器。</p>
+</dd>
+</dl>
+<span class="num">44/48</span></section>
+<section id="小结" class="slide">
+<h2>小结</h2>
+<ul>
+<li><p>归纳类型描述数据；其上的结构递归终止。</p></li>
+<li><p>命题是类型，证明是值，由小内核检查。</p></li>
+<li><p>带证书：搜索自由，验证检查器。</p></li>
+<li><p>“不可满足”来自经检查的理由，“可满足”来自经检查的模型。</p></li>
+</ul>
+<span class="num">45/48</span></section>
 <section id="练习" class="slide">
 <h2>练习</h2>
-<ul>
-<li><p>给 <code>Concept</code> 加上 <code>top</code> 和
-<code>bot</code>，并扩展 <code>size</code>、<code>sem</code> 和
-<code>size_mirror</code>。</p></li>
+<ol>
+<li><p>写 <code>depth</code>：<code>ex</code> 与 <code>all</code>
+的嵌套层数。</p></li>
+<li><p>加 <code>top</code> 和
+<code>bot</code>。什么编译不过了？</p></li>
 <li><p>证明
-<code>(mirror c).sem I x &lt;-&gt; c.sem I x</code>。哪些情况需要对所有元素成立的归纳假设？</p></li>
-<li><p>写一个否定范式函数，并证明它保持语义。</p></li>
+<code>(mirror c).sem I x &lt;-&gt; c.sem I x</code>。</p></li>
+<li><p>写否定范式并证明它保持语义。</p></li>
+</ol>
+<span class="num">46/48</span></section>
+<section id="较难的练习" class="slide">
+<h2>较难的练习</h2>
+<ol start="5">
+<li><p>给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap\exists r.A)\sqcap\neg A</annotation></semantics></math>
+的 <code>FinModel</code> 并证明可满足。</p></li>
+<li><p>让证书先拆合取；证明新检查器。</p></li>
+<li><p>定义对析取分叉的树形证书；证明检查器可靠。</p></li>
+</ol>
+<span class="num">47/48</span></section>
+<section id="延伸阅读" class="slide">
+<h2>延伸阅读</h2>
+<ul>
+<li><p>Avigad 等，<em>Theorem Proving in Lean 4</em>：证明。</p></li>
+<li><p><em>Functional Programming in
+Lean</em>（lean-lang.org）：编程。</p></li>
+<li><p>Baanen 等，<em>The Hitchhiker’s Guide to Logical
+Verification</em>：用 Lean 的大学课程。</p></li>
+<li><p>McConnell 等，<em>Certifying
+Algorithms</em>，2011：这一模式的一般理论。</p></li>
 </ul>
-<span class="num">19/19</span></section>
+<span class="num">48/48</span></section>
 <div class="pager"><span></span><a href="/zh/slides/01-ontologies/">1. 本体与推理 →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

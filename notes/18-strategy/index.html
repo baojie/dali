@@ -10,6 +10,21 @@
 <nav><span><a href="/">← Course</a></span><span><a href="/slides/18-strategy/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-18-strategy-en.pdf">PDF</a><a href="/zh/notes/18-strategy/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="choosing-strategies" class="level2">
 <h1>Lecture 18: Choosing strategies</h1>
+<section id="learning-goals" class="level4 unnumbered">
+<h4 class="unnumbered">Learning goals</h4>
+<p>After this lecture you should be able to</p>
+<ul>
+<li><p>state the algorithm selection problem, and compute the virtual
+best and single best solver;</p></li>
+<li><p>choose between fixed rules, portfolios and learned predictors,
+and say what each costs;</p></li>
+<li><p>prove how far time slicing and restart schedules are from the
+virtual best;</p></li>
+<li><p>describe how runtime prediction and learned heuristics work, and
+judge a published result;</p></li>
+<li><p>say what keeps a selector from changing answers.</p></li>
+</ul>
+</section>
 <section id="the-problem" class="level3">
 <h3>The problem</h3>
 <p>The course has collected many techniques, and most come with choices:
@@ -58,15 +73,55 @@ seconds:</p>
 </tbody>
 </table>
 </div>
-<p>The last line is the <em>virtual best solver</em>: what an oracle
-that always chose correctly would achieve. The gap between it and the
-best single strategy is what choosing can be worth. If the gap is small,
-do not build a selector.</p>
+<p>The last line is the <em>virtual best solver</em> (VBS): what an
+oracle that always chose correctly would achieve. The best single
+strategy overall, A here, is the <em>single best solver</em> (SBS). The
+gap between them is what choosing can be worth. If the gap is small, do
+not build a selector.</p>
+<section id="where-the-choices-are" class="level4">
+<h4>Where the choices are</h4>
+<p>Looking back over the course, the places where a reasoner decides
+something are: the order of disjuncts and of rules (lecture 7); what to
+absorb and how (lecture 6); whether to use a model cache (lecture 9);
+which blocking condition (lecture 4); which of several classification
+algorithms (lecture 11); whether to saturate first (lecture 13); whether
+to extract a module (lecture 14). Some are pure heuristics; some are
+valid only under conditions, and choosing them wrongly gives wrong
+answers.</p>
+</section>
+<section id="background" class="level4">
+<h4>Background</h4>
+<p>The problem was formulated by Rice in 1976 as the <em>algorithm
+selection problem</em>: given a space of problem instances, features of
+them, a space of algorithms and a performance measure, find a mapping
+from features to algorithms that maximizes performance <span
+class="citation" data-cites="rice1976 kotthoff2014">(<a
+href="#ref-rice1976" role="doc-biblioref">Rice 1976</a>; <a
+href="#ref-kotthoff2014" role="doc-biblioref">Kotthoff 2014</a>)</span>.
+In 1997 Huberman, Lukose and Hogg proposed, in the spirit of portfolios
+of investments, to run several algorithms with shares of the processor
+to reduce both expected time and risk <span class="citation"
+data-cites="huberman1997">(<a href="#ref-huberman1997"
+role="doc-biblioref">Huberman, Lukose, and Hogg 1997</a>)</span>; Gomes
+and Selman studied when this pays <span class="citation"
+data-cites="gomes2001portfolios">(<a href="#ref-gomes2001portfolios"
+role="doc-biblioref">Gomes and Selman 2001</a>)</span>. In SAT, the
+portfolio solver SATzilla, which picks a solver per instance from
+computed features, performed strongly in competitions <span
+class="citation" data-cites="satzilla2008">(<a href="#ref-satzilla2008"
+role="doc-biblioref">Xu et al. 2008</a>)</span>. Ontology reasoners have
+followed with prediction of classification time and learned heuristics
+<span class="citation"
+data-cites="kang2014howlong mehri2018preprint">(<a
+href="#ref-kang2014howlong" role="doc-biblioref">Kang et al. 2014</a>;
+<a href="#ref-mehri2018preprint" role="doc-biblioref">Mehri, Haarslev,
+and Chinaei 2018</a>)</span>.</p>
+</section>
 </section>
 <section id="three-ways-to-use-several-strategies" class="level3">
 <h3>Three ways to use several strategies</h3>
-<section id="fixed-rules." class="level5">
-<h5>Fixed rules.</h5>
+<section id="fixed-rules" class="level4">
+<h4>Fixed rules</h4>
 <p>Choose from visible properties of the input: a fragment reasoner for
 an EL ontology, or for the EL module of an ontology (lecture 14) <span
 class="citation" data-cites="more">(<a href="#ref-more"
@@ -74,53 +129,294 @@ role="doc-biblioref">Armas Romero, Cuenca Grau, and Horrocks
 2012</a>)</span>; saturation that hands over to the tableau where it is
 incomplete (lecture 13) <span class="citation" data-cites="coupling">(<a
 href="#ref-coupling" role="doc-biblioref">Steigmiller and Glimm
-2015</a>)</span>. Such rules are cheap and understandable. Some are not
-heuristics at all but conditions of correctness, and those are not free
-to change.</p>
+2015</a>)</span>. Konclude is built around such a coupling <span
+class="citation" data-cites="konclude">(<a href="#ref-konclude"
+role="doc-biblioref">Steigmiller, Liebig, and Glimm 2014</a>)</span>.
+Fixed rules are cheap and understandable. Some are not heuristics at all
+but conditions of correctness, and those are not free to change. Their
+weakness is that thresholds are guesses; a threshold fitted to the few
+ontologies that motivated it is rarely right for others.</p>
 </section>
-<section id="portfolios." class="level5">
-<h5>Portfolios.</h5>
-<p>Run several strategies and take the first answer. On
+<section id="portfolios" class="level4">
+<h4>Portfolios</h4>
+<p>Run several strategies and take the first answer.</p>
+<div class="center">
+<p><img src="/fig/l18-sched.svg" alt="image" /></p>
+</div>
+<p>The figure shows three ways: in parallel on several cores (top),
+time-sliced on one core (middle), and one after another with growing
+limits (bottom).</p>
+<section id="parallel." class="level5">
+<h5>Parallel.</h5>
+<p>On
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
-cores the elapsed time is the virtual best among the
+cores, running
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+strategies to the first answer takes the virtual best time among the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>,
 at
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
-times the total work and memory. On one core one can give them time
-slices: with equal shares the answer arrives within
+times the total work and memory. The strategies must not share mutable
+state unless that state is proved safe to share.</p>
+</section>
+<section id="time-slicing." class="level5">
+<h5>Time slicing.</h5>
+<p>With one core give the strategies turns of equal length. If strategy
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>i</mi><mo>*</mo></msup><annotation encoding="application/x-tex">i^\ast</annotation></semantics></math>
+needs time
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>t</mi><mo>*</mo></msup><annotation encoding="application/x-tex">t^\ast</annotation></semantics></math>
+on the input, it receives a fraction
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mi>/</mi><mi>k</mi></mrow><annotation encoding="application/x-tex">1/k</annotation></semantics></math>
+of the processor, so the answer arrives by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mspace width="0.167em"></mspace><msup><mi>t</mi><mo>*</mo></msup></mrow><annotation encoding="application/x-tex">k\,t^\ast</annotation></semantics></math>:
+at most
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
-times the virtual best. In the table that is at most 2, 2 and 4 seconds,
-far better than either strategy alone on its bad input. A <em>sequential
-schedule</em> runs one strategy with a limit, then the next; it is
-simple and discards the work of the failed attempts.</p>
+times the VBS, whatever the input. In the table that is at most 2, 2 and
+4 seconds, far better than either strategy alone on its bad input.
+Idealized, this needs the ability to suspend and resume a search, or
+several processes, and memory for all of them.</p>
 </section>
-<section id="prediction." class="level5">
-<h5>Prediction.</h5>
+<section id="restart-schedules." class="level5">
+<h5>Restart schedules.</h5>
+<p>If a strategy cannot be suspended, run all of them with limit 1, then
+all with limit 2, then 4, and so on, restarting each time. Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>t</mi><mo>*</mo></msup><mo>≥</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">t^\ast\ge1</annotation></semantics></math>
+be the VBS time. The round with limit
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>J</mi></msup><annotation encoding="application/x-tex">2^J</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>=</mo><mo stretchy="false" form="prefix">⌈</mo><msub><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mn>2</mn></msub><msup><mi>t</mi><mo>*</mo></msup><mo stretchy="false" form="postfix">⌉</mo></mrow><annotation encoding="application/x-tex">J=\lceil\log_2 t^\ast\rceil</annotation></semantics></math>,
+succeeds at the latest, and the total time is at most
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>+</mo><mn>2</mn><mo>+</mo><mn>4</mn><mo>+</mo><mi>…</mi><mo>+</mo><msup><mn>2</mn><mi>J</mi></msup><mo stretchy="false" form="postfix">)</mo><mo>&lt;</mo><mi>k</mi><mspace width="0.167em"></mspace><msup><mn>2</mn><mrow><mi>J</mi><mo>+</mo><mn>1</mn></mrow></msup><mo>&lt;</mo><mn>4</mn><mi>k</mi><mspace width="0.167em"></mspace><msup><mi>t</mi><mo>*</mo></msup><mi>.</mi></mrow><annotation encoding="application/x-tex">k(1+2+4+\dots+2^J) &lt; k\,2^{J+1} &lt; 4k\,t^\ast .</annotation></semantics></math>
+So without any knowledge of the input one is within a constant factor,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mi>k</mi></mrow><annotation encoding="application/x-tex">4k</annotation></semantics></math>,
+of the oracle, for the price of repeated work. For a single randomized
+strategy a similar universal restart sequence is within a logarithmic
+factor of the best restart strategy <span class="citation"
+data-cites="luby1993">(<a href="#ref-luby1993"
+role="doc-biblioref">Luby, Sinclair, and Zuckerman 1993</a>)</span>.</p>
+</section>
+<section id="sequential-schedules-with-data." class="level5">
+<h5>Sequential schedules with data.</h5>
+<p>A better schedule uses measurements. Given run times of the
+strategies on a training set, build a list of pairs (strategy, limit)
+greedily: always append the pair that solves the most new inputs per
+second of limit.</p>
+<pre><code>  schedule(times, strategies, budget):
+      S := empty list;  U := training inputs;  used := 0
+      while U not empty:
+          choose (a, t) with used + t &lt;= budget
+              maximizing |{ x in U : times[a][x] &lt;= t }| / t
+          if nothing new is solved: break
+          append (a, t) to S;  used += t;  remove solved from U
+      return S</code></pre>
+<p>This is the usual greedy approximation for covering problems; it is
+not optimal. A sequential schedule discards the work of failed attempts,
+unlike time slicing with resume, but it is simple, and each step can be
+given its own memory limit.</p>
+<div class="example">
+<p><strong>Example 1</strong>. <em>Five training inputs with times (A,
+B):
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>,</mo><mn>50</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(1,50)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>2</mn></msub><annotation encoding="application/x-tex">x_2</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>,</mo><mn>40</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(1,40)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>3</mn></msub><annotation encoding="application/x-tex">x_3</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>30</mn><mo>,</mo><mn>4</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(30,4)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>4</mn></msub><annotation encoding="application/x-tex">x_4</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>30</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(30,5)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>5</mn></msub><annotation encoding="application/x-tex">x_5</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>12</mn><mo>,</mo><mn>50</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(12,50)</annotation></semantics></math>;
+budget 20 s. First round: (A, 1) solves
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>,</mo><msub><mi>x</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">x_1,x_2</annotation></semantics></math>,
+two inputs per second, the best rate. Second: among
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>3</mn></msub><mo>,</mo><msub><mi>x</mi><mn>4</mn></msub><mo>,</mo><msub><mi>x</mi><mn>5</mn></msub></mrow><annotation encoding="application/x-tex">x_3,x_4,x_5</annotation></semantics></math>,
+(B, 5) solves two,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.4</mn><annotation encoding="application/x-tex">0.4</annotation></semantics></math>
+per second. Third: (A, 12) solves
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>5</mn></msub><annotation encoding="application/x-tex">x_5</annotation></semantics></math>,
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>+</mo><mn>5</mn><mo>+</mo><mn>12</mn><mo>=</mo><mn>18</mn><mo>≤</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">1+5+12=18\le20</annotation></semantics></math>.
+The schedule solves all five inputs, although A alone solves three
+within 20 s
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>,</mo><msub><mi>x</mi><mn>2</mn></msub><mo>,</mo><msub><mi>x</mi><mn>5</mn></msub></mrow><annotation encoding="application/x-tex">x_1,x_2,x_5</annotation></semantics></math>)
+and B alone two.</em></p>
+</div>
+</section>
+</section>
+<section id="prediction" class="level4">
+<h4>Prediction</h4>
 <p>Compute <em>features</em> of the ontology and learn which strategy to
-use.</p>
+use. Features must be cheap compared with solving: counts of names,
+axioms and constructors are linear, but features that run a search are
+not. Two ways of learning are common <span class="citation"
+data-cites="kotthoff2014">(<a href="#ref-kotthoff2014"
+role="doc-biblioref">Kotthoff 2014</a>)</span>. <em>Regression</em>
+predicts the run time of each strategy, usually its logarithm, and picks
+the smallest. <em>Classification</em> predicts directly which strategy
+wins, often by one classifier per pair and a vote; with a cost for
+misclassification equal to the time lost, it punishes big mistakes more
+than small ones, which SATzilla has used since its 2011 version <span
+class="citation" data-cites="satzilla2008">(<a href="#ref-satzilla2008"
+role="doc-biblioref">Xu et al. 2008</a>)</span>.</p>
+<p>A working selector has more parts than the model. SATzilla first runs
+a <em>presolver</em> or two for a few seconds, which settles the easy
+instances without computing features; then computes features; then picks
+by the model; and if feature computation fails or times out it falls
+back to a <em>backup solver</em> <span class="citation"
+data-cites="satzilla2008">(<a href="#ref-satzilla2008"
+role="doc-biblioref">Xu et al. 2008</a>)</span>. Each part answers a
+practical problem: prediction costs more than easy instances are worth,
+and features can be hard to compute on the instances that are hardest to
+solve.</p>
+</section>
+<section id="a-worked-selector" class="level4">
+<h4>A worked selector</h4>
+<p>Six training inputs, one feature
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>
+(the number of disjunctive inclusions left after absorption), and the
+run times of two strategies:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">input</th>
+<th style="text-align: right;">1</th>
+<th style="text-align: right;">2</th>
+<th style="text-align: right;">3</th>
+<th style="text-align: right;">4</th>
+<th style="text-align: right;">5</th>
+<th style="text-align: right;">6</th>
+<th style="text-align: right;">total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;"></td>
+</tr>
+<tr>
+<td style="text-align: left;">A</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">90</td>
+<td style="text-align: right;">166</td>
+</tr>
+<tr>
+<td style="text-align: left;">B</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">25</td>
+</tr>
+<tr>
+<td style="text-align: left;">VBS</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">18</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>B is the single best solver with 25. The simplest model is a
+<em>decision stump</em>: use A if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>≤</mo><mi>θ</mi></mrow><annotation encoding="application/x-tex">d\le\theta</annotation></semantics></math>,
+else B. With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">\theta=2</annotation></semantics></math>
+the total is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>+</mo><mn>2</mn><mo>+</mo><mn>3</mn><mo>+</mo><mn>5</mn><mo>+</mo><mn>2</mn><mo>+</mo><mn>6</mn><mo>=</mo><mn>19</mn></mrow><annotation encoding="application/x-tex">1+2+3+5+2+6=19</annotation></semantics></math>;
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><mo>=</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">\theta=6</annotation></semantics></math>
+it is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>+</mo><mn>2</mn><mo>+</mo><mn>9</mn><mo>+</mo><mn>4</mn><mo>+</mo><mn>2</mn><mo>+</mo><mn>6</mn><mo>=</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">1+2+9+4+2+6=24</annotation></semantics></math>.
+Both stumps pick the faster strategy on five of six inputs, so their
+<em>accuracy</em> is the same,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>5</mn><mi>/</mi><mn>6</mn></mrow><annotation encoding="application/x-tex">5/6</annotation></semantics></math>,
+but one costs 19 and the other 24: the second makes its mistake on an
+input where it matters. This is why a selector should be fitted to the
+time lost, not to the number of errors. These numbers are training-set
+numbers; the honest figure is the one on inputs that played no part in
+choosing
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>θ</mi><annotation encoding="application/x-tex">\theta</annotation></semantics></math>.</p>
+</section>
+<section id="measuring-a-selector" class="level4">
+<h4>Measuring a selector</h4>
+<p>Totals alone are hard to compare across corpora. A common normalized
+score is the fraction of the gap closed,
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mrow><mrow><mi mathvariant="normal">S</mi><mi mathvariant="normal">B</mi><mi mathvariant="normal">S</mi></mrow><mo>−</mo><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">r</mi></mrow></mrow><mrow><mrow><mi mathvariant="normal">S</mi><mi mathvariant="normal">B</mi><mi mathvariant="normal">S</mi></mrow><mo>−</mo><mrow><mi mathvariant="normal">V</mi><mi mathvariant="normal">B</mi><mi mathvariant="normal">S</mi></mrow></mrow></mfrac><mo>,</mo></mrow><annotation encoding="application/x-tex">\frac{\mathrm{SBS}-\mathrm{selector}}{\mathrm{SBS}-\mathrm{VBS}},</annotation></semantics></math>
+which is 1 for the oracle, 0 for always using the single best, and
+negative if selection does harm. For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">\theta=2</annotation></semantics></math>
+it is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>25</mn><mo>−</mo><mn>19</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mn>25</mn><mo>−</mo><mn>18</mn><mo stretchy="false" form="postfix">)</mo><mo>≈</mo><mn>0.86</mn></mrow><annotation encoding="application/x-tex">(25-19)/(25-18)\approx0.86</annotation></semantics></math>;
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>θ</mi><mo>=</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">\theta=6</annotation></semantics></math>
+it is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mi>/</mi><mn>7</mn></mrow><annotation encoding="application/x-tex">1/7</annotation></semantics></math>.
+To see what one strategy contributes to a portfolio, compare the VBS
+with and without it: a strategy that is mediocre on average can be
+valuable if it is the only one that solves some inputs, and a strong one
+can contribute nothing if another is always at least as good <span
+class="citation" data-cites="satzilla2008">(<a href="#ref-satzilla2008"
+role="doc-biblioref">Xu et al. 2008</a>)</span>.</p>
+</section>
+<section id="tuning-parameters" class="level4">
+<h4>Tuning parameters</h4>
+<p>Selection chooses among fixed strategies; <em>configuration</em>
+searches the space of parameter settings for one that performs well on a
+training set, by local search (ParamILS <span class="citation"
+data-cites="paramils2009">(<a href="#ref-paramils2009"
+role="doc-biblioref">Hutter et al. 2009</a>)</span>) or by modeling the
+performance of settings and choosing the next one to try (SMAC <span
+class="citation" data-cites="smac2011">(<a href="#ref-smac2011"
+role="doc-biblioref">Hutter, Hoos, and Leyton-Brown 2011</a>)</span>).
+The same discipline applies: separate training and test inputs, handle
+timeouts, and report the default next to the result. A reasoner has many
+switches, and the ablation of lecture 17 tells which of them are worth
+searching over.</p>
 </section>
 </section>
-<section id="predicting-performance" class="level3">
-<h3>Predicting performance</h3>
+<section id="predicting-performance-of-reasoners" class="level3">
+<h3>Predicting performance of reasoners</h3>
 <p>Kang and co-authors collected 91 metrics of an ontology (size and
 shape of the class hierarchy, kinds of axioms and constructors, counts
 of hard constructs) for 451 ontologies, and fitted random forest
 regressions of classification time for six reasoners. They report
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>R</mi><mn>2</mn></msup><annotation encoding="application/x-tex">R^2</annotation></semantics></math>
 between 0.83 and 0.93 on held out test sets, on log-transformed times;
-ontologies that exceeded 20,000 seconds were excluded <span
+ontologies that exceeded 20<span>,</span>000 seconds were excluded <span
 class="citation" data-cites="kang2014howlong">(<a
 href="#ref-kang2014howlong" role="doc-biblioref">Kang et al.
 2014</a>)</span>. They also used the models to find <em>hotspots</em>,
-small sets of axioms whose removal makes reasoning much faster. Reading
-such results: an error on a logarithmic scale is a factor, not a few
-seconds; and the cases excluded for timing out are the ones a user most
-wants predicted.</p>
+small sets of axioms whose removal makes reasoning much faster: a useful
+by-product, since the person building an ontology can often change
+it.</p>
+<p>Reading such results: an error on a logarithmic scale is a factor,
+not a few seconds; with times spanning five orders of magnitude, a large
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>R</mi><mn>2</mn></msup><annotation encoding="application/x-tex">R^2</annotation></semantics></math>
+is compatible with errors of a factor of two or more; and the cases
+excluded for timing out are the ones a user most wants predicted.</p>
 </section>
 <section id="learned-heuristics" class="level3">
 <h3>Learned heuristics</h3>
-<p>Mehri, Haarslev and Chinaei learn the order of rule priorities in the
-to-do list of JFact <span class="citation"
+<p>Instead of choosing a whole reasoner, one can learn a single decision
+inside it. Mehri, Haarslev and Chinaei learn the order of rule
+priorities in the to-do list of JFact <span class="citation"
 data-cites="mehri2018preprint">(<a href="#ref-mehri2018preprint"
 role="doc-biblioref">Mehri, Haarslev, and Chinaei 2018</a>)</span>.
 There are seven candidate orders; for each, a support vector machine
@@ -138,16 +434,32 @@ magnitude over their reasoner without learning <span class="citation"
 data-cites="mlheuristics">(<a href="#ref-mlheuristics"
 role="doc-biblioref">Mehri, Haarslev, and Chinaei 2021</a>)</span>; we
 have read only its abstract.</p>
+<p>This is a useful case to practice reading. The questions to ask of
+any selector are: compared with what (the worst choice, the default, the
+single best, the virtual best)? on which inputs (which were removed)?
+with the cost of features included? on data that was not used to
+fit?</p>
 </section>
 <section id="what-keeps-it-correct" class="level3">
 <h3>What keeps it correct</h3>
 <p>A selector among sound and complete strategies cannot change an
 answer, only the time. This holds only if each member really is complete
 on each input it is given: an EL saturation selected for a non-EL
-ontology loses subsumptions (lecture 13). With a certifying reasoner the
-situation is better still: a learned or random heuristic may propose
-anything, because every proof and every model is checked; a bad model of
-the selector costs time, never a wrong answer.</p>
+ontology loses subsumptions (lecture 13). So a rule of the form “use
+strategy
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+if the input is in fragment
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>”
+has a correctness part (membership in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>,
+which must be checked exactly, not estimated by features) and a
+heuristic part (whether
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+is faster there). Never let a learned model decide the first. With a
+certifying reasoner the situation is better still: a learned or random
+heuristic may propose anything, because every proof and every model is
+checked; a bad choice of the selector costs time, never a wrong
+answer.</p>
 </section>
 <section id="implementation-traps" class="level3">
 <h3>Implementation traps</h3>
@@ -176,7 +488,9 @@ sequential schedule of two strategies. Pre-model reuse is switched on
 only when the ABox cannot be set aside and the TBox has at least 16
 nominals; this threshold is set by hand. Leaving out the ABox when the
 TBox and definitions have no nominal and no data range is different: it
-is a condition under which a theorem holds.</p>
+is a condition under which a theorem holds. The first is a heuristic
+choice, the second a correctness condition, and they are kept in
+different places for that reason.</p>
 <p>The ablation study shows why one configuration is not enough, and
 also why “no effect” is a statement about a set of inputs. Each
 optimization was switched off alone; the figures are CPU time relative
@@ -251,6 +565,18 @@ Dali would add anything to a portfolio with ELK and HermiT: it counts an
 ontology as solved only when a reference reasoner also classified
 it.</p>
 </section>
+<section id="summary" class="level3">
+<h3>Summary</h3>
+<p>The virtual best solver measures what choosing could give. Fixed
+rules are cheap and must separate correctness from speed; portfolios are
+robust and pay in resources; time slicing is within a factor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+of the oracle, and restarts with doubling limits within
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mi>k</mi></mrow><annotation encoding="application/x-tex">4k</annotation></semantics></math>;
+learned selectors can do much better on average and must be evaluated on
+unseen families, against the right baselines, with feature cost
+included. Certification makes the choice harmless to correctness.</p>
+</section>
 <section id="exercises" class="level3">
 <h3>Exercises</h3>
 <div class="exercise">
@@ -267,13 +593,29 @@ strategies and inputs on which equal time slicing is exactly
 times slower than the virtual best.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3</strong>. <em>Take two disjunct orders in your
+<p><strong>Exercise 3</strong>. <em>Improve the factor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mi>k</mi></mrow><annotation encoding="application/x-tex">4k</annotation></semantics></math>
+of the doubling schedule by choosing the growth factor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
+instead of 2: what is the bound for general
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>g</mi><mo>&gt;</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">g&gt;1</annotation></semantics></math>,
+and which
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
+is best?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Run the greedy scheduler by hand on
+five inputs and two strategies of your choice, and find an example where
+the greedy schedule is not optimal.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 5</strong>. <em>Take two disjunct orders in your
 prover, run them on 50 generated TBoxes, and report the single best and
 virtual best. Then choose by one feature of your choice, fitted on 25
 and evaluated on the other 25.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Which choices in your prover are
+<p><strong>Exercise 6</strong>. <em>Which choices in your prover are
 heuristics and which are correctness conditions?</em></p>
 </div>
 </section>
@@ -288,18 +630,31 @@ without it, per input, and combined with one other technique. (5) Say on
 which inputs it does nothing or harm, and whether a rule or a portfolio
 is worth it. A negative result, properly measured, is a complete
 project.</p>
-<section id="reading." class="level5">
-<h5>Reading.</h5>
+<section id="further-reading." class="level5">
+<h5>Further reading.</h5>
 <p><span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>, the discussion of heuristics; <span class="citation"
-data-cites="kang2014howlong">(<a href="#ref-kang2014howlong"
-role="doc-biblioref">Kang et al. 2014</a>)</span>; <span
-class="citation" data-cites="mehri2018preprint">(<a
-href="#ref-mehri2018preprint" role="doc-biblioref">Mehri, Haarslev, and
-Chinaei 2018</a>)</span>; <span class="citation"
-data-cites="mlheuristics">(<a href="#ref-mlheuristics"
-role="doc-biblioref">Mehri, Haarslev, and Chinaei 2021</a>)</span>.</p>
+2007</a>)</span>, the discussion of heuristics; Kotthoff’s survey of
+algorithm selection <span class="citation" data-cites="kotthoff2014">(<a
+href="#ref-kotthoff2014" role="doc-biblioref">Kotthoff 2014</a>)</span>
+(<a href="https://arxiv.org/abs/1210.7959"
+class="uri">https://arxiv.org/abs/1210.7959</a>); SATzilla <span
+class="citation" data-cites="satzilla2008">(<a href="#ref-satzilla2008"
+role="doc-biblioref">Xu et al. 2008</a>)</span> (<a
+href="https://arxiv.org/abs/1111.2249"
+class="uri">https://arxiv.org/abs/1111.2249</a>); Hoos and Hutter’s
+IJCAI-13 tutorial slides, which cover selection, time slicing and
+sequential schedules (<a
+href="https://www.cs.ubc.ca/~hoos/PbO/Tutorials/IJCAI-13/ijcai-13-t-slides.pdf"
+class="uri">https://www.cs.ubc.ca/~hoos/PbO/Tutorials/IJCAI-13/ijcai-13-t-slides.pdf</a>);
+for reasoners, <span class="citation" data-cites="kang2014howlong">(<a
+href="#ref-kang2014howlong" role="doc-biblioref">Kang et al.
+2014</a>)</span>, <span class="citation"
+data-cites="mehri2018preprint">(<a href="#ref-mehri2018preprint"
+role="doc-biblioref">Mehri, Haarslev, and Chinaei 2018</a>)</span> and
+<span class="citation" data-cites="mlheuristics">(<a
+href="#ref-mlheuristics" role="doc-biblioref">Mehri, Haarslev, and
+Chinaei 2021</a>)</span>.</p>
 </section>
 </section>
 </section>
@@ -314,12 +669,44 @@ Reasoners for Ontology Classification.”</span> In <em>ISWC</em>, 1–16.
 <a
 href="https://doi.org/10.1007/978-3-642-35176-1_1">https://doi.org/10.1007/978-3-642-35176-1_1</a>.
 </div>
+<div id="ref-gomes2001portfolios" class="csl-entry" role="listitem">
+Gomes, Carla P., and Bart Selman. 2001. <span>“Algorithm
+Portfolios.”</span> <em>Artificial Intelligence</em> 126 (1–2): 43–62.
+</div>
+<div id="ref-huberman1997" class="csl-entry" role="listitem">
+Huberman, Bernardo A., Rajan M. Lukose, and Tad Hogg. 1997. <span>“An
+Economics Approach to Hard Computational Problems.”</span>
+<em>Science</em> 275: 51–54.
+</div>
+<div id="ref-smac2011" class="csl-entry" role="listitem">
+Hutter, Frank, Holger H. Hoos, and Kevin Leyton-Brown. 2011.
+<span>“Sequential Model-Based Optimization for General Algorithm
+Configuration.”</span> In <em>Learning and Intelligent Optimization
+(LION)</em>, 507–23. LNCS 6683.
+</div>
+<div id="ref-paramils2009" class="csl-entry" role="listitem">
+Hutter, Frank, Holger H. Hoos, Kevin Leyton-Brown, and Thomas Stützle.
+2009. <span>“<span>ParamILS</span>: An Automatic Algorithm Configuration
+Framework.”</span> <em>Journal of Artificial Intelligence Research</em>
+36: 267–306.
+</div>
 <div id="ref-kang2014howlong" class="csl-entry" role="listitem">
 Kang, Yong-Bin, Jeff Z. Pan, Shonali Krishnaswamy, Wudhichart
 Sawangphol, and Yuan-Fang Li. 2014. <span>“How Long Will It Take?
 Accurate Prediction of Ontology Reasoning Performance.”</span> In
 <em>AAAI</em>, 80–86. <a
 href="https://doi.org/10.1609/aaai.v28i1.8716">https://doi.org/10.1609/aaai.v28i1.8716</a>.
+</div>
+<div id="ref-kotthoff2014" class="csl-entry" role="listitem">
+Kotthoff, Lars. 2014. <span>“Algorithm Selection for Combinatorial
+Search Problems: A Survey.”</span> <em>AI Magazine</em> 35 (3): 48–60.
+<a
+href="https://arxiv.org/abs/1210.7959">https://arxiv.org/abs/1210.7959</a>.
+</div>
+<div id="ref-luby1993" class="csl-entry" role="listitem">
+Luby, Michael, Alistair Sinclair, and David Zuckerman. 1993.
+<span>“Optimal Speedup of <span>Las Vegas</span> Algorithms.”</span>
+<em>Information Processing Letters</em> 47 (4): 173–80.
 </div>
 <div id="ref-mehri2018preprint" class="csl-entry" role="listitem">
 Mehri, Razieh, Volker Haarslev, and Hamidreza Chinaei. 2018.
@@ -332,6 +719,10 @@ Decision-Making in <span>Web Ontology Language</span> Reasoners.”</span>
 <em>Computational Intelligence</em> 37 (1): 273–314. <a
 href="https://doi.org/10.1111/coin.12404">https://doi.org/10.1111/coin.12404</a>.
 </div>
+<div id="ref-rice1976" class="csl-entry" role="listitem">
+Rice, John R. 1976. <span>“The Algorithm Selection Problem.”</span>
+<em>Advances in Computers</em> 15: 65–118.
+</div>
 <div id="ref-coupling" class="csl-entry" role="listitem">
 Steigmiller, Andreas, and Birte Glimm. 2015. <span>“Pay-as-You-Go
 Description Logic Reasoning by Coupling Tableau and Saturation
@@ -339,12 +730,25 @@ Procedures.”</span> <em>Journal of Artificial Intelligence Research</em>
 54: 535–92. <a
 href="https://doi.org/10.1613/jair.4897">https://doi.org/10.1613/jair.4897</a>.
 </div>
+<div id="ref-konclude" class="csl-entry" role="listitem">
+Steigmiller, Andreas, Thorsten Liebig, and Birte Glimm. 2014.
+<span>“<span>Konclude</span>: System Description.”</span> <em>Journal of
+Web Semantics</em> 27–28: 78–85. <a
+href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf</a>.
+</div>
 <div id="ref-thp2007" class="csl-entry" role="listitem">
 Tsarkov, Dmitry, Ian Horrocks, and Peter F. Patel-Schneider. 2007.
 <span>“Optimizing Terminological Reasoning for Expressive Description
 Logics.”</span> <em>Journal of Automated Reasoning</em> 39 (3): 277–316.
 <a
 href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf</a>.
+</div>
+<div id="ref-satzilla2008" class="csl-entry" role="listitem">
+Xu, Lin, Frank Hutter, Holger H. Hoos, and Kevin Leyton-Brown. 2008.
+<span>“<span>SATzilla</span>: Portfolio-Based Algorithm Selection for
+<span>SAT</span>.”</span> <em>Journal of Artificial Intelligence
+Research</em> 32: 565–606. <a
+href="https://arxiv.org/abs/1111.2249">https://arxiv.org/abs/1111.2249</a>.
 </div>
 </div>
 </section>

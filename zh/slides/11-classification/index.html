@@ -8,151 +8,612 @@
 </head>
 <body class=deck>
 <nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/11-classification/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-11-classification-zh.pdf">PDF</a><a href="/slides/11-classification/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>第 11 讲：分类与实例化</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/12</span></section><section id="问题" class="slide">
-<h2>问题</h2>
+<section class="slide on"><h1>第 11 讲：分类与实例化</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/41</span></section><section id="学习目标" class="slide">
+<h2>学习目标</h2>
+<p>学完本讲，你能够</p>
 <ul>
-<li><p>所有
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>；多数答案是“否”</p></li>
-<li><p>2000 个名字、每次 1 ms：一个多小时</p></li>
-<li><p>少问，问得便宜</p></li>
+<li><p>定义分类、taxonomy 与 realization；</p></li>
+<li><p>运行增强遍历并论证每一步剪枝；</p></li>
+<li><p>用告知信息、模型摘要和确定性标记省掉测试；</p></li>
+<li><p>说出每条捷径何时不可靠。</p></li>
 </ul>
-<span class="num">2/12</span></section>
-<section id="told-subsumer" class="slide">
-<h2>told subsumer</h2>
+<span class="num">2/41</span></section>
+<section id="提纲" class="slide">
+<h2>提纲</h2>
+<ol>
+<li><p>问题与历史</p></li>
+<li><p>告知包含者</p></li>
+<li><p>增强遍历</p></li>
+<li><p>利用模型：合并、已知与可能包含者</p></li>
+<li><p>realization；Dali</p></li>
+</ol>
+<span class="num">3/41</span></section>
+<section id="用户问的问题" class="slide">
+<h2>用户问的问题</h2>
+<ul>
+<li><p>建模者写定义，推理机算出由此推出的类层次。</p></li>
+<li><p>包括没人声明过的边，以及其实为空的类。</p></li>
+<li><p>这就是分类，衡量推理机性能的常用指标。</p></li>
+</ul>
+<span class="num">4/41</span></section>
+<section id="历史" class="slide">
+<h2>历史</h2>
+<ul>
+<li><p>早期术语系统已能分类；1992–1994
+年前后实现者在测量各策略需要多少测试。</p></li>
+<li><p>FaCT、RACER、FaCT++ 发展了本讲多数优化。</p></li>
+<li><p>HermiT 与 Konclude 用基于模型的方法取代或扩展它们。</p></li>
+</ul>
+<span class="num">5/41</span></section>
+<section id="代价" class="slide">
+<h2>代价</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个名字有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">n(n-1)</annotation></semantics></math>
+个有序对。</p></li>
+<li><p>每次 1 毫秒，2000 个名字要一个多小时。</p></li>
+<li><p>多数对不是包含关系：层次稀疏。</p></li>
+<li><p>所以：少提问，便宜地回答。</p></li>
+</ul>
+<span class="num">6/41</span></section>
+<section id="定义" class="slide">
+<h2>定义</h2>
+<dl>
+<dt>包含</dt>
+<dd>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\mathcal{T}\models A\sqsubseteq B</annotation></semantics></math>
+当且仅当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
+不可满足。</p>
+</dd>
+<dt>分类</dt>
+<dd>
+<p>名字（含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>）上的所有这样的对。</p>
+</dd>
+<dt>taxonomy</dt>
+<dd>
+<p>等价名并为一节点，只连直接超类。</p>
+</dd>
+<dt>realization</dt>
+<dd>
+<p>每个个体最具体的类。</p>
+</dd>
+</dl>
+<span class="num">7/41</span></section>
+<section id="告知包含者" class="slide">
+<h2>告知包含者</h2>
 <ul>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">A\sqsubseteq C_1\sqcap C_2</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math>
-是 told subsumer</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>2</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_1\sqcup C_2\sqsubseteq D</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_1\sqsubseteq D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>2</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_2\sqsubseteq D</annotation></semantics></math></p></li>
-<li><p>told disjoint 给出否定答案</p></li>
-<li><p>先合并 told 环</p></li>
+及其告知包含者包含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>2</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_1\sqcup C_2\sqsubseteq D</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_1\sqsubseteq D</annotation></semantics></math>
+且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>2</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_2\sqsubseteq D</annotation></semantics></math>。</p></li>
+<li><p>由基本语义可靠；是名字图上的闭包。</p></li>
 </ul>
-<span class="num">3/12</span></section>
-<section id="增强遍历" class="slide">
-<h2>增强遍历</h2>
+<span class="num">8/41</span></section>
+<section id="告知不相交与循环" class="slide">
+<h2>告知不相交与循环</h2>
 <ul>
-<li><p>top search：从
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg B\sqcap C</annotation></semantics></math>：只要
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+可满足就有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqsubseteq A</annotation></semantics></math>：先把两个名字合并，否则没有“包含者在前”的次序。</p></li>
+</ul>
+<span class="num">9/41</span></section>
+<section id="逐个插入名字" class="slide">
+<h2>逐个插入名字</h2>
+<ul>
+<li><p>维护已插入名字的层次。</p></li>
+<li><p>对新的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>：<em>自顶搜索</em>找最具体的包含者，</p></li>
+<li><p>再<em>自底搜索</em>找最一般的被包含者。</p></li>
+</ul>
+<span class="num">10/41</span></section>
+<section id="自顶搜索" class="slide">
+<h2>自顶搜索</h2>
+<ul>
+<li><p>从
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>
-向下；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>
-剪掉
+向下走。</p></li>
+<li><p>只有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-以下</p></li>
-<li><p>bottom search：从
+的每个父节点都已包含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+时才测
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq B</annotation></semantics></math>。</p></li>
+<li><p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\not\sqsubseteq B</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+之下不再测。</p></li>
+</ul>
+<span class="num">11/41</span></section>
+<section id="自顶搜索伪码" class="slide">
+<h2>自顶搜索：伪码</h2>
+<pre><code>top(X): marked := {TOP}; no := {}
+  visit nodes breadth first from TOP:
+    for each child B of a marked node:
+      if all parents of B are marked and B is not in no:
+        if B is a told subsumer of X, or test(X &lt;= B): mark B
+        else add B and everything below it to no
+  parents(X) := marked nodes without a marked child</code></pre>
+<span class="num">12/41</span></section>
+<section id="剪枝为什么正确" class="slide">
+<h2>剪枝为什么正确</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\not\sqsubseteq B</annotation></semantics></math>
+且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>B</mi><mo>′</mo></msup><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">B&#39;\sqsubseteq B</annotation></semantics></math>
+蕴含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⋢</mo><msup><mi>B</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">X\not\sqsubseteq B&#39;</annotation></semantics></math>：否则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq B</annotation></semantics></math>。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq B</annotation></semantics></math>
+则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+的每个超类之下：有未标记父节点即排除
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>。</p></li>
+<li><p>后者要求已建层次完备：归纳。</p></li>
+</ul>
+<span class="num">13/41</span></section>
+<section id="自底搜索" class="slide">
+<h2>自底搜索</h2>
+<ul>
+<li><p>对称地从
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
-向上</p></li>
-<li><p>定义顺序；原子名省去 bottom search——仅限没有一般公理时</p></li>
-<li><p>聚类与完全定义的名字</p></li>
+向上走。</p></li>
+<li><p>只有在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+的<em>所有</em>包含者之下的名字才可能被包含。</p></li>
+<li><p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⋢</mo><mi>X</mi></mrow><annotation encoding="application/x-tex">B\not\sqsubseteq X</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+之上的都不在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+之下。</p></li>
 </ul>
-<span class="num">4/12</span></section>
-<section id="伪模型合并" class="slide">
-<h2>伪模型合并</h2>
+<span class="num">14/41</span></section>
+<section id="例子插入-xequiv-bsqcap-d" class="slide">
+<h2>例子：插入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>≡</mo><mi>B</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">X\equiv B\sqcap D</annotation></semantics></math></h2>
+<div class="center">
+<p><img src="/fig/l11-hierarchy.svg" alt="image" /></p>
+</div>
+<span class="num">15/41</span></section>
+<section id="例子测了什么" class="slide">
+<h2>例子：测了什么</h2>
 <ul>
-<li><p>保留每个模型根节点的摘要</p></li>
-<li><p>不可能相互作用：拼接，故
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math></p></li>
-<li><p>合并失败什么也不说明</p></li>
-<li><p>nominal 使它失效</p></li>
+<li><p>告知得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>，进而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>：不测。</p></li>
+<li><p>自顶搜索问
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq A</annotation></semantics></math>？否。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq F</annotation></semantics></math>？否。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+的父节点：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>。</p></li>
+<li><p>自底搜索：除
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+外没有同时在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+之下的名字。</p></li>
+<li><p>2 次测试；不用告知包含者 5 次；朴素方法 10 次。</p></li>
 </ul>
-<span class="num">5/12</span></section>
-<section id="已知与可能的上位类" class="slide">
-<h2>已知与可能的上位类</h2>
+<span class="num">16/41</span></section>
+<section id="定义序" class="slide">
+<h2>定义序</h2>
 <ul>
-<li><p>维护已证的对
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
-和未定的对
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math></p></li>
-<li><p>根上的确定性标记：已知上位类</p></li>
-<li><p>有
+<li><p>名字排在它定义所用名字之后插入。</p></li>
+<li><p>可展开 TBox
+中，原始名只包含其告知被包含者：跳过其自底搜索。</p></li>
+</ul>
+<span class="num">17/41</span></section>
+<section id="有一般公理时失效" class="slide">
+<h2>有一般公理时失效</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_1\sqsubseteq D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>2</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_2\sqsubseteq D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">\top\sqsubseteq C_1\sqcup C_2</annotation></semantics></math></p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+等价于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>，但
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
-无
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
-的节点：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math>（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
-为原子名时）</p></li>
-<li><p>陷阱：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>≡</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">E\equiv B</annotation></semantics></math>——标记中没有
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
-不证明什么</p></li>
+的定义里没有这样说。</p></li>
+<li><p>不做自底搜索，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+放错位置。</p></li>
 </ul>
-<span class="num">6/12</span></section>
-<section id="传播与效果" class="slide">
-<h2>传播与效果</h2>
+<span class="num">18/41</span></section>
+<section id="有逆角色时失效的变体" class="slide">
+<h2>有逆角色时失效的变体</h2>
+<p>拟定义序忽略量词内的引用。
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi><mo>,</mo><mspace width="2.0em"></mspace><mi>D</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D,\qquad D\sqsubseteq\exists r.\forall r^-.C</annotation></semantics></math></p>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq F</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq F</annotation></semantics></math>：则
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math></p></li>
-<li><p>HermiT 处理 FMA 2.0：49,851 次测试、6,786 s
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
-11,001 次、659 s</p></li>
-<li><p>模型非确定性强时
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
-仍然很大</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+的元素有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>∈</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">y\in\forall r^-.C</annotation></semantics></math>，故该元素在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+中：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>≡</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\equiv D</annotation></semantics></math>。</p></li>
+<li><p>拟定义序会把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+放在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+严格之上。</p></li>
 </ul>
-<span class="num">7/12</span></section>
-<section id="realization-与属性" class="slide">
-<h2>realization 与属性</h2>
+<span class="num">19/41</span></section>
+<section id="聚簇" class="slide">
+<h2>聚簇</h2>
 <ul>
-<li><p>realization：从一个模型得到已知和可能的类型</p></li>
-<li><p>属性层次多于声明包含的闭包</p></li>
-<li><p>归约到类的分类</p></li>
+<li><p>几百个子节点意味着几百次失败的测试。</p></li>
+<li><p>在子节点组之上插入虚拟类
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>D</mi><mn>1</mn></msub><mo>⊔</mo><mi>⋯</mi><mo>⊔</mo><msub><mi>D</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">D_1\sqcup\cdots\sqcup D_k</annotation></semantics></math>。</p></li>
+<li><p>一次测试
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⋢</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊔</mo><mi>⋯</mi><mo>⊔</mo><msub><mi>D</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">X\not\sqsubseteq D_1\sqcup\cdots\sqcup D_k</annotation></semantics></math>
+排除整组。</p></li>
 </ul>
-<span class="num">8/12</span></section>
-<section id="实现中的陷阱" class="slide">
-<h2>实现中的陷阱</h2>
+<span class="num">20/41</span></section>
+<section id="完全定义名" class="slide">
+<h2>完全定义名</h2>
 <ul>
-<li><p>先处理不可满足的名字</p></li>
-<li><p>未知不是“否”</p></li>
-<li><p>猜测的标记不是已知上位类</p></li>
-<li><p>给标记建索引</p></li>
+<li><p>原始名
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><mi>⋯</mi><mo>⊓</mo><msub><mi>C</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq C_1\sqcap\cdots\sqcap C_k</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>i</mi></msub><annotation encoding="application/x-tex">C_i</annotation></semantics></math>
+全为原始名且彼此无告知包含。</p></li>
+<li><p>由这类名组成的无环
+TBox、无一般公理：告知包含者就是层次。</p></li>
+<li><p>FaCT++ 先分类这部分，不用测试。</p></li>
 </ul>
-<span class="num">9/12</span></section>
-<section id="案例dali" class="slide">
-<h2>案例：Dali</h2>
-<ul>
-<li><p>每个经检查的模型清除候选</p></li>
-<li><p>每个“是”带证明，每个“否”带反模型</p></li>
-<li><p>排序加继承上位类：某本体 8,576 次测试降到 75 次</p></li>
-<li><p>没有完整遍历、聚类、属性分类、realization</p></li>
-</ul>
-<span class="num">10/12</span></section>
-<section id="消融实验" class="slide">
-<h2>消融实验</h2>
+<span class="num">21/41</span></section>
+<section id="完全定义名的效果" class="slide">
+<h2>完全定义名的效果</h2>
+<div class="center">
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">关掉的优化</th>
-<th style="text-align: right;">ORE (14)</th>
-<th style="text-align: right;">DL’98 (31)</th>
+<th style="text-align: left;">本体</th>
+<th style="text-align: right;">不用（秒）</th>
+<th style="text-align: right;">用（秒）</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">用模型剪枝</td>
-<td
-style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>10</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">10\times</annotation></semantics></math>（解出
-3 个）</td>
-<td
-style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>72</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">72\times</annotation></semantics></math>（解出
-21 个）</td>
+<td style="text-align: left;">NCI</td>
+<td style="text-align: right;">49.27</td>
+<td style="text-align: right;">2.06</td>
 </tr>
 <tr>
-<td style="text-align: left;">遍历顺序</td>
+<td style="text-align: left;">GO</td>
+<td style="text-align: right;">4.06</td>
+<td style="text-align: right;">1.48</td>
+</tr>
+<tr>
+<td style="text-align: left;">SNOMED</td>
+<td style="text-align: right;">5<span>,</span>816</td>
+<td style="text-align: right;">4<span>,</span>523</td>
+</tr>
+<tr>
+<td style="text-align: left;">GALEN</td>
+<td style="text-align: right;">102.44</td>
+<td style="text-align: right;">101.56</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>FaCT++ 0.99.6，2.2 GHz Pentium 4（Tsarkov
+等）。本体的形状决定一切。</p>
+<span class="num">22/41</span></section>
+<section id="模型回答的多于提问" class="slide">
+<h2>模型回答的多于提问</h2>
+<ul>
+<li><p>成功的可满足性测试建出一个模型。</p></li>
+<li><p>它显示哪些名字可以同时成立、哪些不必成立。</p></li>
+</ul>
+<span class="num">23/41</span></section>
+<section id="伪模型合并" class="slide">
+<h2>伪模型合并</h2>
+<p>保存
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+模型的根摘要：名字，以及
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">{\geq}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">{\leq}</annotation></semantics></math>
+的角色。</p>
+<ul>
+<li><p>无互补名、无角色相互作用、不触发新公理：在根上粘合。</p></li>
+<li><p>于是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>，代价只是比较两个小集合。</p></li>
+</ul>
+<span class="num">24/41</span></section>
+<section id="合并图示" class="slide">
+<h2>合并图示</h2>
+<div class="center">
+<p><img src="/fig/l11-pseudo.svg" alt="image" /></p>
+</div>
+<p>这里
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⋢</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\not\sqsubseteq s</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+不受影响。若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+需要
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>，合并失败。</p>
+<span class="num">25/41</span></section>
+<section id="合并的限度" class="slide">
+<h2>合并的限度</h2>
+<ul>
+<li><p>合并失败说明不了什么：别的模型可能可以。</p></li>
+<li><p>nominal 让模型在根之外相互作用；FaCT++ 于是放弃。</p></li>
+<li><p>只看根：要求模型是树形。</p></li>
+</ul>
+<span class="num">26/41</span></section>
+<section id="已知与可能包含者" class="slide">
+<h2>已知与可能包含者</h2>
+<p>维护已证对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
+和未决对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>；把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+清空。</p>
+<ul>
+<li><p>确定性的根标记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>：已知包含者。</p></li>
+<li><p>带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+不带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+的节点：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math>。</p></li>
+<li><p>从未测过的名字也适用。</p></li>
+</ul>
+<span class="num">27/41</span></section>
+<section id="惰性展开陷阱" class="slide">
+<h2>惰性展开陷阱</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcap\exists r.D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq C</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>≡</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">E\equiv B\sqcap\exists r.C</annotation></semantics></math></p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的图给根标
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A,B,\exists r.D</annotation></semantics></math>；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+不会加上。</p></li>
+<li><p>然而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>。</p></li>
+<li><p>缺席只对必然进标记的名字可信，否则要求值定义。</p></li>
+</ul>
+<span class="num">28/41</span></section>
+<section id="例题已知与可能包含者" class="slide">
+<h2>例题：已知与可能包含者</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcap\exists r.D</annotation></semantics></math>,
+ <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq C</annotation></semantics></math>,
+ <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>≡</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">E\equiv B\sqcap\exists r.C</annotation></semantics></math></p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">测试</th>
+<th style="text-align: left;">模型</th>
+<th style="text-align: left;">决定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A,B,\exists r.D\}</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>D</mi><mo>,</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{D,C\}</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>C</mi><mo>,</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq C,D</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq A,B,E</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{B\}</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>C</mi><mo>,</mo><mi>D</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">B\not\sqsubseteq A,C,D,E</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{C\}</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>D</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq A,B,D,E</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>D</mi><mo>,</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{D,C\}</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo>,</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq A,B,E</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>E</mi><mo>,</mo><mi>B</mi><mo>,</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{E,B,\exists r.C\}</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{C\}</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⋢</mo><mi>A</mi><mo>,</mo><mi>C</mi><mo>,</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">E\not\sqsubseteq A,C,D</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>只剩
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>
+未决（根不带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>，但
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+在那里求值为真）。一次测试证明它。</p>
+<span class="num">29/41</span></section>
+<section id="传播" class="slide">
+<h2>传播</h2>
+<ul>
+<li><p>由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+可推出对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+之上一切的结论。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq F</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq F</annotation></semantics></math>
+蕴含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math>。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+中剩下的：只在可能包含者上做自顶搜索。</p></li>
+</ul>
+<span class="num">30/41</span></section>
+<section id="hermit-中的效果" class="slide">
+<h2>HermiT 中的效果</h2>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">FMA 2.0</th>
+<th style="text-align: right;">测试数</th>
+<th style="text-align: right;">时间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">增强遍历</td>
+<td style="text-align: right;">49<span>,</span>851</td>
+<td style="text-align: right;">6<span>,</span>786 秒</td>
+</tr>
+<tr>
+<td style="text-align: left;">已知/可能</td>
+<td style="text-align: right;">11<span>,</span>001</td>
+<td style="text-align: right;">659 秒</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>部分收益来自不再重测不可满足类。模型非常非确定时
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+仍然很大。</p>
+<span class="num">31/41</span></section>
+<section id="realization" class="slide">
+<h2>realization</h2>
+<ul>
+<li><p>一次一致性检查给出已知的和不可能的类型。</p></li>
+<li><p>只测其余：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mo>¬</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal K\cup\{\neg A(a)\}</annotation></semantics></math>
+是否不一致？</p></li>
+<li><p>先测最一般的候选：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>∉</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">a\notin A</annotation></semantics></math>
+排除所有子类。</p></li>
+</ul>
+<span class="num">32/41</span></section>
+<section id="属性层次" class="slide">
+<h2>属性层次</h2>
+<ul>
+<li><p>存在限制和函数性蕴含得比声明的包含多。</p></li>
+<li><p>归约到类：对新名
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>
+当且仅当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>X</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>X</mi></mrow><annotation encoding="application/x-tex">\exists r.X\sqsubseteq\exists s.X</annotation></semantics></math>。</p></li>
+<li><p>有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,b)</annotation></semantics></math>
+无
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">s(a,b)</annotation></semantics></math>
+的模型，令
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">X=\{b\}</annotation></semantics></math>
+即为反例。</p></li>
+</ul>
+<span class="num">33/41</span></section>
+<section id="代价与限度" class="slide">
+<h2>代价与限度</h2>
+<ul>
+<li><p>遍历：深层次有效，扁平层次无力。</p></li>
+<li><p>模型方法：模型可复用时有效。</p></li>
+<li><p>平方级的对表可能比推理更占内存。</p></li>
+<li><p>一个难测试主导一切时，分类技巧无济于事。</p></li>
+</ul>
+<span class="num">34/41</span></section>
+<section id="实现中的陷阱" class="slide">
+<h2>实现中的陷阱</h2>
+<ul>
+<li><p>先找不可满足名。unknown 不是“否”。</p></li>
+<li><p>猜测的标记不是已知包含者。</p></li>
+<li><p>给标记建索引。传递约简前先折叠等价名。</p></li>
+</ul>
+<span class="num">35/41</span></section>
+<section id="dali分类" class="slide">
+<h2>Dali：分类</h2>
+<ul>
+<li><p>每个名字一组候选；早先模型里见过的名字不必测可满足性。</p></li>
+<li><p>每个经检查的模型清除候选，靠索引从标记读出。</p></li>
+<li><p>“是”有证明，“否”有经检查的反模型。</p></li>
+<li><p>次序加继承包含者：某本体 75 次测试代替 8<span>,</span>576
+次。</p></li>
+</ul>
+<span class="num">36/41</span></section>
+<section id="dali缺什么" class="slide">
+<h2>Dali：缺什么</h2>
+<ul>
+<li><p>没有完整遍历、聚簇、告知不相交、完全定义名。</p></li>
+<li><p>没有属性分类与 realization；不从确定性标记取已知包含者。</p></li>
+<li><p>小输入：叠加两个模型，检查器接受才算数。</p></li>
+</ul>
+<span class="num">37/41</span></section>
+<section id="消融" class="slide">
+<h2>消融</h2>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关掉</th>
+<th style="text-align: right;">ORE（14）</th>
+<th style="text-align: right;">DL’98（31）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">模型剪枝</td>
+<td
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>10</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">10\times</annotation></semantics></math>（解出
+3）</td>
+<td
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>72</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">72\times</annotation></semantics></math>（解出
+21）</td>
+</tr>
+<tr>
+<td style="text-align: left;">遍历次序</td>
 <td style="text-align: right;">1.21</td>
 <td style="text-align: right;">0.97</td>
 </tr>
 <tr>
-<td style="text-align: left;">told subsumer</td>
+<td style="text-align: left;">告知包含者</td>
 <td style="text-align: right;">1.04</td>
 <td style="text-align: right;">0.97</td>
 </tr>
 </tbody>
 </table>
-<span class="num">11/12</span></section>
+</div>
+<p>相对全开的 CPU 时间，只算两边都解出者。效果不可相加。</p>
+<span class="num">38/41</span></section>
+<section id="小结" class="slide">
+<h2>小结</h2>
+<ul>
+<li><p>平方级的提问，稀疏的答案。</p></li>
+<li><p>告知信息、遍历和模型去掉测试。</p></li>
+<li><p>每条捷径都有前提：遵守它或检查结果。</p></li>
+</ul>
+<span class="num">39/41</span></section>
 <section id="练习" class="slide">
 <h2>练习</h2>
-<ul>
+<ol>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcap\neg C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊔</mo><mi>F</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">E\sqcup F\sqsubseteq A</annotation></semantics></math>
+的告知包含者与不相交。</p></li>
+<li><p>遍历
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>≡</mo><mi>B</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">E\equiv B\sqcap D</annotation></semantics></math>，数测试。</p></li>
 <li><p>证明：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq F</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq F</annotation></semantics></math>
 蕴含
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math></p></li>
-<li><p>给你的证明器加上基于模型的剪枝，数测试次数</p></li>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math>。</p></li>
+<li><p>找
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>
+但根摘要无法合并的例子。</p></li>
+<li><p>给证明器加模型剪枝并统计测试数。</p></li>
+</ol>
+<span class="num">40/41</span></section>
+<section id="延伸阅读" class="slide">
+<h2>延伸阅读</h2>
+<ul>
+<li><p>Baader 等（1994）；Tsarkov 等（2007）第 5 节。</p></li>
+<li><p>Glimm 等（2012）；Steigmiller 博士论文 3.1.3 节。</p></li>
+<li><p>Parsia 的 ESSLLI 2013 课件；弗赖堡大学 KR 第 15
+讲（链接见讲义）。</p></li>
 </ul>
-<span class="num">12/12</span></section>
+<span class="num">41/41</span></section>
 <div class="pager"><a href="/zh/slides/10-counting/">← 10. 数量、nominal 与数据</a><a href="/zh/slides/12-abox/">12. ABox 与查询回答 →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

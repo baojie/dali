@@ -10,18 +10,88 @@
 <nav><span><a href="/">← Course</a></span><span><a href="/slides/15-explanation/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-15-explanation-en.pdf">PDF</a><a href="/zh/notes/15-explanation/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="explanation" class="level2">
 <h1>Lecture 15: Explanation</h1>
-<section id="the-problem" class="level3">
-<h3>The problem</h3>
+<section id="learning-goals" class="level4 unnumbered">
+<h4 class="unnumbered">Learning goals</h4>
+<p>After this lecture you should be able to</p>
+<ul>
+<li><p>say what a justification, a repair and a proof are, and how they
+differ;</p></li>
+<li><p>compute one justification by deletion and by divide and conquer,
+and bound the number of entailment tests each needs;</p></li>
+<li><p>compute all justifications and all minimal repairs with a hitting
+set tree and with a SAT solver, and prove that neither method misses
+one;</p></li>
+<li><p>describe how a reasoner can record the information it needs
+(glass box) and what makes this harder than it looks for
+tableaux;</p></li>
+<li><p>read a proof, compare proofs by size, and compute a smallest one
+in the easy case;</p></li>
+<li><p>say what an explanation service needs beyond these
+algorithms.</p></li>
+</ul>
+</section>
+<section id="why-explanation" class="level3">
+<h3>Why explanation</h3>
+<section id="the-problem" class="level4">
+<h4>The problem</h4>
 <p>A reasoner reports that
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}</annotation></semantics></math>
 is unsatisfiable. The author of the ontology did not intend that, and
 the ontology has thousands of axioms. “Why does this follow?” is what an
-editor needs to answer before anything can be repaired. An older version
-of SNOMED CT entailed that an amputation of a finger is an amputation of
-a hand; finding the responsible axioms among some 300,000 by hand is
-hopeless <span class="citation" data-cites="explain">(<a
-href="#ref-explain" role="doc-biblioref">Koopmann 2025</a>)</span>. Take
-these five axioms:</p>
+editor needs to answer before anything can be repaired. A bare “yes, it
+is entailed” is correct and useless: the user cannot fix an error they
+cannot locate, and cannot trust a surprising inference they cannot
+follow.</p>
+<p>The standard example is medical. A version of SNOMED CT entailed that
+an amputation of a finger is an amputation of a hand <span
+class="citation" data-cites="explain">(<a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>)</span>. The modeler who sees
+this has to find the few responsible axioms in a terminology of several
+hundred thousand. Baader and Peñaloza report that six axioms are
+responsible, among more than 350<span>,</span>000 <span class="citation"
+data-cites="baaderpenaloza2010">(<a href="#ref-baaderpenaloza2010"
+role="doc-biblioref">Baader and Peñaloza 2010</a>)</span>. Nobody finds
+six axioms of 350<span>,</span>000 by reading.</p>
+<p>Explanation is therefore not a luxury added to a finished reasoner.
+Ontology editors offer it as a standard function, and it is used in
+three situations. In <em>debugging</em>, a class is unsatisfiable or the
+ontology inconsistent, and the modeler wants the culprit. In
+<em>checking</em>, an inference is surprising although not obviously
+wrong. In <em>reuse</em>, an ontology imports another and new
+consequences appear that neither author intended.</p>
+</section>
+<section id="a-short-history" class="level4">
+<h4>A short history</h4>
+<p>Explaining answers is older than description logics: expert systems
+of the 1970s and 1980s already printed the chain of rules that fired.
+For description logics the decisive step was to treat the problem as one
+about <em>sets of axioms</em>. In 1987 Reiter published a theory of
+diagnosis: given a system that misbehaves, find the minimal sets of
+components whose failure explains it, using the minimal “conflict sets”
+and their hitting sets <span class="citation"
+data-cites="reiter1987">(<a href="#ref-reiter1987"
+role="doc-biblioref">Reiter 1987</a>)</span>. In 2003 Schlobach and
+Cornet applied the idea to terminologies, computing minimal sets of
+axioms that make a concept unsatisfiable by a modified tableau
+algorithm, and named the task <em>axiom pinpointing</em> <span
+class="citation" data-cites="schlobach2003 baaderpenaloza2010">(<a
+href="#ref-schlobach2003" role="doc-biblioref">Schlobach and Cornet
+2003</a>; <a href="#ref-baaderpenaloza2010" role="doc-biblioref">Baader
+and Peñaloza 2010</a>)</span>. Kalyanpur and co-authors built debugging
+tools for OWL on top of this <span class="citation"
+data-cites="kalyanpur2005">(<a href="#ref-kalyanpur2005"
+role="doc-biblioref">Kalyanpur et al. 2005</a>)</span>, and Horridge’s
+thesis at Manchester studied justifications as the basis of explanation
+and asked when they are good enough for people <span class="citation"
+data-cites="horridge2011">(<a href="#ref-horridge2011"
+role="doc-biblioref">Horridge 2011</a>)</span>. Recent work extends
+explanation to proofs, interpolants and, for non-entailments, abduction
+<span class="citation" data-cites="explain">(<a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>)</span>.</p>
+</section>
+<section id="the-running-example" class="level4">
+<h4>The running example</h4>
+<p>We use five axioms throughout.</p>
 <div class="center">
 <table>
 <tbody>
@@ -43,113 +113,506 @@ these five axioms:</p>
 </tbody>
 </table>
 </div>
+<p>They entail
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>.
+The task is to say why.</p>
+</section>
 </section>
 <section id="justifications" class="level3">
 <h3>Justifications</h3>
-<p>A <em>justification</em> for
+<section id="definition" class="level4">
+<h4>Definition</h4>
+<p>Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+be a finite set of axioms and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+an axiom with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\models\alpha</annotation></semantics></math>.
+A <em>justification</em> for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\models\alpha</annotation></semantics></math>
-is a minimal subset
+is a set
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊆</mo><mi>O</mi></mrow><annotation encoding="application/x-tex">J\subseteq O</annotation></semantics></math>
-with
+such that
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J\models\alpha</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>J</mi><mo>′</mo></msup><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J&#39;\not\models\alpha</annotation></semantics></math>
+for every proper subset
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>J</mi><mo>′</mo></msup><mo>⊂</mo><mi>J</mi></mrow><annotation encoding="application/x-tex">J&#39;\subset J</annotation></semantics></math>
 <span class="citation" data-cites="glimmkazakov explain">(<a
 href="#ref-glimmkazakov" role="doc-biblioref">Glimm and Kazakov
 2019</a>; <a href="#ref-explain" role="doc-biblioref">Koopmann
-2025</a>)</span>; computing justifications is also called <em>axiom
-pinpointing</em>. For
+2025</a>)</span>. Minimality is the point: every axiom of a
+justification is needed, so each one is a candidate for change. In the
+literature the same object is called a minimal axiom set, MinA, or, for
+unsatisfiability, a MUPS (minimal unsatisfiability preserving
+sub-TBox).</p>
+<div class="example">
+<p><strong>Example 1</strong>. <em>For
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>
-there are two:
+there are exactly two justifications,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mn>1</mn></msub><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J_1=\{1,2,3\}</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mn>2</mn></msub><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J_2=\{3,5\}</annotation></semantics></math>.
-There can be exponentially many in the size of the ontology <span
-class="citation" data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>.</p>
-<section id="one-justification." class="level5">
-<h5>One justification.</h5>
+Axiom (4) is in none: removing it never changes whether
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}</annotation></semantics></math>
+is satisfiable. Axiom (3) is in both: it is the only source of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\neg\mathit{Flies}</annotation></semantics></math>.</em></p>
+</div>
+<p>Two facts shape everything that follows. First, an entailment has at
+least one justification, because
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+is finite: shrink
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+while the entailment holds. Second, it can have <em>exponentially
+many</em>. Take the axioms
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>⊑</mo><msub><mi>B</mi><mi>i</mi></msub><mo>⊓</mo><msub><mi>C</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">A_{i-1}\sqsubseteq B_i\sqcap C_i</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>B</mi><mi>i</mi></msub><mo>⊑</mo><msub><mi>A</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">B_i\sqsubseteq A_i</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mi>i</mi></msub><mo>⊑</mo><msub><mi>A</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">C_i\sqsubseteq A_i</annotation></semantics></math>
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>=</mo><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">i=1,\dots,n</annotation></semantics></math>.
+Then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>0</mn></msub><mo>⊑</mo><msub><mi>A</mi><mi>n</mi></msub></mrow><annotation encoding="application/x-tex">A_0\sqsubseteq A_n</annotation></semantics></math>
+follows, and at each of the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+steps one may go through
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>B</mi><mi>i</mi></msub><annotation encoding="application/x-tex">B_i</annotation></semantics></math>
+or through
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>i</mi></msub><annotation encoding="application/x-tex">C_i</annotation></semantics></math>.
+That is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>3</mn><mi>n</mi></mrow><annotation encoding="application/x-tex">3n</annotation></semantics></math>
+axioms and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+justifications. No algorithm that lists them all can be polynomial in
+the input, however clever <span class="citation"
+data-cites="glimmkazakov explain">(<a href="#ref-glimmkazakov"
+role="doc-biblioref">Glimm and Kazakov 2019</a>; <a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>)</span>.</p>
+</section>
+<section id="one-justification-by-deletion" class="level4">
+<h4>One justification by deletion</h4>
 <p>Start with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>=</mo><mi>O</mi></mrow><annotation encoding="application/x-tex">J=O</annotation></semantics></math>
 and, for every axiom
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>,
-drop it if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>
+in turn, drop it if what is left still entails
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>.</p>
+<pre><code>  Minimize(O, alpha):          # precondition: O entails alpha
+      J := O
+      for beta in O:
+          if J \ {beta} entails alpha:
+              J := J \ {beta}
+      return J</code></pre>
+<p>This takes exactly one entailment test per axiom.</p>
+<section id="why-it-is-correct." class="level5">
+<h5>Why it is correct.</h5>
+<p>The result
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+entails
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>,
+since
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+is only ever replaced by a set that does. Suppose some
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>β</mi><mo>∈</mo><mi>J</mi></mrow><annotation encoding="application/x-tex">\beta\in J</annotation></semantics></math>
+could be removed at the end:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J\setminus\{\beta\}\models\alpha</annotation></semantics></math>.
-This takes one entailment test per axiom and is correct because
-entailment is monotonic: an axiom that could not be dropped earlier
-cannot be dropped later <span class="citation"
-data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>. The order
-decides which justification is found: going from (1) to (5) gives
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>2</mn></msub><annotation encoding="application/x-tex">J_2</annotation></semantics></math>,
-going from (5) to (1) gives
+At the time
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>
+was examined, the current set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mi>t</mi></msub><annotation encoding="application/x-tex">J_t</annotation></semantics></math>
+contained the final
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mi>t</mi></msub><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo>⊇</mo><mi>J</mi><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J_t\setminus\{\beta\}\supseteq J\setminus\{\beta\}</annotation></semantics></math>.
+Entailment in first-order logic is <em>monotonic</em>: adding axioms
+never removes consequences. So
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>J</mi><mi>t</mi></msub><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J_t\setminus\{\beta\}\models\alpha</annotation></semantics></math>,
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>
+would have been dropped. Hence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+is minimal. The argument uses nothing about description logics, so the
+algorithm works for any monotonic logic <span class="citation"
+data-cites="glimmkazakov horridge2011">(<a href="#ref-glimmkazakov"
+role="doc-biblioref">Glimm and Kazakov 2019</a>; <a
+href="#ref-horridge2011" role="doc-biblioref">Horridge
+2011</a>)</span>.</p>
+</section>
+<section id="which-one." class="level5">
+<h5>Which one.</h5>
+<p>The order of the axioms decides which justification is returned.
+Going from (1) to (5) drops (1) and (2) at once, because
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>
+remains, and yields
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>2</mn></msub><annotation encoding="application/x-tex">J_2</annotation></semantics></math>.
+Going from (5) to (1) drops (5) and (4), and yields
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>1</mn></msub><annotation encoding="application/x-tex">J_1</annotation></semantics></math>.
-Two ways to need fewer tests:</p>
-<ul>
-<li><p><em>Start small</em>: restrict to a subset that still entails
+For every justification there is an order that produces it: put its
+axioms last. A tool that wants the <em>shortest</em> or most readable
+justification must therefore search, not merely run the loop once.</p>
+</section>
+<section id="cost." class="level5">
+<h5>Cost.</h5>
+<p>With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>O</mi><mo stretchy="false" form="prefix">|</mo><mo>=</mo><mn>300</mn><mo>,</mo><mn>000</mn></mrow><annotation encoding="application/x-tex">|O|=300{,}000</annotation></semantics></math>
+the loop makes 300<span>,</span>000 tests, each on a large ontology. At
+even a tenth of a second per test this is more than eight hours for one
+explanation. The next two ideas are what make justification computation
+usable.</p>
+</section>
+</section>
+<section id="start-small" class="level4">
+<h4>Start small</h4>
+<p>The loop only needs to start with <em>some</em> subset that entails
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>,
-for example a locality module (lecture 14) for the names in
+not with all of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>.
+Two sources of small starting sets are common. A <em>locality
+module</em> (lecture 14) for the names of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-<span class="citation" data-cites="glimmkazakov modularity">(<a
-href="#ref-glimmkazakov" role="doc-biblioref">Glimm and Kazakov
-2019</a>; <a href="#ref-modularity" role="doc-biblioref">Cuenca Grau et
-al. 2008</a>)</span>.</p></li>
-<li><p><em>Divide and conquer</em>: split the axioms in two halves; if
-one half entails
+entails every consequence over those names that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+entails, so it can replace
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+<span class="citation" data-cites="modularity glimmkazakov">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau et al. 2008</a>;
+<a href="#ref-glimmkazakov" role="doc-biblioref">Glimm and Kazakov
+2019</a>)</span>. Alternatively one can <em>expand</em>: start with the
+axioms that mention the names in
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>,
-forget the other; if neither does, minimize the first half while keeping
-the second, then minimize the second while keeping what is left of the
-first <span class="citation" data-cites="explain">(<a
-href="#ref-explain" role="doc-biblioref">Koopmann 2025</a>)</span>. A
-small justification in a large ontology is then found without testing
-every axiom separately.</p></li>
-</ul>
-<p>These are <em>black box</em> methods: they only call a reasoner. A
-<em>glass box</em> method changes the reasoner to record which axioms
-each conclusion used; the black box approach can be competitive and
-works with any reasoner <span class="citation" data-cites="explain">(<a
+then add those that mention names introduced so far, until the set
+entails
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>;
+this is the expansion phase of an “expand and contract” algorithm <span
+class="citation" data-cites="horridge2011">(<a href="#ref-horridge2011"
+role="doc-biblioref">Horridge 2011</a>)</span>. Both reduce the number
+of tests in the shrinking phase and make each test cheaper.</p>
+</section>
+<section id="divide-and-conquer" class="level4">
+<h4>Divide and conquer</h4>
+<p>If a justification is small and the set large, most axioms are
+irrelevant, and testing them one by one is wasteful. Instead split the
+candidates in halves and discard a whole half when possible. This is the
+idea of Junker’s <span class="smallcaps">QuickXplain</span> for
+constraint problems <span class="citation" data-cites="junker2004">(<a
+href="#ref-junker2004" role="doc-biblioref">Junker 2004</a>)</span>,
+used for ontologies in <span class="citation" data-cites="explain">(<a
+href="#ref-explain" role="doc-biblioref">Koopmann 2025</a>)</span>. The
+procedure takes a fixed part
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+that may be used but not minimized and a variable part
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>V</mi><annotation encoding="application/x-tex">V</annotation></semantics></math>,
+with the invariant that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>∪</mo><mi>V</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">F\cup V\models\alpha</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">F\not\models\alpha</annotation></semantics></math>.</p>
+<pre><code>  QX(F, V, alpha):             # F and V entail alpha, F alone does not
+      if |V| = 1: return V
+      split V into nonempty halves V1, V2
+      if F + V1 entails alpha: return QX(F, V1, alpha)
+      if F + V2 entails alpha: return QX(F, V2, alpha)
+      W1 := QX(F + V2, V1, alpha)     # minimize V1, keeping V2
+      W2 := QX(F + W1, V2, alpha)     # minimize V2, keeping W1
+      return W1 + W2
+
+  Justify(O, alpha):
+      if {} entails alpha: return {}      # alpha is a tautology
+      return QX({}, O, alpha)</code></pre>
+<section id="why-it-is-correct.-1" class="level5">
+<h5>Why it is correct.</h5>
+<p>The invariant holds at every call (check the four calls). By
+induction,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="monospace">𝚀𝚇</mtext><mo stretchy="false" form="prefix">(</mo><mi>F</mi><mo>,</mo><mi>V</mi><mo>,</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\texttt{QX}(F,V,\alpha)</annotation></semantics></math>
+returns a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>⊆</mo><mi>V</mi></mrow><annotation encoding="application/x-tex">W\subseteq V</annotation></semantics></math>
+that is minimal with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>∪</mo><mi>W</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">F\cup W\models\alpha</annotation></semantics></math>.
+In the last branch,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
+is minimal relative to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>V</mi><mn>2</mn></msub><annotation encoding="application/x-tex">V_2</annotation></semantics></math>,
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>2</mn></msub><annotation encoding="application/x-tex">W_2</annotation></semantics></math>
+is minimal relative to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>.
+An axiom of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>1</mn></msub><annotation encoding="application/x-tex">W_1</annotation></semantics></math>
+cannot be removed:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>∪</mo><msub><mi>V</mi><mn>2</mn></msub><mo>∪</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>W</mi><mn>1</mn></msub><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">F\cup V_2\cup (W_1\setminus\{\beta\})\not\models\alpha</annotation></semantics></math>,
+and by monotonicity neither does
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>∪</mo><msub><mi>W</mi><mn>2</mn></msub><mo>∪</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>W</mi><mn>1</mn></msub><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">F\cup W_2\cup(W_1\setminus\{\beta\})</annotation></semantics></math>.
+The same holds for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>W</mi><mn>2</mn></msub><annotation encoding="application/x-tex">W_2</annotation></semantics></math>
+directly.</p>
+</section>
+<section id="cost.-1" class="level5">
+<h5>Cost.</h5>
+<p>A branch of the recursion that leads to an axiom of the result halves
+the candidates at each level, so it has depth
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mn>2</mn></msub><mi>n</mi></mrow><annotation encoding="application/x-tex">\log_2 n</annotation></semantics></math>,
+and each level costs at most two tests plus the work of the splits. For
+a justification of size
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+axioms the number of tests is of the order of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mi>/</mi><mi>k</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mi>k</mi></mrow><annotation encoding="application/x-tex">k\log(n/k)+k</annotation></semantics></math>,
+against
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+for deletion. With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>1</mn><mo>,</mo><mn>024</mn></mrow><annotation encoding="application/x-tex">n=1{,}024</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">k=1</annotation></semantics></math>
+that is about 20 tests instead of 1<span>,</span>024. On tiny inputs the
+advantage disappears: on the five axioms, divide and conquer performs
+six tests to find
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>,
+deletion five. When the justification is a large part of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>,
+the splits find nothing to discard and deletion is as good.</p>
+<div class="example">
+<p><strong>Example 2</strong>. <em>On the five axioms:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">V=\{1,\dots,5\}</annotation></semantics></math>
+splits into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,4,5\}</annotation></semantics></math>.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2\}</annotation></semantics></math>
+does not entail
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,4,5\}</annotation></semantics></math>
+does, so recurse on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,4,5\}</annotation></semantics></math>:
+halves
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{4,5\}</annotation></semantics></math>,
+neither suffices. Minimizing
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{4,5\}</annotation></semantics></math>
+fixed returns
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>.
+Minimizing
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{4,5\}</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+fixed:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,4\}</annotation></semantics></math>
+fails and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>
+succeeds, so the result is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{5\}</annotation></semantics></math>.
+Total:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>.</em></p>
+</div>
+</section>
+</section>
+<section id="black-box-and-glass-box" class="level4">
+<h4>Black box and glass box</h4>
+<p>Both algorithms only call a reasoner: they are <em>black box</em>
+methods. They work with any reasoner, benefit from every optimization it
+has, and can be written in a hundred lines. A <em>glass box</em> method
+instead changes the reasoner to record which axioms each conclusion
+used. It can find a justification in a single run, or nearly so, but has
+to be implemented and maintained inside a complex program, and every
+optimization must keep the record correct. In the comparisons reported
+by Koopmann the black box approach is competitive with glass box
+implementations <span class="citation" data-cites="explain">(<a
 href="#ref-explain" role="doc-biblioref">Koopmann 2025</a>)</span>.</p>
 </section>
 </section>
-<section id="all-justifications-hitting-sets" class="level3">
-<h3>All justifications: hitting sets</h3>
-<p>To repair the ontology one must remove an axiom from <em>every</em>
-justification: a <em>repair</em> is a hitting set of the justifications,
-and the minimal repairs here are
+<section id="pinpointing-inside-a-tableau" class="level3">
+<h3>Pinpointing inside a tableau</h3>
+<section id="labels" class="level4">
+<h4>Labels</h4>
+<p>The glass box idea for tableaux is to label every assertion in the
+completion graph with the axioms it rests on. A clash then names a set
+of axioms. With several branches and several ways to derive the same
+assertion, one set is not enough; the label becomes a propositional
+formula over one variable
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mi>i</mi></msub><annotation encoding="application/x-tex">p_i</annotation></semantics></math>
+per axiom
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>i</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(i)</annotation></semantics></math>,
+and the closed tableau yields a <em>pinpointing formula</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ϕ</mi><annotation encoding="application/x-tex">\phi</annotation></semantics></math>
+with the property that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">(</mo><mi>i</mi><mo stretchy="false" form="postfix">)</mo><mo>:</mo><msub><mi>p</mi><mi>i</mi></msub><mrow><mspace width="0.333em"></mspace><mtext mathvariant="normal"> true</mtext></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{(i) : p_i \text{ true}\}</annotation></semantics></math>
+entails
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+exactly when that valuation satisfies
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ϕ</mi><annotation encoding="application/x-tex">\phi</annotation></semantics></math>
+<span class="citation" data-cites="baaderpenaloza2010">(<a
+href="#ref-baaderpenaloza2010" role="doc-biblioref">Baader and Peñaloza
+2010</a>)</span>. The minimal satisfying valuations of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ϕ</mi><annotation encoding="application/x-tex">\phi</annotation></semantics></math>
+are the justifications.</p>
+<div class="example">
+<p><strong>Example 3</strong>. <em>To show that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}</annotation></semantics></math>
+is unsatisfiable, start with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow></mrow><annotation encoding="application/x-tex">x:\mathit{Penguin}</annotation></semantics></math>,
+label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>.
+Axiom (1) adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mrow><mi>𝐵</mi><mi>𝑖</mi><mi>𝑟</mi><mi>𝑑</mi></mrow></mrow><annotation encoding="application/x-tex">x:\mathit{Bird}</annotation></semantics></math>
+with label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>1</mn></msub><annotation encoding="application/x-tex">p_1</annotation></semantics></math>;
+axiom (2) adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">x:\mathit{Flies}</annotation></semantics></math>
+with label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mn>1</mn></msub><mo>∧</mo><msub><mi>p</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">p_1\wedge
+p_2</annotation></semantics></math>. Axiom (3) adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">x:\neg\mathit{Flies}</annotation></semantics></math>
+with label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>3</mn></msub><annotation encoding="application/x-tex">p_3</annotation></semantics></math>.
+Axiom (5) also derives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">x:\mathit{Flies}</annotation></semantics></math>,
+with label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>5</mn></msub><annotation encoding="application/x-tex">p_5</annotation></semantics></math>;
+the assertion now carries
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>1</mn></msub><mo>∧</mo><msub><mi>p</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><msub><mi>p</mi><mn>5</mn></msub></mrow><annotation encoding="application/x-tex">(p_1\wedge p_2)\vee p_5</annotation></semantics></math>.
+The clash between
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{Flies}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\neg\mathit{Flies}</annotation></semantics></math>
+gives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϕ</mi><mo>=</mo><msub><mi>p</mi><mn>3</mn></msub><mo>∧</mo><mo minsize="120%" maxsize="120%" stretchy="true" form="prefix">(</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>1</mn></msub><mo>∧</mo><msub><mi>p</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><msub><mi>p</mi><mn>5</mn></msub><mo minsize="120%" maxsize="120%" stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\phi = p_3\wedge\big((p_1\wedge p_2)\vee p_5\big)</annotation></semantics></math>,
+whose minimal models are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2,3\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>.</em></p>
+</div>
+</section>
+<section id="what-goes-wrong" class="level4">
+<h4>What goes wrong</h4>
+<p>Extending a tableau like this is not routine. A rule that in the
+ordinary tableau does nothing, because its conclusion is already there,
+must now fire again if it adds a new way to reach it (here: axiom (5)
+after axiom (2)). This can destroy termination: Baader and Peñaloza show
+that termination does not in general carry over from a tableau to its
+pinpointing extension, and give conditions under which it does <span
+class="citation" data-cites="baaderpenaloza2010">(<a
+href="#ref-baaderpenaloza2010" role="doc-biblioref">Baader and Peñaloza
+2010</a>)</span>. Blocking has to be reconsidered for the same reason,
+because a node blocked with respect to one set of axioms need not be
+blocked under another. In a real reasoner there is a further obstacle:
+preprocessing (lecture 6) splits, merges, absorbs and simplifies axioms,
+and optimizations such as caching (lecture 9) reuse results without
+their reasons. Glass box explanation usually means turning some of this
+off.</p>
+</section>
+</section>
+<section id="all-justifications" class="level3">
+<h3>All justifications</h3>
+<section id="repairs-and-hitting-sets" class="level4">
+<h4>Repairs and hitting sets</h4>
+<p>To get rid of an unwanted consequence one must remove at least one
+axiom from <em>every</em> justification. A set of axioms
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>
+is a <em>repair</em> if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>R</mi><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\setminus R\not\models\alpha</annotation></semantics></math>,
+and a repair is minimal if no proper subset of it is one. A set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>
+is a <em>hitting set</em> of a family of sets if it meets each of
+them.</p>
+<div class="example">
+<p><strong>Example 4</strong>. <em>For the five axioms the minimal
+repairs are
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,5\}</annotation></semantics></math>
 and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2,5\}</annotation></semantics></math>.
-Reiter’s <em>hitting set tree</em> finds all justifications by search:
-compute one,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>;
-for each
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2,5\}</annotation></semantics></math>:
+exactly the minimal hitting sets of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\{1,2,3\},\{3,5\}\}</annotation></semantics></math>.</em></p>
+</div>
+<p>This is no accident.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>R</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\setminus R\models\alpha</annotation></semantics></math>
+holds iff some justification survives in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>R</mi></mrow><annotation encoding="application/x-tex">O\setminus R</annotation></semantics></math>,
+that is, avoids
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>.
+So
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>
+is a repair iff it hits every justification. Dually, a set is a minimal
+hitting set of all minimal repairs iff it is a justification <span
+class="citation" data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
+role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>. This
+<em>hitting set duality</em> is what the algorithms below exploit.</p>
+</section>
+<section id="reiters-hitting-set-tree" class="level4">
+<h4>Reiter’s hitting set tree</h4>
+<p>Compute one justification
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>.
+To find a different one we must lose at least one axiom of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>,
+so for each
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>β</mi><mo>∈</mo><mi>J</mi></mrow><annotation encoding="application/x-tex">\beta\in J</annotation></semantics></math>
-open a branch where
+open a branch in which
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>β</mi><annotation encoding="application/x-tex">\beta</annotation></semantics></math>
-is removed, and compute a new justification there; a branch ends when
+is removed, and compute a new justification there. A branch ends when
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-is no longer entailed <span class="citation"
-data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>. In the example
-the root may be
+is no longer entailed. The result is a tree whose nodes are labeled with
+justifications, whose edges are labeled with removed axioms, and whose
+leaves are repairs <span class="citation"
+data-cites="reiter1987 glimmkazakov">(<a href="#ref-reiter1987"
+role="doc-biblioref">Reiter 1987</a>; <a href="#ref-glimmkazakov"
+role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>.</p>
+<pre><code>  AllJustifications(O, alpha):
+      S := {}                      # justifications found
+      Q := { {} }                  # sets H of removed axioms
+      while Q not empty:
+          take H from Q
+          if O \ H entails alpha:
+              J := an element of S disjoint from H, if there is one,
+                   else Minimize(O \ H, alpha)
+              add J to S
+              for beta in J: add H + {beta} to Q
+          else: H is a repair
+      return S</code></pre>
+<div class="center">
+<p><img src="/fig/l15-hstree.svg" alt="image" /></p>
+</div>
+<p>In the figure the root is
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>.
-Removing 3 ends the branch (a repair). Removing 5 gives
+Removing 3 ends the branch at once: what is left does not entail
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+is a repair. Removing 5 gives
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2,3\}</annotation></semantics></math>,
-and removing any of its axioms ends those branches.</p>
+and removing any of its axioms ends those branches. The four leaves are
+the repairs
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,5\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2,5\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>;
+the last is not minimal, since
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+alone suffices.</p>
 <section id="why-it-finds-everything." class="level5">
 <h5>Why it finds everything.</h5>
 <p>Let
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>
-be any justification. Follow a path that removes only axioms outside
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>.
-Along it
+be any justification. Follow a path from the root that removes only
+axioms outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>:
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>J</mi><mo>′</mo></msup><mo>⊆</mo><mi>O</mi><mo>\</mo><mi>H</mi></mrow><annotation encoding="application/x-tex">J&#39;\subseteq O\setminus H</annotation></semantics></math>,
+so
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
-is still entailed, so the path cannot end; and if the label at a node is
-a justification other than
+is still entailed and the path cannot end. If the label of the current
+node is a justification
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>≠</mo><msup><mi>J</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">J\ne J&#39;</annotation></semantics></math>,
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊈</mo><msup><mi>J</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">J\not\subseteq J&#39;</annotation></semantics></math>
+(both are minimal), so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+contains an axiom outside
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>,
-it contains an axiom not in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>,
-so the path can be extended. The ontology is finite, hence some node on
-the path is labelled
+and the path can be extended along it. The ontology is finite, so the
+path cannot be extended forever; it therefore reaches a node labeled
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>J</mi><mo>′</mo></msup><annotation encoding="application/x-tex">J&#39;</annotation></semantics></math>
 <span class="citation" data-cites="glimmkazakov">(<a
 href="#ref-glimmkazakov" role="doc-biblioref">Glimm and Kazakov
@@ -157,57 +620,336 @@ href="#ref-glimmkazakov" role="doc-biblioref">Glimm and Kazakov
 </section>
 <section id="improvements." class="level5">
 <h5>Improvements.</h5>
-<p>Reuse a justification found earlier if it avoids the removed axioms;
-cut branches whose removed set contains a known non-entailing one; visit
-the tree depth first to save memory <span class="citation"
-data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>. The tree can
-still be exponentially larger than the number of justifications. An
-alternative lets a SAT solver choose the next subset to try: each found
-justification and repair becomes a clause, so no subset is examined
-twice; when the formula becomes unsatisfiable, everything has been found
+<p>Three reductions cost little. <em>Reuse</em>: if a known
+justification avoids
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>,
+use it as the label and skip the computation. <em>Early
+termination</em>: if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>
+contains a set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>H</mi><mo>′</mo></msup><annotation encoding="application/x-tex">H&#39;</annotation></semantics></math>
+already known to be a repair, then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>H</mi></mrow><annotation encoding="application/x-tex">O\setminus H</annotation></semantics></math>
+entails nothing that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><msup><mi>H</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">O\setminus H&#39;</annotation></semantics></math>
+does not, so the node is a leaf without a test. <em>Depth-first
+order</em>: one set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>
+at a time needs only the current path, whose length is at most
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>O</mi><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|O|</annotation></semantics></math>
 <span class="citation" data-cites="glimmkazakov">(<a
 href="#ref-glimmkazakov" role="doc-biblioref">Glimm and Kazakov
-2019</a>)</span>.</p>
+2019</a>)</span>. None of them changes what is found.</p>
+</section>
+</section>
+<section id="why-the-tree-can-be-much-too-large" class="level4">
+<h4>Why the tree can be much too large</h4>
+<p>Consider the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>n</mi></mrow><annotation encoding="application/x-tex">2n</annotation></semantics></math>
+axioms
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>β</mi><mi>i</mi></msub><mo>=</mo><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><msub><mi>D</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">\beta_i = A\sqsubseteq B\sqcap D_i</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>γ</mi><mi>i</mi></msub><mo>=</mo><mi>B</mi><mo>⊑</mo><mi>C</mi><mo>⊓</mo><msub><mi>D</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">\gamma_i = B\sqsubseteq C\sqcap D_i</annotation></semantics></math>,
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>=</mo><mn>1</mn><mo>,</mo><mi>…</mi><mo>,</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">i=1,\dots,n</annotation></semantics></math>,
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\alpha = A\sqsubseteq C</annotation></semantics></math>.
+The justifications are the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
+pairs
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mi>β</mi><mi>i</mi></msub><mo>,</mo><msub><mi>γ</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\beta_i,\gamma_j\}</annotation></semantics></math>,
+and there are only two minimal repairs, all the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>β</mi><mi>i</mi></msub><annotation encoding="application/x-tex">\beta_i</annotation></semantics></math>
+or all the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>γ</mi><mi>j</mi></msub><annotation encoding="application/x-tex">\gamma_j</annotation></semantics></math>.
+Every leaf of the tree is a repair, so it lies at depth at least
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>;
+every inner node has two children, one for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>β</mi><mi>i</mi></msub><annotation encoding="application/x-tex">\beta_i</annotation></semantics></math>
+and one for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>γ</mi><mi>j</mi></msub><annotation encoding="application/x-tex">\gamma_j</annotation></semantics></math>.
+The tree therefore has at least
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+leaves, although there are only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
+justifications <span class="citation" data-cites="glimmkazakov">(<a
+href="#ref-glimmkazakov" role="doc-biblioref">Glimm and Kazakov
+2019</a>)</span>. The waste is that the tree visits the same subsets of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+again and again along different paths.</p>
+</section>
+<section id="enumeration-with-a-sat-solver" class="level4">
+<h4>Enumeration with a SAT solver</h4>
+<p>Use duality to avoid repetition. Keep two collections:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>,
+the justifications found, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>,
+the minimal repairs found. A new justification must meet every repair in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+and miss some axiom of every justification in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>.
+So introduce a propositional variable
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mi>β</mi></msub><annotation encoding="application/x-tex">p_\beta</annotation></semantics></math>
+per axiom and keep a formula
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mspace width="0.278em"></mspace><mo>=</mo><mspace width="0.278em"></mspace><munder><mo>⋀</mo><mrow><mi>J</mi><mo>∈</mo><mi>S</mi></mrow></munder><mspace width="0.278em"></mspace><munder><mo>⋁</mo><mrow><mi>β</mi><mo>∈</mo><mi>J</mi></mrow></munder><mo>¬</mo><msub><mi>p</mi><mi>β</mi></msub><mspace width="0.278em"></mspace><mspace width="0.278em"></mspace><mo>∧</mo><mspace width="0.278em"></mspace><mspace width="0.278em"></mspace><munder><mo>⋀</mo><mrow><mi>R</mi><mo>∈</mo><mi>P</mi></mrow></munder><mspace width="0.278em"></mspace><munder><mo>⋁</mo><mrow><mi>β</mi><mo>∈</mo><mi>R</mi></mrow></munder><msub><mi>p</mi><mi>β</mi></msub><mi>.</mi></mrow><annotation encoding="application/x-tex">F \;=\; \bigwedge_{J\in S}\;\bigvee_{\beta\in J}\neg p_\beta \;\;\wedge\;\;
+\bigwedge_{R\in P}\;\bigvee_{\beta\in R} p_\beta .</annotation></semantics></math>
+A model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+picks a subset
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+of axioms not yet explained. Test it. If
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">M\models\alpha</annotation></semantics></math>,
+shrink it to a justification with <code>Minimize</code> and add the
+clause that forbids all its supersets. If not, grow it greedily to a
+maximal subset
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>
+that still does not entail
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>;
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>N</mi></mrow><annotation encoding="application/x-tex">O\setminus N</annotation></semantics></math>
+is a minimal repair, and its clause forbids all subsets of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>.</p>
+<pre><code>  Enumerate(O, alpha):
+      S := {}; F := true
+      while F is satisfiable:
+          M := the axioms true in a model of F
+          if M entails alpha:
+              J := Minimize(M, alpha);  add J to S
+              F := F and OR { not p_b : b in J }
+          else:
+              N := Maximize(O, M, alpha)
+              F := F and OR { p_b : b in O \ N }
+      return S</code></pre>
+<p>Every round adds a clause that the current model falsifies, so no
+subset is examined twice. When
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+becomes unsatisfiable, all justifications and all minimal repairs have
+been found: a missing justification
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>
+would itself be a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>,
+as would the complement of a missing repair <span class="citation"
+data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
+role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>. The number of
+rounds is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>S</mi><mo stretchy="false" form="prefix">|</mo><mi>+</mi><mo stretchy="false" form="prefix">|</mo><mi>P</mi><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|S|+|P|</annotation></semantics></math>,
+on the example of the previous paragraph
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>n</mi><mn>2</mn></msup><mo>+</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">n^2+2</annotation></semantics></math>
+instead of more than
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>.
+The price is that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>P</mi><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|P|</annotation></semantics></math>
+itself can be exponential.</p>
+<div class="example">
+<p><strong>Example 5</strong>. <em>On the five axioms: the first model
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>=</mo><mrow><mi>𝑡</mi><mi>𝑟</mi><mi>𝑢</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">F=\mathit{true}</annotation></semantics></math>
+might be
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>=</mo><mi>∅</mi></mrow><annotation encoding="application/x-tex">M=\emptyset</annotation></semantics></math>.
+It does not entail
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>;
+growing it yields, say,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">N=\{1,2,4,5\}</annotation></semantics></math>,
+so the repair
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3\}</annotation></semantics></math>
+and the clause
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>3</mn></msub><annotation encoding="application/x-tex">p_3</annotation></semantics></math>.
+The next model contains axiom 3; if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">M=\{3,5\}</annotation></semantics></math>
+it entails
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>,
+giving
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>2</mn></msub><annotation encoding="application/x-tex">J_2</annotation></semantics></math>
+and the clause
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><msub><mi>p</mi><mn>3</mn></msub><mo>∨</mo><mo>¬</mo><msub><mi>p</mi><mn>5</mn></msub></mrow><annotation encoding="application/x-tex">\neg p_3\vee\neg p_5</annotation></semantics></math>.
+A few more rounds give
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>J</mi><mn>1</mn></msub><annotation encoding="application/x-tex">J_1</annotation></semantics></math>
+and the repairs
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,5\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{2,5\}</annotation></semantics></math>,
+after which
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+is unsatisfiable.</em></p>
+</div>
+</section>
+<section id="resolution-and-recorded-inferences" class="level4">
+<h4>Resolution and recorded inferences</h4>
+<p>If the reasoner can emit the inferences it performed (a
+consequence-based procedure does so naturally), justifications can be
+enumerated from this record alone, with no further calls, by a SAT
+solver or by a resolution procedure over the inferences <span
+class="citation" data-cites="kazakov2018resolution glimmkazakov">(<a
+href="#ref-kazakov2018resolution" role="doc-biblioref">Kazakov and
+Skočovský 2018</a>; <a href="#ref-glimmkazakov"
+role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>.</p>
+</section>
+</section>
+<section id="beyond-axiom-sets" class="level3">
+<h3>Beyond axiom sets</h3>
+<section id="superfluous-parts-and-masking" class="level4">
+<h4>Superfluous parts and masking</h4>
+<p>A justification is minimal as a set of axioms, not as a set of
+information. In
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mi>C</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J=\{A\sqsubseteq B\sqcap C,\; B\sqsubseteq\bot\}</annotation></semantics></math>
+the conjunct
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+plays no part. A <em>laconic</em> justification weakens the axioms until
+no part is superfluous; here it would be
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq B,\;B\sqsubseteq\bot\}</annotation></semantics></math>.
+Coarse granularity also <em>masks</em> reasons: the single axiom
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi><mo>⊓</mo><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcap\neg B\sqcap C\sqcap\neg C</annotation></semantics></math>
+is one justification of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>
+although it contains two independent reasons. Horridge analyzes both
+effects and computes laconic justifications by rewriting the ontology
+into small axioms first <span class="citation"
+data-cites="horridge2011">(<a href="#ref-horridge2011"
+role="doc-biblioref">Horridge 2011</a>)</span>. Note that a repair that
+deletes a whole axiom may delete more than necessary.</p>
+</section>
+<section id="root-and-derived-unsatisfiable-classes" class="level4">
+<h4>Root and derived unsatisfiable classes</h4>
+<p>One modeling error often makes many classes unsatisfiable: if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+is unsatisfiable and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\exists r.D</annotation></semantics></math>,
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+is unsatisfiable too. Such a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+is <em>derived</em>; a class whose unsatisfiability does not depend on
+another unsatisfiable class is a <em>root</em>. Explaining roots first,
+and reclassifying after a repair, can reduce hundreds of complaints to a
+few <span class="citation" data-cites="kalyanpur2005">(<a
+href="#ref-kalyanpur2005" role="doc-biblioref">Kalyanpur et al.
+2005</a>)</span>. A sufficient test for being derived is that some
+justification of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\bot</annotation></semantics></math>
+strictly contains a justification of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq\bot</annotation></semantics></math>.</p>
 </section>
 </section>
 <section id="proofs" class="level3">
 <h3>Proofs</h3>
-<p>A justification says <em>which</em> axioms, not <em>how</em>. A
-<em>proof</em> is a directed acyclic graph of small inference steps from
-the axioms to
+<p>A justification says <em>which</em> axioms, not <em>how</em>. For six
+axioms of a medical ontology the reader may still not see the argument.
+A <em>proof</em> is a directed acyclic graph of small, sound inference
+steps that leads from axioms of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+to
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
 <span class="citation" data-cites="explain">(<a href="#ref-explain"
-role="doc-biblioref">Koopmann 2025</a>)</span>. Consequence-based
-procedures (lecture 13) give one for free if each conclusion remembers
-its premises; for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}</annotation></semantics></math>
-is in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{Flies}</annotation></semantics></math>
-by (5), it is in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\neg\mathit{Flies}</annotation></semantics></math>
-by (3), hence it is in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>.
-There are usually many proofs. One can ask for the smallest one: for the
-EL calculus a proof of minimal tree size can be computed in polynomial
-time, while for minimal number of inference steps the decision problem
-is NP-complete <span class="citation" data-cites="explain">(<a
-href="#ref-explain" role="doc-biblioref">Koopmann 2025</a>)</span>. The
-recorded inferences also serve to enumerate justifications without
-calling the reasoner again, with a SAT solver or by resolution <span
-class="citation" data-cites="glimmkazakov kazakov2018resolution">(<a
+role="doc-biblioref">Koopmann 2025</a>)</span>. Formally it is a set of
+inferences
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mfrac><mrow><msub><mi>η</mi><mn>1</mn></msub><mspace width="0.222em"></mspace><mi>…</mi><mspace width="0.222em"></mspace><msub><mi>η</mi><mi>m</mi></msub></mrow><mi>η</mi></mfrac><annotation encoding="application/x-tex">\frac{\eta_1\ \dots\ \eta_m}{\eta}</annotation></semantics></math>,
+such that every premise is an axiom of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+or the conclusion of another inference, no conclusion is derived twice,
+and there are no cycles.</p>
+<div class="example">
+<p><strong>Example 6</strong>. <em>From
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq\exists r.C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\exists r.D\sqsubseteq E</annotation></semantics></math>
+follows
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>.
+In the completion rules for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+(lecture 13):</em></p>
+<div class="center">
+<p><img src="/fig/l15-proof.svg" alt="image" /></p>
+</div>
+<p><em>First
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.C</annotation></semantics></math>
+by composing the first two axioms. Then, since
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>,
+the successor is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.D</annotation></semantics></math>
+and hence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>.</em></p>
+</div>
+<section id="where-proofs-come-from" class="level4">
+<h4>Where proofs come from</h4>
+<p>Consequence-based procedures (lecture 13) give proofs almost for
+free: record, with each derived axiom, the premises used to derive it.
+ELK offers such proofs in Protégé <span class="citation"
+data-cites="explain elk">(<a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>; <a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, and Simančík 2014</a>)</span>.
+For our penguins, one proof from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>3</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{3,5\}</annotation></semantics></math>
+is: by (5)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\mathit{Flies}</annotation></semantics></math>,
+by (3)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mo>¬</mo><mrow><mi>𝐹</mi><mi>𝑙</mi><mi>𝑖</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\neg\mathit{Flies}</annotation></semantics></math>,
+hence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑔</mi><mi>𝑢</mi><mi>𝑖</mi><mi>𝑛</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Penguin}\sqsubseteq\bot</annotation></semantics></math>.
+Keeping every inference can cost as much memory as the consequences
+themselves; tracing only those needed for a given goal, on demand,
+reduces this <span class="citation" data-cites="glimmkazakov">(<a
 href="#ref-glimmkazakov" role="doc-biblioref">Glimm and Kazakov
-2019</a>; <a href="#ref-kazakov2018resolution"
-role="doc-biblioref">Kazakov and Skočovský 2018</a>)</span>. Storing all
-inferences can cost as much memory as the consequences themselves;
-tracing only those needed for a given goal reduces this <span
-class="citation" data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
-role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>.</p>
-<p>A tableau is less helpful here: a positive entailment means that the
-search for a countermodel failed, in all branches. The failed search can
-be written down as a refutation, but it follows the calculus, with
-negated goals and case splits, not the way a person argues.</p>
+2019</a>)</span>. A tableau is less helpful: a positive entailment means
+that the search for a countermodel failed in every branch. The failed
+search can be written down as a refutation, but it follows the calculus,
+with a negated goal and case splits, not the way a person argues.</p>
+</section>
+<section id="which-proof" class="level4">
+<h4>Which proof</h4>
+<p>There are usually many proofs, and a tool must choose. Two natural
+measures are the <em>size</em> of a proof (the number of inferences,
+counting a reused lemma once) and its <em>tree size</em> (the number of
+nodes of the unraveled tree, counting reuse again). Deciding whether a
+proof of size at most
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+exists is NP-complete already for the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+calculus of ELK, when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+is written in unary, while a proof of minimal tree size can be computed
+in polynomial time when the set of possible inferences is polynomial
+<span class="citation" data-cites="explain">(<a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>)</span>. The algorithm is
+Dijkstra’s shortest path, generalized to hyperedges:</p>
+<pre><code>  cost(eta) := 0 for eta in O, infinity otherwise
+  repeat:
+      take the unfinished eta with the smallest cost; finish it
+      for every inference  (premises P) / c  whose premises are all finished:
+          v := 1 + sum of cost(p) for p in P
+          if v &lt; cost(c): cost(c) := v; best(c) := this inference
+  until alpha is finished</code></pre>
+<p>It is correct because the cost of a conclusion is at least the cost
+of each premise, so the smallest unfinished cost can never decrease
+later. The proof is read back by following <code>best</code>. For plain
+size the sum is wrong, because shared premises are counted twice, and
+that is precisely what makes the problem hard. Experiments reported in
+<span class="citation" data-cites="explain">(<a href="#ref-explain"
+role="doc-biblioref">Koopmann 2025</a>)</span> indicate that proofs in
+practice rarely exceed some twenty inferences, so exhaustive
+optimization is often feasible even when the worst case is not.</p>
+</section>
+<section id="why-does-it-not-follow" class="level4">
+<h4>Why does it not follow?</h4>
+<p>For a <em>non</em>-entailment the natural explanation is a
+counter-model: an interpretation satisfying
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+and not
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+(lecture 16). A counter-model explains what could be the case, not what
+is missing. The converse question, which axioms would have to be
+<em>added</em> to make
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+follow, is <em>abduction</em>; without restrictions it has trivial
+answers
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+itself), so the hypotheses are restricted to a signature or to certain
+forms <span class="citation" data-cites="explain">(<a
+href="#ref-explain" role="doc-biblioref">Koopmann 2025</a>)</span>.</p>
+</section>
 </section>
 <section id="implementation-traps" class="level3">
 <h3>Implementation traps</h3>
@@ -218,13 +960,18 @@ merges and absorbs them; keep the map back.</p></li>
 preserves
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">J\models\alpha</annotation></semantics></math>
 but not minimality, and the report must say so.</p></li>
-<li><p>Unsatisfiable classes propagate: explain the <em>root</em> ones
-first, those whose unsatisfiability does not depend on another
-unsatisfiable class.</p></li>
-<li><p>A long axiom in a justification may matter only in part; axiom
-level is coarse.</p></li>
+<li><p>An incomplete reasoner yields a set that entails
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+but may not be minimal, or it finds no justification although one
+exists.</p></li>
 <li><p>Entailments that are tautologies have the empty
 justification.</p></li>
+<li><p>The entailment tests of one justification computation are similar
+to each other; reusing caches across them helps, but a cache filled with
+one axiom set is not valid for a smaller one (lecture 9).</p></li>
+<li><p>Show the reader the axioms in an order that follows the argument,
+with the names defined before they are used. A correct justification in
+random order is hard to read.</p></li>
 </ul>
 </section>
 <section id="case-study-dali" class="level3">
@@ -246,14 +993,32 @@ certifying design well: the answer for
 would be a refutation, and minimality could be witnessed by one checked
 countermodel for each
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>β</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">J\setminus\{\beta\}</annotation></semantics></math>.
-That is our design remark, not an implemented feature, and it has gaps:
-a finite countermodel need not exist or be found, and the translation
-from the user’s axioms into the knowledge base is not proved.</p>
+Note the role of the second kind of certificate: it turns “this set is
+minimal” from a claim about the search into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>J</mi><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|J|</annotation></semantics></math>
+small objects that anyone can evaluate. That is our design remark, not
+an implemented feature, and it has gaps: a finite countermodel need not
+exist or be found, and the translation from the user’s axioms into the
+knowledge base is not proved.</p>
 <p>The other direction is already visible to a user. Since version 0.40
 the command line prints, with a “no”, the checked counter-model: an
 interpretation that satisfies every axiom and in which the statement
 fails, which explains why it does not follow. An entailment still gets
 only the word “proved”.</p>
+</section>
+<section id="summary" class="level3">
+<h3>Summary</h3>
+<p>A justification is a minimal set of axioms that entails the
+consequence; a repair is a hitting set of all justifications. One
+justification costs
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+entailment tests by deletion, far fewer by divide and conquer when it is
+small. All justifications can be exponentially many; Reiter’s tree finds
+them but may revisit, and a SAT solver avoids that. Glass box methods
+record reasons inside the reasoner and must cope with blocking,
+preprocessing and caching. Proofs show how, not only which; for
+consequence-based procedures they are almost free, and the smallest one
+in tree size is computable efficiently.</p>
 </section>
 <section id="exercises" class="level3">
 <h3>Exercises</h3>
@@ -269,24 +1034,65 @@ of the example with root label
 and read off the repairs at its leaves. Which are minimal?</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3</strong>. <em>Give an ontology with
+<p><strong>Exercise 3</strong>. <em>Run the divide-and-conquer algorithm
+on the five axioms with the order reversed (5, 4, 3, 2, 1). Which
+justification does it find, and after how many tests?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Give an ontology with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
 pairs of axioms whose entailment has
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+justifications, and say what its minimal repairs are.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 5</strong>. <em>Prove that every minimal repair is a
+minimal hitting set of the set of all justifications, using only
+monotonicity and finiteness.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 6</strong>. <em>Label the tableau for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mi>⊥</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>C</mi><mo>⊑</mo><mi>⊥</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>A</mi><mo>⊑</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq B\sqcup C,\; B\sqsubseteq\bot,\; C\sqsubseteq\bot,\; A\sqsubseteq B\}</annotation></semantics></math>
+and concept
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+with formulas, compute the pinpointing formula, and list the
 justifications.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Implement deletion and
+<p><strong>Exercise 7</strong>. <em>Implement deletion and
 divide-and-conquer around your prover. Count entailment tests on a
-justification of size 3 in an ontology of 1,000 axioms.</em></p>
+justification of size 3 in an ontology of 1<span>,</span>000 axioms, for
+several positions of the three axioms.</em></p>
 </div>
-<section id="reading." class="level5">
-<h5>Reading.</h5>
-<p><span class="citation" data-cites="glimmkazakov">(<a
-href="#ref-glimmkazakov" role="doc-biblioref">Glimm and Kazakov
-2019</a>)</span>, section 4; <span class="citation"
-data-cites="explain">(<a href="#ref-explain"
-role="doc-biblioref">Koopmann 2025</a>)</span>, sections 3 and 4.</p>
+<div class="exercise">
+<p><strong>Exercise 8</strong>. <em>(Harder.) Give an inference set in
+which the proof of minimal tree size is not a proof of minimal
+size.</em></p>
+</div>
+<section id="further-reading." class="level5">
+<h5>Further reading.</h5>
+<p>Glimm and Kazakov <span class="citation"
+data-cites="glimmkazakov">(<a href="#ref-glimmkazakov"
+role="doc-biblioref">Glimm and Kazakov 2019</a>)</span>, section 4, give
+the algorithms with worked runs and exercises (<a
+href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2019/GliKaz19Classical.pdf"
+class="uri">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2019/GliKaz19Classical.pdf</a>).
+Koopmann’s tutorial <span class="citation" data-cites="explain">(<a
+href="#ref-explain" role="doc-biblioref">Koopmann 2025</a>)</span>
+covers proofs, interpolation and abduction. Horridge’s thesis <span
+class="citation" data-cites="horridge2011">(<a href="#ref-horridge2011"
+role="doc-biblioref">Horridge 2011</a>)</span> is the long study of
+justifications for people, including laconic ones and masking. Reiter
+<span class="citation" data-cites="reiter1987">(<a
+href="#ref-reiter1987" role="doc-biblioref">Reiter 1987</a>)</span> is
+the origin of the hitting set tree, and Baader and Peñaloza <span
+class="citation" data-cites="baaderpenaloza2010">(<a
+href="#ref-baaderpenaloza2010" role="doc-biblioref">Baader and Peñaloza
+2010</a>)</span> of the general theory of pinpointing tableaux. For a
+shorter lecture-style view of debugging, see the slides of Dragisic and
+Liu (Linköping, <a
+href="https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf"
+class="uri">https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf</a>).</p>
 </section>
 </section>
 </section>
@@ -294,6 +1100,12 @@ role="doc-biblioref">Koopmann 2025</a>)</span>, sections 3 and 4.</p>
 <h2 class="unnumbered">References</h2>
 <div id="refs" class="references csl-bib-body hanging-indent"
 data-entry-spacing="0" role="list">
+<div id="ref-baaderpenaloza2010" class="csl-entry" role="listitem">
+Baader, Franz, and Rafael Peñaloza. 2010. <span>“Axiom Pinpointing in
+General Tableaux.”</span> <em>Journal of Logic and Computation</em> 20
+(1): 5–34. <a
+href="https://ddll.inf.tu-dresden.de/w/images/9/91/BaaPen-JLC08.pdf">https://ddll.inf.tu-dresden.de/w/images/9/91/BaaPen-JLC08.pdf</a>.
+</div>
 <div id="ref-modularity" class="csl-entry" role="listitem">
 Cuenca Grau, Bernardo, Ian Horrocks, Yevgeny Kazakov, and Ulrike
 Sattler. 2008. <span>“Modular Reuse of Ontologies: Theory and
@@ -306,6 +1118,27 @@ Reasoning and Explanation in Description Logics.”</span> In
 <em>Reasoning Web</em>, 1–64. <a
 href="https://doi.org/10.1007/978-3-030-31423-1_1">https://doi.org/10.1007/978-3-030-31423-1_1</a>.
 </div>
+<div id="ref-horridge2011" class="csl-entry" role="listitem">
+Horridge, Matthew. 2011. <span>“Justification Based Explanation in
+Ontologies.”</span> PhD thesis, University of Manchester. <a
+href="https://www.bcs.org/media/2146/dd-2012-matthew-horridge.pdf">https://www.bcs.org/media/2146/dd-2012-matthew-horridge.pdf</a>.
+</div>
+<div id="ref-junker2004" class="csl-entry" role="listitem">
+Junker, Ulrich. 2004. <span>“<span>QuickXplain</span>: Preferred
+Explanations and Relaxations for over-Constrained Problems.”</span> In
+<em>AAAI</em>, 167–72.
+</div>
+<div id="ref-kalyanpur2005" class="csl-entry" role="listitem">
+Kalyanpur, Aditya, Bijan Parsia, Evren Sirin, and James Hendler. 2005.
+<span>“Debugging Unsatisfiable Classes in <span>OWL</span>
+Ontologies.”</span> <em>Journal of Web Semantics</em> 3 (4): 268–93.
+</div>
+<div id="ref-elk" class="csl-entry" role="listitem">
+Kazakov, Yevgeny, Markus Krötzsch, and František Simančík. 2014.
+<span>“The Incredible <span>ELK</span>.”</span> <em>Journal of Automated
+Reasoning</em> 53 (1): 1–61. <a
+href="https://doi.org/10.1007/s10817-013-9296-3">https://doi.org/10.1007/s10817-013-9296-3</a>.
+</div>
 <div id="ref-kazakov2018resolution" class="csl-entry" role="listitem">
 Kazakov, Yevgeny, and Peter Skočovský. 2018. <span>“Enumerating
 Justifications Using Resolution.”</span> In <em>IJCAR</em>, 609–26. LNCS
@@ -317,6 +1150,17 @@ Koopmann, Patrick. 2025. <span>“Explaining Reasoning Results for
 Description Logic Ontologies.”</span> In <em>Reasoning Web</em>, 6:1–29.
 OASIcs 138. <a
 href="https://doi.org/10.4230/OASIcs.RW.2024/2025.6">https://doi.org/10.4230/OASIcs.RW.2024/2025.6</a>.
+</div>
+<div id="ref-reiter1987" class="csl-entry" role="listitem">
+Reiter, Raymond. 1987. <span>“A Theory of Diagnosis from First
+Principles.”</span> <em>Artificial Intelligence</em> 32 (1): 57–95. <a
+href="https://doi.org/10.1016/0004-3702(87)90062-2">https://doi.org/10.1016/0004-3702(87)90062-2</a>.
+</div>
+<div id="ref-schlobach2003" class="csl-entry" role="listitem">
+Schlobach, Stefan, and Ronald Cornet. 2003. <span>“Non-Standard
+Reasoning Services for the Debugging of Description Logic
+Terminologies.”</span> In <em>IJCAI</em>, 355–62. <a
+href="https://ijcai.org/proceedings/2003/53">https://ijcai.org/proceedings/2003/53</a>.
 </div>
 </div>
 </section>

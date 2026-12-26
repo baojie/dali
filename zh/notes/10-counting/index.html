@@ -10,8 +10,21 @@
 <nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/10-counting/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-10-counting-zh.pdf">PDF</a><a href="/notes/10-counting/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="数nominal-与数据" class="level2">
 <h1>第 10 讲：数量、nominal 与数据</h1>
-<section id="问题" class="level3">
-<h3>问题</h3>
+<section id="学习目标" class="level5">
+<h5>学习目标。</h5>
+<p>学完本讲，你应当能够</p>
+<ul>
+<li><p>写出限定数量限制、nominal
+与数据值域的语法和语义，并说清它们之间哪些相互作用使推理变难；</p></li>
+<li><p>手工运行 tableau 的计数规则，并解释它们为什么是可靠的；</p></li>
+<li><p>比较合并后继的各种策略，以及不建出后继就计数的方法；</p></li>
+<li><p>解释为什么 nominal、逆角色与数量限制合在一起需要 NN
+规则；</p></li>
+<li><p>设计 tableau 与数据类型检查器之间的那个很小的接口。</p></li>
+</ul>
+</section>
+<section id="背景与动机" class="level3">
+<h3>背景与动机</h3>
 <p>一个委员会需要至少三名女性、至少三名资深委员，且委员至多四名：
 <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>m</mi><mi>.</mi><mi>W</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>m</mi><mi>.</mi><mi>S</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mo>≤</mo><mn>4</mn><mspace width="0.167em"></mspace><mi>m</mi><mi>.</mi><mi>⊤</mi><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">({\geq}3\,m.W)\sqcap({\geq}3\,m.S)\sqcap({\leq}4\,m.\top).</annotation></semantics></math>
 tableau 会建三个属于
@@ -19,89 +32,416 @@ tableau 会建三个属于
 的后继和三个属于
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
 的后继，发现有六个而只允许四个，于是开始两两合并，
-直到剩四个为止。它是可满足的，但必须有两人兼具两种身份。数是 3 和 4
-时没有大碍；是 300 和 400 时就不行了。
-数量限制的代价随数的<em>值</em>增长，而写下这个数只需
+直到剩四个为止。它是可满足的，但必须至少有两人兼具两种身份。数是 3 和 4
+时没有大碍；是 300 和 400
+时就不行了。数量限制的代价随数的<em>值</em>增长，而写下这个数只需大约
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">\log n</annotation></semantics></math>
-位。nominal 和数据值同样涉及计数： nominal
-是恰好有一个元素的概念，一个数据值域（data
-range）可能只有很少几个值。</p>
+位：输入长一位，工作量可能 大十倍甚至更多。</p>
+<p>计数并不是什么冷僻的功能。“一只手至多五根手指”“多边形至少三条边”“汽车恰好四个轮子”“每个人恰有一位
+生母”，说这类话最自然的方式就是数量限制；早期描述逻辑系统 CLASSIC 与
+CRACK 中就已经出现了某种形式的 枚举 <span class="citation"
+data-cites="shoiq">(<a href="#ref-shoiq" role="doc-biblioref">Horrocks
+和 Sattler 2007</a>)</span>。网络本体语言标准 OWL
+既有限定数量限制（“至少两个当医生的孩子”），也有枚举类；它背后
+的描述逻辑
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>
+包含本讲的逻辑
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>。实用的判定过程是一步步到来的：支持逆角色和
+计数的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>
+在 1990 年代后期；再加上 nominal 的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
+直到 2005 年才由 Horrocks 和 Sattler 给出演算 <span class="citation"
+data-cites="shoiq">(<a href="#ref-shoiq" role="doc-biblioref">Horrocks
+和 Sattler 2007</a>)</span>。难处就在这三个特性的相互作用。</p>
+<p>本讲沿着“代价”往下走：先讲最朴素的计数规则以及它们为什么对；再讲决定运行时间的那个选择——<em>把哪些</em>
+后继视为同一个；然后是少建后继的计数方法；然后是
+nominal；最后是同样要被计数的数据值。</p>
+</section>
+<section id="语法语义与最初的推论" class="level3">
+<h3>语法、语义与最初的推论</h3>
+<p>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>N</mi><mi>C</mi></msub><annotation encoding="application/x-tex">N_C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>N</mi><mi>R</mi></msub><annotation encoding="application/x-tex">N_R</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>N</mi><mi>I</mi></msub><annotation encoding="application/x-tex">N_I</annotation></semantics></math>
+分别是概念名、角色名、个体名的集合。解释
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+有非空论域
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Δ</mi><mi>ℐ</mi></msup><annotation encoding="application/x-tex">\Delta^\mathcal{I}</annotation></semantics></math>。本讲涉及的构造子是：</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">构造子</th>
+<th style="text-align: left;">语法</th>
+<th style="text-align: left;">在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+中的外延</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">至少</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}n\,r.C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>x</mi><mo>∣</mo><mi>#</mi><mo stretchy="false" form="prefix">{</mo><mi>y</mi><mo>∣</mo><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><msup><mi>r</mi><mi>ℐ</mi></msup><mo>,</mo><mspace width="0.222em"></mspace><mi>y</mi><mo>∈</mo><msup><mi>C</mi><mi>ℐ</mi></msup><mo stretchy="false" form="postfix">}</mo><mo>≥</mo><mi>n</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{x\mid \#\{y\mid(x,y)\in r^\mathcal{I},\ y\in C^\mathcal{I}\}\ge n\}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">至多</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>x</mi><mo>∣</mo><mi>#</mi><mo stretchy="false" form="prefix">{</mo><mi>y</mi><mo>∣</mo><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><msup><mi>r</mi><mi>ℐ</mi></msup><mo>,</mo><mspace width="0.222em"></mspace><mi>y</mi><mo>∈</mo><msup><mi>C</mi><mi>ℐ</mi></msup><mo stretchy="false" form="postfix">}</mo><mo>≤</mo><mi>n</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{x\mid \#\{y\mid(x,y)\in r^\mathcal{I},\ y\in C^\mathcal{I}\}\le n\}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">nominal</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{o\}</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msup><mi>o</mi><mi>ℐ</mi></msup><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{o^\mathcal{I}\}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">逆角色</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>∣</mo><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><msup><mi>r</mi><mi>ℐ</mi></msup><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{(y,x)\mid(x,y)\in r^\mathcal{I}\}</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+不是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>
+时称限制是<em>限定的</em>（qualified）。“恰好
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个”是两者的合取。取否定会翻转上下界， tableau
+正是靠这一点把概念保持在否定范式中：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>≥</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n\ge1</annotation></semantics></math>
+时
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo stretchy="false" form="postfix">)</mo><mo>≡</mo><mo>≤</mo><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg({\geq}n\,r.C)\equiv{\leq}(n{-}1)\,r.C</annotation></semantics></math>，而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo stretchy="false" form="postfix">)</mo><mo>≡</mo><mo>≥</mo><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg({\leq}n\,r.C)\equiv{\geq}(n{+}1)\,r.C</annotation></semantics></math>。特别地，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>≡</mo><mo>≥</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C\equiv{\geq}1\,r.C</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>≡</mo><mo>≤</mo><mn>0</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C\equiv{\leq}0\,r.\neg C</annotation></semantics></math>：
+计数已经包含了
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+的两个量词。</p>
+<section id="只能对简单角色计数" class="level5">
+<h5>只能对简单角色计数。</h5>
+<p>一个角色是<em>简单的</em>，若它不是传递的，且没有传递的子角色。对非简单角色做
+数量限制会使可满足性不可判定，所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
+禁止这样做 <span class="citation" data-cites="shoiq">(<a
+href="#ref-shoiq" role="doc-biblioref">Horrocks 和 Sattler
+2007</a>)</span>。实现必须在语法上检查这一点，
+拒绝或弱化违反的公理。</p>
+</section>
+<section id="没有有限模型" class="level5">
+<h5>没有有限模型。</h5>
+<p>有了逆角色和计数，一个可满足的概念可能需要无限模型。取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>f</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq{\leq}1\,f.\top</annotation></semantics></math>
+（“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math>
+是函数”）、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mo>∃</mo><msup><mi>f</mi><mo>−</mo></msup><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\exists f^-.C</annotation></semantics></math>，再要求某个元素属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊓</mo><mo>∃</mo><msup><mi>f</mi><mo>−</mo></msup><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcap\exists f^-.C</annotation></semantics></math>。于是有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>∈</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">x_1\in C</annotation></semantics></math>
+满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mn>1</mn></msub><mo>,</mo><msub><mi>x</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">f(x_1,x_0)</annotation></semantics></math>，又有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>2</mn></msub><mo>∈</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">x_2\in C</annotation></semantics></math>
+满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mn>2</mn></msub><mo>,</mo><msub><mi>x</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">f(x_2,x_1)</annotation></semantics></math>，如此下去。假设链闭合了，取最小的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+使得有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi><mo>&lt;</mo><mi>k</mi></mrow><annotation encoding="application/x-tex">j&lt;k</annotation></semantics></math>
+满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>k</mi></msub><mo>=</mo><msub><mi>x</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">x_k=x_j</annotation></semantics></math>。若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">j&gt;0</annotation></semantics></math>，对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>k</mi></msub><mo>=</mo><msub><mi>x</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">x_k=x_j</annotation></semantics></math>
+用函数性得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mrow><mi>k</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>x</mi><mrow><mi>j</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">x_{k-1}=x_{j-1}</annotation></semantics></math>，与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+的选取矛盾；若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">j=0</annotation></semantics></math>，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>k</mi></msub><mo>=</mo><msub><mi>x</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">x_k=x_0</annotation></semantics></math>，
+可是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>k</mi></msub><mo>∈</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">x_k\in C</annotation></semantics></math>
+而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>0</mn></msub><mo>∉</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">x_0\notin C</annotation></semantics></math>。所以每个模型都是无限的：</p>
+<div class="center">
+<p><img src="/fig/l10-infinite.svg" alt="image" /></p>
+</div>
+<p>对这样的逻辑，tableau
+无法靠建出一个模型来回答“可满足”；它建一个带阻塞的有限图，让它<em>代表</em>一个无限
+模型。有逆角色和数量限制时，阻塞条件必须拿节点<em>连同</em>它的前驱去和另一对比较（成对阻塞，见第
+4 讲） <span class="citation" data-cites="shoiq">(<a href="#ref-shoiq"
+role="doc-biblioref">Horrocks 和 Sattler 2007</a>)</span>。</p>
+</section>
 </section>
 <section id="计数规则" class="level3">
 <h3>计数规则</h3>
-<p>节点
+<p>补全图多了一个新成分：节点上对称的<em>不等</em>关系
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≠</mo><annotation encoding="application/x-tex">\neq</annotation></semantics></math>。对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
-的标记中有
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math>
-时，tableau 需要三条规则 <span class="citation" data-cites="thp2007">(<a
+标记中的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math>，tableau
+需要三条 规则 <span class="citation" data-cites="thp2007">(<a
 href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
 Patel-Schneider 2007</a>)</span>：</p>
-<ul>
-<li><p><em>choose</em>：给
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
-的每个
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居加上
+<dl>
+<dt><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geq</annotation></semantics></math>
+规则</dt>
+<dd>
+<p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\geq}n\,r.C\in\mathcal{L}(x)</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+未被阻塞，且没有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个两两不同、带
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-或
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>，从而确定它是否计数；</p></li>
-<li><p><em>合并</em>：若属于
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居：新建
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个 后继
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>y</mi><mi>n</mi></msub></mrow><annotation encoding="application/x-tex">y_1,\ldots,y_n</annotation></semantics></math>，令
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y_i)=\{C\}</annotation></semantics></math>，并对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>&lt;</mo><mi>j</mi></mrow><annotation encoding="application/x-tex">i&lt;j</annotation></semantics></math>
+置
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mi>i</mi></msub><mo>≠</mo><msub><mi>y</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">y_i\neq y_j</annotation></semantics></math>。</p>
+</dd>
+<dt>choose 规则</dt>
+<dd>
+<p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C\in\mathcal{L}(x)</annotation></semantics></math>，而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+的某个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+的标记中既没有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+也没有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>：
+加入其中之一。</p>
+</dd>
+<dt><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leq</annotation></semantics></math>
+规则</dt>
+<dd>
+<p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C\in\mathcal{L}(x)</annotation></semantics></math>，带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居多于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个，且其中某两个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+未标
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>≠</mo><mi>z</mi></mrow><annotation encoding="application/x-tex">y\neq z</annotation></semantics></math>：把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+并入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>（或反过来）。</p>
+</dd>
+</dl>
+<p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C\in\mathcal{L}(x)</annotation></semantics></math>
+且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n+1</annotation></semantics></math>
+个两两不同、带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居，则发生<em>冲突</em>。把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+并入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+时，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(z)</annotation></semantics></math>
+加到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y)</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+的边移到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+的不等式移到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>，然后删掉
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>。</p>
+<section id="规则为什么可靠" class="level5">
+<h5>规则为什么可靠。</h5>
+<p>设解释
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+与从节点到元素的映射
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>
+满足这个图（标记、边、不等式在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+中
+成立）。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geq</annotation></semantics></math>
+规则保持这一点：元素
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mi>x</mi></mrow><annotation encoding="application/x-tex">\pi x</annotation></semantics></math>
+至少有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个不同的、属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继，把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mi>i</mi></msub><annotation encoding="application/x-tex">y_i</annotation></semantics></math>
+映到它们即可。 choose 规则是对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mi>y</mi><mo>∈</mo><msup><mi>C</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">\pi y\in C^\mathcal{I}</annotation></semantics></math>
+与否的分情况讨论，两个分支中总有一个仍被满足。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leq</annotation></semantics></math>
+规则：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mi>x</mi></mrow><annotation encoding="application/x-tex">\pi x</annotation></semantics></math>
+至多有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个 属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继，而带
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
 的邻居多于
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-个，取两个没有被标为不同的，把它们视为同一个；</p></li>
-<li><p><em>冲突</em>：属于
+个；由鸽巢原理，其中两个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mn>1</mn></msub><annotation encoding="application/x-tex">y_1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mn>2</mn></msub><annotation encoding="application/x-tex">y_2</annotation></semantics></math>
+的像相同，它们当然不能被 声明为不同。因此在“合并
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mi>i</mi></msub><annotation encoding="application/x-tex">y_i</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mi>j</mi></msub><annotation encoding="application/x-tex">y_j</annotation></semantics></math>”（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>,</mo><mi>j</mi></mrow><annotation encoding="application/x-tex">i,j</annotation></semantics></math>
+取遍未标
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≠</mo><annotation encoding="application/x-tex">\neq</annotation></semantics></math>
+的对）这些分支中，有一个被同一对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℐ</mi><mo>,</mo><mi>π</mi></mrow><annotation encoding="application/x-tex">\mathcal{I},\pi</annotation></semantics></math>
+满足。
+冲突规则是同一个原理：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n+1</annotation></semantics></math>
+个两两不同的节点需要
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n+1</annotation></semantics></math>
+个不同的元素。所以如果每个分支都以冲突结束，概念就
+不可满足。完备性用通常的论证：一个无冲突且无规则可用的图，展开被阻塞的节点后给出一个模型。</p>
+</section>
+<section id="规则的次序" class="level5">
+<h5>规则的次序。</h5>
+<p>choose
+规则必须先做，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leq</annotation></semantics></math>
+规则才可信：某个邻居是否属于
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-且两两不同的邻居多于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-个。</p></li>
-</ul>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}n\,r.C</annotation></semantics></math>
-规则建
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-个属于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-的后继，并标记它们两两不同。每次合并是一个选择，每次 <em>choose</em>
-也是。合并后的节点接收另一节点的标记和边；被移除节点的 blockable
-后继要剪掉。不剪枝的话，合并和生成 可能互相喂养、永不停止，即
-<em>yo-yo</em>
-现象：合并让一个节点得到一个新后继，于是当初生成它的规则又能触发 <span
+还不知道时，计数就是错的。
+这也带来一个常让初学者意外的代价：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+的每个邻居现在都带上了一个析取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqcup\neg C</annotation></semantics></math>，无论有没有东西依赖它。</p>
+<div class="example">
+<p><strong>例 1</strong>.
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mi>⊓</mi><mo>≤</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap B)\sqcap\exists r.(A\sqcap\neg B)\sqcap\exists r.C\sqcap{\leq}2\,r.A</annotation></semantics></math>
+可满足吗？<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+规则建出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mn>1</mn></msub><mo>,</mo><msub><mi>y</mi><mn>2</mn></msub><mo>,</mo><msub><mi>y</mi><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">y_1,y_2,y_3</annotation></semantics></math>，标记分别为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A,B\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A,\neg B\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{C\}</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">{\leq}2\,r.A</annotation></semantics></math>
+的 choose 规则作用于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mn>3</mn></msub><annotation encoding="application/x-tex">y_3</annotation></semantics></math>：分支
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mn>3</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\in\mathcal{L}(y_3)</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mn>3</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg A\in\mathcal{L}(y_3)</annotation></semantics></math>。在第二个分支里只有两个邻居属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>，没有规则可用：可满足。在第一个分支里有三个邻居属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>；可选的对是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mn>1</mn></msub><mo>,</mo><msub><mi>y</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(y_1,y_2)</annotation></semantics></math>（合并后出现
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>,</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">B,\neg B</annotation></semantics></math>
+冲突），以及
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mn>1</mn></msub><mo>,</mo><msub><mi>y</mi><mn>3</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(y_1,y_3)</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mn>2</mn></msub><mo>,</mo><msub><mi>y</mi><mn>3</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(y_2,y_3)</annotation></semantics></math>（都成功）。好的
+规则次序先试便宜的分支：加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>
+完全避免了合并。</em></p>
+</div>
+</section>
+<section id="委员会的代价" class="level5">
+<h5>委员会的代价。</h5>
+<p>在委员会概念里，三个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>
+后继两两不同，三个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+后继也是。要从六个节点变成四个， 需要两次合并，每次都在一个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>
+节点和一个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+节点之间。选这两对的方式数是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mfrac linethickness="0"><mn>3</mn><mn>2</mn></mfrac><mo stretchy="true" form="postfix">)</mo></mrow><mrow><mo stretchy="true" form="prefix">(</mo><mfrac linethickness="0"><mn>3</mn><mn>2</mn></mfrac><mo stretchy="true" form="postfix">)</mo></mrow><mo>⋅</mo><mn>2</mn><mo>=</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">\binom32\binom32\cdot 2=18</annotation></semantics></math>：选哪两个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>
+节点参与、哪两个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+节点参与，以及怎样配对。这里全都成功；可是一旦 加上
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>⊓</mo><mi>S</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">W\sqcap S\sqsubseteq\bot</annotation></semantics></math>，它们就全部失败，推理机要把每一种都试完，每次发现同一类冲突。</p>
+</section>
+<section id="剪枝与-yo-yo-现象" class="level4">
+<h4>剪枝与 yo-yo 现象</h4>
+<p>合并后的节点接收另一节点的标记和边；被移除节点当初生成的后继要<em>剪掉</em>，连同这些后继自己的
+blockable 后继。
+不剪枝的话，合并和生成可能互相喂养、永不停止：合并删掉一个节点、把它的标记交给另一个，后者于是又有权生成
+自己的后继，这些后继又被合并。Franz Baader 把这种现象叫 <em>yo-yo</em>
+<span class="citation" data-cites="shoiq">(<a href="#ref-shoiq"
+role="doc-biblioref">Horrocks 和 Sattler
+2007</a>)</span>；超表演算（hypertableau） 用同样的剪枝思想防止它 <span
 class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
-role="doc-biblioref">Motik, Shearer, 和 Horrocks 2009</a>)</span>。</p>
+role="doc-biblioref">Motik, Shearer, 和 Horrocks
+2009</a>)</span>。剪枝丢掉的工作可能还要重做，但正是它保证演算终止。</p>
+</section>
 </section>
 <section id="合并策略" class="level3">
 <h3>合并策略</h3>
-<p>逐对挑选很浪费。把四个节点
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leq</annotation></semantics></math>
+规则要求选一对节点，朴素的 tableau
+把所有对都试一遍，再递归。这很浪费。把四个节点
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>w</mi><mo>,</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><mi>z</mi></mrow><annotation encoding="application/x-tex">w,x,y,z</annotation></semantics></math>
-合并成两个，两次两两合并有
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>6</mn><mo>⋅</mo><mn>3</mn><mo>=</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">6\cdot 3=18</annotation></semantics></math>
-种序列，而把四个节点 分成两组只有
+合并成两个， 两次两两合并有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>6</mn><mo>⋅</mo><mn>3</mn><mo>=</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">6\cdot3=18</annotation></semantics></math>
+种序列，而把四个节点分成两个非空组只有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>7</mn><annotation encoding="application/x-tex">7</annotation></semantics></math>
-种分法。</p>
-<ul>
-<li><p><em>记住失败的对。</em>按“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+种分法：同一个结果沿好几条路到达，每个 死胡同都被反复探索。</p>
+<section id="记住失败的对" class="level5">
+<h5>记住失败的对。</h5>
+<p>按“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
 与
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
 相等”还是“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
 与
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
-不同”分支，在第二个分支保留不等式。
-两种情况互斥，因此任何最终分组都不会访问两次。这就是把语义分支用到合并上
-<span class="citation" data-cites="slg2012merging">(<a
+不同”分支，在第二个分支保留不等式
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>≠</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\neq b</annotation></semantics></math>。两种
+情况互斥，因此任何最终分组都不会访问两次。这就是把语义分支（第 7
+讲）用到合并上。对“四个节点并成两个” 的例子，Steigmiller、Liebig 和
+Glimm 数出：带上这些不等式后有九个备选，不带则多得多 <span
+class="citation" data-cites="slg2012merging">(<a
 href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, 和
-Glimm 2012</a>)</span>。</p></li>
-<li><p><em>基于池的合并（pool-based merging）。</em>设
+Glimm 2012</a>)</span>。</p>
+</section>
+<section id="基于池的合并pool-based-merging" class="level5">
+<h5>基于池的合并（pool-based merging）。</h5>
+<p>设
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-个池，逐个放入节点：放进一个已用的池，或放进空池中的
-<em>某一个</em>（空池彼此无别）。同一池中的节点合并，不同的池互不相同。Konclude
-采用这一方法，报告说它减少了 非确定性，并给回跳一棵更细的搜索树 <span
-class="citation" data-cites="slg2012merging konclude">(<a
+个池，每个允许的元素一个，节点逐个放入：放进已用的池，
+或放进空池中的<em>某一个</em>——空池彼此无别。同一池中的节点合并，不同的池互不相同。Konclude
+就是这样做的；其
+作者报告，与两两合并相比非确定性更少，搜索树“细而均匀”，与回跳配合得好：冲突只涉及某几次放置时，其余的
+不必重访 <span class="citation" data-cites="slg2012merging konclude">(<a
 href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, 和
 Glimm 2012</a>, <a href="#ref-konclude"
-role="doc-biblioref">2014</a>)</span>。</p></li>
-<li><p><em>强制的合并先做。</em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">{\leq}1</annotation></semantics></math>
-时合并对象没有可选的。</p></li>
-</ul>
-<p>这些方法仍然要把后继建出来。</p>
+role="doc-biblioref">2014</a>)</span>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>w</mi><mo>,</mo><mi>x</mi><mo>,</mo><mi>y</mi></mrow><annotation encoding="application/x-tex">w,x,y</annotation></semantics></math>
+放进两个池的搜索树是</p>
+<div class="center">
+<p><img src="/fig/l10-merge-pool.svg" alt="image" /></p>
+</div>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>w</mi><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mo stretchy="false" form="prefix">{</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{w\},\{x,y\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>w</mi><mi>y</mi><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mo stretchy="false" form="prefix">{</mo><mi>x</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{wy\},\{x\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>w</mi><mi>x</mi><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mo stretchy="false" form="prefix">{</mo><mi>y</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{wx\},\{y\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>w</mi><mi>x</mi><mi>y</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{wxy\}</annotation></semantics></math>
+各恰好出现一次。</p>
+<blockquote>
+<p>place(queue, pools):<br />
+if 上界已满足（或 queue 空）: 继续应用其他规则<br />
+v := queue 中下一个节点<br />
+对每个已用的池 P，以及一个空池:<br />
+if v 未与 P 中的节点标为不同:<br />
+把 v 并入 P；place(queue 余下部分, pools)<br />
+撤销<br />
+报告冲突（带上排除各池的依赖）</p>
+</blockquote>
+</section>
+<section id="强制的和容易的合并先做" class="level5">
+<h5>强制的和容易的合并先做。</h5>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">{\leq}1</annotation></semantics></math>
+时合并对象没有可选的：立即合并，而且要在分裂任何析取之前做，
+使析取看到合并后的标记。已经共享相关标记的对，适合首先尝试。</p>
+</section>
+<section id="什么时候合并无济于事" class="level5">
+<h5>什么时候合并无济于事。</h5>
+<p>这些方法都要先把后继建出来才合并。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>500</mn></mrow><annotation encoding="application/x-tex">n=500</annotation></semantics></math>
+时，在做第一个选择之前图里就有 500 个节点和多达
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>124</mn><mo>,</mo><mn>750</mn></mrow><annotation encoding="application/x-tex">124{,}750</annotation></semantics></math>
+个不等式。</p>
+</section>
 </section>
 <section id="不建节点地计数" class="level3">
 <h3>不建节点地计数</h3>
@@ -111,7 +451,12 @@ role="doc-biblioref">2014</a>)</span>。</p></li>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>5</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}5\,r.C</annotation></semantics></math>
 与
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}3\,r.C</annotation></semantics></math>
-立即冲突，不需要任何后继。这种检查很便宜， 但只能发现直接的矛盾。</p>
+立即冲突，不需要任何后继。这种检查很便宜，
+应当总是运行，但只能发现直接的矛盾：它看不出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi><mi>⊓</mi><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi><mi>⊓</mi><mo>≤</mo><mn>5</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">{\geq}3\,r.A\sqcap{\geq}3\,r.B\sqcap{\leq}5\,r.\top</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqcap B\sqsubseteq\bot</annotation></semantics></math>
+合在一起是矛盾的。</p>
 </section>
 <section id="代数推理" class="level5">
 <h5>代数推理。</h5>
@@ -121,26 +466,39 @@ decomposition）方法为每一<em>类</em>
 class="citation" data-cites="faddoul2008alcq">(<a
 href="#ref-faddoul2008alcq" role="doc-biblioref">Faddoul 等
 2008</a>)</span>。对
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>500</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mi>⊓</mi><mo>≥</mo><mn>500</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>D</mi><mi>⊓</mi><mo>≤</mo><mn>700</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">{\geq}500\,r.C\sqcap{\geq}500\,r.D\sqcap{\leq}700\,r.\top</annotation></semantics></math>
-中的填充概念
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>，后继有
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap\neg D</annotation></semantics></math>、
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcap D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcap\neg D</annotation></semantics></math>
-四类，个数
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>500</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mi>⊓</mi><mo>≥</mo><mn>500</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>D</mi><mi>⊓</mi><mo>≤</mo><mn>700</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">{\geq}500\,r.C\sqcap{\geq}500\,r.D\sqcap{\leq}700\,r.\top</annotation></semantics></math>，有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap\neg D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcap D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcap\neg D</annotation></semantics></math>
+四类， 个数
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>x</mi><mn>4</mn></msub></mrow><annotation encoding="application/x-tex">x_1,\ldots,x_4</annotation></semantics></math>
 满足
-<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>+</mo><msub><mi>x</mi><mn>2</mn></msub><mo>≥</mo><mn>500</mn><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>x</mi><mn>1</mn></msub><mo>+</mo><msub><mi>x</mi><mn>3</mn></msub><mo>≥</mo><mn>500</mn><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>x</mi><mn>1</mn></msub><mo>+</mo><msub><mi>x</mi><mn>2</mn></msub><mo>+</mo><msub><mi>x</mi><mn>3</mn></msub><mo>+</mo><msub><mi>x</mi><mn>4</mn></msub><mo>≤</mo><mn>700</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">x_1+x_2\ge500,\qquad x_1+x_3\ge500,\qquad x_1+x_2+x_3+x_4\le700 .</annotation></semantics></math>
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>+</mo><msub><mi>x</mi><mn>2</mn></msub><mo>≥</mo><mn>500</mn><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>x</mi><mn>1</mn></msub><mo>+</mo><msub><mi>x</mi><mn>3</mn></msub><mo>≥</mo><mn>500</mn><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>x</mi><mn>1</mn></msub><mo>+</mo><msub><mi>x</mi><mn>2</mn></msub><mo>+</mo><msub><mi>x</mi><mn>3</mn></msub><mo>+</mo><msub><mi>x</mi><mn>4</mn></msub><mo>≤</mo><mn>700</mn><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>x</mi><mi>i</mi></msub><mo>≥</mo><mn>0</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">x_1+x_2\ge500,\qquad x_1+x_3\ge500,\qquad x_1+x_2+x_3+x_4\le700,\qquad x_i\ge0.</annotation></semantics></math>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>=</mo><mn>300</mn></mrow><annotation encoding="application/x-tex">x_1=300</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>2</mn></msub><mo>=</mo><msub><mi>x</mi><mn>3</mn></msub><mo>=</mo><mn>200</mn></mrow><annotation encoding="application/x-tex">x_2=x_3=200</annotation></semantics></math>
-是一个解；像所引演算那样让总数最小的求解器则给出
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>=</mo><mn>500</mn></mrow><annotation encoding="application/x-tex">x_1=500</annotation></semantics></math>。算术并不知道某一类在
-逻辑上是否可能，所以演算还要为每个变量选择“空”或“非空”，并按解建出后继；导致冲突的类必须为空。从不需要
-合并。后继仍然要建出来，每个被计数的元素一个；就逻辑检查而言，每个非空类保留一个代表就够了，作者把这
-列为后续工作 <span class="citation" data-cites="faddoul2008alcq">(<a
-href="#ref-faddoul2008alcq" role="doc-biblioref">Faddoul 等
-2008</a>)</span>。代价是：变量数
-随重叠限制的个数指数增长，逆角色、nominal
-和阻塞还需另行处理；所引的演算只覆盖没有 TBox 的
+是一个解；像所引演算那样让总数最小的求解器给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>=</mo><mn>500</mn></mrow><annotation encoding="application/x-tex">x_1=500</annotation></semantics></math>。若再加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqcap D\sqsubseteq\bot</annotation></semantics></math>，就
+强制
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">x_1=0</annotation></semantics></math>，于是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>2</mn></msub><mo>+</mo><msub><mi>x</mi><mn>3</mn></msub><mo>≥</mo><mn>1000</mn><mo>&gt;</mo><mn>700</mn></mrow><annotation encoding="application/x-tex">x_2+x_3\ge1000&gt;700</annotation></semantics></math>：不可满足，一个节点都没建就发现了。算术本身并不知道哪些类在逻辑上
+可能，所以演算还要为每个变量选择“空”或“非空”，并按解建出后继；导致冲突的类必须为空，再请求解器重算。从不
+需要合并。在所引的演算里后继仍要建出来，每个被计数的元素一个；就逻辑检查而言，每个非空类保留一个代表就够
+了，作者把这列为后续工作 <span class="citation"
+data-cites="faddoul2008alcq">(<a href="#ref-faddoul2008alcq"
+role="doc-biblioref">Faddoul 等
+2008</a>)</span>。代价是：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+个相互重叠的限制最多产生
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>k</mi></msup><annotation encoding="application/x-tex">2^k</annotation></semantics></math>
+类和变量，而逆 角色、nominal 和阻塞还需另行处理；所引的演算只覆盖没有
+TBox 的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCQ}</annotation></semantics></math>。</p>
+</section>
+<section id="从证书的角度看" class="level5">
+<h5>从证书的角度看。</h5>
+<p>算术的两种结果都很容易检查。模型只需每类一个代表加一个个数；有理数上线性系统的
+反驳则是一组非负乘数，把不等式组合成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>≤</mo><mi>−</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0\le-1</annotation></semantics></math>（Farkas
+引理）。这是本课程自己的观察，不是所引论文的内容；它对
+出证推理机很重要，因为求解器可以不受信任。整数系统可能不可行而有理数系统可行，所以这种证书对整数问题并不
+完备。</p>
 </section>
 </section>
 <section id="nominal" class="level3">
@@ -149,101 +507,166 @@ href="#ref-faddoul2008alcq" role="doc-biblioref">Faddoul 等
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{o\}</annotation></semantics></math>
 恰有一个实例，所以两个标记含
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{o\}</annotation></semantics></math>
-的节点<em>必须</em>合并，没有选择。在
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
-中合并后的图不再是森林：nominal 节点之间可以任意相连，其余的
-<em>blockable</em> 节点仍然构成树 <span class="citation"
-data-cites="shoiq">(<a href="#ref-shoiq" role="doc-biblioref">Horrocks
-和 Sattler 2007</a>)</span>。</p>
+的节点<em>必须</em>合并，没有选择（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>o</mi><annotation encoding="application/x-tex">o</annotation></semantics></math>
+规则）。nominal 能表达 枚举，例如某联盟成员国之类的类
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊔</mo><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo><mo>⊔</mo><mi>⋯</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqcup\{b\}\sqcup\cdots</annotation></semantics></math>，也能表达
+ABox
+断言：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C(a)</annotation></semantics></math>
+即
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,b)</annotation></semantics></math>
+即
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq\exists r.\{b\}</annotation></semantics></math>
+<span class="citation" data-cites="shoiq">(<a href="#ref-shoiq"
+role="doc-biblioref">Horrocks 和 Sattler
+2007</a>)</span>。有了它们，补全图就不再是森林。Horrocks 和 Sattler
+区分可以任意相连的 <em>nominal 节点</em>与仍然构成树的
+<em>blockable</em> 节点 <span class="citation" data-cites="shoiq">(<a
+href="#ref-shoiq" role="doc-biblioref">Horrocks 和 Sattler
+2007</a>)</span>；阻塞只施加在 blockable 节点上。</p>
 <div class="example">
-<p><strong>例 1</strong>.
-<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∃</mo><msup><mi>u</mi><mo>−</mo></msup><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\exists u^-.\{o\}</annotation></semantics></math>
+<p><strong>例 2</strong>.
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∃</mo><mi>u</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\exists u.\{o\}</annotation></semantics></math>
 与
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>u</mi><mi>.</mi><mi>F</mi></mrow><annotation encoding="application/x-tex">\{o\}\sqsubseteq{\leq}n\,u.F</annotation></semantics></math>：每个元素都是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><msup><mi>u</mi><mo>−</mo></msup><mi>.</mi><mi>F</mi></mrow><annotation encoding="application/x-tex">\{o\}\sqsubseteq{\leq}n\,u^-.F</annotation></semantics></math>：每个元素都是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>o</mi><annotation encoding="application/x-tex">o</annotation></semantics></math>
 的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>u</mi><annotation encoding="application/x-tex">u</annotation></semantics></math>-后继，而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>u</mi><annotation encoding="application/x-tex">u</annotation></semantics></math>-前驱，而
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>o</mi><annotation encoding="application/x-tex">o</annotation></semantics></math>
 至多有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
 个属于
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
-的后继。所以整个模型中属于
+的 前驱。所以<em>整个模型</em>中属于
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
 的元素至多
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-个。</em></p>
+个。一条关于单个个体的公理，处处限制了一个概念。</em></p>
 </div>
-<p>这样，nominal
-上的上界限制了树深处的节点，而阻塞假定树可以任意多次地展开（unravel），会造出更多这样的元素。
-当带有
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math>
-的 nominal 节点
+<p>因此 nominal
+上的上界限制着树深处的节点。阻塞假定树可以任意多次地展开（unravel），而展开会造出这些节点的更
+多副本，违反上界。普通的合并修不了它：把树深处的一个 blockable
+节点并到别处，可能破坏剪枝所依赖的树形，而 在 nominal
+周围生成又合并新节点可能永远继续（yo-yo）。</p>
+<section id="nn-规则" class="level5">
+<h5>NN 规则。</h5>
+<p>设 nominal 节点
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
-有一个并非由它生成的 blockable 邻居时，适用 <em>NN 规则</em>：猜测属于
+的标记中有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math>，它有一个带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>、并非由它生成的
+blockable
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>（“blockable
+前驱”），而且已有的命名邻居还不足以解释它。规则<em>猜测</em>最终模型中带
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-的邻居的确切个数
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>≤</mo><mi>m</mi><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">1\le m\le n</annotation></semantics></math>），新建
+的邻居的确切 个数
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>≤</mo><mi>m</mi><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">1\le m\le n</annotation></semantics></math>），加入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>m</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}m\,r.C</annotation></semantics></math>，并新建
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
-个两两不同的 <em>nominal</em> 节点，再把其余邻居合并进去。新的 nominal
-节点 永不被阻塞，其个数有界 <span class="citation"
-data-cites="shoiq thp2007">(<a href="#ref-shoiq"
-role="doc-biblioref">Horrocks 和 Sattler 2007</a>; <a
-href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
-Patel-Schneider
-2007</a>)</span>。这个猜测又是一个非确定性来源；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">{\leq}1</annotation></semantics></math>
-时它是确定的，而且只有 当 nominal、逆角色与计数同时出现时才会触发 <span
+个两两不同的 <em>nominal</em> 节点。一条配套规则再把 blockable
+邻居合并到这些新节点上，且要在普通的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leq</annotation></semantics></math>
+规则让它们彼此合并之前做 <span class="citation" data-cites="shoiq">(<a
+href="#ref-shoiq" role="doc-biblioref">Horrocks 和 Sattler
+2007</a>)</span>。新的 nominal 节点永不被阻塞；其个数有界（Horrocks 和
+Sattler 给出双指数上界），这保证了终止。</p>
+<div class="center">
+<p><img src="/fig/l10-nn.svg" alt="image" /></p>
+</div>
+<p>图中
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>o</mi><annotation encoding="application/x-tex">o</annotation></semantics></math>
+带有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>2</mn><mspace width="0.167em"></mspace><msup><mi>u</mi><mo>−</mo></msup><mi>.</mi><mi>F</mi></mrow><annotation encoding="application/x-tex">{\leq}2\,u^-.F</annotation></semantics></math>，三个树节点指向它。NN
+规则猜
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">m=2</annotation></semantics></math>，建出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mn>1</mn></msub><mo>,</mo><msub><mi>n</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">n_1,n_2</annotation></semantics></math>；虚线箭头是合并，这里把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>,</mo><msub><mi>x</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">x_1,x_2</annotation></semantics></math>
+并入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>n</mi><mn>1</mn></msub><annotation encoding="application/x-tex">n_1</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>3</mn></msub><annotation encoding="application/x-tex">x_3</annotation></semantics></math>
+并入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>n</mi><mn>2</mn></msub><annotation encoding="application/x-tex">n_2</annotation></semantics></math>。其他分组是另外的分支。这个猜测又是一个非确定性来源。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">{\leq}1</annotation></semantics></math>
+时它是 确定的，而且只有当 nominal、逆角色与计数同时出现时才会触发 <span
 class="citation" data-cites="shoiq">(<a href="#ref-shoiq"
 role="doc-biblioref">Horrocks 和 Sattler
-2007</a>)</span>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
-是 NExpTime 完全的，没有这种 交互时是 ExpTime <span class="citation"
-data-cites="shoiq">(<a href="#ref-shoiq" role="doc-biblioref">Horrocks
-和 Sattler 2007</a>)</span>。</p>
+2007</a>)</span>：实现只在这类本体上为它付费。
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
+的一致性问题是 NExpTime 完全的，没有这种交互时是 ExpTime <span
+class="citation" data-cites="shoiq">(<a href="#ref-shoiq"
+role="doc-biblioref">Horrocks 和 Sattler 2007</a>)</span>。</p>
+</section>
 </section>
 <section id="数据值域与-concrete-domain" class="level3">
 <h3>数据值域与 concrete domain</h3>
 <p>数据值不是任意的元素：它们来自含义固定的数据类型。OWL
-把它们与个体分开，tableau 可以把关于它们的约束交给
-<em>数据类型检查器</em>：给定带值域
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">d(x)</annotation></semantics></math>
-的数据节点和不等式
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>≠</mo><mi>y</mi></mrow><annotation encoding="application/x-tex">x\neq y</annotation></semantics></math>，是否存在一种赋值
+把它们与个体分开，用<em>数据属性</em>从个体指向值。 tableau
+于是创建<em>数据节点</em>，收集每个节点上的约束，交给<em>数据类型检查器</em>：给定带数据值域
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">d(x_i)</annotation></semantics></math>
+的 节点
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>x</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">x_1,\ldots,x_k</annotation></semantics></math>
+和不等式
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>i</mi></msub><mo>≠</mo><msub><mi>x</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">x_i\neq x_j</annotation></semantics></math>，是否存在一种赋值使它们全部成立
 <span class="citation" data-cites="mh2008datatypes">(<a
 href="#ref-mh2008datatypes" role="doc-biblioref">Motik 和 Horrocks
-2008</a>)</span>？这样的检查器对每种数据类型只需要几个操作：值域是否至少有
+2008</a>)</span>？这样的
+检查器对每种数据类型只需要几个操作：值域是否至少有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
-个值、枚举有限值域、 判断一个值是否在内、比较两个值。</p>
+个值、枚举有限值域、判断一个值是否在内、判断两个值
+是否相等。全部设计就在这个窄接口上：tableau
+不懂算术，检查器不懂描述逻辑。</p>
 <ul>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑖</mi><mi>𝑛</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="prefix">[</mo><mo>&gt;</mo><mn>12</mn><mo>,</mo><mo>&lt;</mo><mn>15</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\mathit{int}[{&gt;}12,{&lt;}15]</annotation></semantics></math>
 就是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>13</mn><mo>,</mo><mn>14</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{13,14\}</annotation></semantics></math>，所以它上面的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>p</mi></mrow><annotation encoding="application/x-tex">{\geq}3\,p</annotation></semantics></math>
 不可满足。</p></li>
-<li><p>若某节点值域中值的个数多于它的不等式个数，可以删掉它：无论其他节点取什么值，总剩下一个给它
-<span class="citation" data-cites="mh2008datatypes">(<a
+<li><p>若某节点值域中值的个数多于它的不等式个数，可以删掉它：无论其他节点取什么值，最多占掉那么多个值，总
+剩下一个给它 <span class="citation" data-cites="mh2008datatypes">(<a
 href="#ref-mh2008datatypes" role="doc-biblioref">Motik 和 Horrocks
-2008</a>)</span>。作者预期实践中这样能删掉大部分节点。</p></li>
+2008</a>)</span>。删掉一个节点可能使另一些节点也可删；作者预期实践中这样能删掉大部分节点。</p></li>
 <li><p>剩下的部分可能很难：有不等式和三元素值域时，由图的
-3-着色问题归约可知检查是 NP-hard 的 <span class="citation"
-data-cites="mh2008datatypes">(<a href="#ref-mh2008datatypes"
-role="doc-biblioref">Motik 和 Horrocks 2008</a>)</span>。</p></li>
+3-着色问题归约（每个顶点一个节点，值域为三种颜色， 每条边一个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≠</mo><annotation encoding="application/x-tex">\neq</annotation></semantics></math>）可知检查是
+NP-hard 的 <span class="citation" data-cites="mh2008datatypes">(<a
+href="#ref-mh2008datatypes" role="doc-biblioref">Motik 和 Horrocks
+2008</a>)</span>。</p></li>
 </ul>
+<div class="example">
+<p><strong>例 3</strong>. <em>节点
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>,</mo><mi>b</mi><mo>,</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a,b,c</annotation></semantics></math>
+的值域是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2,3\}</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>
+的值域是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>，且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>≠</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\neq b</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>≠</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">b\neq c</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>≠</mo><mi>d</mi></mrow><annotation encoding="application/x-tex">c\neq d</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+只有一个不等式 而有三个值：删掉。然后
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+只有一个不等式：删掉。然后
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math>
+只有一个：删掉。剩下的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>
+有值可取。于是不经任何
+搜索就答“是”；解倒着构造：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">d=1</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">c\in\{2,3\}</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>≠</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">b\ne c</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>≠</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\ne b</annotation></semantics></math>。</em></p>
+</div>
 </section>
 <section id="实现中的陷阱" class="level3">
 <h3>实现中的陷阱</h3>
 <ul>
 <li><p>判断“是否已有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-个两两不同的邻居”是一个团问题；贪心判断可能漏掉现成的集合，生成规则就会循环。</p></li>
+个两两不同的邻居”是一个团问题。贪心判断可能漏掉现成的集合，于是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geq</annotation></semantics></math>
+规则反复触发。</p></li>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
 个后继之间的不等式有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">n(n-1)/2</annotation></semantics></math>
 对：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>256</mn></mrow><annotation encoding="application/x-tex">n=256</annotation></semantics></math>
-时是 32,640 对。设计存储结构时要考虑到。</p></li>
-<li><p>对传递角色或带传递子角色的角色做数量限制会导致不可判定；只能对<em>简单</em>角色计数
-<span class="citation" data-cites="shoiq">(<a href="#ref-shoiq"
-role="doc-biblioref">Horrocks 和 Sattler 2007</a>)</span>。</p></li>
+时是 32,640 对。存储结构要考虑这一点，例如按“这一组全都
+不同”来存，而不是逐对存。</p></li>
+<li><p>对非简单角色做数量限制会导致不可判定；计数之前先检查角色。</p></li>
+<li><p>合并之后，凡是引用被删节点的地方（阻塞数据、缓存、待办队列）都要更新；很多
+bug 藏在这里。</p></li>
 <li><p>不同数据类型的值是否相等，由规范决定，而不是由你的编程语言决定：先确定值空间，再计数。</p></li>
+<li><p>回跳需要合并和不等式的依赖，而不只是标记的依赖。</p></li>
 </ul>
 </section>
 <section id="案例dali" class="level3">
@@ -257,10 +680,14 @@ role="doc-biblioref">Horrocks 和 Sattler 2007</a>)</span>。</p></li>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>≠</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\neq b</annotation></semantics></math>”之间的分支，因此每一步都由对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mi>a</mi><mo>=</mo><mi>π</mi><mi>b</mi></mrow><annotation encoding="application/x-tex">\pi a=\pi b</annotation></semantics></math>
 的分情况讨论
-保证，失败的对也被记住了。什么都不删除：剪枝只意味着规则查找器不再看某个节点，所以不需要证明。Dali
-没有 基于池的合并，也没有代数推理。</p>
+保证，失败的对也被记住了。什么都不删除：剪枝只意味着规则查找器不再看某个节点，所以不需要证明。自
+v0.15 起， 带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi></mrow><annotation encoding="application/x-tex">{\leq}1\,r</annotation></semantics></math>
+的节点的两个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居会在分裂任何析取之前先合并。Dali
+没有基于池的合并，也没有代数推理。</p>
 </section>
-<section id="nn-规则" class="level5">
+<section id="nn-规则-1" class="level5">
 <h5>NN 规则</h5>
 <p>由已有的、带检查的动作（cut、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geq</annotation></semantics></math>
 规则、合并）搭成；新节点只是被标记为不可阻塞，所以
@@ -279,7 +706,9 @@ nominal，数量限制无须任何新东西。 Dali 原先先建
 个值就要跑几分钟。现在用一条带检查的<em>鸽巢冲突</em>规则：
 枚举值域中的值，少于
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-个就关闭节点。模型中的赋值由未经验证的代码给出，再由模型检查器检查。</p>
+个就关闭节点；它在 Lean
+中由鸽巢原理证明。模型中的赋值由未经验证的代码给出，再由
+模型检查器检查。</p>
 </section>
 <section id="大数" class="level5">
 <h5>大数</h5>
@@ -287,52 +716,99 @@ nominal，数量限制无须任何新东西。 Dali 原先先建
 W3C 测试需要 500 到 60,000 个元素，回答是 “unknown”。曾分析过对 500
 个后继用一条冲突规则，后来放弃：记录并检查它们之间 的不等式代价约为
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>4</mn></msup><annotation encoding="application/x-tex">n^4</annotation></semantics></math>。尚未实现的计划是代数方法：线性不可行性的证书和压缩模型，两者都在
-Lean 中检查。</p>
+Lean 中检查。这是
+本讲对出证推理机的一般教训：用一个小对象（一个计数）代替一个大对象（500
+个节点）的优化，需要一条关于小对象
+的证明规则，或者一个针对压缩模型的检查器。</p>
 </section>
+</section>
+<section id="小结" class="level3">
+<h3>小结</h3>
+<p>数量限制给搜索增加了一项资源：代价随
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+的值增长。计数规则靠鸽巢原理保证可靠；弱点在于选择合并哪些节点，
+可以靠记住失败的对、靠把节点放进池、最强的做法是用算术取代选择来改进。nominal
+把森林变成图，与逆角色和计数 一起需要 NN 规则，并把复杂度提高到
+NExpTime。数据值由一个藏在窄接口后面的独立检查器处理。</p>
 </section>
 <section id="练习" class="level3">
 <h3>练习</h3>
 <div class="exercise">
-<p><strong>练习 1</strong>.
-<em>在委员会的例子上运行计数规则。合并到剩四名委员时，有多少种不同的结果？加上
+<p><strong>练习 1</strong>. <em>（易）把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi><mi>⊓</mi><mo>≤</mo><mn>4</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg({\geq}2\,r.A\sqcap{\leq}4\,r.B)</annotation></semantics></math>
+化为否定范式。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 2</strong>.
+<em>（易）在委员会的例子上运行计数规则。合并到剩四名委员时，有多少种不同的结果？加上
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>⊓</mo><mi>S</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">W\sqcap S\sqsubseteq\bot</annotation></semantics></math>
 后答案如何变化？</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 2</strong>. <em>为
+<p><strong>练习 3</strong>. <em>（中）画出把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>w</mi><mo>,</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><mi>z</mi></mrow><annotation encoding="application/x-tex">w,x,y,z</annotation></semantics></math>
+放进两个池（没有不等式）的基于池的搜索树。有多少个叶子？各种大小的分组
+各有多少？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 4</strong>. <em>（中）为
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi><mi>⊓</mi><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi><mi>⊓</mi><mo>≤</mo><mn>4</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi><mi>⊓</mi><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\geq}3\,r.A\sqcap{\geq}3\,r.B\sqcap{\leq}4\,r.\top\sqcap{\leq}1\,r.(A\sqcap B)</annotation></semantics></math>
-写出不等式组。它可满足吗？</em></p>
+写出不等式组。它可满足 吗？若否，给出证明它的乘数。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 3</strong>. <em>证明
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∃</mo><msup><mi>u</mi><mo>−</mo></msup><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\exists u^-.\{o\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mo>≤</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>u</mi><mi>.</mi><mi>F</mi></mrow><annotation encoding="application/x-tex">\{o\}\sqsubseteq{\leq}2\,u.F</annotation></semantics></math>
-加上某个元素满足
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>s</mi><mi>.</mi><mi>F</mi></mrow><annotation encoding="application/x-tex">{\geq}3\,s.F</annotation></semantics></math>
-是不一致的。 哪些规则能发现它？</em></p>
+<p><strong>练习 5</strong>. <em>（中）证明
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∃</mo><mi>u</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\exists u.\{o\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mo>≤</mo><mn>2</mn><mspace width="0.167em"></mspace><msup><mi>u</mi><mo>−</mo></msup><mi>.</mi><mi>F</mi></mrow><annotation encoding="application/x-tex">\{o\}\sqsubseteq{\leq}2\,u^-.F</annotation></semantics></math>，加上分属
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+的三个两两不交子概念的三个 元素，是不一致的。哪些规则能发现它？</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 4</strong>.
-<em>用上面的删除规则，为带不等式的整数区间写一个数据类型检查器。给出一个它仍然必须搜索的输入。</em></p>
+<p><strong>练习 6</strong>.
+<em>（中）证明：在无限模型的例子中去掉函数性公理就有有限模型，去掉逆角色也是如此。</em></p>
 </div>
-<section id="阅读" class="level5">
-<h5>阅读。</h5>
-<p>NN 规则见 <span class="citation" data-cites="shoiq">(<a
-href="#ref-shoiq" role="doc-biblioref">Horrocks 和 Sattler
-2007</a>)</span>；<span class="citation" data-cites="thp2007">(<a
-href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
-Patel-Schneider 2007</a>)</span> 第 2 节；合并见 <span class="citation"
-data-cites="slg2012merging">(<a href="#ref-slg2012merging"
-role="doc-biblioref">Steigmiller, Liebig, 和 Glimm
-2012</a>)</span>；代数方法见 <span class="citation"
-data-cites="faddoul2008alcq">(<a href="#ref-faddoul2008alcq"
-role="doc-biblioref">Faddoul 等 2008</a>)</span>；数据类型见 <span
-class="citation" data-cites="mh2008datatypes">(<a
-href="#ref-mh2008datatypes" role="doc-biblioref">Motik 和 Horrocks
-2008</a>)</span>；<span class="citation"
-data-cites="steigmiller-phd">(<a href="#ref-steigmiller-phd"
-role="doc-biblioref">Steigmiller 2016</a>)</span> 第 2、3 章给出完整的
-tableau 演算及其周边的优化。</p>
+<div class="exercise">
+<p><strong>练习 7</strong>.
+<em>（难）用删除规则为带不等式的整数区间写一个数据类型检查器。给出一个它仍然必须搜索的输入。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 8</strong>. <em>（难）在你的 tableau 中用池实现
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leq</annotation></semantics></math>
+规则，对带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>⊓</mo><mi>S</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">W\sqcap S\sqsubseteq\bot</annotation></semantics></math>、规模
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>2</mn><mo>,</mo><mi>…</mi><mo>,</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">n=2,\ldots,6</annotation></semantics></math>
+的委员会统计 分支数。</em></p>
+</div>
 </section>
+<section id="延伸阅读" class="level3">
+<h3>延伸阅读</h3>
+<ul>
+<li><p><span class="citation" data-cites="shoiq">(<a href="#ref-shoiq"
+role="doc-biblioref">Horrocks 和 Sattler
+2007</a>)</span>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
+的 tableau、剪枝、yo-yo 与 NN 规则，附带详细例子。</p></li>
+<li><p><span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
+Patel-Schneider 2007</a>)</span> 第 2
+节：计数规则与其他优化放在一起讲。</p></li>
+<li><p><span class="citation" data-cites="slg2012merging">(<a
+href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, 和
+Glimm 2012</a>)</span>：基于池的合并与缓存，附带测量。</p></li>
+<li><p><span class="citation" data-cites="faddoul2008alcq">(<a
+href="#ref-faddoul2008alcq" role="doc-biblioref">Faddoul 等
+2008</a>)</span>：代数方法。<span class="citation"
+data-cites="mh2008datatypes">(<a href="#ref-mh2008datatypes"
+role="doc-biblioref">Motik 和 Horrocks
+2008</a>)</span>：数据类型检查器。</p></li>
+<li><p><span class="citation" data-cites="steigmiller-phd">(<a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span> 第 2、3 章：完整的 tableau
+演算及其周边的优化。</p></li>
+<li><p>更多手算例子见 P. Hitzler 关于 tableau 的课件 （<a
+href="https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf"
+class="uri">https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf</a>）；语法与语义见德累斯顿工业大学
+Foundations of Knowledge Representation 课程第 5 讲 （<a
+href="https://ddll.inf.tu-dresden.de/w/images/7/7c/KRR-lecture5.pdf"
+class="uri">https://ddll.inf.tu-dresden.de/w/images/7/7c/KRR-lecture5.pdf</a>）。</p></li>
+</ul>
 </section>
 </section>
 <section id="bibliography" class="level2 unnumbered">

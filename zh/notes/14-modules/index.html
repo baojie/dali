@@ -10,65 +10,229 @@
 <nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/14-modules/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-14-modules-zh.pdf">PDF</a><a href="/notes/14-modules/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="模块化增量与并行" class="level2">
 <h1>第 14 讲：模块化、增量与并行</h1>
-<section id="问题" class="level3">
-<h3>问题</h3>
-<p>前面几讲让单次计算变便宜。还剩三个问题。大型本体中有些部分与当前问题毫无关系，能不能不带上？改动很小
-之后，是否必须全部重算？机器有很多核，工作能不能分摊？对这三点都不理会的推理机，会在问感染时测试解剖学
-公理，加一个类就重新分类整个本体，并让十六个核中的十五个闲着。</p>
+<section id="学习目标" class="level5">
+<h5>学习目标。</h5>
+<p>学完本讲，你应当能够</p>
+<ul>
+<li><p>定义模块和 locality，手工抽取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-模块，并证明它保持推论；</p></li>
+<li><p>解释模块如何让快速推理机承担昂贵推理机的大部分工作；</p></li>
+<li><p>在增加和删除下维护饱和结果，包括递归规则的情形；</p></li>
+<li><p>说出分类的哪些部分可以并行、为什么加速有限；</p></li>
+<li><p>判断 GPU 什么时候可能有帮助。</p></li>
+</ul>
 </section>
-<section id="模块" class="level3">
-<h3>模块</h3>
+<section id="背景与动机" class="level3">
+<h3>背景与动机</h3>
+<p>前面几讲让单次计算变便宜。还剩三个问题。大型本体中有些部分与当前问题毫无关系，能不能不带上？改动很小之后，是否
+必须全部重算？机器有很多核，工作能不能分摊？对这三点都不理会的推理机，会在问感染时测试解剖学公理，加一个类就
+重新分类整个本体，并让十六个核中的十五个闲着。</p>
+<p>第一个问题最早是本体<em>工程师</em>提出的。要在新项目中复用一个大词表的一部分，需要那个把某些术语的一切相关内容都
+说了、又不带其余内容的片段。它的逻辑刻画是<em>保守扩张</em>与<em>模块</em>理论
+<span class="citation" data-cites="modularity">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等
+2008</a>)</span>；推理机后来发现同样 的片段能加速推理 <span
+class="citation" data-cites="more">(<a href="#ref-more"
+role="doc-biblioref">Armas Romero, Cuenca Grau, 和 Horrocks
+2012</a>)</span>。第二个问题来自数据库研究中的<em>视图维护</em>，远在本体之前
+<span class="citation" data-cites="dred">(<a href="#ref-dred"
+role="doc-biblioref">Motik 等 2019</a>)</span>。第三个在各种
+推理机上都被研究过，结果差别很大 <span class="citation"
+data-cites="elk motik2014parallel konclude largescale">(<a
+href="#ref-elk" role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>; <a href="#ref-motik2014parallel" role="doc-biblioref">Motik 等
+2014</a>; <a href="#ref-konclude" role="doc-biblioref">Steigmiller,
+Liebig, 和 Glimm 2014</a>; <a href="#ref-largescale"
+role="doc-biblioref">Antoniou 等 2018</a>)</span>。</p>
+</section>
+<section id="保守扩张与模块" class="level3">
+<h3>保守扩张与模块</h3>
 <p>设
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-是我们关心的一组名字，称为<em>signature</em>。子集
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊆</mo><mi>O</mi></mrow><annotation encoding="application/x-tex">M\subseteq O</annotation></semantics></math>
-是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-的<em>模块</em>， 若
+是我们关心的一组名字，称为<em>signature</em>。若
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
 的每个模型都可以只改动
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
 以外名字的解释而变成
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
-的模型。这时
+的模型，则称
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊆</mo><mi>O</mi></mrow><annotation encoding="application/x-tex">M\subseteq O</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
+的<em>模块</em> <span class="citation" data-cites="modularity more">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等 2008</a>; <a
+href="#ref-more" role="doc-biblioref">Armas Romero, Cuenca Grau, 和
+Horrocks 2012</a>)</span>。（这是<em>模型论</em>的概念；较弱的
+<em>演绎</em>概念只要求
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
 与
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
-在
+在某个语言中对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-上有相同的推论 <span class="citation" data-cites="modularity more">(<a
-href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等 2008</a>; <a
-href="#ref-more" role="doc-biblioref">Armas Romero, Cuenca Grau, 和
-Horrocks 2012</a>)</span>。判定这一点对相当弱的逻辑就已经不可判定 <span
-class="citation" data-cites="more">(<a href="#ref-more"
-role="doc-biblioref">Armas Romero, Cuenca Grau, 和 Horrocks
-2012</a>)</span>，所以使用一个 充分条件——<em>locality</em>。把
+有相同的推论。前者蕴含后者。）</p>
+<section id="为什么保持推论" class="level5">
+<h5>为什么保持推论。</h5>
+<p>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+只用
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-外的每个概念名换成
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>、每个角色换成空角色；若公理成为重言式，
-它对
+中的名字，且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">M\not\models\alpha</annotation></semantics></math>。取一个使
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+为假的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+的模型，改动其他名字使其成为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+的模型。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>
+的真值没有变，所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊭</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\not\models\alpha</annotation></semantics></math>。因此
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">O\models\alpha</annotation></semantics></math>
+当且仅当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊨</mo><mi>α</mi></mrow><annotation encoding="application/x-tex">M\models\alpha</annotation></semantics></math>。</p>
+</section>
+<section id="为什么不能直接计算" class="level5">
+<h5>为什么不能直接计算。</h5>
+<p>判定一个子集是否模块，或一个本体对某 signature 是否安全，对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>ℐ</mi><mi>𝒬</mi><mi>𝒪</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCIQO}</annotation></semantics></math>
+就已经 不可判定 <span class="citation" data-cites="modularity">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等
+2008</a>)</span>。所以使用一个<em>充分</em>条件。</p>
+</section>
+</section>
+<section id="locality" class="level3">
+<h3>Locality</h3>
+<p>若不论其余名字是什么意思，当它们按某种固定简单方式（例如空集）解释时公理都成为重言式，则该公理对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-就是 local 的（<em>语义</em>的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∅</mi><annotation encoding="application/x-tex">\emptyset</annotation></semantics></math>-locality，判定它仍需要推理机）。<em>语法</em>的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-locality
-是进一步的近似：它是对公理形状的廉价检查，能保证前者成立 <span
-class="citation" data-cites="modularity more">(<a href="#ref-modularity"
-role="doc-biblioref">Cuenca Grau 等 2008</a>; <a href="#ref-more"
-role="doc-biblioref">Armas Romero, Cuenca Grau, 和 Horrocks
-2012</a>)</span>。下文的
-“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local”指语法检查。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-模块是一个不动点：</p>
-<blockquote>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>:=</mo><mi>∅</mi></mrow><annotation encoding="application/x-tex">M:=\emptyset</annotation></semantics></math>；只要
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>\</mo><mi>M</mi></mrow><annotation encoding="application/x-tex">O\setminus M</annotation></semantics></math>
-中还有公理对
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Σ</mi><mo>∪</mo><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">g</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>M</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Sigma\cup\mathrm{sig}(M)</annotation></semantics></math>
-不是
+是 <em>local</em> 的。对
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-locality</em>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
+外的概念名读作
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>、角色读作空角色。<em>语义</em>
+locality 用推 理机检查；<em>语法</em> locality
+是对公理形状的检查，关于公理大小线性，且蕴含语义 locality <span
+class="citation" data-cites="modularity">(<a href="#ref-modularity"
+role="doc-biblioref">Cuenca Grau 等 2008</a>)</span>。对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
+互相递归地定义“必然为空”（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>）和“必然为全集”（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>）的概念：</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>（等于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>）</th>
+<th
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>（等于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∉</mo><mi mathvariant="normal">Σ</mi></mrow><annotation encoding="application/x-tex">A\notin\Sigma</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">\neg F</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\neg E</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math>，两者都属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>，两者都属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>∉</mo><mi mathvariant="normal">Σ</mi></mrow><annotation encoding="application/x-tex">r\notin\Sigma</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>∉</mo><mi mathvariant="normal">Σ</mi></mrow><annotation encoding="application/x-tex">r\notin\Sigma</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>公理是语法
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local
-的， 就把它移入
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>。</p>
-</blockquote>
+的，若它是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>，或是左侧（或唯一）角色在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
+外的 角色公理（包含、传递、函数性）。数量限制仿照
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>。检查不认识的东西必须当作<em>非</em>
+local。</p>
 <div class="example">
-<p><strong>例 1</strong>. </p>
+<p><strong>例 1</strong>. <em>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Σ</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\Sigma=\{A\}</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq A</annotation></semantics></math>
+是 local
+的（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊥</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\bot\sqsubseteq A</annotation></semantics></math>）。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+不是。再看
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq A\sqcup B</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+为空时它读作
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq A</annotation></semantics></math>，是重言式，所以语义
+local；语法检查看到右边
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcup B</annotation></semantics></math>
+不属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>，所以不是语法
+local <span class="citation" data-cites="modularity">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等
+2008</a>)</span>。</em></p>
+</div>
+</section>
+<section id="抽取模块" class="level3">
+<h3>抽取模块</h3>
+<blockquote>
+<p>M := {}; R := O<br />
+repeat<br />
+对 R 中每个公理 a:<br />
+若 a 对 Sigma + sig(M) 不是 bot-local:<br />
+把 a 从 R 移到 M<br />
+直到 M 不再变化<br />
+返回 M</p>
+</blockquote>
+<p>signature 随模块增长，先前判为 local 的公理可能不再
+local，因此要循环。好的实现按公理中的名字建索引，只有当某个名字 进入
+signature 时才重新检查 <span class="citation"
+data-cites="modularity">(<a href="#ref-modularity"
+role="doc-biblioref">Cuenca Grau 等 2008</a>)</span>。结果是唯一的最小
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-模块
+<span class="citation" data-cites="more">(<a href="#ref-more"
+role="doc-biblioref">Armas Romero, Cuenca Grau, 和 Horrocks
+2012</a>)</span>。</p>
+<div class="example">
+<p><strong>例 2</strong>. </p>
 <div class="center">
 <table>
 <tbody>
@@ -93,14 +257,54 @@ role="doc-biblioref">Armas Romero, Cuenca Grau, 和 Horrocks
 <p><em>从
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Σ</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\Sigma=\{\mathit{Dog}\}</annotation></semantics></math>
 开始。公理 (1) 变成
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Dog}\sqsubseteq\bot</annotation></semantics></math>，不是重言式，取入，
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow><annotation encoding="application/x-tex">\mathit{Mammal}</annotation></semantics></math>
-随之加入。然后是 (2)，再是 (5)。公理 (3) 变成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Dog}\sqsubseteq\bot</annotation></semantics></math>，不是重言式，取入，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow><annotation encoding="application/x-tex">\mathit{Mammal}</annotation></semantics></math>
+随之加入。 然后是 (2)，再是
+(5)，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐹</mi><mi>𝑜</mi><mi>𝑜</mi><mi>𝑑</mi></mrow><annotation encoding="application/x-tex">\mathit{Food}</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑒</mi><mi>𝑎</mi><mi>𝑡</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{eats}</annotation></semantics></math>
+加入。公理 (3) 变成
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊥</mi><mo>⊑</mo><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow></mrow><annotation encoding="application/x-tex">\bot\sqsubseteq\mathit{Mammal}</annotation></semantics></math>，(4)
-左边是空 角色：两者都是重言式。模块为
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mn>2</mn><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mn>5</mn><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{(1),(2),(5)\}</annotation></semantics></math>。</em></p>
+左边是空角色： 两者都是重言式。模块为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mn>2</mn><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mn>5</mn><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{(1),(2),(5)\}</annotation></semantics></math>。图中绿色节点属于模块的
+signature：</em></p>
+<div class="center">
+<p><img src="/fig/l14-module.svg" alt="image" /></p>
 </div>
-<p>对分类还有更强的事实：若
+</div>
+<section id="为什么-bot-模块是模块" class="level5">
+<h5>为什么
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-模块是模块。</h5>
+<p>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+是结果，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><mo>=</mo><mi mathvariant="normal">Σ</mi><mo>∪</mo><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">g</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>M</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Sigma&#39;=\Sigma\cup\mathrm{sig}(M)</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+之外的每个公理对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><annotation encoding="application/x-tex">\Sigma&#39;</annotation></semantics></math>
+都是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local
+的。取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+的模型
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>，把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><annotation encoding="application/x-tex">\Sigma&#39;</annotation></semantics></math>
+外的名字全部解释为空集。这不改变
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+的名字上 的解释，所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+仍成立；而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+外的每个公理由 locality 现在是重言式，所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+成立。这就是模块条件，对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><annotation encoding="application/x-tex">\Sigma&#39;</annotation></semantics></math>
+成立，因而对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
+成立。</p>
+</section>
+<section id="对分类更强的事实" class="level5">
+<h5>对分类更强的事实。</h5>
+<p>若
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
 是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
@@ -108,247 +312,418 @@ role="doc-biblioref">Armas Romero, Cuenca Grau, 和 Horrocks
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-模块，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><mi mathvariant="normal">Σ</mi></mrow><annotation encoding="application/x-tex">A\in\Sigma</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
 是任意类，则
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">O\models A\sqsubseteq B</annotation></semantics></math>
-当且仅当
+当且 仅当
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">M\models A\sqsubseteq B</annotation></semantics></math>
 <span class="citation" data-cites="more">(<a href="#ref-more"
 role="doc-biblioref">Armas Romero, Cuenca Grau, 和 Horrocks
-2012</a>)</span>。所以
+2012</a>)</span>。<em>证明。</em>一个方向是单调性。设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊭</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">M\not\models A\sqsubseteq B</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>∈</mo><msup><mi>A</mi><mi>ℐ</mi></msup><mo>\</mo><msup><mi>B</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x\in A^\mathcal{I}\setminus
+B^\mathcal{I}</annotation></semantics></math>。像上面那样清空
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup><annotation encoding="application/x-tex">\Sigma&#39;</annotation></semantics></math>
+外的名字，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+成立。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">A\in\Sigma&#39;</annotation></semantics></math>
+保住
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>。若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>∈</mo><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">B\in\Sigma&#39;</annotation></semantics></math>，其值不变；若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>∉</mo><msup><mi mathvariant="normal">Σ</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">B\notin\Sigma&#39;</annotation></semantics></math>，它现在为空；两种情况都有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>∉</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">x\notin B</annotation></semantics></math>。所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊭</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">O\not\models A\sqsubseteq B</annotation></semantics></math>。因此
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-的父类——即使不在
+的所有父类——即使在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-中——都可以在
+外——都能在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-的模块里算出来。</p>
-<section id="何时帮不上忙" class="level5">
-<h5>何时帮不上忙。</h5>
+的模块里算出。</p>
+</section>
+<section id="模块多大" class="level5">
+<h5>模块多大？</h5>
+<p>在对每个类名抽取模块的实验中，基于 locality 的模块平均大小为 NCI 的
+0.08%、SNOMED CT 的 0.05%、大型 GALEN 的 3.5%，最大值为
+0.8%、0.5%、29.8%；小型顶层本体 DOLCE-Lite 平均为 24.6% <span
+class="citation" data-cites="modularity">(<a href="#ref-modularity"
+role="doc-biblioref">Cuenca Grau 等
+2008</a>)</span>。循环依赖使模块变大：环里的每个类都把整个环拖进来。</p>
+</section>
+<section id="何时模块帮不上忙" class="level5">
+<h5>何时模块帮不上忙。</h5>
 <p>locality 是近似，模块可能比需要的大。像
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq C</annotation></semantics></math>（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-是类名），或
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg A\sqsubseteq B</annotation></semantics></math>（两个名字清空后左边成为
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>、右边成为
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>）这样的公理，即使对空
-signature 也不是 local
-的，会进入每个模块。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-模块沿层次结构向上扩展；对定义
-丰富的本体中靠近底部的类，它可能是本体的大部分。</p>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq C</annotation></semantics></math>，或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg A\sqsubseteq B</annotation></semantics></math>（名字清空后左边成为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>）这样的公理，即使对空
+signature 也不是
+local，会进入每个模块。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-模块沿层次向上；对定义丰富的本体底部附近的
+类，它可能是本体的大部分。其他
+locality（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>-locality，以及两者交替）向下走或给出更小的模块
+<span class="citation" data-cites="modularity">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等
+2008</a>)</span>。</p>
 </section>
 </section>
 <section id="推理机的模块化组合" class="level3">
 <h3>推理机的模块化组合</h3>
-<p>MORe 用模块把大部分工作交给某个片段
+<p>MORe 用模块把大部分工作交给某片段
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>（如
-EL）上的快速推理机 <span class="citation" data-cites="more">(<a
-href="#ref-more" role="doc-biblioref">Armas Romero, Cuenca Grau, 和
-Horrocks 2012</a>)</span>。它寻找一个尽可能大的 signature
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>）的快速推理机，只把其余的交给完整推理机
+<span class="citation" data-cites="more">(<a href="#ref-more"
+role="doc-biblioref">Armas Romero, Cuenca Grau, 和 Horrocks
+2012</a>)</span>。</p>
+<ol>
+<li><p>找一个尽可能大的 signature
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>，使其模块只含
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
-公理：从全部名字开始，通过去掉名字使非
+公理：从全部名字开始，从 signature 中删去名字使非
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
-公理成为 local，检查
-哪些模块公理用到了被去掉的名字，反复直到稳定。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>
-中的类由
+公理变为
+local，检查模块中哪些公理现在用到被删的名字，重复到稳定。</p></li>
+<li><p>用
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
-推理机分类，其余的类由完整推理机
-在剩余名字的模块上分类。在他们的算法里，完整推理机先运行，它得到的包含关系加进
+推理机在其模块上分类
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>
+中的类。</p></li>
+<li><p>用完整推理机在其余名字的模块上分类其余的类。</p></li>
+</ol>
+<p>由上面更强的事实，两半各自恰好给出其类的父类。在发表的算法中完整推理机先运行，其包含关系先加进
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
-模块，再由
+模块，然后
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
-推理机 补全整个层次。两个推理机都不用修改。在作者的测量中，一个有 65 条
-OWL 2 EL 之外公理的 NCI Thesaurus 版本，单用 HermiT 要 84 秒，组合方法要
-29 秒；片段外公理很多时收益很小 <span class="citation"
-data-cites="more">(<a href="#ref-more" role="doc-biblioref">Armas
-Romero, Cuenca Grau, 和 Horrocks 2012</a>)</span>。可与第 13
-讲的紧耦合比较：后者共享数据结构，而不是拆分本体。</p>
+推理机补全层次。两个推理机都不改动。对一个有 65 条 OWL 2 EL 外公理的 NCI
+Thesaurus 版本，单用 HermiT 需 84 秒，组合 需 29
+秒；片段外公理多时收益很小 <span class="citation" data-cites="more">(<a
+href="#ref-more" role="doc-biblioref">Armas Romero, Cuenca Grau, 和
+Horrocks 2012</a>)</span>。对比第 13
+讲更紧的耦合：它共享数据结构，而不是拆分本体。</p>
+<div class="example">
+<p><strong>例 3</strong>. <em>在上面五条公理上加 (6)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mrow><mi>𝐻</mi><mi>𝑎</mi><mi>𝑝</mi><mi>𝑝</mi><mi>𝑦</mi></mrow><mo>⊔</mo><mrow><mi>𝐵</mi><mi>𝑢</mi><mi>𝑠</mi><mi>𝑦</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Owner}\sqsubseteq\mathit{Happy}\sqcup\mathit{Busy}</annotation></semantics></math>，它不属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>。先让
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>
+含 全部名字。公理 (6) 只有删去
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><annotation encoding="application/x-tex">\mathit{Owner}</annotation></semantics></math>
+才 local。但那样
+(4)，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\exists \mathit{owns}.\mathit{Dog}\sqsubseteq\mathit{Owner}</annotation></semantics></math>，
+读作
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\exists \mathit{owns}.\mathit{Dog}\sqsubseteq\bot</annotation></semantics></math>：不
+local，于是进入模块，把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><annotation encoding="application/x-tex">\mathit{Owner}</annotation></semantics></math>
+带回 signature，(6) 随之进入。 所以还得删去
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{owns}</annotation></semantics></math>；此时
+(4) 读作
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊥</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\bot\sqsubseteq\bot</annotation></semantics></math>，是
+local 的。取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>
+为除
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><annotation encoding="application/x-tex">\mathit{Owner}</annotation></semantics></math>、
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><annotation encoding="application/x-tex">\mathit{owns}</annotation></semantics></math>
+外的全部名字，模块是 (1)、(2)、(3)、(5)，全在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+中。对剩下的类，
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>,</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{Owner},\mathit{owns}\}</annotation></semantics></math>
+的模块只有 (6)：(4) 中
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><annotation encoding="application/x-tex">\mathit{Dog}</annotation></semantics></math>
+在外，左边为空。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+推理机分类七个类， 完整推理机只看到一条公理。</em></p>
+</div>
+<p>这个例子也显出弱点：片段外的一条公理删掉了本身与非
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+无关的名字。若困难公理用到中心角色，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>
+就很小，
+大部分工作又回到完整推理机。删哪些名字是一个选择，不同选择给出不同的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mi>L</mi></msub><annotation encoding="application/x-tex">\Sigma_L</annotation></semantics></math>；求最大的是一个搜索，所以实现用贪心
+启发式。</p>
 </section>
 <section id="增量推理" class="level3">
 <h3>增量推理</h3>
+<p>本体是被编辑的：加了一个类、改了一条公理，编辑者立刻想要新层次。</p>
 <section id="用模块" class="level5">
 <h5>用模块。</h5>
-<p>下面是我们根据上述定义自己做的论证：添加对
+<p>由上面定义可得我们自己的论证：增加对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">g</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>M</mi><mi>A</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathrm{sig}(M_A)\cup\{A\}</annotation></semantics></math>
 是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local
 的公理，或删除
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>M</mi><mi>A</mi></msub><annotation encoding="application/x-tex">M_A</annotation></semantics></math>
-之外的公理，抽取过程走的步骤相同，所以
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>M</mi><mi>A</mi></msub><annotation encoding="application/x-tex">M_A</annotation></semantics></math>
+之外的公理，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>M</mi><mi>A</mi></msub><annotation encoding="application/x-tex">M_A</annotation></semantics></math>
 仍是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-的模块，因而
+的模块，因为抽取走相同的步骤；因此
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-的父类不变；修改新引入的类名除外，它们仍需检查。只有模块被触及的类需要重算。</p>
+的父类不变，除了编辑引入的类名仍需检查。只需 重算模块被触及的类。</p>
 </section>
-<section id="用推导" class="level5">
-<h5>用推导。</h5>
+<section id="用保存的推论" class="level5">
+<h5>用保存的推论。</h5>
 <p>饱和或 datalog
-物化（materialization）保存推出的结论。添加很容易：带着新公理或新
-事实从旧结果继续做即可。删除很难，因为一个结论可能还有别的推导。<em>计数法</em>记录每个事实的推导次数，
-但有递归规则时，事实之间可能互相支撑成环，真正的依据没了计数仍为正（有一种更精细的计数算法能处理这一点
+物化保存了推出的东西。<em>增加</em>容易：从旧结果继续半朴素求值，以新事实为第
+一轮。<em>删除</em>困难，因为一个推论可能另有推导。考虑三种思路。</p>
+<dl>
+<dt>计数</dt>
+<dd>
+<p>随每个事实保存推导个数；删除时递减，归零者删除。对非递归规则精确。递归规则下事实可以在环中互相支持，真正
+的支撑没了计数仍为正 <span class="citation" data-cites="dred">(<a
+href="#ref-dred" role="doc-biblioref">Motik 等 2019</a>)</span>。</p>
+</dd>
+<dt>DRed</dt>
+<dd>
+<p>（delete and
+rederive）先删掉一切用到被删事实的东西，再重推其余部分仍能推出的，最后加入插入的后果
 <span class="citation" data-cites="dred">(<a href="#ref-dred"
-role="doc-biblioref">Motik 等 2019</a>)</span>）。<em>DRed</em>（delete
-and rederive）
-先删掉一切用到被删事实的结论，再从剩下的部分重新推出仍然成立的，最后加入插入带来的结论
-<span class="citation" data-cites="dred">(<a href="#ref-dred"
-role="doc-biblioref">Motik 等 2019</a>)</span>。 对边
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\to b</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">b\to c</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a\to c</annotation></semantics></math>
-求传递闭包，删除边
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a\to c</annotation></semantics></math>
-时，会过度删除路径
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(a,c)</annotation></semantics></math>，再经
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
-把它
-推回来。当事实有很多推导时，大量内容删了又放回；Forward/Backward/Forward
-算法先检查是否有别的证明， 而且没有哪个算法在所有输入上都最好 <span
-class="citation" data-cites="dred">(<a href="#ref-dred"
 role="doc-biblioref">Motik 等 2019</a>)</span>。</p>
+</dd>
+<dt>FBF</dt>
+<dd>
+<p>删除一个事实前，反向搜索它的另一个证明 <span class="citation"
+data-cites="dred">(<a href="#ref-dred" role="doc-biblioref">Motik 等
+2019</a>)</span>。</p>
+</dd>
+</dl>
+<div class="example">
+<p><strong>例 4</strong>.
+<em>计数失败：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑠</mi><mi>𝑡</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(x)\leftarrow\mathit{start}(x)</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(y)\leftarrow\mathit{reach}(x),\mathit{edge}(x,y)</annotation></semantics></math>，
+有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑠</mi><mi>𝑡</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{start}(a)</annotation></semantics></math>
+和边
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\to b</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">b\to c</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">c\to b</annotation></semantics></math>。则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(b)</annotation></semantics></math>
+有两个推导（来自
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math>），
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(c)</annotation></semantics></math>
+一个（来自
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>）。删
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\to b</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(b)</annotation></semantics></math>
+的计数降为
+1，于是保留，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(c)</annotation></semantics></math>
+因它而 保留：两者互为唯一支撑。而起点已经到不了
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>。DRed
+过删
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(b)</annotation></semantics></math>，再过删
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(c)</annotation></semantics></math>，找不到能从剩下
+事实重推它们的规则实例，最后只剩
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑟</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{reach}(a)</annotation></semantics></math>，是正确的。</em></p>
+</div>
+<blockquote>
+<p>DRed(程序 P, 事实 E, 结果 I, 删除集 D):<br />
+over := （I 中）传递地用到 D 中事实的规则实例的结论，加上 D<br />
+I := I - over; E := E - D<br />
+again := over 中属于 E 或由 I 一步规则可推出的事实<br />
+I := I 加 again 的半朴素闭包<br />
+return I</p>
+</blockquote>
+<div class="example">
+<p><strong>例 5</strong>. <em>边
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\to b</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">b\to c</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a\to c</annotation></semantics></math>，规则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(x,y)\leftarrow\mathit{edge}(x,y)</annotation></semantics></math>，
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(x,z)\leftarrow\mathit{path}(x,y),\mathit{edge}(y,z)</annotation></semantics></math>。删除边
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a\to c</annotation></semantics></math>。</em></p>
+<div class="center">
+<p><img src="/fig/l14-dred.svg" alt="image" /></p>
+</div>
+<p><em>过删除去掉
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{edge}(a,c)</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(a,c)</annotation></semantics></math>，因为后者的一个推导用了被删的边。重推随后发现
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(a,b)</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑒</mi><mi>𝑑</mi><mi>𝑔</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{edge}(b,c)</annotation></semantics></math>，把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑡</mi><mi>ℎ</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{path}(a,c)</annotation></semantics></math>
+放回来。一个从未变假的事实上花了两次功夫。</em></p>
+</div>
+<p>当链很长、事实有很多推导时，DRed 删掉很多又恢复；FBF
+先检查另一证明来避免它，代价是反向搜索。没有一个在所有输入上最
+好；纯增加时两者都像半朴素求值 <span class="citation"
+data-cites="dred">(<a href="#ref-dred" role="doc-biblioref">Motik 等
+2019</a>)</span>。DL 推理中同样的问题出现在饱和的推导上（第 13
+讲）：每个结论记录它用了哪些 前提，删除就沿着这个图走。</p>
+</section>
+<section id="缓存与-tableau" class="level5">
+<h5>缓存与 tableau。</h5>
+<p>tableau 推理机保存模型和不可满足核心（第 9
+讲）。增加公理后，不可满足核心仍然不可满足；缓存
+的<em>模型</em>可能违反新公理，必须重查。删除公理后则相反。保存每个核心的
+justification（第 15 讲）能判断哪些核心在删除后 仍然有效。</p>
 </section>
 </section>
 <section id="并行" class="level3">
 <h3>并行</h3>
+<section id="什么是独立的" class="level5">
+<h5>什么是独立的。</h5>
+<p>分类是许多可满足性测试；一次测试内析取的分支相互独立；饱和是许多规则应用。三者都能并行。没有
+一种是免费的：测试共享缓存，一个分支成功后要取消其他分支，规则在共享集合上相遇。</p>
+</section>
 <section id="饱和" class="level5">
 <h5>饱和。</h5>
-<p>规则应用之间可交换，因此可以并发执行，但共享的队列和闭合集合会成为瓶颈。ELK
-把结论
-分到各个<em>上下文</em>（context），每个概念一个：一次推理的全部前提总在同一个上下文里相遇，每个上下文
-有自己的队列和集合，同一时刻只归一个 worker。于是只有队列需要线程安全
-<span class="citation" data-cites="elk">(<a href="#ref-elk"
-role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
-2014</a>)</span>。在一台 4 个物理核的 机器上，8 个 worker 在 SNOMED CT
-上加速 3.8 倍，在几个小本体上约 1.5 倍 <span class="citation"
+<p>规则应用可交换，因此可以并发运行，但共享队列和共享已关闭集合会成为瓶颈。ELK
+把结论分到
+<em>上下文</em>（每个概念一个）：一条推理的所有前提在同一上下文相遇，每个上下文有自己的队列和集合，任一时刻由一个
+worker 占有。于是只有队列需要线程安全 <span class="citation"
 data-cites="elk">(<a href="#ref-elk" role="doc-biblioref">Kazakov,
-Krötzsch, 和 Simančík 2014</a>)</span>。</p>
+Krötzsch, 和 Simančík 2014</a>)</span>。在 4 个物理核的机器上，8 个
+worker 在 SNOMED CT 上加速 3.8 倍，在几个 小本体上约 1.5 倍 <span
+class="citation" data-cites="elk">(<a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>。</p>
 </section>
 <section id="物化" class="level5">
 <h5>物化。</h5>
-<p>datalog 物化对数据复杂度是 PTime
-完全的，理论上不能指望普遍的大幅加速。实践中 RDFox
-让每个线程每次取一个新事实，对它求值匹配的规则，索引大体上是无锁的；作者报告
-16 核比单核最多快 13.9 倍 <span class="citation"
-data-cites="motik2014parallel">(<a href="#ref-motik2014parallel"
-role="doc-biblioref">Motik 等 2014</a>)</span>。更多方法见综述 <span
-class="citation" data-cites="largescale">(<a href="#ref-largescale"
+<p>datalog 物化关于数据是 PTime 完全的，理论上不指望普遍的大加速。实践中
+RDFox 让每个线程每次取一个新事实
+并计算匹配的规则，索引大多无锁；作者报告 16 核比单核快达 13.9 倍 <span
+class="citation" data-cites="motik2014parallel">(<a
+href="#ref-motik2014parallel" role="doc-biblioref">Motik 等
+2014</a>)</span>。更多方法见综述 <span class="citation"
+data-cites="largescale">(<a href="#ref-largescale"
 role="doc-biblioref">Antoniou 等 2018</a>)</span>。</p>
 </section>
 <section id="tableau" class="level5">
-<h5>Tableau。</h5>
-<p>包含测试彼此独立，析取的各分支也是。Konclude
-两者都并行：测试作为任务，通过缓存
-共享结果；非确定性分支在某个兄弟分支成功后要取消。其 2014
-年的系统描述说，预处理和饱和当时仍是串行的 <span class="citation"
+<h5>tableau。</h5>
+<p>Konclude
+把测试作为任务并行运行、通过缓存共享结果，还并行探索非确定性选项；其
+2014 年的描述说预处理 和饱和仍是串行的 <span class="citation"
 data-cites="konclude">(<a href="#ref-konclude"
 role="doc-biblioref">Steigmiller, Liebig, 和 Glimm
-2014</a>)</span>。分类时的难处在于：最好的剪枝是串行的，并行跑掉的某个测试，可能本来会因更早的答案而
-不必做。</p>
+2014</a>)</span>。分类的难处在于最好的剪枝是<em>串行</em>的：并行运行的某个测试，可能本会因为更早的结果
+而不必做。其余由 Amdahl 定律限制：若时间中比例
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+是串行的，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+个 worker 最多
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mi>p</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">1/(s+(1-s)/p)</annotation></semantics></math>
+倍。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">s=0.5</annotation></semantics></math>
+时即使无穷 多 worker 也只有 2 倍。</p>
 </section>
 </section>
-<section id="gpu-能做和不能做什么" class="level3">
-<h3>GPU 能做和不能做什么</h3>
+<section id="gpu-能做什么不能做什么" class="level3">
+<h3>GPU 能做什么、不能做什么</h3>
 <p>GPU
-对大量数据做同一操作，喜欢稠密数组和少分支。面向集合的连接很合适：某 GPU
-datalog 引擎报告在一个 程序分析任务上最多比 CPU 引擎快 45 倍 <span
+对大量数据项同时做同一操作；它要稠密数组和很少的分支。面向集合的连接合适：一个
+GPU datalog 引擎在一个程序分析任务上 报告比 CPU 引擎快达 45 倍 <span
 class="citation" data-cites="sun2024gpulog">(<a
 href="#ref-sun2024gpulog" role="doc-biblioref">Sun 等
-2025</a>)</span>。限制在于传输和内存：更早的一个 RDFS 推理机 在 GPU
-上核心计算时间更短，总时间却更长，因为数据要来回复制 <span
-class="citation" data-cites="largescale">(<a href="#ref-largescale"
-role="doc-biblioref">Antoniou 等 2018</a>)</span>。tableau
-搜索有不规则的
-图、指针和回溯，很不适合。我们没有发现针对表达力强的描述逻辑的 GPU
-推理机；检索并不穷尽。</p>
+2025</a>)</span>。传输与显存是限制：较早的一个 RDFS 推理机在 GPU
+上核心时间更短而总时间更长， 因为要拷贝数据 <span class="citation"
+data-cites="largescale">(<a href="#ref-largescale"
+role="doc-biblioref">Antoniou 等
+2018</a>)</span>。带不规则图、指针和回溯的 tableau
+搜索很不适合。我们不知道有面向表达力强的描述逻辑的 GPU
+推理机；我们的检索并不穷尽。</p>
 </section>
-<section id="实现陷阱" class="level3">
-<h3>实现陷阱</h3>
+<section id="实现中的陷阱" class="level3">
+<h3>实现中的陷阱</h3>
 <ul>
-<li><p>靠反复扫描全部公理来抽模块是二次的；按名字索引公理，跟踪每条公理何时变为非
-local。</p></li>
-<li><p>locality 要一致地用在规范化后或原始公理上；测试不认识的构造子按非
-local 处理。</p></li>
-<li><p>模块保持推论，但不自动保证所有任务的答案：模块之外的解释、与其他部分个体相连的
-ABox 数据，需要 另外论证。</p></li>
-<li><p>增量状态会无声地过期。测试里要与从头计算对比。</p></li>
-<li><p>并行会改变结果产生和剪枝的顺序。测试层次结构是否相同，而不是执行轨迹；并测量内存，它随
+<li><p>反复扫描全部公理来抽模块是平方级的；按名字索引公理，当其某个名字进入
+signature 时才重查。</p></li>
+<li><p>不认识的构造子当作非
+local；统一在原始公理或范式公理上做检查。</p></li>
+<li><p>模块保持其 signature
+上的推论，而不是所有任务的答案：模块外的解释，或其他部分的 ABox
+数据，需要各自的论证。</p></li>
+<li><p>增量状态可能悄悄过期。测试中与从头运行比较。</p></li>
+<li><p>并行改变结果与剪枝的次序。测试层次是否相同而不是轨迹；度量内存，它随
 worker 数增长。</p></li>
 </ul>
 </section>
 <section id="案例dali" class="level3">
 <h3>案例：Dali</h3>
 <p>Dali
-没有模块抽取，没有增量推理，推理机内部也没有并行；只有测试脚本并行地跑多个本体。它有的是拆分的
-一个特例：当 TBox 和定义中既没有 nominal 也没有数据值域（data
-range）时，分类不带 ABox，其依据是在 Lean
-中证明的定理——知识库的一个模型与 TBox
-的一个模型的不交并仍是模型。最初的尝试是运行时构造这个并，再用模型检查器检查；为上千个模型检查
-这样的并，比根本不拆分还慢（一个本体从 48 秒变成超过 300
-秒）。把拆分证明一次，运行时就没有任何代价。
-对带证书的推理机，这是本讲每项技术都要面对的问题：使用模块或复用结果需要一个“允许这样做”的证明，最好
-是一次性使用的定理，而不是每次都要检查的证书。</p>
+没有模块抽取、没有增量推理、推理机内部没有并行；只有测试脚本并行运行本体。它有的是一个拆分特例。当
+TBox 和定义没有 nominal 和数据值域时，分类丢开 ABox，这由 Lean
+中证明的定理保证：知识库模型与 TBox 模型的不相交并仍是模型（第 12 讲）。
+第一次尝试是在运行时构造这个并并交模型检查器验证；为大约一千个模型检查并集比根本不拆分还慢（一个本体从
+48 秒变成 300 秒
+以上）。把拆分证明一次，运行时就没有代价。对可认证推理机，这是本讲每项技术的一般问题：模块或复用结果需要一个“允许这样做”
+的证明，最好是用一次的定理，而不是每次检查的证书。</p>
 <section id="并行测试的第一次尝试" class="level5">
 <h5>并行测试的第一次尝试。</h5>
-<p>把分类中的可满足性测试按 32 个一批放到并行线程上跑，并保证找到的模型
-与串行运行相同。在一台 128
-核机器上测五个本体：两个更快结束，三个更慢，而 CPU
-时间是原来的四到十二倍。
-这个改动没有保留。在多数运行中这一阶段只占很小部分；项目笔记把开销归因于知识库被线程共享后
-Lean 必须
-使用的原子引用计数。再次尝试需要让每个工作线程持有自己的副本，或改用独立进程，并且要覆盖包含测试——
-大部分工作量在那里。</p>
-<p>GPU 还没有试过。项目的评估只建议把它当作不被信任的辅助，其结果仍由
-Lean 检查；CPU 侧的改动排在前面， GPU
-代码在出现大到需要它的负载之前只停留在纸面上。</p>
+<p>分类中的可满足性测试按 32
+个一批在并行线程上运行，保持找到的模型与串行相同。在五个本体、 128
+核机器上，两个更快、三个更慢，CPU 时间高出 4 到 12
+倍，未保留。这个阶段在多数运行中只占一小部分，项目记录把开销归因于
+知识库在线程间共享后 Lean 需要的原子引用计数。新的尝试必须给每个 worker
+一份自己的副本或用独立进程，并覆盖做大部分工作的 包含测试。</p>
+<p>GPU 没有尝试过。项目的评估只建议把它作为结果仍由 Lean
+检查的不受信任辅助，先做 CPU 侧的改进，GPU 代码停留在纸面上，直到
+某个负载大到需要它。</p>
 </section>
+</section>
+<section id="小结" class="level3">
+<h3>小结</h3>
+<p>模块是本体中对某些名字而言与整体一样好的部分；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-locality
+通过语法不动点找到它，正确性证明很短，并让快速推理机完成慢
+推理机的大部分工作。保存的推论可以更新：增加容易，删除需要计数、过删除再重推、或反向搜索。并行在任务独立、状态可分区时有效，
+受限于串行部分和想要次序的剪枝。</p>
 </section>
 <section id="练习" class="level3">
 <h3>练习</h3>
 <div class="exercise">
-<p><strong>练习 1</strong>. <em>对例子中的公理，计算
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝐶</mi><mi>𝑎</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{Cat}\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{Owner}\}</annotation></semantics></math>、
+<p><strong>练习 1</strong>. <em>（易）在例子中计算
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝐶</mi><mi>𝑎</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{Cat}\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{Owner}\}</annotation></semantics></math>
+和
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mo>,</mo><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\mathit{owns},\mathit{Dog}\}</annotation></semantics></math>
 的模块。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 2</strong>. <em>设
+<p><strong>练习 2</strong>.
+<em>（易）<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqsubseteq B</annotation></semantics></math>
+对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A,B\}</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local
+吗？对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>r</mi><mo>,</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{r,B\}</annotation></semantics></math>？对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>r</mi><mo>,</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{r,A\}</annotation></semantics></math>？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 3</strong>. <em>（中）设
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
 是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
-中的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-模块。证明：添加一条对
+中
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-模块。证明加入对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Σ</mi><mo>∪</mo><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">g</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>M</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Sigma\cup\mathrm{sig}(M)</annotation></semantics></math>
 是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-local
-的公理，不改变
+的公理 不改变
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-上的推论。为什么只假设
+上的推论。为什么仅说
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
 是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math>
-的某个模块是不够的？</em></p>
+的某个模块还不够？</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 3</strong>. <em>给出一个 datalog
-程序和一次删除，使计数法保留一个已经不再成立的事实。手工对它运行
-DRed。</em></p>
+<p><strong>练习 4</strong>. <em>（中）给出 datalog
+程序和一个删除，使计数保留了不再成立的事实。手工对它运行 DRed。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 4</strong>.
-<em>用并行进程跑你的可满足性与包含测试来分类一个本体。比带剪枝的串行多跑了多少测试？净收益
-是多少？</em></p>
+<p><strong>练习 5</strong>. <em>（难）找一个小本体，其中某个语义 local
+而非语法 local 的公理使语法模块严格更大。</em></p>
 </div>
-<section id="阅读" class="level5">
-<h5>阅读。</h5>
-<p><span class="citation" data-cites="modularity">(<a
-href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等
-2008</a>)</span> 中保守扩展与 locality 部分；<span class="citation"
-data-cites="more">(<a href="#ref-more" role="doc-biblioref">Armas
-Romero, Cuenca Grau, 和 Horrocks 2012</a>)</span>；<span
-class="citation" data-cites="dred">(<a href="#ref-dred"
-role="doc-biblioref">Motik 等 2019</a>)</span> 的引言与 DRed； <span
-class="citation" data-cites="elk">(<a href="#ref-elk"
-role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík 2014</a>)</span> 第
-6 节；<span class="citation" data-cites="largescale">(<a
-href="#ref-largescale" role="doc-biblioref">Antoniou 等
-2018</a>)</span>。</p>
+<div class="exercise">
+<p><strong>练习 6</strong>.
+<em>（项目）用并行进程运行你的可满足性与包含测试来分类一个本体。比串行带剪枝多跑了多少测试？净收益是多少？</em></p>
+</div>
 </section>
+<section id="延伸阅读" class="level3">
+<h3>延伸阅读</h3>
+<ul>
+<li><p><span class="citation" data-cites="modularity">(<a
+href="#ref-modularity" role="doc-biblioref">Cuenca Grau 等
+2008</a>)</span>：保守扩张、安全性、locality、抽取与实验。</p></li>
+<li><p><span class="citation" data-cites="more">(<a href="#ref-more"
+role="doc-biblioref">Armas Romero, Cuenca Grau, 和 Horrocks
+2012</a>)</span>：推理机的模块化组合，篇幅短。</p></li>
+<li><p><span class="citation" data-cites="dred">(<a href="#ref-dred"
+role="doc-biblioref">Motik 等
+2019</a>)</span>：维护问题与三种算法。</p></li>
+<li><p><span class="citation" data-cites="elk">(<a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík 2014</a>)</span> 第
+6 节：并发；<span class="citation" data-cites="motik2014parallel">(<a
+href="#ref-motik2014parallel" role="doc-biblioref">Motik 等
+2014</a>)</span>；<span class="citation" data-cites="largescale">(<a
+href="#ref-largescale" role="doc-biblioref">Antoniou 等
+2018</a>)</span>。</p></li>
+</ul>
 </section>
 </section>
 <section id="bibliography" class="level2 unnumbered">

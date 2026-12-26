@@ -8,61 +8,109 @@
 </head>
 <body>
 <nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/13-saturation/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-13-saturation-zh.pdf">PDF</a><a href="/notes/13-saturation/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section id="基于推论consequence-based的推理与饱和" class="level2">
+<section id="基于后果的推理与饱和" class="level2">
 <h1>第 13 讲：基于推论（consequence-based）的推理与饱和</h1>
-<section id="问题" class="level3">
-<h3>问题</h3>
+<section id="学习目标" class="level5">
+<h5>学习目标。</h5>
+<p>学完本讲，你应当能够</p>
+<ul>
+<li><p>解释为什么对大本体用 tableau 分类很浪费；</p></li>
+<li><p>运用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+的补全规则，并从结果读出类层次；</p></li>
+<li><p>用典范模型证明规则可靠且完备，并说明它们为什么在多项式时间内终止；</p></li>
+<li><p>解释这一思想怎样推广到 Horn 之外，以及怎样与 tableau
+结合；</p></li>
+<li><p>用队列和索引实现饱和。</p></li>
+</ul>
+</section>
+<section id="背景与动机" class="level3">
+<h3>背景与动机</h3>
 <p>tableau
 推理机一次回答一个问题：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-是否可满足？对
+可满足吗？对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-个名字做分类最多要问
+个名字分类要问多达
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
-次，每次都构造一个 模型。对大型医学本体，这两点都很糟。SNOMED CT
-有几十万个类，蕴涵的包含关系只有约 500 万条，不到全部 类对的
-0.01%；而循环公理可能使单次测试的模型非常大 <span class="citation"
+个这样的问题，每次都建一个模型。
+对大型医学本体，这两个数字都很糟。SNOMED CT 描述约 300<span>,</span>000
+个概念；对所有对各花 1 毫秒测试需要约 25<span>,</span>000 小时，超过 2.8
+年，而它蕴含的包含关系只有约 500 万条，不到所有对的 0.01% <span
+class="citation" data-cites="elk">(<a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>。循环公理还能让<em>单个</em>
+测试的模型变得非常大。<em>饱和</em>把问题倒过来：对公理应用推理规则直到不再产生新结论，然后一次性读出所有包含
+关系。不建模型，不做猜测，不撤销任何东西。推理机从不去看一个不是包含关系的对。</p>
+<p>这段历史经由描述逻辑
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>，它只有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>。它虽小，却覆盖了大型生物医学本体所用的大
+部分构造。2005 年 Baader、Brandt 和 Lutz
+证明加入底概念、角色包含、角色链等之后包含判定仍是多项式的，并指出
+哪些扩展使它难解 <span class="citation" data-cites="baader2005el">(<a
+href="#ref-baader2005el" role="doc-biblioref">Baader, Brandt, 和 Lutz
+2005</a>)</span>；推理机 CEL、jcel、Snorocket 以及 2011 年起的 ELK
+实现的就是这类补全过程 <span class="citation" data-cites="elk">(<a
+href="#ref-elk" role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>。OWL 2 EL 轮廓的核心正是这一族 <span class="citation"
+data-cites="owl2profiles">(<a href="#ref-owl2profiles"
+role="doc-biblioref">W3C 2012</a>)</span>。Kazakov 在 2009
+年把方法推广到
+Horn-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>
+<span class="citation" data-cites="kazakov2009horn">(<a
+href="#ref-kazakov2009horn" role="doc-biblioref">Kazakov
+2009</a>)</span>；之后的工作走出 Horn 逻辑，直到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>
+<span class="citation"
+data-cites="simancik2011alch sroiqcb tenacucala2021sroiq">(<a
+href="#ref-simancik2011alch" role="doc-biblioref">Simančík, Kazakov, 和
+Horrocks 2011</a>; <a href="#ref-sroiqcb" role="doc-biblioref">Bate 等
+2016</a>; <a href="#ref-tenacucala2021sroiq" role="doc-biblioref">Tena
+Cucala, Cuenca Grau, 和 Horrocks
+2021</a>)</span>。这类方法叫<em>基于后果的</em>（consequence-based）推理。</p>
+</section>
+<section id="范式" class="level3">
+<h3>范式</h3>
+<p>许多教科书先把 TBox 化成只含以下形状的范式
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>A</mi><mn>2</mn></msub><mo>⊑</mo><mi>B</mi><mo>,</mo><mspace width="2.0em"></mspace><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="2.0em"></mspace><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>,</mo><mspace width="2.0em"></mspace><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>,</mo></mrow><annotation encoding="application/x-tex">A_1\sqcap A_2\sqsubseteq B,\qquad A\sqsubseteq\exists r.B,\qquad \exists r.A\sqsubseteq B,\qquad A\sqsubseteq B,</annotation></semantics></math>
+其中
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>,</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A,B</annotation></semantics></math>
+是名字或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>。复杂子概念用新名字代替，并按需要的方向加定义公理：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo>⊓</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.(B\sqcap C)</annotation></semantics></math>
+变成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>X</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.X</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq C</annotation></semantics></math>。旧
+TBox 的每个模型都能扩展为新的（把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+解释为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo>⊓</mo><mi>C</mi><msup><mo stretchy="false" form="postfix">)</mo><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">(B\sqcap C)^\mathcal{I}</annotation></semantics></math>），所以旧名字之间
+的包含关系不变：新 TBox 是<em>保守扩张</em>。下面的规则并不要求范式；像
+ELK 那样，它们直接处理公理中出现的概念 <span class="citation"
 data-cites="elk">(<a href="#ref-elk" role="doc-biblioref">Kazakov,
-Krötzsch, 和 Simančík
-2014</a>)</span>。<em>饱和</em>（saturation）反过来做：
-对公理反复应用推理规则，直到推不出新东西，然后一次读出全部包含关系。不构造模型，不做猜测，也没有回退。
-在 <span class="citation" data-cites="elk">(<a href="#ref-elk"
-role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík 2014</a>)</span>
-的测量中（以其机器与版本为准），ELK 分类 SNOMED CT 用 5 秒，FaCT++ 用
-425 秒，HermiT 超过时限。</p>
+Krötzsch, 和 Simančík 2014</a>)</span>。</p>
 </section>
 <section id="el-的补全规则" class="level3">
 <h3>EL 的补全规则</h3>
-<p>逻辑
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
-有
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>
-和
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>。加上
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
-以及角色包含
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>、
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>r</mi><mn>1</mn></msub><mo>∘</mo><msub><mi>r</mi><mn>2</mn></msub><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r_1\circ r_2\sqsubseteq s</annotation></semantics></math>
-后，分类仍是多项式时间的 <span class="citation"
-data-cites="baader2005el">(<a href="#ref-baader2005el"
-role="doc-biblioref">Baader, Brandt, 和 Lutz 2005</a>)</span>，这是 OWL
-2 EL 的核心。下面的规则 仿照 ELK <span class="citation"
-data-cites="elk">(<a href="#ref-elk" role="doc-biblioref">Kazakov,
-Krötzsch, 和 Simančík 2014</a>)</span>，做了简化。它们推出包含关系
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>、<em>链接</em>
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>
-（“每个
+<p>规则推出包含关系
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+和<em>链接</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>（“每个
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-都有一个属于
+都有一个是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
 的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
-后继”），以及标记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继”），以及标记
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(C)</annotation></semantics></math>（“我们关心
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>”）。若一个概念
-是某条公理左边的一部分，就说它<em>负出现</em>。开始时对每个名字
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>”）。其中
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊑</mo><mo>*</mo></msup><annotation encoding="application/x-tex">\sqsubseteq^*</annotation></semantics></math>
+是角色包含的自反传递闭包，事先算好。若一个概念是某公理左边的
+一部分，称它<em>负出现</em>。对每个名字
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-放入
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(A)</annotation></semantics></math>。</p>
+从
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(A)</annotation></semantics></math>
+开始。规则依照 ELK <span class="citation" data-cites="elk">(<a
+href="#ref-elk" role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>，有所简化。</p>
 <div class="center">
 <table>
 <thead>
@@ -74,17 +122,17 @@ Krötzsch, 和 Simančík 2014</a>)</span>，做了简化。它们推出包含�
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">起始</td>
+<td style="text-align: left;">start</td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(C)</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq C</annotation></semantics></math>；若
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>
-负出现，还有
+负出现还有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>⊤</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\top</annotation></semantics></math></td>
 </tr>
 <tr>
-<td style="text-align: left;">已知公理</td>
+<td style="text-align: left;">told</td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>，公理
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math></td>
@@ -97,13 +145,13 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1\sqcap D_2</annotation></semantics></math></td>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_2</annotation></semantics></math></td>
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_2</annotation></semantics></math></td>
 </tr>
 <tr>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\sqcap^+</annotation></semantics></math></td>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_2</annotation></semantics></math></td>
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_2</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C\sqsubseteq D_1\sqcap D_2</annotation></semantics></math>（若它负出现）</td>
 </tr>
@@ -116,7 +164,7 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math></td>
 </tr>
 <tr>
-<td style="text-align: left;">可达</td>
+<td style="text-align: left;">reach</td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math></td>
 <td
@@ -126,7 +174,7 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math></td>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq^* s</annotation></semantics></math></td>
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq^* s</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\exists s.E</annotation></semantics></math>（若它负出现）</td>
 </tr>
@@ -134,14 +182,14 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math></td>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq\bot</annotation></semantics></math></td>
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq\bot</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\bot</annotation></semantics></math></td>
 </tr>
 <tr>
-<td style="text-align: left;">链</td>
+<td style="text-align: left;">chain</td>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><msub><mi>r</mi><mn>1</mn></msub></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r_1}{\to}D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mover><mo>→</mo><msub><mi>r</mi><mn>2</mn></msub></mover><mi>E</mi></mrow><annotation encoding="application/x-tex">D\stackrel{r_2}{\to}E</annotation></semantics></math></td>
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><msub><mi>r</mi><mn>1</mn></msub></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r_1}{\to}D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mover><mo>→</mo><msub><mi>r</mi><mn>2</mn></msub></mover><mi>E</mi></mrow><annotation encoding="application/x-tex">D\stackrel{r_2}{\to}E</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>s</mi></mover><mi>E</mi></mrow><annotation encoding="application/x-tex">C\stackrel{s}{\to}E</annotation></semantics></math>（若
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>r</mi><mi>i</mi></msub><msup><mo>⊑</mo><mo>*</mo></msup><msub><mi>s</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">r_i\sqsubseteq^*s_i</annotation></semantics></math>
@@ -151,9 +199,7 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tbody>
 </table>
 </div>
-<p>这里
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊑</mo><mo>*</mo></msup><annotation encoding="application/x-tex">\sqsubseteq^*</annotation></semantics></math>
-是角色包含的自反传递闭包，事先算好。</p>
+<p>“负出现”这个附带条件很要紧：它使规则不会越建越大的概念。</p>
 <div class="example">
 <p><strong>例 1</strong>. <em>公理：(1)
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>，(2)
@@ -172,26 +218,26 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <tr>
 <td
 style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq A</annotation></semantics></math></em></td>
-<td style="text-align: left;"><em>起始</em></td>
+<td style="text-align: left;"><em>start</em></td>
 </tr>
 <tr>
 <td
-style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>，然后
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>，进而
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mover><mo>→</mo><mi>r</mi></mover><mi>B</mi></mrow><annotation encoding="application/x-tex">A\stackrel{r}{\to}B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(B)</annotation></semantics></math></em></td>
-<td style="text-align: left;"><em>公理
-(1)，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\exists^-</annotation></semantics></math>，可达</em></td>
+<td style="text-align: left;"><em>told
+(1)、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\exists^-</annotation></semantics></math>、reach</em></td>
 </tr>
 <tr>
 <td
-style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq B</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math></em></td>
-<td style="text-align: left;"><em>起始，公理 (2)</em></td>
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math></em></td>
+<td style="text-align: left;"><em>start、told (2)</em></td>
 </tr>
 <tr>
 <td
 style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.C</annotation></semantics></math></em></td>
 <td style="text-align: left;"><em>对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mover><mo>→</mo><mi>r</mi></mover><mi>B</mi></mrow><annotation encoding="application/x-tex">A\stackrel{r}{\to}B</annotation></semantics></math>
-与
+和
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math>
 用
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math></em></td>
@@ -199,213 +245,585 @@ style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/19
 <tr>
 <td
 style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D</annotation></semantics></math></em></td>
-<td style="text-align: left;"><em>公理 (3)</em></td>
+<td style="text-align: left;"><em>told (3)</em></td>
 </tr>
 <tr>
 <td
-style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi><mo>⊓</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D\sqcap A</annotation></semantics></math>，然后
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi><mo>⊓</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D\sqcap A</annotation></semantics></math>，进而
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math></em></td>
 <td
-style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\sqcap^+</annotation></semantics></math>，公理
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\sqcap^+</annotation></semantics></math>、told
 (4)</em></td>
 </tr>
 </tbody>
 </table>
 </div>
 </div>
-<p>注意没有发生什么：没有任何规则造出输入里没有的概念；无论有多少概念链接到
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>，上下文
+<p>注意没有发生什么：没有规则造出输入里没有的概念，上下文
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-只处理一次。 像
+无论被多少概念链接都只处理一次。像
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.A</annotation></semantics></math>
-这样的环只给出一条从
+这样 的循环只给出一条从
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-到自身的链接，不需要阻塞。</p>
+到自身的链接；不需要阻塞。</p>
+<div class="example">
+<p><strong>例 2</strong>. <em>角色与底概念。设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi><mi>𝑂</mi><mi>𝑓</mi></mrow><mo>∘</mo><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi><mi>𝑂</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi><mi>𝑂</mi><mi>𝑓</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{partOf}\circ\mathit{partOf}\sqsubseteq\mathit{partOf}</annotation></semantics></math>，以及
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑉</mi><mi>𝑎</mi><mi>𝑙</mi><mi>𝑣</mi><mi>𝑒</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi><mi>𝑂</mi><mi>𝑓</mi></mrow><mi>.</mi><mrow><mi>𝐻</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><mo>,</mo><mspace width="1.0em"></mspace><mrow><mi>𝐻</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi><mi>𝑂</mi><mi>𝑓</mi></mrow><mi>.</mi><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi></mrow><mo>,</mo><mspace width="1.0em"></mspace><mo>∃</mo><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi><mi>𝑂</mi><mi>𝑓</mi></mrow><mi>.</mi><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi></mrow><mo>⊑</mo><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi><mi>𝑃</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><mi>.</mi></mrow><annotation encoding="application/x-tex">\mathit{Valve}\sqsubseteq\exists \mathit{partOf}.\mathit{Heart},\quad \mathit{Heart}\sqsubseteq\exists \mathit{partOf}.\mathit{Body},
+\quad\exists \mathit{partOf}.\mathit{Body}\sqsubseteq\mathit{BodyPart}.</annotation></semantics></math>
+从
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑉</mi><mi>𝑎</mi><mi>𝑙</mi><mi>𝑣</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(\mathit{Valve})</annotation></semantics></math>
+出发：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\exists^-</annotation></semantics></math>
+给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑉</mi><mi>𝑎</mi><mi>𝑙</mi><mi>𝑣</mi><mi>𝑒</mi></mrow><mover><mo>→</mo><mi>p</mi></mover><mrow><mi>𝐻</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Valve}\stackrel{p}{\to}\mathit{Heart}</annotation></semantics></math>
+（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mrow><mi>𝑝</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi><mi>𝑂</mi><mi>𝑓</mi></mrow></mrow><annotation encoding="application/x-tex">p=\mathit{partOf}</annotation></semantics></math>），在上下文
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐻</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><annotation encoding="application/x-tex">\mathit{Heart}</annotation></semantics></math>
+中有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐻</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><mover><mo>→</mo><mi>p</mi></mover><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Heart}\stackrel{p}{\to}\mathit{Body}</annotation></semantics></math>。chain
+规则把它们 复合成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑉</mi><mi>𝑎</mi><mi>𝑙</mi><mi>𝑣</mi><mi>𝑒</mi></mrow><mover><mo>→</mo><mi>p</mi></mover><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Valve}\stackrel{p}{\to}\mathit{Body}</annotation></semantics></math>。由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi></mrow><mo>⊑</mo><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Body}\sqsubseteq\mathit{Body}</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math>
+给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑉</mi><mi>𝑎</mi><mi>𝑙</mi><mi>𝑣</mi><mi>𝑒</mi></mrow><mo>⊑</mo><mo>∃</mo><mi>p</mi><mi>.</mi><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Valve}\sqsubseteq\exists p.\mathit{Body}</annotation></semantics></math>，第三条公理给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑉</mi><mi>𝑎</mi><mi>𝑙</mi><mi>𝑣</mi><mi>𝑒</mi></mrow><mo>⊑</mo><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi><mi>𝑃</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Valve}\sqsubseteq\mathit{BodyPart}</annotation></semantics></math>。这种“部分的部分”正是医学
+本体需要角色链的原因。现在加上
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐵</mi><mi>𝑜</mi><mi>𝑑</mi><mi>𝑦</mi></mrow><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\mathit{Body}\sqsubseteq\bot</annotation></semantics></math>（一条荒谬公理，为了看规则）：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+规则沿链接向后传播
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐻</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑡</mi></mrow><annotation encoding="application/x-tex">\mathit{Heart}</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑉</mi><mi>𝑎</mi><mi>𝑙</mi><mi>𝑣</mi><mi>𝑒</mi></mrow><annotation encoding="application/x-tex">\mathit{Valve}</annotation></semantics></math>
+都变得不可满足。</em></p>
+</div>
 </section>
-<section id="为什么正确" class="level3">
-<h3>为什么正确</h3>
-<p><em>可靠</em>：凡满足前提和公理的模型，也满足每条规则的结论。
-<em>完备</em>：饱和之后，对每个已初始化且没有推出
+<section id="规则为什么正确" class="level3">
+<h3>规则为什么正确</h3>
+<section id="可靠性" class="level5">
+<h5>可靠性。</h5>
+<p>每条规则的结论在其前提与公理成立的每个模型中都成立。例如
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math>：若每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+都有一个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继，每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+都是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>，且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>，则每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+都有一个是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>-后继。对推导做归纳即得所有结论
+可靠。</p>
+</section>
+<section id="完备性" class="level5">
+<h5>完备性。</h5>
+<p>饱和之后构造<em>典范模型</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>。对每个已初始化且未推出
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\bot</annotation></semantics></math>
 的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-取一个元素
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>C</mi></msub><annotation encoding="application/x-tex">x_C</annotation></semantics></math>；若推出了
+有一个元素
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>C</mi></msub><annotation encoding="application/x-tex">x_C</annotation></semantics></math>。
+当且仅当推出了
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq A</annotation></semantics></math>
-则令
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">x_C\in A</annotation></semantics></math>；若推出了链接
+时置
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><msup><mi>A</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x_C\in A^\mathcal{I}</annotation></semantics></math>；当且仅当推出了某链接
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>s</mi></mover><mi>D</mi></mrow><annotation encoding="application/x-tex">C\stackrel{s}{\to}D</annotation></semantics></math>
 且
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>r</mi></mrow><annotation encoding="application/x-tex">s\sqsubseteq^*r</annotation></semantics></math>，则令
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>C</mi></msub><mo>,</mo><msub><mi>x</mi><mi>D</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">(x_C,x_D)\in r</annotation></semantics></math>。可以证明这个
-<em>典范模型</em>（canonical model）满足全部公理 <span class="citation"
-data-cites="elk">(<a href="#ref-elk" role="doc-biblioref">Kazakov,
-Krötzsch, 和 Simančík 2014</a>)</span>。于是若没有推出
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>（也没有推出
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>），<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>A</mi></msub><annotation encoding="application/x-tex">x_A</annotation></semantics></math>
-就是一个属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>r</mi></mrow><annotation encoding="application/x-tex">s\sqsubseteq^*r</annotation></semantics></math>
+时置
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>C</mi></msub><mo>,</mo><msub><mi>x</mi><mi>D</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><msup><mi>r</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">(x_C,x_D)\in r^\mathcal{I}</annotation></semantics></math>。（由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+规则，从
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+中元素出发的链接，目标不会不可满足。）两个事实使之成立 <span
+class="citation" data-cites="elk">(<a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>：</p>
+<ol>
+<li><p>若推出了
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><msup><mi>D</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x_C\in D^\mathcal{I}</annotation></semantics></math>（对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+归纳：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>D</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>D</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">D_1\sqcap D_2</annotation></semantics></math>
+用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\sqcap^-</annotation></semantics></math>；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">\exists r.E</annotation></semantics></math>
+用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\exists^-</annotation></semantics></math>
+和 reach，再由 start 得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq E</annotation></semantics></math>，故
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>E</mi></msub><mo>∈</mo><msup><mi>E</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x_E\in E^\mathcal{I}</annotation></semantics></math>）；</p></li>
+<li><p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><msup><mi>D</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x_C\in D^\mathcal{I}</annotation></semantics></math>
+且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+负出现，则推出了
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>（对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+归纳：合取用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>⊓</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\sqcap^+</annotation></semantics></math>；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>s</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">\exists s.E</annotation></semantics></math>
+时后继是某个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>F</mi></msub><annotation encoding="application/x-tex">x_F</annotation></semantics></math>，
+有链接
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>F</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}F</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq^*s</annotation></semantics></math>，由归纳
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">F\sqsubseteq E</annotation></semantics></math>，故
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math>
+可用）。</p></li>
+</ol>
+<p>于是每条公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math>
+成立：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><msup><mi>D</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x_C\in D^\mathcal{I}</annotation></semantics></math>
+由 2 得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>，由
+told 得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq E</annotation></semantics></math>，由
+1 得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>C</mi></msub><mo>∈</mo><msup><mi>E</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x_C\in E^\mathcal{I}</annotation></semantics></math>。角色包含由定义
+成立，角色链由 chain 规则成立。所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+是模型。若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+未推出而
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-而不属于
+可满足，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mi>A</mi></msub><annotation encoding="application/x-tex">x_A</annotation></semantics></math>
+是在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+中而不在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-的元素。一个模型同时否定所有不成立的包含关系。
-<em>终止且多项式</em>：结论中的
+中的元素。<em>一个模型同时否决所有非包含关系。</em>上例的模型如下；它一次否决
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq A</annotation></semantics></math>
+等等：</p>
+<div class="center">
+<p><img src="/fig/l13-canonical.svg" alt="image" /></p>
+</div>
+</section>
+<section id="终止性与复杂度" class="level5">
+<h5>终止性与复杂度。</h5>
+<p>结论中的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
-都来自输入，可能的结论只有多项式多个，每个至多推出一次。</p>
-<section id="何时不成立" class="level5">
-<h5>何时不成立。</h5>
-<p>典范模型之所以存在，是因为任何规则都不需要做选择。超出 EL
-后，可靠性还在， 完备性没有了。取
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\forall r.C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.C\sqsubseteq D</annotation></semantics></math>。由于那个属于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-的后继也属于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>，
+都来自输入，可能的结论只有多项式多个，每个至多推出一次。整个 过程关于
+TBox 大小是多项式的。tableau
+没有这种保证：对循环的术语表，即使逻辑很简单，它也可能建出很大的模型。</p>
+</section>
+<section id="什么时候不对" class="level5">
+<h5>什么时候不对。</h5>
+<p>典范模型之所以存在，是因为没有规则需要做选择。超出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+时可靠性仍在，完备性 没有了。取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\forall r.C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.C\sqsubseteq D</annotation></semantics></math>。则
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D</annotation></semantics></math>
-成立；而跳过含
+成立，因为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+中的后继也在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+中；跳过带
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
-公理的规则永远推不出它。只对本体的“EL 部分”做饱和的推理机，可以相信
-推出来的结论，但不能相信“没推出来”。</p>
+公理的规则永远推不出它。只对本体“EL
+部分”做饱和的推理机，可以相信推出的东西，不能相信没推出的。</p>
 </section>
 </section>
-<section id="超出-horn" class="level3">
-<h3>超出 Horn</h3>
-<p>Kazakov 把该方法推广到
-Horn-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>（有逆角色和函数性，没有析取），并分类了一个大型的
-Galen 版本；据其所知，当时没有别的推理机能分类它 <span class="citation"
+<section id="实现饱和" class="level3">
+<h3>实现饱和</h3>
+<p>规则没有规定应用次序。标准做法是一次处理一个结论：</p>
+<blockquote>
+<p>closed := {}; todo := {对每个名字 A 的 init(A)}<br />
+当 todo 非空:<br />
+从 todo 取 e；若 e 已在 closed 中则继续<br />
+把 e 加入 closed<br />
+对以 e 为某个前提的每条规则:<br />
+在 closed（与公理索引）中找其他前提<br />
+把结论放入 todo</p>
+</blockquote>
+<p>新结论只与已关闭的结论连接，所以每对前提恰在第二个到达时使用一次。代价在找搭档上，所以
+ELK 给输入建索引：每个
+概念作左边的公理；对每个负出现的概念，它所参与的合取和存在限制；链接按目标索引
+<span class="citation" data-cites="elk">(<a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>。</p>
+<section id="上下文与并发" class="level5">
+<h5>上下文与并发。</h5>
+<p>ELK
+按结论所关于的概念分组：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>、指向
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的链接和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{init}(C)</annotation></semantics></math>
+属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的
+<em>上下文</em>。每个上下文有自己的待办队列，另有一个“有活要干的上下文”的共享队列。线程取一个活跃上下文并处理其
+队列；结论属于别的上下文的规则只把它追加到那个上下文的队列里。由于任一时刻一个上下文至多一个线程在处理，
+已关闭集合无须加锁 <span class="citation" data-cites="elk">(<a
+href="#ref-elk" role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>。第 14 讲再谈并行；饱和是并行容易的情形。</p>
+</section>
+<section id="次序无关" class="level5">
+<h5>次序无关。</h5>
+<p>规则只增加结论，一旦可推出的结论永远可推出。因此任何公平的次序都到达同一个闭包。这就是
+队列可以是栈、FIFO
+或每线程一个队列的原因，也是结果可以与“对所有东西应用所有规则直到不变”的朴素实现核对的
+原因。</p>
+</section>
+<section id="冗余" class="level5">
+<h5>冗余。</h5>
+<p>有些结论可以跳过。若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\exists s.E</annotation></semantics></math>
+是由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math>
+产生的，再对它用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>−</mo></msup><annotation encoding="application/x-tex">\exists^-</annotation></semantics></math>
+只会造出比已用过的 链接更弱的链接，ELK
+就不这样做；同样它也不分解自己构造的合取。在 SNOMED CT
+上，仅存在限制这一项就把时间从 26.3 秒降到 19.8 秒，链接数减半 <span
+class="citation" data-cites="elk">(<a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>。</p>
+</section>
+<section id="从包含关系到层次" class="level5">
+<h5>从包含关系到层次。</h5>
+<p>结果是所有包含关系；用户要的是层次。朴素算法——若没有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+夹在中间则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的 直接包含者——在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+有两个等价包含者时一个直接包含者都找不到。ELK
+先收集等价类，再把每个候选只与已找到的直接 包含者比较 <span
+class="citation" data-cites="elk">(<a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span>。</p>
+</section>
+<section id="速度" class="level5">
+<h5>速度。</h5>
+<p>效果很大。在 <span class="citation" data-cites="elk">(<a
+href="#ref-elk" role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
+2014</a>)</span> 的测量中（其机器和版本，只算类层次，单位秒）：</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">本体</th>
+<th style="text-align: right;">ELK</th>
+<th style="text-align: right;">jcel</th>
+<th style="text-align: right;">Snorocket</th>
+<th style="text-align: right;">FaCT++</th>
+<th style="text-align: right;">HermiT</th>
+<th style="text-align: right;">Pellet</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">SNOMED CT</td>
+<td style="text-align: right;">5.1</td>
+<td style="text-align: right;">651.4</td>
+<td style="text-align: right;">25.8</td>
+<td style="text-align: right;">425.2</td>
+<td style="text-align: right;">time</td>
+<td style="text-align: right;">mem</td>
+</tr>
+<tr>
+<td style="text-align: left;">GALEN-OWL</td>
+<td style="text-align: right;">1.2</td>
+<td style="text-align: right;">30.0</td>
+<td style="text-align: right;">2.9</td>
+<td style="text-align: right;">time</td>
+<td style="text-align: right;">time</td>
+<td style="text-align: right;">mem</td>
+</tr>
+<tr>
+<td style="text-align: left;">FMA</td>
+<td style="text-align: right;">1.0</td>
+<td style="text-align: right;">16.4</td>
+<td style="text-align: right;">7.1</td>
+<td style="text-align: right;">5.6</td>
+<td style="text-align: right;">20.7</td>
+<td style="text-align: right;">736.4</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>（time 与 mem 表示超过时间或内存限制。）在小而简单的本体上 tableau
+推理机有竞争力；差距随规模和循环而拉开。</p>
+</section>
+</section>
+<section id="超越-horn" class="level3">
+<h3>超越 Horn</h3>
+<p><em>Horn</em>
+逻辑中每个上下文有一个典范模型，从来不需要分裂析取。Kazakov
+把方法推广到有逆角色和函数性、没有 析取的
+Horn-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>，并分类了一个大型
+GALEN 版本——据他所知当时没有别的推理机做得到 <span class="citation"
 data-cites="kazakov2009horn">(<a href="#ref-kazakov2009horn"
-role="doc-biblioref">Kazakov 2009</a>)</span>。析取更难：由
+role="doc-biblioref">Kazakov 2009</a>)</span>。</p>
+<section id="horn-规则是什么样子" class="level5">
+<h5>Horn 规则是什么样子。</h5>
+<p>再看两条规则就能明白思路（有简化，不含数量限制）。若每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+有一个是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的所有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>-后继都在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+中，且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq^*s</annotation></semantics></math>，则这个后继也在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+中：
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi><mo>,</mo><mspace width="1.0em"></mspace><mi>C</mi><mo>⊑</mo><mo>∀</mo><mi>s</mi><mi>.</mi><mi>E</mi><mspace width="1.0em"></mspace><mo>⇒</mo><mspace width="1.0em"></mspace><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mo stretchy="false" form="prefix">(</mo><mi>D</mi><mo>⊓</mo><mi>E</mi><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D,\quad C\sqsubseteq\forall s.E\quad\Rightarrow\quad C\stackrel{r}{\to}(D\sqcap E).</annotation></semantics></math>
+若后继通过逆角色对前驱说了话，前驱就得知：
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mover><mo>→</mo><mi>r</mi></mover><mi>D</mi><mo>,</mo><mspace width="1.0em"></mspace><mi>D</mi><mo>⊑</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>E</mi><mspace width="1.0em"></mspace><mo>⇒</mo><mspace width="1.0em"></mspace><mi>C</mi><mo>⊑</mo><mi>E</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">C\stackrel{r}{\to}D,\quad D\sqsubseteq\forall r^-.E\quad\Rightarrow\quad C\sqsubseteq E.</annotation></semantics></math></p>
+<div class="example">
+<p><strong>例 3</strong>.
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐾</mi><mi>𝑖</mi><mi>𝑑</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑦</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>ℎ</mi><mi>𝑎</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝑆</mi><mi>𝑡</mi><mi>𝑜</mi><mi>𝑛</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Kidney}\sqsubseteq\exists \mathit{has}.\mathit{Stone}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐾</mi><mi>𝑖</mi><mi>𝑑</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑦</mi></mrow><mo>⊑</mo><mo>∀</mo><mrow><mi>ℎ</mi><mi>𝑎</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝑂</mi><mi>𝑏</mi><mi>𝑗</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Kidney}\sqsubseteq\forall \mathit{has}.\mathit{Object}</annotation></semantics></math>、
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑆</mi><mi>𝑡</mi><mi>𝑜</mi><mi>𝑛</mi><mi>𝑒</mi></mrow><mo>⊓</mo><mrow><mi>𝑂</mi><mi>𝑏</mi><mi>𝑗</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi></mrow><mo>⊑</mo><mo>∀</mo><msup><mrow><mi>ℎ</mi><mi>𝑎</mi><mi>𝑠</mi></mrow><mo>−</mo></msup><mi>.</mi><mrow><mi>𝐴</mi><mi>𝑓</mi><mi>𝑓</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑒</mi><mi>𝑑</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Stone}\sqcap\mathit{Object}\sqsubseteq\forall \mathit{has}^-.\mathit{Affected}</annotation></semantics></math>。第一条公理给出链接
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐾</mi><mi>𝑖</mi><mi>𝑑</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑦</mi></mrow><mo>→</mo><mrow><mi>𝑆</mi><mi>𝑡</mi><mi>𝑜</mi><mi>𝑛</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Kidney}\to\mathit{Stone}</annotation></semantics></math>；第一条规则把目标加强为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑆</mi><mi>𝑡</mi><mi>𝑜</mi><mi>𝑛</mi><mi>𝑒</mi></mrow><mo>⊓</mo><mrow><mi>𝑂</mi><mi>𝑏</mi><mi>𝑗</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Stone}\sqcap\mathit{Object}</annotation></semantics></math>，一个新上下文；第三条公理在
+那里可用；第二条规则给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐾</mi><mi>𝑖</mi><mi>𝑑</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑦</mi></mrow><mo>⊑</mo><mrow><mi>𝐴</mi><mi>𝑓</mi><mi>𝑓</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑒</mi><mi>𝑑</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Kidney}\sqsubseteq\mathit{Affected}</annotation></semantics></math>。没有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+规则能推出它。上下文现在是合取，因此
+可能有指数多个：Horn-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>
+是 ExpTime 完全的，但只建实际出现的合取。</em></p>
+</div>
+<p>析取更难：从
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcup C</annotation></semantics></math>
 既推不出
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>，也推不出
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>。因此
-<span class="citation" data-cites="simancik2011alch">(<a
-href="#ref-simancik2011alch" role="doc-biblioref">Simančík, Kazakov, 和
-Horrocks 2011</a>)</span> 的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>ℋ</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCH}</annotation></semantics></math>
-演算推导的是<em>子句</em>
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi><mo>⊑</mo><mi>M</mi></mrow><annotation encoding="application/x-tex">H\sqsubseteq M</annotation></semantics></math>
-和
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi><mo>⊑</mo><mi>M</mi><mo>⊔</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>K</mi></mrow><annotation encoding="application/x-tex">H\sqsubseteq M\sqcup\exists r.K</annotation></semantics></math>，
-其中
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>
-和
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
-是文字的合取（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>
-称为<em>上下文</em>），<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
-是名字的析取，并像归结那样组合它们：
-<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi><mo>,</mo><mspace width="1.0em"></mspace><mi>B</mi><mo>⊑</mo><mi>D</mi><mspace width="0.278em"></mspace><mo>⇒</mo><mspace width="0.278em"></mspace><mi>A</mi><mo>⊑</mo><mi>D</mi><mo>⊔</mo><mi>C</mi><mo>,</mo><mspace width="2.0em"></mspace><mrow><mtext mathvariant="normal">再与 </mtext><mspace width="0.333em"></mspace></mrow><mi>C</mi><mo>⊑</mo><mi>D</mi><mrow><mspace width="0.333em"></mspace><mtext mathvariant="normal"> 组合</mtext></mrow><mo>:</mo><mspace width="1.0em"></mspace><mi>A</mi><mo>⊑</mo><mi>D</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcup C,\quad B\sqsubseteq D \;\Rightarrow\; A\sqsubseteq D\sqcup C,\qquad\text{再与 } C\sqsubseteq D \text{ 组合}:\quad A\sqsubseteq D.</annotation></semantics></math>
-仍然没有回溯。这个演算只是反驳完备的：若蕴涵
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">H\sqsubseteq\bot</annotation></semantics></math>，它一定推得出，但并非每个被蕴涵的子句都会推出，
-所以判定
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
-要对上下文
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
-做饱和。最坏情况下它需要指数时间，这与问题是 ExpTime
-完全的相称；名字上的一个序限制了可以对 哪个文字做归结，而在 EL
-输入上，这个过程做的事并不比 EL 规则多多少。数量限制还需要等词推理 <span
+也推不出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>。针对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>ℋ</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCH}</annotation></semantics></math>
+的演算 <span class="citation" data-cites="simancik2011alch">(<a
+href="#ref-simancik2011alch" role="doc-biblioref">Simančík, Kazakov, 和
+Horrocks 2011</a>)</span> 使用<em>上下文</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>（代表一类元素的文字合取），推出子句
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi><mo>⊑</mo><mi>M</mi></mrow><annotation encoding="application/x-tex">H\sqsubseteq M</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+是名字的析取，可能带一个存在限制
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>K</mi></mrow><annotation encoding="application/x-tex">\exists r.K</annotation></semantics></math>。子句像归结那样组合：
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi><mo>,</mo><mspace width="1.0em"></mspace><mi>B</mi><mo>⊑</mo><mi>D</mi><mspace width="0.278em"></mspace><mo>⇒</mo><mspace width="0.278em"></mspace><mi>A</mi><mo>⊑</mo><mi>D</mi><mo>⊔</mo><mi>C</mi><mo>,</mo><mspace width="2.0em"></mspace><mrow><mtext mathvariant="normal">再配合 </mtext><mspace width="0.333em"></mspace></mrow><mi>C</mi><mo>⊑</mo><mi>D</mi><mo>:</mo><mspace width="1.0em"></mspace><mi>A</mi><mo>⊑</mo><mi>D</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcup C,\quad B\sqsubseteq D\;\Rightarrow\; A\sqsubseteq D\sqcup C,\qquad\text{再配合 }C\sqsubseteq D:\quad A\sqsubseteq D.</annotation></semantics></math>
+对存在限制，后继是一个新上下文
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>；前驱上的全称
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\forall r.C</annotation></semantics></math>
+把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+加进后继，于是在我们那个不完备的例子里得到 上下文
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqcap C</annotation></semantics></math>。此后
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.C\sqsubseteq D</annotation></semantics></math>
+可用，推出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D</annotation></semantics></math>：</p>
+<div class="center">
+<p><img src="/fig/l13-contexts.svg" alt="image" /></p>
+</div>
+<p>仍然没有回溯。该演算只是反驳完备的：若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">H\sqsubseteq\bot</annotation></semantics></math>
+被蕴含则一定推出，但并非每个被蕴含的子句都会推出，所以判定
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+要饱和上下文
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>。最坏情况指数时间，这与
+ExpTime 完全问题相称。名字上的一个序限制可对哪个文字 归结；在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+输入上该过程做的事比
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+规则多不了多少：<em>pay as you go</em>。数量限制增加等式 推理 <span
 class="citation" data-cites="sroiqcb">(<a href="#ref-sroiqcb"
-role="doc-biblioref">Bate 等
-2016</a>)</span>；nominal、逆角色和计数同时出现时问题是 NExpTime
-难的，<span class="citation" data-cites="tenacucala2021sroiq">(<a
-href="#ref-tenacucala2021sroiq" role="doc-biblioref">Tena Cucala, Cuenca
-Grau, 和 Horrocks 2021</a>)</span> 给出了覆盖除数据类型外全部 OWL 2 DL
-的演算。</p>
+role="doc-biblioref">Bate 等 2016</a>)</span>；nominal
+与逆角色、计数一起使问题 NExpTime-hard；<span class="citation"
+data-cites="tenacucala2021sroiq">(<a href="#ref-tenacucala2021sroiq"
+role="doc-biblioref">Tena Cucala, Cuenca Grau, 和 Horrocks
+2021</a>)</span> 给出覆盖除数据类型 外的 OWL 2 DL 的演算。</p>
 </section>
-<section id="与-tableau-的耦合" class="level3">
-<h3>与 tableau 的耦合</h3>
-<p>大多数本体基本是 EL，只有少数公理超出。Steigmiller 与 Glimm 在
-tableau 推理机内部做饱和，数据结构类似 completion
-graph：每个概念一个节点，凡需要该概念作后继的地方都复用它 <span
+</section>
+<section id="饱和与-tableau-对照" class="level3">
+<h3>饱和与 tableau 对照</h3>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">tableau</th>
+<th style="text-align: left;">饱和</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">问题</td>
+<td
+style="text-align: left;">一个：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+可满足吗？</td>
+<td style="text-align: left;">一次得到全部包含关系</td>
+</tr>
+<tr>
+<td style="text-align: left;">方向</td>
+<td style="text-align: left;">构造模型（反驳）</td>
+<td style="text-align: left;">推导后果</td>
+</tr>
+<tr>
+<td style="text-align: left;">非确定性</td>
+<td style="text-align: left;">分支与回溯</td>
+<td style="text-align: left;">Horn 情形没有；否则用子句</td>
+</tr>
+<tr>
+<td style="text-align: left;">终止</td>
+<td style="text-align: left;">需要阻塞</td>
+<td style="text-align: left;">结论只有有限多个</td>
+</tr>
+<tr>
+<td style="text-align: left;">非包含</td>
+<td style="text-align: left;">每对或每类一个模型</td>
+<td style="text-align: left;">未推出即是（需完备性证明）</td>
+</tr>
+<tr>
+<td style="text-align: left;">长处</td>
+<td style="text-align: left;">析取、计数、nominal</td>
+<td style="text-align: left;">庞大而多半简单的本体</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>两者沿相反方向读同一批公理。tableau
+从想证明之事的否定出发，寻找使之为真的办法；饱和从公理出发，列出必然为真的东西。
+这也说明各自能便宜地认证什么：tableau
+对每个“否”有一个模型，饱和对每个“是”有一个推导。可认证推理机两样都想要。</p>
+</section>
+<section id="与-tableau-耦合" class="level3">
+<h3>与 tableau 耦合</h3>
+<p>多数本体主要是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>，外加少量其他公理。Steigmiller
+和 Glimm 在 tableau 推理机内部运行饱和，数据结构像
+补全图，每个概念一个节点，凡需要该概念处都复用它作后继 <span
 class="citation" data-cites="coupling">(<a href="#ref-coupling"
 role="doc-biblioref">Steigmiller 和 Glimm
-2015</a>)</span>。饱和只部分处理
-表达力更强的构造子，然后标出<em>关键节点</em>（critical），即可能漏掉结论的地方：未处理的析取、可能迫使
-合并的 at-most 限制、某些与 nominal
-的交互，以及一切依赖这种节点的节点。其余节点上的结果是完备的。 tableau
-还能利用其余信息：一次性加入某概念的已知推论，复用饱和发现的冲突，读出父类。花费的工作量取决于
-本体中超出 EL 的部分有多少（pay as you go）。</p>
+2015</a>)</span>。饱和只部分处理表达力强的构造子，然后
+标出它可能漏掉东西的<em>关键</em>节点：未处理的析取、可能强制合并的至多限制、与
+nominal 的某些相互作用，以及依赖
+这种节点的一切。其余节点上的结果是完备的。tableau
+也利用其余部分：概念的后果立即加入，饱和发现的冲突被复用，
+包含者可以直接读出。花费取决于本体有多少在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+之外。</p>
 </section>
-<section id="实现陷阱" class="level3">
-<h3>实现陷阱</h3>
+<section id="代价以及什么时候无效" class="level3">
+<h3>代价，以及什么时候无效</h3>
+<p>饱和在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+上是多项式的，但并非免费：包含关系本身可以是平方量级，内存要装下全部。在
+Horn 之外子句数 可能指数增长，这时搜索的 tableau 可能胜出。少量昂贵的非
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+公理，在要求完备时能毁掉优势；耦合与模块 （第 14
+讲）正是应对这一点。</p>
+</section>
+<section id="实现中的陷阱" class="level3">
+<h3>实现中的陷阱</h3>
 <ul>
-<li><p>按左边的概念索引公理，按组成部分索引负出现的概念，使新结论不用扫描就找到搭档
+<li><p>按左边概念索引公理，按组成部分索引负出现概念，让新结论不用扫描就找到搭档
 <span class="citation" data-cites="elk">(<a href="#ref-elk"
 role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
 2014</a>)</span>。</p></li>
-<li><p>每个结论只处理一次：维护待办队列和已闭合集合，新结论只与已闭合的结论做连接。</p></li>
-<li><p>去掉“负出现”条件，规则会造出越来越大的概念，不会停。</p></li>
+<li><p>每个结论只处理一次：维护待办队列和已关闭集合。</p></li>
+<li><p>没有“负出现”条件，规则会建出越来越大的概念而不停。</p></li>
 <li><p>有角色包含时，在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∃</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\exists^+</annotation></semantics></math>
-的边条件里使用它们，而不是把每条链接复制给所有父角色 <span
+的附带条件里使用它们，而不是把每条链接复制到所有父角色 <span
 class="citation" data-cites="elk">(<a href="#ref-elk"
 role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
 2014</a>)</span>。</p></li>
-<li><p>结果是全部包含关系；层次结构还需要传递约简，而在有等价类时，想当然的算法是错的
-<span class="citation" data-cites="elk">(<a href="#ref-elk"
-role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík
-2014</a>)</span>。</p></li>
-<li><p>不可满足类被一切类包含，要单独处理。</p></li>
-<li><p>语言检查必须精确。忽略一条公理，完备的过程就退化为下界。</p></li>
+<li><p>传递约简要考虑等价类；不可满足类被一切包含。</p></li>
+<li><p>逻辑判定必须精确。忽略一条公理就把完备过程变成下界。</p></li>
 </ul>
 </section>
 <section id="案例dali" class="level3">
 <h3>案例：Dali</h3>
 <p>Dali
-没有饱和，也没有耦合；这是它已知的最大缺口。凡剪枝决定不了的候选包含关系，它都用一次
-tableau 测试 来判定。按 ORE 2015 竞赛规程，0.35.0 版解出 298 个 EL
-本体中的 184 个，同一台机器上的 ELK 解出全部 298
-个。按规模看更清楚：逻辑公理超过 10 万条的 58 个 EL 本体，Dali
-一个也没解出，HermiT 解出 33 个， ELK 解出 58 个。调优 tableau
-预计补不上这个差距。</p>
-<p>计划中的设计保持“可靠性由检查保证”的原则：EL 规则在 Lean
-中一次性证明可靠，于是每条推出的包含关系都
-带有推导；典范模型则交给现有的模型检查器，一次认证所有不成立的包含关系。两部分都还没有写。对超出
-EL 的本体，推出的包含关系仍然有效，可以作为 tableau 分类器的 told
-subsumer。</p>
+没有饱和也没有耦合；这是它已知最大的缺口。它对剪枝决定不了的每个候选包含做一次
+tableau 测试。按 ORE 2015 竞赛规程，0.35.0 版解出 298 个 EL 本体中的 184
+个，同一机器上 ELK 解出全部 298 个。按规模看更清楚：逻辑公理超过
+100<span>,</span>000 的 58 个 EL 本体，Dali 一个没解出，HermiT 解出
+33，ELK 解出 58。调优 tableau 不指望能补上它。</p>
+<p>计划的设计保持“可靠性在检查里”的原则。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+规则在 Lean 中一次性证明可靠，使每个推出的包含带有推导；
+典范模型则构造出来交给现有的模型检查器，一次认证所有非包含。两部分都还没有写。上面的证明正是需要形式化的东西：
+逐条规则的可靠性；对非包含的认证只需模型检查，不需要完备性定理。对超出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+的本体，推出的包含仍然 有效，可以作为 tableau 分类器的告知包含者。</p>
+</section>
+<section id="小结" class="level3">
+<h3>小结</h3>
+<p>饱和计算出什么由公理推出，而不是测试什么可能推出。对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>，少量规则、一个队列和几个索引就能在几秒内
+分类几十万个类的本体；典范模型证明它们完备。方法通过在上下文中推子句推广到
+Horn 之外，通过标记可能漏掉处与 tableau 结合。</p>
 </section>
 <section id="练习" class="level3">
 <h3>练习</h3>
 <div class="exercise">
-<p><strong>练习 1</strong>. <em>对
+<p><strong>练习 1</strong>. <em>（易）对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo>⊓</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.(B\sqcap C)</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq\exists s.D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>s</mi><mi>.</mi><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\exists s.D\sqsubseteq E</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo>⊓</mo><mi>E</mi><mo stretchy="false" form="postfix">)</mo><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">\exists r.(C\sqcap E)\sqsubseteq F</annotation></semantics></math>
-做饱和。 推出了
+做饱和。推出
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-的哪些父类？哪些概念负出现？</em></p>
+的哪些 包含者？哪些概念负出现？</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 2</strong>.
-<em>画出本讲例子的典范模型，逐条检查四条公理。它为什么否定了
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>？</em></p>
+<p><strong>练习 2</strong>. <em>（易）把公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊑</mo><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap B)\sqsubseteq C\sqcap D</annotation></semantics></math>
+化为范式。</em></p>
 </div>
 <div class="exercise">
 <p><strong>练习 3</strong>.
-<em>扩展不完备情形的例子：给出一个因跳过一条公理而被饱和错误报告的“不包含”。再给出被跳过
-公理应满足的一个条件，使这样的报告是安全的。</em></p>
+<em>（中）画出本讲例子的典范模型并检查四条公理。为什么它否决
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>？</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 4</strong>. <em>用待办队列和索引实现
+<p><strong>练习 4</strong>.
+<em>（中）扩展不完备情形的例子：给出一个因跳过一条公理而错报的非包含。再给出被跳过公理上的条件，使
+报告可靠。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 5</strong>.
+<em>（难）把角色链规则加入完备性证明，说明事实 2 仍成立。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 6</strong>. <em>（项目）用待办队列和索引实现
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>
 与
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
 的规则。在由链
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq\exists r.A_{i+1}</annotation></semantics></math>
-组成的 TBox 上与你的 tableau 证明器比较分类时间。</em></p>
+构成的 TBox 上与 你的 tableau 证明器比较分类时间。</em></p>
 </div>
-<section id="阅读" class="level5">
-<h5>阅读。</h5>
-<p><span class="citation" data-cites="elk">(<a href="#ref-elk"
-role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík 2014</a>)</span> 第
-3–5 节；<span class="citation" data-cites="simancik2011alch">(<a
-href="#ref-simancik2011alch" role="doc-biblioref">Simančík, Kazakov, 和
-Horrocks 2011</a>)</span>；<span class="citation"
-data-cites="coupling">(<a href="#ref-coupling"
-role="doc-biblioref">Steigmiller 和 Glimm 2015</a>)</span> 第 3
-节；背景见 <span class="citation" data-cites="baader2005el">(<a
-href="#ref-baader2005el" role="doc-biblioref">Baader, Brandt, 和 Lutz
-2005</a>)</span> 以及 <span class="citation"
-data-cites="tenacucala2021sroiq">(<a href="#ref-tenacucala2021sroiq"
-role="doc-biblioref">Tena Cucala, Cuenca Grau, 和 Horrocks
-2021</a>)</span> 的引言。</p>
 </section>
+<section id="延伸阅读" class="level3">
+<h3>延伸阅读</h3>
+<ul>
+<li><p><span class="citation" data-cites="elk">(<a href="#ref-elk"
+role="doc-biblioref">Kazakov, Krötzsch, 和 Simančík 2014</a>)</span> 第
+3–5 节：规则、证明与实现，很好读。</p></li>
+<li><p><span class="citation" data-cites="baader2005el">(<a
+href="#ref-baader2005el" role="doc-biblioref">Baader, Brandt, 和 Lutz
+2005</a>)</span>：多项式片段及其界限。</p></li>
+<li><p><span class="citation" data-cites="kazakov2009horn">(<a
+href="#ref-kazakov2009horn" role="doc-biblioref">Kazakov
+2009</a>)</span>、<span class="citation"
+data-cites="simancik2011alch">(<a href="#ref-simancik2011alch"
+role="doc-biblioref">Simančík, Kazakov, 和 Horrocks
+2011</a>)</span>：超越
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>；<span
+class="citation" data-cites="cb15">(<a href="#ref-cb15"
+role="doc-biblioref">Tena Cucala, Cuenca Grau, 和 Horrocks
+2019</a>)</span> 综述 15 年的基于后果推理。</p></li>
+<li><p><span class="citation" data-cites="coupling">(<a
+href="#ref-coupling" role="doc-biblioref">Steigmiller 和 Glimm
+2015</a>)</span> 第 3 节：与 tableau 耦合。</p></li>
+<li><p>课件：M. Bourgaux 与 M. Thomazo 的 <em>Reasoning in EL</em> （<a
+href="https://www.di.ens.fr/~mthomazo/3-EL.pdf"
+class="uri">https://www.di.ens.fr/~mthomazo/3-EL.pdf</a>），逐步讲范式化和典范模型；M.
+Bienvenu 的两页规则讲义 （<a
+href="https://www.labri.fr/perso/meghyn/teaching/enseirb2022/handout-el.pdf"
+class="uri">https://www.labri.fr/perso/meghyn/teaching/enseirb2022/handout-el.pdf</a>）。</p></li>
+</ul>
 </section>
 </section>
 <section id="bibliography" class="level2 unnumbered">
@@ -448,12 +866,24 @@ Procedures》</span>. <em>Journal of Artificial Intelligence
 Research</em> 54: 535–92. <a
 href="https://doi.org/10.1613/jair.4897">https://doi.org/10.1613/jair.4897</a>.
 </div>
+<div id="ref-cb15" class="csl-entry" role="listitem">
+Tena Cucala, David, Bernardo Cuenca Grau, 和 Ian Horrocks. 2019.
+<span>《15 Years of Consequence-Based Reasoning》</span>. 收入
+<em>Description Logic, Theory Combination, and All That</em>, 573–87.
+LNCS 11560. <a
+href="https://doi.org/10.1007/978-3-030-22102-7_27">https://doi.org/10.1007/978-3-030-22102-7_27</a>.
+</div>
 <div id="ref-tenacucala2021sroiq" class="csl-entry" role="listitem">
-Tena Cucala, David, Bernardo Cuenca Grau, 和 Ian Horrocks. 2021.
-<span>《Pay-as-you-go Consequence-Based Reasoning for the Description
-Logic <span>SROIQ</span>》</span>. <em>Artificial Intelligence</em> 298:
-103518. <a
+———. 2021. <span>《Pay-as-you-go Consequence-Based Reasoning for the
+Description Logic <span>SROIQ</span>》</span>. <em>Artificial
+Intelligence</em> 298: 103518. <a
 href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2021/CucalaGH21.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2021/CucalaGH21.pdf</a>.
+</div>
+<div id="ref-owl2profiles" class="csl-entry" role="listitem">
+W3C. 2012. <span>《<span>OWL</span> 2 <span>Web Ontology Language</span>
+Profiles (Second Edition)》</span>. <a
+href="https://www.w3.org/TR/owl2-profiles/"
+class="uri">https://www.w3.org/TR/owl2-profiles/</a>.
 </div>
 </div>
 </section>

@@ -15,7 +15,69 @@ stopping. A program has to decide which rule to apply next, how to find
 it, how to undo a choice and where to keep the graph. None of this
 changes which concepts are satisfiable, and all of it changes what
 finishes. Lectures 6–9 reduce the amount of search; this lecture is
-about the cost of each step.</p>
+about the cost of each step and the overall shape of a system.</p>
+<section id="learning-goals" class="level3">
+<h3>Learning goals</h3>
+<p>After this lecture you should be able to</p>
+<ul>
+<li><p>explain why a recursive label prover is enough for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+and not for logics with inverse roles, number restrictions or
+nominals;</p></li>
+<li><p>choose data structures for concepts, labels, edges and axiom
+triggers from the operations the calculus performs on them;</p></li>
+<li><p>write the main loop of a tableau reasoner with a ToDo list, and
+list the events that must put work back on it;</p></li>
+<li><p>compare full copying, trails, lazy saving and persistent
+structures for undoing choices;</p></li>
+<li><p>name the parts of a modern reasoning system around the tableau,
+and measure where time goes.</p></li>
+</ul>
+</section>
+<section id="background-from-a-calculus-to-a-system" class="level3">
+<h3>Background: from a calculus to a system</h3>
+<p>A tableau calculus is a nondeterministic procedure. The paper that
+introduces it proves that <em>some</em> sequence of choices finds a
+model when one exists and that <em>every</em> sequence terminates. It
+says nothing about which sequence to take, and it may describe the state
+as a set of assertions on which any rule may act. An implementation that
+follows the text literally is usually useless: it rescans the whole
+state to find each rule, copies it before every choice and tries
+disjunctions in the order in which they happen to be stored.</p>
+<p>This gap was felt as soon as description logic systems moved from
+structural algorithms to tableaux. The KRIS system showed that a
+carefully built tableau reasoner with lazy expansion behaves reasonably
+in typical cases, and its authors studied empirically which
+optimizations of classification pay off <span class="citation"
+data-cites="baader1994">(<a href="#ref-baader1994"
+role="doc-biblioref">Baader et al. 1994</a>)</span>; it was still far
+too slow for many realistic applications <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>. In the second half of
+the 1990s FaCT <span class="citation" data-cites="horrocks-phd">(<a
+href="#ref-horrocks-phd" role="doc-biblioref">I. R. Horrocks
+1997</a>)</span> and DLP <span class="citation" data-cites="hps1999">(<a
+href="#ref-hps1999" role="doc-biblioref">I. Horrocks and Patel-Schneider
+1999</a>)</span> added absorption, semantic branching, backjumping and
+caching, and classified medical terminologies that the earlier designs
+could not. The successors of these systems differ as much in engineering
+as in calculus: FaCT++ is organized around a ToDo list <span
+class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>, HermiT around hypertableau clauses <span
+class="citation" data-cites="msh2009 hermit">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, and Horrocks 2009</a>; <a
+href="#ref-hermit" role="doc-biblioref">Glimm et al. 2014</a>)</span>,
+Konclude around a tableau coupled with saturation and run on many
+threads <span class="citation" data-cites="konclude">(<a
+href="#ref-konclude" role="doc-biblioref">Steigmiller, Liebig, and Glimm
+2014</a>)</span>.</p>
+<p>The lesson for this course is that a reasoner is a <em>search program
+over a mutable graph</em>. It has relatives in other fields: SAT solvers
+(trails, clause learning), databases (indexes, incremental view
+maintenance) and compilers (hash-consing, worklists). We borrow from all
+of them.</p>
+</section>
 <section id="why-the-textbook-recursion-is-not-enough" class="level3">
 <h3>Why the textbook recursion is not enough</h3>
 <p>The shortest
@@ -27,11 +89,33 @@ with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
 and the matching
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">\forall r.</annotation></semantics></math>
-fillers. It never looks at a node again after its successors are built.
-That is correct for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>,
-because information flows only downwards, and wrong with inverse
-roles.</p>
+fillers.</p>
+<pre><code>sat(L):                          -- L a set of concepts in NNF
+  if L contains A and not-A, or bottom:   return false
+  if (C and D) in L, C or D missing:      return sat(L + C + D)
+  if (C or D) in L, both missing:         return sat(L + C) or sat(L + D)
+  for each (exists r.C) in L:
+      if not sat({C} + {D | (forall r.D) in L}):  return false
+  return true</code></pre>
+<p>It never looks at a node again after its successors are built. The
+space it needs is the current path of the model, not the whole model,
+which is the classical route to a PSPACE bound for concept
+satisfiability in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+without a TBox (with a TBox the problem is ExpTime-complete, and the
+recursion needs blocking and, for the optimal bound, caching; lecture
+9).</p>
+<section id="why-it-is-correct-for-mathcalalc." class="level5">
+<h5>Why it is correct for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>.</h5>
+<p>When the successor rules start, the label of the node is final: no
+rule that works on a successor can add anything to its predecessor. Each
+successor is therefore an independent problem, and the models found for
+the successors can be hung below a new element that satisfies the label.
+The disjoint union of the pieces is a model because
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+cannot tell the pieces apart or connect them in any other way (the tree
+model property, lecture 2).</p>
 <div id="ex:inv" class="example">
 <p><strong>Example 1</strong>.
 <em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists r.\forall r^-.B</annotation></semantics></math>
@@ -41,19 +125,42 @@ at every
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-predecessor,
 and the root is one and has
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>.
-A recursion that treats the successor as an independent subproblem
-answers “satisfiable”.</em></p>
+The recursion creates the successor with label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\forall r^-.B\}</annotation></semantics></math>,
+finds nothing to do there and answers “satisfiable”.</em></p>
 </div>
-<p>With inverse roles, number restrictions and nominals, a rule at one
-node changes another, so the state is the whole <em>completion
-graph</em> and a step may act anywhere in it <span class="citation"
-data-cites="thp2007 horrocks-ch9">(<a href="#ref-thp2007"
+<div class="center">
+<p><img src="/fig/l05-inverse.svg" alt="image" /></p>
+</div>
+<p>The figure shows what a correct procedure must do: the successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+sends
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+back to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>,
+where it clashes with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>.
+So a node is never “finished” merely because its successors have been
+created. With inverse roles, number restrictions and nominals a rule at
+one node changes another, merges two nodes or adds an edge to a node far
+away; the state is the whole <em>completion graph</em>, and a step may
+act anywhere in it <span class="citation"
+data-cites="thp2007 horrocks-ch9 shoiq">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider 2007</a>; <a
-href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks
-2003</a>)</span>.</p>
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks 2003</a>; <a
+href="#ref-shoiq" role="doc-biblioref">I. Horrocks and Sattler
+2007</a>)</span>. The idea of exploring one branch of the model at a
+time (the <em>trace technique</em>) can still be used where the graph is
+a tree and no information flows upwards <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>, but the general engine must work on a graph.</p>
+</section>
 </section>
 <section id="what-the-data-structure-has-to-answer" class="level3">
 <h3>What the data structure has to answer</h3>
+<p>Start from the operations, not from the mathematical definition of a
+completion graph.</p>
 <div class="center">
 <table>
 <thead>
@@ -72,6 +179,13 @@ in the label of
 test</td>
 </tr>
 <tr>
+<td style="text-align: left;">add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+to the label of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></td>
+<td style="text-align: left;">every expansion rule</td>
+</tr>
+<tr>
 <td style="text-align: left;">which are the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbors
 of
@@ -80,6 +194,13 @@ of
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>,
 number rules</td>
+</tr>
+<tr>
+<td style="text-align: left;">which axioms does
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+trigger?</td>
+<td style="text-align: left;">lazy unfolding and absorption (lecture
+6)</td>
 </tr>
 <tr>
 <td style="text-align: left;">which rule applies somewhere?</td>
@@ -105,10 +226,117 @@ into
 </tbody>
 </table>
 </div>
-<p>A sensible first design stores each distinct concept once and uses
-its number everywhere (lecture 6), keeps each label as a set with
-constant-time membership, keeps edges in both directions at both ends,
-and indexes the absorbed axioms by the concept that triggers them.</p>
+<p>Membership tests are by far the most frequent, reads are much more
+frequent than writes, and writes must be reversible. These three facts
+drive most design decisions.</p>
+<section id="concepts-as-numbers" class="level4">
+<h4>Concepts as numbers</h4>
+<p>Concepts are trees, and comparing two trees costs time proportional
+to their size. Store each distinct concept once and refer to it by an
+integer: this is <em>hash-consing</em>, and the table is often a
+directed acyclic graph in which subconcepts are shared. The table also
+records, for each number, its constructor, its children and the number
+of its negation. Then equality is an integer comparison, the clash test
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+is one lookup of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>,
+and a set of concepts is a set of small integers <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>.</p>
+<div class="example">
+<p><strong>Example 2</strong>. <em>For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>=</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C=\exists r.(A\sqcap B)\sqcap\forall r.\neg(A\sqcap B)</annotation></semantics></math>
+in negation normal form the table holds</em></p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: right;"><em>no.</em></th>
+<th style="text-align: left;"><em>concept</em></th>
+<th style="text-align: right;"><em>neg.</em></th>
+<th style="text-align: right;"><em>no.</em></th>
+<th style="text-align: left;"><em>concept</em></th>
+<th style="text-align: right;"><em>neg.</em></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;"><em>1</em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></em></td>
+<td style="text-align: right;"><em>2</em></td>
+<td style="text-align: right;"><em>5</em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap B</annotation></semantics></math></em></td>
+<td style="text-align: right;"><em>6</em></td>
+</tr>
+<tr>
+<td style="text-align: right;"><em>2</em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math></em></td>
+<td style="text-align: right;"><em>1</em></td>
+<td style="text-align: right;"><em>6</em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊔</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg A\sqcup\neg B</annotation></semantics></math></em></td>
+<td style="text-align: right;"><em>5</em></td>
+</tr>
+<tr>
+<td style="text-align: right;"><em>3</em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></em></td>
+<td style="text-align: right;"><em>4</em></td>
+<td style="text-align: right;"><em>7</em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>#</mi><mn>5</mn></mrow><annotation encoding="application/x-tex">\exists r.\#5</annotation></semantics></math></em></td>
+<td style="text-align: right;"><em>8</em></td>
+</tr>
+<tr>
+<td style="text-align: right;"><em>4</em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math></em></td>
+<td style="text-align: right;"><em>3</em></td>
+<td style="text-align: right;"><em>8</em></td>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>#</mi><mn>6</mn></mrow><annotation encoding="application/x-tex">\forall r.\#6</annotation></semantics></math></em></td>
+<td style="text-align: right;"><em>7</em></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><em>The label of the successor becomes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>5</mn><mo>,</mo><mn>6</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{5,6\}</annotation></semantics></math>,
+and the clash is visible at once, before either concept is decomposed. A
+string-based implementation that only compares atoms would expand both
+and branch.</em></p>
+</div>
+<p>Normalization (lecture 6) makes this work more often, by giving
+equivalent concepts the same number.</p>
+</section>
+<section id="labels-edges-and-triggers" class="level4">
+<h4>Labels, edges and triggers</h4>
+<p>A label needs fast membership and fast iteration over new entries.
+Common choices are a bit vector (constant time, but costly to copy when
+there are many concepts), a hash set, or a sorted array for small
+labels. Many reasoners keep two views: a set for membership and a list
+in insertion order for iteration and for undoing. Edges are kept at both
+ends and in both directions, so that the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbors
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+include the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>-predecessors
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>⊑</mo><msup><mi>r</mi><mo>−</mo></msup></mrow><annotation encoding="application/x-tex">s\sqsubseteq r^-</annotation></semantics></math>;
+the role hierarchy is closed once, before the search. Absorbed axioms
+are indexed by the concept that triggers them, so that adding
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+to a label costs time proportional to the number of axioms about
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+not to the size of the TBox.</p>
+</section>
 </section>
 <section id="finding-the-next-rule" class="level3">
 <h3>Finding the next rule</h3>
@@ -120,53 +348,145 @@ nodes most of the scan repeats the previous one, and building
 nodes costs on the order of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
 node visits.</p>
+<section id="the-todo-list" class="level4">
+<h4>The ToDo list</h4>
 <p>A <em>ToDo list</em> turns this around <span class="citation"
 data-cites="thp2007">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
 2007</a>)</span>: whenever a concept is added to a label, the pair
 (node, concept) is put on a queue, and the main loop takes entries from
-the queue. FaCT++ uses a priority queue with one priority per rule type.
-The order it reports as best on most realistic ontologies is:
-disjunction last, then the generating rules, then all other rules, and
-highest the rules for nominals, whose priority is also needed for
-termination <span class="citation" data-cites="thp2007">(<a
-href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
-Patel-Schneider 2007</a>)</span>. Expanding disjunctions late means that
-clashes found by cheap deterministic work are found before any choice is
-made.</p>
-<section id="why-it-is-correct." class="level5">
-<h5>Why it is correct.</h5>
+the queue.</p>
+<pre><code>expand(graph, todo):
+  while todo is not empty:
+      (x, C) := todo.pop_highest_priority()
+      if x was merged away or C no longer needs work at x:  continue
+      apply the rule for C at x          -- adds concepts, edges, nodes
+      for each new fact (y, D):
+          if neg(D) in label(y):         return CLASH
+          add D to label(y); todo.push(y, D)
+  return COMPLETE</code></pre>
+<p>An entry is only a hint that there may be work; the rule condition is
+checked again when the entry is popped. This makes it safe to push too
+much. It is never safe to push too little.</p>
+<p>FaCT++ uses a priority queue with one priority per rule type. The
+order it reports as best on most realistic ontologies is: disjunction
+last, then the generating rules, then all other rules, and highest the
+rules for nominals, whose priority is also needed for termination <span
+class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>. Expanding disjunctions late means that clashes found
+by cheap deterministic work are found before any choice is made.
+Expanding generating rules late means that a node receives as much
+information as possible before successors are built from it, which also
+helps blocking and caching.</p>
+<div class="example">
+<p><strong>Example 3</strong>. <em>Test
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo>⊔</mo><mi>D</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqcap\forall r.B\sqcap(C\sqcup D)\sqcap\forall r.\neg A</annotation></semantics></math>
+on the root
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>.
+Conjunctions are decomposed first and put
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\forall r.B</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\forall r.\neg A</annotation></semantics></math>
+into the queue with priorities low, high, lowest and high. The two
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+entries are popped first and find no neighbor, so nothing happens. Then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>
+is popped and creates
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>.
+The new edge wakes both
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+concepts:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+receives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>,
+which clashes with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>.
+The disjunction
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>
+was never touched. With the opposite order the same clash is found once
+under
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+and once under
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>.</em></p>
+</div>
+<section id="why-any-order-is-allowed." class="level5">
+<h5>Why any order is allowed.</h5>
 <p>Which applicable rule comes next is a <em>don’t care</em> choice
-(lecture 4), except where the calculus itself prescribes a priority, as
-the
+(lecture 4): if a complete, clash-free graph can be reached at all, it
+can be reached whichever rule is applied first, except where the
+calculus itself prescribes a priority, as the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
 calculus does for its nominal rules <span class="citation"
-data-cites="shoiq">(<a href="#ref-shoiq" role="doc-biblioref">Horrocks
-and Sattler 2007</a>)</span>. What must be preserved is completeness of
-the bookkeeping: when the queue is empty, <em>no</em> rule may be
-applicable. A rule can become applicable without a concept being added
-to that node:</p>
+data-cites="shoiq">(<a href="#ref-shoiq" role="doc-biblioref">I.
+Horrocks and Sattler 2007</a>)</span>. What must be preserved is
+completeness of the bookkeeping: when the queue is empty, <em>no</em>
+rule may be applicable.</p>
+</section>
+</section>
+<section id="events-that-wake-a-node" class="level4">
+<h4>Events that wake a node</h4>
+<p>A rule can become applicable without a concept being added to the
+node that carries its premise:</p>
+<div class="center">
+<p><img src="/fig/l05-wake.svg" alt="image" /></p>
+</div>
 <ul>
 <li><p>a new edge makes an old
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\forall r.D</annotation></semantics></math>
-applicable;</p></li>
-<li><p>a change at an ancestor <em>unblocks</em> a node, whose
+applicable (top row:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+arrives at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+when the edge is made; bottom row: the dashed edge will wake
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">\forall s.E</annotation></semantics></math>
+at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>u</mi><annotation encoding="application/x-tex">u</annotation></semantics></math>);</p></li>
+<li><p>with inverse roles the new edge also makes old
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi></mrow><annotation encoding="application/x-tex">\forall r^-.</annotation></semantics></math>
+concepts at the <em>new end</em> applicable;</p></li>
+<li><p>a change at a potential blocker or at an ancestor
+<em>unblocks</em> a node, whose
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.D</annotation></semantics></math>
 must be considered again;</p></li>
 <li><p>a merge moves concepts, edges and inequalities to another
-node.</p></li>
+node;</p></li>
+<li><p>an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">({\leq}n\,r.C)</annotation></semantics></math>
+that was satisfied may be violated by a new edge or a new
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+at a neighbor.</p></li>
 </ul>
 <p>Each of these has to put entries back. A forgotten entry gives an
-unfinished graph that is reported as a model.</p>
-</section>
+unfinished graph that is reported as a model. This is the most common
+kind of bug in reasoners with incremental rule finding, and it is
+silent: the answer is simply “satisfiable”. An independent check of the
+final graph, as in lecture 16, catches it.</p>
 <section id="cheap-generating-rules." class="level5">
 <h5>Cheap generating rules.</h5>
 <p>When an edge is created, apply the matching
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">\forall .</annotation></semantics></math>
-concepts at once instead of queueing them; most tableau reasoners are
-thought to do this <span class="citation" data-cites="thp2007">(<a
-href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
-Patel-Schneider 2007</a>)</span>.</p>
+concepts at once instead of queueing them; only universal restrictions
+that mention the role of the new edge (or a superrole of it) need to be
+looked at, and most tableau reasoners are thought to do this <span
+class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>.</p>
+</section>
+</section>
+<section id="alternatives" class="level4">
+<h4>Alternatives</h4>
+<p>A single queue is not the only design. One can keep one stack per
+rule type, which gives priorities without a heap; or keep no queue and
+remember, for each rule and node, that a scan found nothing, clearing
+the mark when the node changes. The second design is easier to get
+right: the unit of invalidation is a node, not a (node, concept) pair,
+and forgetting to invalidate has the same symptom but fewer places where
+it can happen. The case study below uses it.</p>
 </section>
 </section>
 <section id="saving-and-restoring" class="level3">
@@ -176,41 +496,114 @@ is the simplest way and usually the worst, since a branch changes a few
 nodes out of hundreds or thousands <span class="citation"
 data-cites="thp2007">(<a href="#ref-thp2007"
 role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>.</p>
-<ul>
-<li><p><em>Trail.</em> Record each change; undo the records on
-backtracking, as SAT solvers do.</p></li>
-<li><p><em>Lazy saving.</em> Each node records the choice level at which
-it was last saved, and is copied only before the first change at a newer
-level. Backtracking restores only the changed nodes. FaCT++ does this;
-it does not restore lazily, partly because reads are far more frequent
-than writes <span class="citation" data-cites="thp2007">(<a
+2007</a>)</span>. A rough estimate shows the point. With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><msup><mn>10</mn><mn>4</mn></msup></mrow><annotation encoding="application/x-tex">n=10^4</annotation></semantics></math>
+nodes, labels of 50 entries and a search of depth 100, full copying
+keeps
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>5</mn><mo>⋅</mo><msup><mn>10</mn><mn>7</mn></msup></mrow><annotation encoding="application/x-tex">5\cdot10^7</annotation></semantics></math>
+entries alive; if each branch touches 20 nodes, saving only those keeps
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>5</mn></msup><annotation encoding="application/x-tex">10^5</annotation></semantics></math>.</p>
+<dl>
+<dt>Trail.</dt>
+<dd>
+<p>Record each change (concept added, edge added, node merged); on
+backtracking, undo the records back to the mark of the choice point, as
+SAT solvers do. Cost is proportional to the work done since the choice.
+Every operation needs an inverse.</p>
+</dd>
+<dt>Lazy saving.</dt>
+<dd>
+<p>Each node records the choice level at which it was last saved, and is
+copied only before the first change at a newer level. Backtracking to
+level
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+restores only the nodes with a level above
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>.
+FaCT++ does this <span class="citation" data-cites="thp2007">(<a
 href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
-Patel-Schneider 2007</a>)</span>.</p></li>
-<li><p><em>Persistent structures.</em> A new version shares what it did
-not change with the old one, so saving is keeping a pointer. The price
-moves to the updates.</p></li>
-</ul>
+Patel-Schneider 2007</a>)</span>.</p>
+</dd>
+<dt>Persistent structures.</dt>
+<dd>
+<p>A new version shares what it did not change with the old one, so
+saving is keeping a pointer. The price moves to the updates, which copy
+a path in a tree.</p>
+</dd>
+</dl>
+<div class="center">
+<p><img src="/fig/l05-lazy.svg" alt="image" /></p>
+</div>
+<p>In the figure the numbers in brackets are save levels. At choice
+level 2 the nodes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>3</mn></msub><annotation encoding="application/x-tex">x_3</annotation></semantics></math>
+have been changed, so their older states (below) are on the save stack;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>0</mn></msub><annotation encoding="application/x-tex">x_0</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>2</mn></msub><annotation encoding="application/x-tex">x_2</annotation></semantics></math>
+have not been copied at all. Returning to level 1 puts back the two
+saved states and nothing else.</p>
+<div class="center">
+<p><img src="/fig/l05-persist.svg" alt="image" /></p>
+</div>
+<p>A persistent array stored as a tree: changing
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>3</mn></msub><annotation encoding="application/x-tex">x_3</annotation></semantics></math>
+creates a new
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><msup><mn>3</mn><mo>′</mo></msup></msub><annotation encoding="application/x-tex">x_3&#39;</annotation></semantics></math>
+and new nodes on the path to the root (green); everything else is
+shared, and the old version is still there.</p>
+<section id="why-fact-does-not-restore-lazily." class="level5">
+<h5>Why FaCT++ does not restore lazily.</h5>
+<p>One could also postpone restoring until a node is read. FaCT++ does
+not: reads are far more frequent than writes, so a check on every read
+costs much more than a check on every write; and in its experiments on
+realistic TBoxes restores were only 0.5 to 5% as frequent as saves, so
+there was little to gain <span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>.</p>
 <p>Whatever is chosen, everything the main loop reads belongs to the
 saved state: the queue, blocking marks, dependency sets (lecture 7) and
 any index built over the graph. An index that survives a backtrack
-describes a graph that no longer exists.</p>
+describes a graph that no longer exists. Conversely, things learned
+about the problem, such as heuristic weights and unsatisfiable sets,
+must <em>not</em> be restored.</p>
+</section>
 </section>
 <section id="a-whole-system" class="level3">
 <h3>A whole system</h3>
-<p>Konclude shows what surrounds the core procedure in a modern reasoner
-<span class="citation" data-cites="konclude">(<a href="#ref-konclude"
-role="doc-biblioref">Steigmiller, Liebig, and Glimm 2014</a>)</span>:
-parsing, loading with preprocessing, a saturation procedure that shares
-the tableau’s data structures, a classification manager that picks a
-classifier by the kind of ontology, and caches for satisfiability,
-unsatisfiability and completion graphs. It processes independent tests
-and even alternative branches of one tableau on several threads; sibling
-branches must then be discarded when one of them succeeds, and caches
-must be readable without much blocking <span class="citation"
+<p>The tableau is the core, but a reasoner is asked to classify an
+ontology, answer instance queries and check consistency, and much of its
+speed comes from the layers around the core. Konclude shows what
+surrounds the core procedure in a modern reasoner <span class="citation"
 data-cites="konclude">(<a href="#ref-konclude"
-role="doc-biblioref">Steigmiller, Liebig, and Glimm 2014</a>)</span>.
-Parallel reasoning is the subject of lecture 14.</p>
+role="doc-biblioref">Steigmiller, Liebig, and Glimm
+2014</a>)</span>:</p>
+<ol>
+<li><p><em>Parsing and loading</em> build the concept table and the
+axiom structures.</p></li>
+<li><p><em>Preprocessing</em> (lecture 6) rewrites the TBox once, for
+all later tests.</p></li>
+<li><p><em>Saturation</em> (lectures 9 and 13) computes cheap
+consequences without search, on data structures shared with the
+tableau.</p></li>
+<li><p>A <em>classification manager</em> picks a classification
+algorithm by the kind of ontology and decides which tests to run
+(lecture 11).</p></li>
+<li><p>The <em>tableau</em> runs single satisfiability tests.</p></li>
+<li><p><em>Caches</em> for satisfiability, unsatisfiability and
+completion graphs carry results between tests (lecture 9).</p></li>
+</ol>
+<p>Konclude processes independent tests and even alternative branches of
+one tableau on several threads; sibling branches must then be discarded
+when one of them succeeds, and caches must be readable without much
+blocking <span class="citation" data-cites="konclude">(<a
+href="#ref-konclude" role="doc-biblioref">Steigmiller, Liebig, and Glimm
+2014</a>)</span>. Parallel reasoning is the subject of lecture 14.</p>
+<p>The layering is also an engineering device. Each layer can be
+switched off and compared, and a faster but less general procedure
+(structural subsumption for an EL ontology, say) can replace the tableau
+where it is complete.</p>
 </section>
 <section id="profiling" class="level3">
 <h3>Profiling</h3>
@@ -218,10 +611,23 @@ Parallel reasoning is the subject of lecture 14.</p>
 depend on the machine are rule applications, nodes created, choice
 points and clashes; compare them before and after a change that is meant
 to be only faster. If they differ, the change altered the search, and
-the time says nothing about the data structure alone. A sampling
-profiler then shows where the time goes, which is often not in rule
-application at all but in equality tests, allocation and model
-handling.</p>
+the time says nothing about the data structure alone. Iteration order
+over hash sets can depend on memory addresses and differ between runs;
+the HermiT authors report such variation for Java-based reasoners <span
+class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, and Horrocks 2009</a>)</span>. Fix
+the order, or repeat runs, before comparing.</p>
+<p>A sampling profiler then shows where the time goes, which is often
+not in rule application at all but in equality tests, allocation and
+model handling. A useful routine:</p>
+<ol>
+<li><p>pick a few inputs that are slow for different reasons;</p></li>
+<li><p>record counters and time;</p></li>
+<li><p>profile the slowest; name the largest cost that is <em>not</em>
+inherent in the search;</p></li>
+<li><p>change one thing; check that answers and counters are what you
+expect; measure again.</p></li>
+</ol>
 </section>
 <section id="implementation-traps" class="level3">
 <h3>Implementation traps</h3>
@@ -232,6 +638,10 @@ loops.</p></li>
 elsewhere when it is updated: every update copies all of it.</p></li>
 <li><p>A lookup structure built inside a loop, or inside a closure, and
 therefore rebuilt at each use.</p></li>
+<li><p>A queue entry that refers to a node which has since been merged
+or removed by backtracking.</p></li>
+<li><p>Recursion on a chain of thousands of successors overflows the
+stack.</p></li>
 <li><p>Timing an old binary because the build failed.</p></li>
 </ul>
 </section>
@@ -241,11 +651,13 @@ therefore rebuilt at each use.</p></li>
 change of Example <a href="#ex:inv" data-reference-type="ref"
 data-reference="ex:inv">1</a>: since version 0.3 the state is a
 completion graph, and the search proposes one <em>action</em> at a time
-to a checked function. The main search has no ToDo list. It scans in a
-fixed priority order and remembers, for each kind of scan, the nodes
-where nothing was found; an action removes the marks of the nodes it can
-affect, and a merge removes all of them. The marks need no proof: a
-wrong one can only lead to a model that fails its check or to a longer
+to a checked function. The split is unusual: the finder of actions may
+be as clever as it likes and is not verified, because every action is
+checked when it is executed. The main search has no ToDo list. It scans
+in a fixed priority order and remembers, for each kind of scan, the
+nodes where nothing was found; an action removes the marks of the nodes
+it can affect, and a merge removes all of them. The marks need no proof:
+a wrong one can only lead to a model that fails its check or to a longer
 search.</p>
 <div class="center">
 <table>
@@ -317,6 +729,8 @@ hierarchies, in parentheses the number solved if some are lost):</p>
 </tbody>
 </table>
 </div>
+<p>Read the table as evidence about these inputs only; effects of
+different switches are not additive.</p>
 <section id="traps-of-one-language." class="level5">
 <h5>Traps of one language.</h5>
 <p>Dali is written in Lean 4, where an array is updated in place only if
@@ -335,61 +749,147 @@ set, proved equal to the plain function, and one large EL ontology went
 from 9.0 s to 5.7 s.</p>
 </section>
 </section>
+<section id="summary" class="level3">
+<h3>Summary</h3>
+<p>A calculus leaves open the order of rules, the representation of the
+state and the way to undo choices; these decide what a reasoner can
+finish. Inverse roles and number restrictions make the completion graph,
+not the single label, the unit of work. Concepts are shared and
+numbered, so that tests become integer operations. A ToDo list, or an
+equivalent memory of finished work, avoids rescanning, and is correct
+only if every event that can enable a rule puts work back. Undoing
+choices should cost in proportion to what was changed. Around the
+tableau sit preprocessing, saturation, classification and caches. Change
+data structures on the evidence of counters and profiles.</p>
+</section>
 <section id="exercises" class="level3">
 <h3>Exercises</h3>
 <div class="exercise">
-<p><strong>Exercise 1</strong>. <em>Run the recursive prover and the
-completion-graph procedure on Example <a href="#ex:inv"
+<p><strong>Exercise 1</strong>. <em>(warm-up) Run the recursive prover
+and the completion-graph procedure on Example <a href="#ex:inv"
 data-reference-type="ref" data-reference="ex:inv">1</a>. Which rule does
 the recursion never apply?</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2</strong>. <em>List all events after which a
+<p><strong>Exercise 2</strong>. <em>(warm-up) Build the concept table
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊔</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo>⊔</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(A\sqcup B)\sqcap\neg(B\sqcup A)</annotation></semantics></math>
+with and without sorting the operands of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊔</mi><annotation encoding="application/x-tex">\sqcup</annotation></semantics></math>.
+When is the clash found without branching?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>List all events after which a
 ToDo-based prover with inverse roles and equality blocking must add
-entries.</em></p>
+entries, and give for each a three-line input on which forgetting it
+gives a wrong answer.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3</strong>. <em>Add to your prover from lecture 4
-first a full rescan and then a ToDo list. Plot node visits against the
-length
+<p><strong>Exercise 4</strong>. <em>Add to your prover from lecture 4
+first a full rescan and then a ToDo list. Plot node visits against
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-of a chain of existentials of depth
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>.</em></p>
+for a TBox
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq\exists r.A_{i+1}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>&lt;</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">i&lt;n</annotation></semantics></math>.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Compare copying, a trail and
+<p><strong>Exercise 5</strong>. <em>Compare copying, a trail and
 persistent sets in your prover on a satisfiable input with many nodes
 and on an unsatisfiable one with many choices. Which counter predicts
 the winner?</em></p>
 </div>
-<section id="reading." class="level5">
-<h5>Reading.</h5>
-<p><span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
-role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
-2007</a>)</span>, section 4; <span class="citation"
-data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
-role="doc-biblioref">Horrocks 2003</a>)</span>; <span class="citation"
-data-cites="konclude">(<a href="#ref-konclude"
-role="doc-biblioref">Steigmiller, Liebig, and Glimm 2014</a>)</span>,
-sections 2 and 3.</p>
+<div class="exercise">
+<p><strong>Exercise 6</strong>. <em>(harder) Design an undo mechanism
+for merging node
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+on a trail. What has to be recorded so that concepts that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+already had are not removed?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 7</strong>. <em>(harder) Prove that for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+concepts without a TBox the recursive prover is sound, using the
+disjoint union of the successor models. Where does the proof break with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>?</em></p>
+</div>
 </section>
+<section id="further-reading" class="level3">
+<h3>Further reading</h3>
+<ul>
+<li><p><span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>, section 4: the ToDo list, ordering,
+lazy saving, combined rules; the closest to an engineering manual for a
+tableau core.</p></li>
+<li><p><span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks
+2003</a>)</span>: how the classical optimizations fit together, with
+their costs.</p></li>
+<li><p><span class="citation" data-cites="konclude">(<a
+href="#ref-konclude" role="doc-biblioref">Steigmiller, Liebig, and Glimm
+2014</a>)</span>, sections 2 and 3: the architecture of a parallel,
+hybrid system.</p></li>
+<li><p><span class="citation" data-cites="msh2009">(<a
+href="#ref-msh2009" role="doc-biblioref">Motik, Shearer, and Horrocks
+2009</a>)</span>, the sections on implementation: what a hypertableau
+engine does differently.</p></li>
+<li><p>TU Dresden, <em>Deduction Systems</em>, lecture on optimizations
+for tableau procedures (S. Rudolph, M. Krötzsch), <a
+href="https://ddll.inf.tu-dresden.de/w/images/d/d5/DS2020-L4-Optimizations.pdf"
+class="uri">https://ddll.inf.tu-dresden.de/w/images/d/d5/DS2020-L4-Optimizations.pdf</a>:
+a short classroom view of the same material.</p></li>
+</ul>
 </section>
 </section>
 <section id="bibliography" class="level2 unnumbered">
 <h2 class="unnumbered">References</h2>
 <div id="refs" class="references csl-bib-body hanging-indent"
 data-entry-spacing="0" role="list">
+<div id="ref-baader1994" class="csl-entry" role="listitem">
+Baader, Franz, Bernhard Hollunder, Bernhard Nebel, Hans-Jürgen
+Profitlich, and Enrico Franconi. 1994. <span>“An Empirical Analysis of
+Optimization Techniques for Terminological Representation Systems, or:
+Making <span>KRIS</span> Get a Move On.”</span> <em>Applied
+Intelligence</em> 4 (2): 109–32. <a
+href="https://doi.org/10.1007/bf00872105">https://doi.org/10.1007/bf00872105</a>.
+</div>
+<div id="ref-hermit" class="csl-entry" role="listitem">
+Glimm, Birte, Ian Horrocks, Boris Motik, Giorgos Stoilos, and Zhe Wang.
+2014. <span>“<span>HermiT</span>: An <span>OWL</span> 2
+Reasoner.”</span> <em>Journal of Automated Reasoning</em> 53 (3):
+245–69. <a
+href="https://doi.org/10.1007/s10817-014-9305-1">https://doi.org/10.1007/s10817-014-9305-1</a>.
+</div>
 <div id="ref-horrocks-ch9" class="csl-entry" role="listitem">
 Horrocks, Ian. 2003. <span>“Implementation and Optimisation
 Techniques.”</span> In <em>The Description Logic Handbook</em>.
 Cambridge University Press. <a
 href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf</a>.
 </div>
+<div id="ref-horrocks-phd" class="csl-entry" role="listitem">
+Horrocks, Ian R. 1997. <span>“Optimising Tableaux Decision Procedures
+for Description Logics.”</span> PhD thesis, University of Manchester. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/1997/phd.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/1997/phd.pdf</a>.
+</div>
+<div id="ref-hps1999" class="csl-entry" role="listitem">
+Horrocks, Ian, and Peter F. Patel-Schneider. 1999. <span>“Optimizing
+Description Logic Subsumption.”</span> <em>Journal of Logic and
+Computation</em> 9 (3): 267–93.
+</div>
 <div id="ref-shoiq" class="csl-entry" role="listitem">
 Horrocks, Ian, and Ulrike Sattler. 2007. <span>“A Tableau Decision
 Procedure for <span>SHOIQ</span>.”</span> <em>Journal of Automated
 Reasoning</em> 39 (3): 249–76. <a
 href="https://doi.org/10.1007/s10817-007-9079-9">https://doi.org/10.1007/s10817-007-9079-9</a>.
+</div>
+<div id="ref-msh2009" class="csl-entry" role="listitem">
+Motik, Boris, Rob Shearer, and Ian Horrocks. 2009. <span>“Hypertableau
+Reasoning for Description Logics.”</span> <em>Journal of Artificial
+Intelligence Research</em> 36: 165–228. <a
+href="https://arxiv.org/abs/1401.3485">https://arxiv.org/abs/1401.3485</a>.
 </div>
 <div id="ref-konclude" class="csl-entry" role="listitem">
 Steigmiller, Andreas, Thorsten Liebig, and Birte Glimm. 2014.

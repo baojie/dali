@@ -10,241 +10,615 @@
 <nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/16-correctness/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-16-correctness-zh.pdf">PDF</a><a href="/notes/16-correctness/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="正确性测试与证书" class="level2">
 <h1>第 16 讲：正确性：测试与证书</h1>
-<p>推理机崩溃令人恼火。推理机答错更糟，因为它的错误答案看起来和别的答案一模一样。这类错误来自优化：每项优化
-都是一个“某些工作不必做”的论证，而论证可能是错的。本讲讲怎样发现它们。</p>
-<section id="看起来正常的错误答案" class="level3">
-<h3>看起来正常的错误答案</h3>
+<section id="学习目标" class="level4 unnumbered">
+<h4 class="unnumbered">学习目标</h4>
+<p>学完本讲，你应当能够：</p>
+<ul>
+<li><p>说出推理机可能犯哪几类错误，其中哪些用户能察觉；</p></li>
+<li><p>设计一致性测试、差分测试、随机测试和蜕变测试，并说出各自发现不了什么；</p></li>
+<li><p>解释什么是带证书的算法（certifying
+algorithm），描述逻辑推理机每种答案的证书是什么样；</p></li>
+<li><p>写出模型检查器和证明检查器，并估计其代价；</p></li>
+<li><p>比较“带证书”与“形式验证”，准确说出保证到哪里为止；</p></li>
+<li><p>把一个分歧缩减成小输入，并判断谁对。</p></li>
+</ul>
+</section>
+<section id="问题" class="level3">
+<h3>问题</h3>
+<p>崩溃的推理机令人恼火。答错的推理机更糟，因为它的答案和别的答案看上去一模一样。优化正是这类错误的来源：每一项
+优化都是在论证某些工作可以不做，而这个论证可能是错的。本讲讨论怎样发现这种错误。</p>
+<section id="为什么推理机难以写对" class="level4">
+<h4>为什么推理机难以写对</h4>
+<p>表达力强的描述逻辑推理机是现有软件中相当复杂的一类：带阻塞和合并规则的搜索过程，前面有若干遍重写，内部有缓存
+和启发式。OWL 2 DL 的判定问题是 2NExpTime 完全的（第 3
+讲），所以任何可用的实现都以捷径为主。每条捷径都有
+前提条件，而捷径之间的相互作用恰恰是没人想过的情形。与此同时，答案是不经查看就直接使用的。没有人会把一个
+10 万个类的分类层次逐条看一遍。</p>
+<p>成熟系统之间的分歧并非假想。在 ORE 2015
+竞赛中，参赛者的分类结果经常不同，组织者只能靠投票裁决；报告的表格里
+有些参赛系统被记了几十个错误结果 <span class="citation"
+data-cites="ore2015">(<a href="#ref-ore2015" role="doc-biblioref">Parsia
+等 2017</a>)</span>。</p>
+</section>
+<section id="四类失败" class="level4">
+<h4>四类失败</h4>
+<dl>
+<dt>不可靠（unsound）：</dt>
+<dd>
+<p>断言了一个并不成立的结论。在 tableau
+中通常意味着某个本有模型的分支被关闭了： 丢掉的选择、错误的
+clash、错误的回跳。</p>
+</dd>
+<dt>不完备（incomplete）：</dt>
+<dd>
+<p>漏掉了成立的结论。通常是某条规则没有应用：阻塞过早，经传递角色或逆角色的传播被漏掉。</p>
+</dd>
+<dt>未知（unknown）：</dt>
+<dd>
+<p>因时间、内存或不支持的特性而放弃。只要如实报告，就不算错误。</p>
+</dd>
+<dt>崩溃：</dt>
+<dd>
+<p>动静大，因此危害最小。</p>
+</dd>
+</dl>
+<p>两种错误答案哪个更糟取决于用途。对临床术语体系而言，漏掉的子类关系可能使某个病人没有被选入研究；多出来的子类
+关系可能选错病人。</p>
+</section>
+<section id="一个看上去正常的错误答案" class="level4">
+<h4>一个看上去正常的错误答案</h4>
 <p>回忆第 6 讲的吸收陷阱。TBox 中有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\equiv\neg B</annotation></semantics></math>
 和
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>，所以
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
-不可满足。把第二条公理吸收到 有定义的名字
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>，因此
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>（也就是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>）不可满足。某推理机
+把第二条公理吸收到被定义名
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-上的推理机，测试
+上（“出现
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+时添加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>”），同时惰性展开定义；测试
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
-时永远遇不到
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>，回答“可满足”。它很快结束，不报任何错，在不含
-这样一对公理的本体上每次都对。</p>
+时从未遇到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>，于是回答“可满足”。它很快结束，不报任何错误，而且在不含这类公理对的本体上每次都对。由真实本体组成的测试集
+可能全部通过。</p>
+</section>
 </section>
 <section id="测试" class="level3">
 <h3>测试</h3>
-<section id="一致性测试conformance" class="level5">
-<h5>一致性测试（conformance）</h5>
-<p>是带预期答案的输入，例如 W3C OWL 2 测试用例。它们让每个构造至少出现
-一次，输入很小，对优化之间的组合说明不了多少。预期答案本身也可能是错的。</p>
+<section id="一致性测试" class="level4">
+<h4>一致性测试</h4>
+<p>带预期答案的输入，例如 W3C 的 OWL 2
+测试用例。它们在小输入上至少覆盖每种构造一次，但很少涉及优化之间的组合。
+预期答案本身也可能是错的（后面会遇到两个例子）。这类测试集应当最先跑，却不能作为最后依靠：全部通过只说明明显的
+情形没问题。</p>
 </section>
-<section id="差分测试differential-testing" class="level5">
-<h5>差分测试（differential testing）</h5>
-<p>在同一输入上运行两个推理机，或一个推理机的两种配置。它不需要预期
-答案，能用到真实本体上。它发现的是分歧而不是错误：还得有人判定谁对。ORE
-2015 用多数表决，组织者称这不令人
-满意：不完备的推理机也投票，共享代码的系统可能一起错。DL 分类中有 13
-个案例打成平局 <span class="citation" data-cites="ore2015">(<a
+<section id="差分测试" class="level4">
+<h4>差分测试</h4>
+<p>用两个推理机、或一个推理机的两种配置处理同一输入并比较 <span
+class="citation" data-cites="mckeeman1998">(<a href="#ref-mckeeman1998"
+role="doc-biblioref">McKeeman
+1998</a>)</span>。不需要预期答案，能扩展到真实本体。
+做分类时，先统一名字、把等价类并在一起，再比较两个约简层次。Gardiner、Tsarkov
+和 Horrocks 按这一思路搭建了描述 逻辑推理机的自动比较框架 <span
+class="citation" data-cites="gardiner2006">(<a href="#ref-gardiner2006"
+role="doc-biblioref">Gardiner, Tsarkov, 和 Horrocks
+2006</a>)</span>。差分测试发现的是分歧，不是错误：总得有人决定谁对。ORE
+2015 用多数
+投票裁决，组织者自己认为这种办法不令人满意：不完备的推理机也有票，共享代码的系统可能一起错；DL
+分类中有 13 例 出现平局 <span class="citation" data-cites="ore2015">(<a
 href="#ref-ore2015" role="doc-biblioref">Parsia 等
 2017</a>)</span>。</p>
+<p>更好的裁判是证据。Lee
+等人对每个有争议的子类关系，请断言它的推理机给出一个
+<em>justification</em>（第 15 讲），
+再用全部推理机（必要时人工）检验这个小集合 <span class="citation"
+data-cites="leemultireasoner2015">(<a href="#ref-leemultireasoner2015"
+role="doc-biblioref">Lee 等
+2015</a>)</span>。几千条公理上的争论就变成几条公理上的
+争论。该课题组的报告幻灯片称，四个推理机对 190 个 BioPortal
+本体做分类，181 个层次一致，分歧追查下去是数据类型
+问题以及某些公理被悄悄丢掉。</p>
+<p>陷阱在于同一程序的两种配置并不独立。它们能发现被开关的那项优化里的错误，却发现不了解析器或两者共用的规则里的
+错误。</p>
 </section>
-<section id="随机测试" class="level5">
-<h5>随机测试</h5>
-<p>生成大量小输入。它对真实本体中少见的相互作用很有效。它的局限在生成器：生成器不产生的
-片段就没有测到。</p>
+<section id="随机测试" class="level4">
+<h4>随机测试</h4>
+<p>生成大量小的随机输入：给定深度的概念、少数几个角色名、包含公理、断言。小输入就够了，因为多数缺陷出在两三种构造
+的相互作用上；一篇关于推理机 KM 的报告称，一个几十行的随机 TBox
+生成器发现其默认路线大约在八分之一的本体上给出
+错误答案，而其庞大的真实语料库一个也没暴露 <span class="citation"
+data-cites="km">(<a href="#ref-km" role="doc-biblioref">Hoehndorf
+2026</a>)</span>（这是该预印本作者自己的说法）。局限在生成器本身：它生成不出
+的片段就测不到。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+生成器永远找不到逆角色的缺陷。因此值得写多个生成器，每个强制包含某种构造；每修掉
+一个缺陷，再写一个针对其形状的生成器。两个实践要点：固定随机种子以便重放失败；让分布有意思。纯随机的
+TBox 往往 平凡地不可满足或平凡地可满足，那就什么也没测到。</p>
 </section>
-<section id="蜕变测试metamorphic-testing" class="level5">
-<h5>蜕变测试（metamorphic testing）</h5>
-<p>比较两个由逻辑上必须一致的输入的答案：给所有名字改名；添加只涉及
-新名字的公理；把
+<section id="蜕变测试" class="level4">
+<h4>蜕变测试</h4>
+<p>在不知道正确答案的情况下，比较两个逻辑上必须一致的输入的答案 <span
+class="citation" data-cites="chen1998metamorphic">(<a
+href="#ref-chen1998metamorphic" role="doc-biblioref">Chen, Cheung, 和
+Yiu 1998</a>)</span>。例如：</p>
+<ul>
+<li><p>重命名全部名字或打乱公理顺序：结果不能变；</p></li>
+<li><p>添加只涉及新名字的公理：关于旧名字的答案不能变（保守扩张）；</p></li>
+<li><p>添加一条已被蕴涵的公理：结果不能变；</p></li>
+<li><p>添加任意公理：原先蕴涵的结论不能丢（单调性）；</p></li>
+<li><p>把
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
 写成
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}1\,r.C</annotation></semantics></math>；把三条断言的
-ABox 改写成意思相同的概念。它不需要第二个推理机，
-而且改写能迫使程序走另一条代码路径。</p>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}1\,r.C</annotation></semantics></math>、把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>
+写成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>0</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}0\,r.\neg C</annotation></semantics></math>：答案相同；</p></li>
+<li><p>把 ABox
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo>:</mo><mi>C</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>b</mi><mo>:</mo><mi>D</mi><mo>,</mo><mspace width="0.278em"></mspace><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo>:</mo><mi>r</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{a:C,\; b:D,\; (a,b):r\}</annotation></semantics></math>
+换成概念
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap\exists r.D</annotation></semantics></math>：前者一致当且仅当后者可满足。</p></li>
+</ul>
+<p>能迫使推理机走另一条代码路径的改写才有价值：数量限制规则并不是存在规则。</p>
+<div class="example">
+<p><strong>例 1</strong>.
+<em>单调性关系不需要第二个推理机就能抓到上面的吸收缺陷。只有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>
+时，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+不可满足；加入定义
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\equiv\neg B</annotation></semantics></math>
+后它必须仍然不可满足，而有缺陷的推理机此时先看到定义，可能就不再报告了。</em></p>
+</div>
+</section>
+<section id="缩减失败输入" class="level4">
+<h4>缩减失败输入</h4>
+<p>失败的随机输入很少能直接读懂，失败的真实本体更不可能。<em>delta
+debugging</em> 自动缩减：删掉一半公理，若失败仍在
+就保留这次删除，否则尝试更小的块，直到单条公理也删不掉 <span
+class="citation" data-cites="zeller2002dd">(<a href="#ref-zeller2002dd"
+role="doc-biblioref">Zeller 和 Hildebrandt 2002</a>)</span>。它与计算
+justification（第 15 讲）的
+结构相同，只是把“仍蕴涵”换成“仍有分歧”。由于条件不是单调的，只能保证局部极小，实践中通常已经很小。缩减后的输入
+写进缺陷报告和回归测试集。</p>
 </section>
 </section>
-<section id="认证算法certifying-algorithm" class="level3">
-<h3>认证算法（certifying algorithm）</h3>
-<p><em>认证算法</em>随每个答案给出一个见证，由一个小程序（<em>检查器</em>）验证
-<span class="citation" data-cites="certalg">(<a href="#ref-certalg"
-role="doc-biblioref">McConnell 等 2011</a>)</span>。标准的小例子是判断
-二分图：“是”附带一个二着色，“否”附带一个奇长度的环，检查任何一个都只要几行代码。不必信任算法，只需信任
-检查器。推理符合这个模式，但两边不对称。</p>
+<section id="带证书的算法" class="level3">
+<h3>带证书的算法</h3>
+<section id="思想" class="level4">
+<h4>思想</h4>
+<p><em>带证书的算法</em>（certifying
+algorithm）在返回每个答案的同时给出一个见证（witness），一个小程序——
+<em>检查器</em>——可以验证它 <span class="citation"
+data-cites="certalg">(<a href="#ref-certalg"
+role="doc-biblioref">McConnell 等
+2011</a>)</span>。标准的小例子是二分图判定：“是”附带一个
+2-着色，“否”附带一个奇数长度的
+圈，检查任一个只要几行代码。这一思想在计算机科学中随处可见：最大公约数
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
+可以附带满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>g</mi><mo>=</mo><mi>a</mi><mi>x</mi><mo>+</mo><mi>b</mi><mi>y</mi></mrow><annotation encoding="application/x-tex">g=ax+by</annotation></semantics></math>
+的整数
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>,</mo><mi>y</mi></mrow><annotation encoding="application/x-tex">x,y</annotation></semantics></math>；最大流附带容量相等的割。人们不必信任算法，只需信任检查器，而检查器简单到可以人工审阅或证明其正确。</p>
+<div class="center">
+<p><img src="/fig/l16-certify.svg" alt="image" /></p>
+</div>
+<p>图中是整体结构：输入同时送给复杂的求解器
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+和检查器
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>；求解器返回答案
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+和见证
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>；检查器要么确认
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>，
+要么说无法确认。检查器不需要知道
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>
+是怎么找到的。</p>
+<p>保证是精确的：检查器接受，则对这个输入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+正确，不管求解器有多少缺陷。检查器拒绝，只能知道某处有错，不知道错在
+哪里，也不能推出相反的答案成立。</p>
+</section>
+<section id="推理的证书" class="level4">
+<h4>推理的证书</h4>
+<p>推理符合这一模式，但两边不对称。</p>
 <div class="center">
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">答案</th>
 <th style="text-align: left;">见证</th>
-<th style="text-align: left;">检查</th>
+<th style="text-align: left;">检查方法</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: left;">可满足、不蕴涵</td>
 <td style="text-align: left;">一个模型</td>
-<td style="text-align: left;">在其中对每条公理求值</td>
+<td style="text-align: left;">在模型中逐条求值公理</td>
 </tr>
 <tr>
 <td style="text-align: left;">不可满足、蕴涵</td>
-<td style="text-align: left;">一个证明或闭合的 tableau</td>
-<td style="text-align: left;">验证每一步；证明可能指数大</td>
+<td style="text-align: left;">一个证明或关闭的 tableau</td>
+<td style="text-align: left;">逐步验证；证明可能指数大</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>检查失败并不说明答案错，只说明它没有被确立。有些可满足的输入没有有限模型（第
-2 讲），所以第一种见证并不总能
-以这种简单形式存在。对类层次来说，两边的证书给出的不只是可靠性：如果每一对类都有证明或反模型，层次就是完备
-的，不管搜索是怎样找到它的。</p>
+<div class="example">
+<p><strong>例 2</strong>.
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+相对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{A\sqsubseteq\exists r.B,\; B\sqsubseteq\exists r.A\}</annotation></semantics></math>
+是否可满足？“是”的证书是两个元素的模型
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>∈</mo><msup><mi>A</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">x\in A^{\mathcal{I}}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>∈</mo><msup><mi>B</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">y\in B^{\mathcal{I}}</annotation></semantics></math>、
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>r</mi><mi>ℐ</mi></msup><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">r^{\mathcal{I}}=\{(x,y),(y,x)\}</annotation></semantics></math>（图左）。每条公理在其中都为真：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+中的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+中的后继。</em></p>
+<p><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+相对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mi>C</mi><mo>⊔</mo><mi>D</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>C</mi><mo>⊑</mo><mi>⊥</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>D</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq\exists r.B,\; B\sqsubseteq C\sqcup D,\; C\sqsubseteq\bot,\; D\sqsubseteq\bot\}</annotation></semantics></math>
+是否可满足？否。证书是图右的树：从
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>:</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">x:A</annotation></semantics></math>
+出发后继
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>:</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">y:B</annotation></semantics></math>
+是必然的；它的标记含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>；两个分支都以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+结束。</em></p>
+<div class="center">
+<p><img src="/fig/l16-models.svg" alt="image" /></p>
+</div>
+</div>
+</section>
+<section id="检查模型" class="level4">
+<h4>检查模型</h4>
+<p>对有限解释
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>，自底向上算出知识库中每个子概念
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的集合
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>C</mi><mi>ℐ</mi></msup><annotation encoding="application/x-tex">C^{\mathcal{I}}</annotation></semantics></math>，然后检查每条公理。</p>
+<pre><code>  ext(C, I):                        # the set of elements in C
+      case C of
+        A            -&gt; I(A)
+        not D        -&gt; all \ ext(D)
+        D and E      -&gt; ext(D) ∩ ext(E)
+        D or E       -&gt; ext(D) ∪ ext(E)
+        exists r. D  -&gt; { x | some (x,y) in I(r) with y in ext(D) }
+        forall r. D  -&gt; { x | all (x,y) in I(r) have y in ext(D) }
+        &gt;= n r. D    -&gt; { x | at least n such y }
+  check(I, K):  for each C sq D in K: ext(C) ⊆ ext(D)
+                for each role axiom and assertion: test it on I</code></pre>
+<p>设有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个元素和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+对角色关系，每个子概念代价
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>+</mo><mi>m</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n+m)</annotation></semantics></math>，整个检查与知识库大小乘模型大小成线性。没有搜索，没有
+任何选择：检查器只有几十行，一眼可见其正确。这就是为“可满足”答案做证书的理由：找模型可能要指数时间，验证却很便宜。
+当然模型本身可能指数大（一个 TBox 可以用二进制计数迫使模型有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+个元素），而且有些可满足的输入没有有限模型 （第 2
+讲）。这时有限证书必须是别的东西，例如带阻塞的 completion
+graph，加上它能展开成模型的证明。</p>
+</section>
+<section id="检查证明" class="level4">
+<h4>检查证明</h4>
+<p>“否”的答案需要论证不存在模型。关闭的 tableau
+就是这样的论证：一棵树，节点记录规则应用，叶子是 clash。检查器在当前
+图上重放每一步，前提不成立的步骤一律拒绝。</p>
+<pre><code>  verify(G, tree):
+      case tree of
+        clash-leaf      -&gt; G contains the clash named
+        step(a, t)      -&gt; the precondition of a holds in G
+                           and verify(apply(a, G), t)
+        split(x, t1,t2) -&gt; x is a disjunction in G
+                           and verify(G + left,  t1)
+                           and verify(G + right, t2)</code></pre>
+<section id="为什么通过检查的证明是对的" class="level5">
+<h5>为什么通过检查的证明是对的。</h5>
+<p>对树做归纳，证明知识库的任何模型
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+都不能实现图
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>（即把节点映到元素、
+使全部标记和边成立）。clash 叶子：没有元素同时属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>。确定性步骤：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math>
+的任何实现都是扩展后图的实现，
+因为规则结论由前提推出。分裂：实现总满足某个析取支，从而实现两个子节点之一，而归纳假设说两者都不可能。根节点的图
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>x</mi><mo>:</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{x:C\}</annotation></semantics></math>，故
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+不可满足。归纳没有用到树是怎么找到的，所以启发式、阻塞判定和规则顺序都无须证明。</p>
+</section>
+<section id="代价" class="level5">
+<h5>代价。</h5>
+<p>证明可能指数大，而且不得不如此：相对一般 TBox 的可满足性对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+已是 ExpTime 完全，
+如果每个“不可满足”答案都有多项式大小、多项式时间可检查的证书，就有
+ExpTime 包含于 NP。检查时间与证书大小成正比。
+常用的节省手段是共享（证明作为图而非树）以及只保留每个 clash
+实际用到的部分。</p>
+</section>
+</section>
+<section id="分类结果的证书" class="level4">
+<h4>分类结果的证书</h4>
+<p>类层次是一组断言，可以整体认证。对每个报告的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
+的 refutation；对未报告的每一对给出一个含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
+元素的模型。这样不仅每个答案可靠，整个层次还是<em>完备</em>的，无论搜索过程怎样找到它：漏掉的子类关系
+需要一个不存在的模型。<em>算法</em>的完备性并没有被证明，但对这个输入，输出的两侧都已确立。实践中一个模型可以服务
+成千上万个非包含对，而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>⊑</mo><annotation encoding="application/x-tex">\sqsubseteq</annotation></semantics></math>
+的传递性省掉大部分证明（第 11 讲）。</p>
+</section>
+<section id="检查失败意味着什么" class="level4">
+<h4>检查失败意味着什么</h4>
+<p>检查失败并不说明答案错了，只说明它没有被确立。带证书的推理机这时回答“未知”。这把可靠性缺陷变成了完备性问题：危险
+小得多，而且可度量，因为它体现在“未知”答案的数量上。</p>
+</section>
 </section>
 <section id="经过验证的推理机" class="level3">
 <h3>经过验证的推理机</h3>
-<p>另一条路是一次性证明程序对所有输入都对。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
-的一个 tableau 算法已在 PVS 中验证，并通过逐步精化
-得到可执行版本；最难证明的性质是可终止性 <span class="citation"
+<p>另一种办法是一次性证明程序对所有输入都正确。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+的 tableau 算法已在 PVS 中验证，并通过精化得到可执行
+程序；终止性是最难证的性质 <span class="citation"
 data-cites="verifiedalc">(<a href="#ref-verifiedalc"
-role="doc-biblioref">Hidalgo-Doblado 等 2014</a>)</span>。VEL 是在 Coq
-中验证的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><mrow><mi>+</mi><mo>+</mo></mrow></msup><annotation encoding="application/x-tex">\mathcal{EL}^{++}</annotation></semantics></math>
-（OWL 2 EL
-背后的逻辑）包含关系检查器；作者报告说，机械化过程发现了所依据算法已发表的完备性证明中的两处
-错误，并因此修改了算法，至于原算法是否真的不完备，他们认为尚无定论（<span
-class="citation" data-cites="vel">(<a href="#ref-vel"
-role="doc-biblioref">Ileri 等
-2024</a>)</span>，预印本）。验证一次就对所有
-输入证明了完备性；证书只能确认实际运行过的输入上得到的答案。代价是每项优化必须先证明才能使用；上述工作中经过验证的逻辑远小于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>。</p>
-</section>
-<section id="保证到哪里为止" class="level3">
-<h3>保证到哪里为止</h3>
-<p>证明或检查覆盖的是一个命题。它是否就是用户关心的命题，是另一个问题。从文件到定理之间隔着语法分析器、到逻辑的
-翻译、有时还有规范化；从定理到运行的程序之间隔着编译器。一篇关于
-KM（由编码 agent 编写的 OWL 推理机）的预印本
-对此有具体描述：它的定理是关于子句集上的证书的，而缺陷出在本体到子句之间的代码里；证明中用到的一些
-Lean 定义与 它们本应刻画的 Rust 代码不一致 <span class="citation"
-data-cites="km">(<a href="#ref-km" role="doc-biblioref">Hoehndorf
-2026</a>)</span>。这些是作者在预印本中自己的说法。对任何“经过验证”的系统都应该问：证了
-哪个命题，关于哪些对象，被证明的代码是不是实际运行的代码？</p>
-</section>
-<section id="实现中的陷阱" class="level3">
-<h3>实现中的陷阱</h3>
-<ul>
-<li><p>与搜索共享代码或数据结构的检查器，也可能共享它的 bug。</p></li>
-<li><p>用伪造的证书测试检查器；什么都接受的检查器能通过所有其他测试。</p></li>
-<li><p>检查器本身也是热点代码。可以优化它，前提是证明快版本与朴素版本相等。</p></li>
-<li><p>让“未知”自始至终区别于两种答案，直到输出和统计。</p></li>
-<li><p>测试脚手架也要测试：比较脚本可能丢名字，或把超时读错。</p></li>
-</ul>
-</section>
-<section id="案例dali" class="level3">
-<h3>案例：Dali</h3>
-<p>Dali 是认证式的，检查器用 Lean 写。搜索对 completion graph
-施加<em>动作</em>，每个动作带有理由；一个函数 <code>exec</code>
-只在理由成立时执行动作；定理 <code>run_sound</code>
-说：<em>不论规则查找函数是什么</em>，以“不可满足”
-结束的运行都反驳了输入；默认使用的带回跳和学习的搜索有同类的定理
-<code>runLearn_sound</code>。“可满足”的答案必须有一个通过
-<code>Graph.check</code> 的有限图，而 <code>Graph.check_sound</code>
-说通过检查的图是知识库的模型。其余部分（启发式、阻塞、模型构造）都没有证明。带索引
-的快速版检查器证明了与朴素版相等。</p>
-<section id="它抓到过什么" class="level5">
-<h5>它抓到过什么。</h5>
+role="doc-biblioref">Hidalgo-Doblado 等 2014</a>)</span>。VEL 是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><mrow><mi>+</mi><mo>+</mo></mrow></msup><annotation encoding="application/x-tex">\mathcal{EL}^{++}</annotation></semantics></math>（OWL 2 EL
+背后的逻辑）的子类判定器，在 Coq
+中验证；作者称机械化过程发现了所依据算法的已发表完备性证明中的两个错误，因而修改了算法，并且原算法是否真的
+不完备，他们留作开放问题（<span class="citation" data-cites="vel">(<a
+href="#ref-vel" role="doc-biblioref">Ileri 等
+2024</a>)</span>，预印本）。</p>
 <div class="center">
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">未证明部分中的错误</th>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">带证书</th>
+<th style="text-align: left;">形式验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">证明对象</td>
+<td style="text-align: left;">检查器</td>
+<td style="text-align: left;">整个推理机</td>
+</tr>
+<tr>
+<td style="text-align: left;">覆盖范围</td>
+<td style="text-align: left;">实际运行过的输入上的答案</td>
+<td style="text-align: left;">全部输入</td>
+</tr>
+<tr>
+<td style="text-align: left;">优化</td>
+<td style="text-align: left;">只要结果经过检查即可随意加</td>
+<td style="text-align: left;">每项须先证明</td>
+</tr>
+<tr>
+<td style="text-align: left;">完备性</td>
+<td style="text-align: left;">仅对两类证书齐全的层次</td>
+<td style="text-align: left;">是定理</td>
+</tr>
+<tr>
+<td style="text-align: left;">运行时开销</td>
+<td style="text-align: left;">检查加上生成证书</td>
+<td style="text-align: left;">无</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>验证的代价是每项优化都必须先证明才能使用，而且上述工作中被验证的逻辑远小于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>。带证书则把证明
+工作移到检查器上，改进搜索时检查器不变。两者可以结合：验证检查器，为搜索做证书。</p>
+</section>
+<section id="保证到哪里为止" class="level3">
+<h3>保证到哪里为止</h3>
+<p>证明或检查覆盖的是某个命题。它是否就是用户关心的命题，是另一个问题。从文件到定理之间有解析器、到逻辑的翻译，有时
+还有规范化；从定理到运行的程序之间有编译器。</p>
+<div class="center">
+<p>文件
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+语法树
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+范式
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+搜索
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+证书
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>
+答案</p>
+</div>
+<p>工作在范式上的检查器，对之前的翻译一无所知。一篇关于由编码代理编写的
+OWL 推理机 KM 的预印本具体描述了这一点 <span class="citation"
+data-cites="km">(<a href="#ref-km" role="doc-biblioref">Hoehndorf
+2026</a>)</span>：没有任何 admit 的 Lean
+证明与错误答案长期并存，因为定理说的是子句集上的证书，而缺陷在本体到子句之间的
+代码里；证明中使用的某些 Lean 定义与它们应当刻画的 Rust
+代码不一致；而被报告为已认证的版本在基准测试中根本没有
+启用检查器。这些是预印本作者自己的说法。对任何“经过验证”的系统都应问：证明的是<em>哪个命题</em>、<em>关于哪些
+对象</em>，被证明的代码是不是<em>实际运行</em>的代码？</p>
+</section>
+<section id="实现陷阱" class="level3">
+<h3>实现陷阱</h3>
+<ul>
+<li><p>与搜索共享代码或数据结构的检查器可能共享它的缺陷。如果两者用同一个函数规范化概念，其中的缺陷就能通过检查。</p></li>
+<li><p>用伪造证书测试检查器：违反某条公理的模型、某步前提不成立的证明、缺一个分支的分裂。什么都接受的检查器能通过
+其他所有测试。</p></li>
+<li><p>检查器本身是热点代码。可以优化它，前提是证明快版本与朴素版本等价。</p></li>
+<li><p>让“未知”自始至终区别于两种答案，一直到输出和统计。</p></li>
+<li><p>测试脚本也要测：比较脚本可能丢名字、把局部名相同的不同类合并、把崩溃推理机的空输出当成“没有结论”。</p></li>
+</ul>
+</section>
+<section id="案例dali" class="level3">
+<h3>案例：Dali</h3>
+<p>Dali 是带证书的，检查器用 Lean 写。搜索对 completion graph
+施加<em>动作</em>，每个动作带有依据；唯一的函数 <code>exec</code>
+只在依据成立时执行动作，定理 <code>run_sound</code>
+说：以“不可满足”结束的运行就否证了输入，
+<em>对任意规则查找函数都成立</em>：</p>
+<pre><code>  def run (K) (T) (find : CG → Act) : Nat → CG → GRes
+    | n+1, g =&gt; match exec K T g (find g) with
+      | .clash     =&gt; .unsat
+      | .one g&#39;    =&gt; run K T find n g&#39;
+      | .two g1 g2 =&gt; ... both must be unsatisfiable
+      | .done      =&gt; .sat g      -- checked separately
+      | .bad       =&gt; .unknown</code></pre>
+<p>参数 <code>find</code>
+就是整个搜索策略，而定理对它全称量化。默认使用的搜索带回跳和学习，有同类定理
+<code>runLearn_sound</code>。“可满足”答案要求有限图通过
+<code>Graph.check</code>，而 <code>Graph.check_sound</code> 说通过
+检查的图是知识库的模型。其余部分（启发式、阻塞、模型构造）都未证明。更快的带索引检查器被证明与朴素版本相等。</p>
+<section id="这套机制抓到过什么" class="level5">
+<h5>这套机制抓到过什么。</h5>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">未证明部分的错误</th>
 <th style="text-align: left;">用户看到的</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">传递角色的逆没有被当作传递的</td>
-<td style="text-align: left;">17 个随机模型未通过：未知</td>
+<td style="text-align: left;">传递角色的逆没有按传递处理</td>
+<td style="text-align: left;">17 个随机模型检查失败：未知</td>
 </tr>
 <tr>
-<td style="text-align: left;">吸收到严格位于
+<td style="text-align: left;">吸收到严格低于
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
-之逆下方的角色上</td>
-<td style="text-align: left;">8 个模型未通过：未知</td>
+的逆的角色</td>
+<td style="text-align: left;">8 个模型失败：未知</td>
 </tr>
 <tr>
-<td style="text-align: left;">吸收到有定义的名字时没有展开定义</td>
-<td style="text-align: left;">一个真实本体上模型未通过：未知</td>
+<td style="text-align: left;">吸收进被定义名时定义没有展开</td>
+<td style="text-align: left;">某真实本体上一个模型失败：未知</td>
 </tr>
 <tr>
-<td style="text-align: left;">anywhere blocking
-复制了阻塞者的全部边</td>
-<td style="text-align: left;">模型未通过：未知</td>
+<td style="text-align: left;">anywhere 阻塞复制了阻塞者的全部边</td>
+<td style="text-align: left;">模型失败：未知</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>没有一个变成错误答案。检查器把 bug
-变成完备性的损失，体现在“未知”的数量上。</p>
+<p>没有一个变成错误答案。检查器把缺陷变成完备性损失，它体现在“未知”的数量上。</p>
 </section>
-<section id="它覆盖不到什么" class="level5">
-<h5>它覆盖不到什么。</h5>
-<p>把 OWL 翻译成知识库的读入器是未经证明的 Python（KRSS 和 DIG 读入器用
-Lean 写， 但同样没有证明）：证明说的是翻译后的公理。设计笔记里
-记下的一个错误答案（结论中的本体头被丢掉）正出在这里。编译后运行时，结果类型携带的证明会被擦除，所以还要信任
-Lean
-编译器；作为定理给出的例子则由内核检查。完备性和可终止性没有证明，预算用完时
-Dali 回答“未知”。主要定理 只用 Lean 的三条标准公理。</p>
+<section id="它覆盖不了什么" class="level5">
+<h5>它覆盖不了什么。</h5>
+<p>把 OWL 翻译成知识库的读取器是未经证明的 Python（KRSS 与 DIG 读取器在
+Lean 里，但也
+未证明）：证明说的是翻译后的公理。设计笔记记录过一个错误答案（从结论里丢掉了本体头）正是出在这里。编译运行时结果
+类型携带的证明被擦除，所以还要信任 Lean
+编译器；作为定理的例子由内核检查。完备性和终止性没有证明，超出预算时
+Dali 回答“未知”。主要定理只用到 Lean 的三条标准公理。</p>
 </section>
-<section id="测试仍在上面" class="level5">
-<h5>测试仍在上面。</h5>
-<p>证书并没有消除测试的必要，而是改变了测试的目的：从找错误答案变为找缺失的答案。Dali
-的 随机测试程序有九组、每组 3000
-个用例，其中几组是差分或蜕变测试：两个引擎互相比较；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mo>,</mo><mo>∀</mo></mrow><annotation encoding="application/x-tex">\exists,\forall</annotation></semantics></math>
+<section id="证书之上的测试" class="level5">
+<h5>证书之上的测试。</h5>
+<p>证书并没有取消测试，而是改变了测试的目的：从找错误答案变为找缺失答案。Dali
+的随机 测试程序有 9 组、每组 3000
+例，其中若干是差分或蜕变测试：两个引擎互相对照；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mo>,</mo><mo>∀</mo></mrow><annotation encoding="application/x-tex">\exists,\forall</annotation></semantics></math>
 对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>1</mn><mo>,</mo><mo>≤</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">{\geq}1,{\leq}0</annotation></semantics></math>；ABox
-对等价的概念；两种阻塞策略（通过添加一个用不到的逆角色来切换）。任何计数的变化都要给出
-解释。另有测试向 <code>exec</code>
-和证明检查器提交伪造的步骤，这些步骤必须被拒绝。</p>
+对等价概念；两种阻塞策略对照。任何计数变化都必须解释。另有测试给
+<code>exec</code> 和证明 检查器喂伪造步骤，它们必须被拒绝。</p>
 </section>
-<section id="错误的预期" class="level5">
-<h5>错误的预期。</h5>
-<p>Dali 还遇到过本身就错的预期答案：两个 WebOnt 测试和 DL’98
-基准的两个参考层次。运行脚本 把这种情形报为
-<em>erratum</em>（勘误），从不报为通过，而且要有进一步经检查的证据（例如两个方向包含的证明，或不依赖
-原先编码的第二个模型）才这样报。这里证书解决了表决解决不了的问题：一个经检查的反模型胜过任意多个推理机。</p>
+<section id="错误的预期答案" class="level5">
+<h5>错误的预期答案。</h5>
+<p>Dali 也遇到过错的预期答案。在 DL’98 基准中，某知识库的参考层次把
+LICENSED-VEHICLE 和 VEHICLE 当作不同的类，而前者定义为至少有一个执照的
+VEHICLE，VEHICLE 本身已经要求有一个；两个包含方向都已
+证明，所以二者等价，层次中六项差异都出于这一处。另一个类似情形涉及三个被公理强制相等的类。W3C
+WebOnt 测试集中有 两个测试期望一个并不成立的蕴涵或不一致，Dali
+只有在第二个不依赖原编码的经检查模型之后才认定它们。运行脚本把这类
+情形记为
+<em>erratum</em>（勘误），绝不记为通过。这里证书解决了投票解决不了的问题：一个经检查的反模型胜过任意多个
+推理机。</p>
 </section>
+</section>
+<section id="小结" class="level3">
+<h3>小结</h3>
+<p>推理机可能不可靠或不完备，两者看上去都像普通答案。测试在试过的情形上发现错误：用一致性测试集对预期答案，用差分
+测试对另一个程序，用随机生成器对付意料之外，用蜕变关系对照逻辑本身。带证书的算法用小程序检查每个答案：
+“可满足”给模型，“不可满足”给证明。形式验证则一次性证明整个程序。任何保证都有尽头，值得把尽头在哪里写下来。</p>
 </section>
 <section id="练习" class="level3">
 <h3>练习</h3>
 <div class="exercise">
 <p><strong>练习 1</strong>. <em>为
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
-中的“本体一致”设计一个证书，再为“推不出
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>”设计一个。它们有多大？</em></p>
+中的“本体一致”设计一种证书，再为“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+不成立”设计一种。它们有多大？</em></p>
 </div>
 <div class="exercise">
 <p><strong>练习 2</strong>. <em>写一个带 TBox 的
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCQ}</annotation></semantics></math>
-模型检查器。它的运行时间关于模型大小和公理大小是多少？</em></p>
+模型检查器。其运行时间与模型大小和公理大小是什么关系？</em></p>
 </div>
 <div class="exercise">
 <p><strong>练习 3</strong>.
-<em>给出分类的三个蜕变关系。对每一个，说出一类它能发现的 bug
-和一类它发现不了的。</em></p>
+<em>给出分类任务的三个蜕变关系。对每个关系，各举一种它能发现和不能发现的缺陷。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 4</strong>. <em>给第 4
-讲的证明器加上每个闭合分支的记录和一个独立的检查函数。然后在阻塞和回溯中各埋一个
-bug。检查器能抓到哪个？</em></p>
+<p><strong>练习 4</strong>. <em>给出一个大小为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+的多项式的 TBox，使
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mn>0</mn></msub><annotation encoding="application/x-tex">A_0</annotation></semantics></math>
+的每个模型至少有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+个元素。</em></p>
 </div>
-<section id="阅读" class="level5">
-<h5>阅读。</h5>
-<p><span class="citation" data-cites="certalg">(<a href="#ref-certalg"
+<div class="exercise">
+<p><strong>练习 5</strong>. <em>五个推理机投票认为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>；另一个给出经检查的反模型。谁对？如果反模型只对规范化后的公理做过
+检查呢？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 6</strong>. <em>给第 4
+讲的证明器加上每个关闭分支的记录和独立的检查函数。然后在阻塞和回溯中各埋一个缺陷。检查器
+能抓到哪个？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 7</strong>. <em>写一个用于两个推理机分歧的 delta
+debugging
+缩减器，并对你自己埋缺陷造出的分歧使用它。结果有多小？</em></p>
+</div>
+<section id="延伸阅读" class="level5">
+<h5>延伸阅读。</h5>
+<p>McConnell、Mehlhorn、Näher 和 Schweitzer <span class="citation"
+data-cites="certalg">(<a href="#ref-certalg"
 role="doc-biblioref">McConnell 等 2011</a>)</span>
-的引言和最初几个例子；验证方面见 <span class="citation"
-data-cites="verifiedalc">(<a href="#ref-verifiedalc"
-role="doc-biblioref">Hidalgo-Doblado 等 2014</a>)</span> 和 <span
-class="citation" data-cites="vel">(<a href="#ref-vel"
-role="doc-biblioref">Ileri 等 2024</a>)</span>；分歧的裁定见 <span
-class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
-role="doc-biblioref">Parsia 等 2017</a>)</span>；<span class="citation"
-data-cites="km">(<a href="#ref-km" role="doc-biblioref">Hoehndorf
-2026</a>)</span> 是一份近期报告，需批判地阅读。</p>
+的引言和最初几个例子是带证书算法的原始文献；Brodal 的 Aarhus
+简短讲稿（<a href="https://cs.au.dk/~gerth/ae17/slides/certifying.pdf"
+class="uri">https://cs.au.dk/~gerth/ae17/slides/certifying.pdf</a>）用许多图算法例子做了浅显的介绍。验证
+方面见 <span class="citation" data-cites="verifiedalc">(<a
+href="#ref-verifiedalc" role="doc-biblioref">Hidalgo-Doblado 等
+2014</a>)</span> 和 <span class="citation" data-cites="vel">(<a
+href="#ref-vel" role="doc-biblioref">Ileri 等
+2024</a>)</span>；分歧裁决见 <span class="citation"
+data-cites="ore2015">(<a href="#ref-ore2015" role="doc-biblioref">Parsia
+等 2017</a>)</span>；用 justification 裁决见 <span class="citation"
+data-cites="leemultireasoner2015">(<a href="#ref-leemultireasoner2015"
+role="doc-biblioref">Lee 等 2015</a>)</span>，简短版本可读
+Lee、Sattler、Parsia 的幻灯片 （<a
+href="https://ce.ncl.ac.uk/media/sites/conferencewebsites/ukon2016/6-Reasoner_Verification.pdf"
+class="uri">https://ce.ncl.ac.uk/media/sites/conferencewebsites/ukon2016/6-Reasoner_Verification.pdf</a>）；delta
+debugging 见 <span class="citation" data-cites="zeller2002dd">(<a
+href="#ref-zeller2002dd" role="doc-biblioref">Zeller 和 Hildebrandt
+2002</a>)</span>；<span class="citation" data-cites="km">(<a
+href="#ref-km" role="doc-biblioref">Hoehndorf 2026</a>)</span>
+是一篇近期报告，须批判地阅读。</p>
 </section>
 </section>
 </section>
@@ -252,6 +626,17 @@ data-cites="km">(<a href="#ref-km" role="doc-biblioref">Hoehndorf
 <h2 class="unnumbered">参考文献</h2>
 <div id="refs" class="references csl-bib-body hanging-indent"
 data-entry-spacing="0" role="list">
+<div id="ref-chen1998metamorphic" class="csl-entry" role="listitem">
+Chen, Tsong Y., Shing C. Cheung, 和 Siu Ming Yiu. 1998.
+<span>《Metamorphic Testing: A New Approach for Generating Next Test
+Cases》</span>. HKUST-CS98-01. Hong Kong University of Science;
+Technology.
+</div>
+<div id="ref-gardiner2006" class="csl-entry" role="listitem">
+Gardiner, Tom, Dmitry Tsarkov, 和 Ian Horrocks. 2006. <span>《Framework
+for an Automated Comparison of Description Logic Reasoners》</span>.
+收入 <em>ISWC</em>, 654–67. LNCS 4273.
+</div>
 <div id="ref-verifiedalc" class="csl-entry" role="listitem">
 Hidalgo-Doblado, María-José, José A. Alonso-Jiménez, Joaquín
 Borrego-Díaz, Francisco J. Martín-Mateos, 和 José-Luis Ruiz-Reina. 2014.
@@ -267,10 +652,20 @@ Ileri, Atalay Mert, Nalen Rangarajan, Jack Cannell, 和 Hande McGinty.
 2024. <span>《<span>VEL</span>: A Formally Verified Reasoner for
 <span>OWL2</span> <span>EL</span> Profile》</span>. arXiv:2412.08739.
 </div>
+<div id="ref-leemultireasoner2015" class="csl-entry" role="listitem">
+Lee, Michael, Nicolas Matentzoglu, Bijan Parsia, 和 Uli Sattler. 2015.
+<span>《A Multi-reasoner, Justification-Based Approach to Reasoner
+Correctness》</span>. 收入 <em>ISWC</em>, 393–408. LNCS 9367. <a
+href="https://doi.org/10.1007/978-3-319-25010-6_26">https://doi.org/10.1007/978-3-319-25010-6_26</a>.
+</div>
 <div id="ref-certalg" class="csl-entry" role="listitem">
 McConnell, R. M., K. Mehlhorn, S. Näher, 和 P. Schweitzer. 2011.
 <span>《Certifying Algorithms》</span>. <em>Computer Science Review</em>
 5 (2): 119–61.
+</div>
+<div id="ref-mckeeman1998" class="csl-entry" role="listitem">
+McKeeman, William M. 1998. <span>《Differential Testing for
+Software》</span>. <em>Digital Technical Journal</em> 10 (1): 100–107.
 </div>
 <div id="ref-ore2015" class="csl-entry" role="listitem">
 Parsia, Bijan, Nicolas Matentzoglu, Rafael S. Gonçalves, Birte Glimm, 和
@@ -278,6 +673,11 @@ Andreas Steigmiller. 2017. <span>《The <span>OWL</span> Reasoner
 Evaluation (<span>ORE</span>) 2015 Competition Report》</span>.
 <em>Journal of Automated Reasoning</em> 59 (4): 455–82. <a
 href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/">https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/</a>.
+</div>
+<div id="ref-zeller2002dd" class="csl-entry" role="listitem">
+Zeller, Andreas, 和 Ralf Hildebrandt. 2002. <span>《Simplifying and
+Isolating Failure-Inducing Input》</span>. <em>IEEE Transactions on
+Software Engineering</em> 28 (2): 183–200.
 </div>
 </div>
 </section>

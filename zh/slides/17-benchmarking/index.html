@@ -8,8 +8,29 @@
 </head>
 <body class=deck>
 <nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/17-benchmarking/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-17-benchmarking-zh.pdf">PDF</a><a href="/slides/17-benchmarking/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>第 17 讲：基准测试与消融</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="问题" class="slide">
-<h2>问题</h2>
+<section class="slide on"><h1>第 17 讲：基准测试与消融</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/38</span></section><section id="学习目标" class="slide">
+<h2>学习目标</h2>
+<ul>
+<li><p>有超时时汇总运行时间而不自欺</p></li>
+<li><p>设计比较：语料、任务、限制、正确性、评分</p></li>
+<li><p>强制限制，测你想测的</p></li>
+<li><p>区分噪声、偏差与真实差异</p></li>
+<li><p>做并读懂消融实验</p></li>
+</ul>
+<span class="num">2/38</span></section>
+<section id="提纲" class="slide">
+<h2>提纲</h2>
+<ol>
+<li><p>一张有两个赢家的表</p></li>
+<li><p>汇总与图</p></li>
+<li><p>设计比较：ORE 2015</p></li>
+<li><p>正确地测量</p></li>
+<li><p>消融实验</p></li>
+<li><p>Dali 案例</p></li>
+</ol>
+<span class="num">3/38</span></section>
+<section id="一张有两个赢家的表" class="slide">
+<h2>一张有两个赢家的表</h2>
 <table>
 <thead>
 <tr>
@@ -40,92 +61,384 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tbody>
 </table>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math>
-快五倍；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math>
-解出更多</p></li>
-<li><p>每个汇总数字都在选择忘掉什么</p></li>
+<li><p>“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math>
+快五倍”：在共同解出的输入上成立。</p></li>
+<li><p>“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math>
+解得更多”：也成立。</p></li>
+<li><p>超时按限时计：总时间 183 秒与 115 秒。</p></li>
 </ul>
-<span class="num">2/11</span></section>
-<section id="ore-2015-规程" class="slide">
-<h2>ORE 2015 规程</h2>
+<span class="num">4/38</span></section>
+<section id="推理机为何难测" class="slide">
+<h2>推理机为何难测</h2>
 <ul>
-<li><p>1,920 个本体；按规模分层抽样</p></li>
-<li><p>一致性、分类、realization；DL 与 EL</p></li>
-<li><p>每个本体 180 s，固定内存</p></li>
-<li><p>按解出数排名</p></li>
+<li><p>相似规模的输入，时间跨多个数量级。</p></li>
+<li><p>很多运行不结束：最有意思的值被截断。</p></li>
+<li><p>答案可能错：速度须与正确性一起报告。</p></li>
+<li><p>忽略任何一点都可能选错胜者。</p></li>
 </ul>
-<span class="num">3/11</span></section>
-<section id="报告自陈的弱点" class="slide">
-<h2>报告自陈的弱点</h2>
+<span class="num">5/38</span></section>
+<section id="一点历史" class="slide">
+<h2>一点历史</h2>
 <ul>
-<li><p>正确性由多数投票决定</p></li>
-<li><p>加载与 JVM 启动计时不一致</p></li>
-<li><p>DL realization：264 题中某推理机解出 46、答错 140</p></li>
+<li><p>早期：合成公式和小知识库；DL’98 比较集。</p></li>
+<li><p>2006：真实本体上的自动比较（Gardiner 等）。</p></li>
+<li><p>ORE 竞赛；2015 报告给出完整协议。</p></li>
+<li><p>家族研究，如 EL 推理机（Dentler 等）。</p></li>
 </ul>
-<span class="num">4/11</span></section>
-<section id="测量一处改动" class="slide">
-<h2>测量一处改动</h2>
+<span class="num">6/38</span></section>
+<section id="总时间与比值" class="slide">
+<h2>总时间与比值</h2>
 <ul>
-<li><p>基线：已提交的父版本</p></li>
-<li><p>先比答案；统计工作量</p></li>
-<li><p>测噪声；打乱并重复</p></li>
-<li><p>外部限制；标定硬件</p></li>
+<li><p>总时间：大输入主导；一个慢输入决定结果。</p></li>
+<li><p>比值
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>r</mi><mi>i</mi></msub><mo>=</mo><msub><mi>t</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mi>/</mi><msub><mi>t</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r_i=t_i(B)/t_i(A)</annotation></semantics></math>
+使各输入权重相同。</p></li>
+<li><p>比值绝不能算术平均。</p></li>
 </ul>
-<span class="num">5/11</span></section>
+<span class="num">7/38</span></section>
+<section id="算术平均的陷阱" class="slide">
+<h2>算术平均的陷阱</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">输入 1</th>
+<th style="text-align: right;">输入 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">1</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mi>A</mi></msub><mi>/</mi><msub><mi>t</mi><mi>B</mi></msub></mrow><annotation encoding="application/x-tex">t_A/t_B</annotation></semantics></math>
+的均值：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>0.1</mn><mo>+</mo><mn>10</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn><mo>=</mo><mn>5.05</mn></mrow><annotation encoding="application/x-tex">(0.1+10)/2=5.05</annotation></semantics></math>。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><mi>B</mi></msub><mi>/</mi><msub><mi>t</mi><mi>A</mi></msub></mrow><annotation encoding="application/x-tex">t_B/t_A</annotation></semantics></math>
+的均值也是 5.05：两边看着都慢五倍。</p></li>
+<li><p>几何平均为 1，且不依赖基线（Fleming、Wallace）。</p></li>
+</ul>
+<span class="num">8/38</span></section>
+<section id="接近零时的几何平均" class="slide">
+<h2>接近零时的几何平均</h2>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>exp</mi><mo>&#8289;</mo></mrow><mo minsize="180%" maxsize="180%" stretchy="true" form="prefix">(</mo><mstyle displaystyle="false"><mfrac><mn>1</mn><mi>n</mi></mfrac></mstyle><munder><mo>∑</mo><mi>i</mi></munder><mrow><mi>ln</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>i</mi></msub><mo>+</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo minsize="180%" maxsize="180%" stretchy="true" form="postfix">)</mo><mo>−</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\exp\Big(\tfrac1n\sum_i\ln(t_i+s)\Big)-s</annotation></semantics></math>
+<em>平移</em>几何平均（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">s=1</annotation></semantics></math>
+或 10 秒）压住极小时间。要说明平移量。</p>
+<span class="num">9/38</span></section>
+<section id="超时par-k" class="slide">
+<h2>超时：PAR-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math></h2>
+<ul>
+<li><p>未解出按限时的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+倍计。</p></li>
+<li><p>例：PAR-1 总时间 183、115；PAR-2 为 363、115。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>t</mi><msub><mi>R</mi><mn>2</mn></msub></msub><mi>/</mi><msub><mi>t</mi><msub><mi>R</mi><mn>1</mn></msub></msub></mrow><annotation encoding="application/x-tex">t_{R_2}/t_{R_1}</annotation></semantics></math>
+几何平均：约 2.9（PAR-1）、2.4（PAR-2）。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+是为失败定的价，不是测量值。</p></li>
+<li><p>时间旁一定报告解出数。</p></li>
+</ul>
+<span class="num">10/38</span></section>
+<section id="cactus-图" class="slide">
+<h2>Cactus 图</h2>
+<div class="center">
+<p><img src="/fig/l17-cactus.svg" alt="image" /></p>
+</div>
+<p>第
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+小的解出时间画在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>=</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">x=n</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math>
+低但止于
+3；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math>
+到达 4。</p>
+<span class="num">11/38</span></section>
+<section id="散点图与配对" class="slide">
+<h2>散点图与配对</h2>
+<ul>
+<li><p>每个输入一点
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>A</mi></msub><mo>,</mo><msub><mi>t</mi><mi>B</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(t_A,t_B)</annotation></semantics></math>，对数坐标，超时放边上。</p></li>
+<li><p>看出谁在哪里赢。</p></li>
+<li><p>cactus 图丢了这一点：相同曲线可解不同输入。</p></li>
+<li><p>同时发布逐输入时间。</p></li>
+</ul>
+<span class="num">12/38</span></section>
+<section id="语料决定结果" class="slide">
+<h2>语料决定结果</h2>
+<ul>
+<li><p>测试文件很小；生物医学术语体系大且属
+EL；表达力强的很少。</p></li>
+<li><p>说明来源、日期、过滤。</p></li>
+<li><p>按规模或语言分层。</p></li>
+<li><p>不在调优过的语料上评测。</p></li>
+</ul>
+<span class="num">13/38</span></section>
+<section id="ore-2015协议" class="slide">
+<h2>ORE 2015：协议</h2>
+<ul>
+<li><p>1,920 个本体：BioPortal、Oxford 库、网络爬取；合并导入。</p></li>
+<li><p>按规模分层抽样；加入近似变体防针对调优。</p></li>
+<li><p>一致性、分类、实例化；DL 与 EL。</p></li>
+<li><p>每本体 180 秒（推理 150 秒），固定内存，相同机器。</p></li>
+<li><p>按解出题数排名；时间打破平局。</p></li>
+</ul>
+<span class="num">14/38</span></section>
+<section id="ore-2015dl-分类306" class="slide">
+<h2>ORE 2015：DL 分类（306）</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">推理机</th>
+<th style="text-align: right;">解出</th>
+<th style="text-align: right;">超时</th>
+<th style="text-align: right;">出错</th>
+<th style="text-align: right;">答错</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Konclude</td>
+<td style="text-align: right;">288</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr>
+<td style="text-align: left;">MORe</td>
+<td style="text-align: right;">247</td>
+<td style="text-align: right;">41</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">16</td>
+</tr>
+<tr>
+<td style="text-align: left;">HermiT</td>
+<td style="text-align: right;">236</td>
+<td style="text-align: right;">67</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;">FaCT++</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">87</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">2</td>
+</tr>
+</tbody>
+</table>
+<p>答错与解出分开计。</p>
+<span class="num">15/38</span></section>
+<section id="报告自述的弱点" class="slide">
+<h2>报告自述的弱点</h2>
+<ul>
+<li><p>正确性由多数投票决定；不完备推理机也投票。</p></li>
+<li><p>加载和 JVM 启动计时不一；为并行推理机用墙钟时间。</p></li>
+<li><p>DL 实例化：264 题中某推理机解出 46、答错 140。</p></li>
+</ul>
+<span class="num">16/38</span></section>
+<section id="一项-el-研究" class="slide">
+<h2>一项 EL 研究</h2>
+<ul>
+<li><p>变量：OWL API 或命令行、是否计加载、堆内存、重复次数。</p></li>
+<li><p>SNOMED CT 分类：28 秒到 6,794 秒（不含加载）。</p></li>
+</ul>
+<span class="num">17/38</span></section>
+<section id="协议清单" class="slide">
+<h2>协议清单</h2>
+<ul>
+<li><p>语料与选取；任务；“解出”的含义。</p></li>
+<li><p>时间限制及范围；内存限制。</p></li>
+<li><p>机器、并行度、版本、命令行。</p></li>
+<li><p>重复次数；超时、出错、内存杀进程如何计入。</p></li>
+</ul>
+<span class="num">18/38</span></section>
+<section id="限制与资源" class="slide">
+<h2>限制与资源</h2>
+<p>Beyer、Löwe、Wendler：</p>
+<ul>
+<li><p>测量并限制整个进程树的 CPU 时间和内存；</p></li>
+<li><p>杀掉全部子进程；</p></li>
+<li><p>有意识地分配核；留意超线程与 NUMA；</p></li>
+<li><p>避免换页；隔离运行。Linux 上用 control groups。</p></li>
+</ul>
+<span class="num">19/38</span></section>
+<section id="墙钟cpu-与计数" class="slide">
+<h2>墙钟、CPU 与计数</h2>
+<ul>
+<li><p>墙钟：用户等待的时间；并行推理机唯一公平的度量。</p></li>
+<li><p>CPU：总工作量，受负载影响较小。</p></li>
+<li><p>指令数与算法计数器（测试、规则、分支点）：最可复现。</p></li>
+</ul>
+<span class="num">20/38</span></section>
+<section id="噪声与偏差" class="slide">
+<h2>噪声与偏差</h2>
+<ul>
+<li><p>噪声：运行间散布，可平均。</p></li>
+<li><p>偏差：装置的系统性影响，平均无用。</p></li>
+<li><p>环境大小或链接顺序可改变性能（Mytkowicz 等）。</p></li>
+<li><p>随机化；换机器验证。</p></li>
+<li><p>Kalibera、Jones：各层重复多少次。</p></li>
+</ul>
+<span class="num">21/38</span></section>
+<section id="测一处改动" class="slide">
+<h2>测一处改动</h2>
+<ul>
+<li><p>基线：已提交的父版本。</p></li>
+<li><p>先比答案。</p></li>
+<li><p>A/A 测试：真实改动须超过的噪声。</p></li>
+<li><p>打乱重复；逐输入比较。</p></li>
+<li><p>跑一个已发表系统校准硬件。</p></li>
+</ul>
+<span class="num">22/38</span></section>
+<section id="一个运行器" class="slide">
+<h2>一个运行器</h2>
+<pre><code>run(corpus, variants, limit, memory, repeats):
+    plan := all (input, variant, k), shuffled
+    for job in plan not already logged:
+        r := execute under limits(limit, memory)
+        log(job, outcome, cpu, wall, answer_hash)
+    compare answer_hash with the reference</code></pre>
+<p>日志只追加：中断后可续跑。</p>
+<span class="num">23/38</span></section>
+<section id="时间花在哪里" class="slide">
+<h2>时间花在哪里</h2>
+<ul>
+<li><p>采样剖析器指出耗时函数。</p></li>
+<li><p>推理机计数器指出昂贵的测试。</p></li>
+<li><p>单步慢：换数据结构；跑一百万次：换算法或缓存。</p></li>
+</ul>
+<span class="num">24/38</span></section>
 <section id="消融实验" class="slide">
 <h2>消融实验</h2>
 <ul>
-<li><p>关一个，开其余</p></li>
-<li><p>效果不相加；技术互相掩盖</p></li>
-<li><p>比值旁报告解出数</p></li>
-<li><p>“无效果”仅对该负载</p></li>
+<li><p>关掉一项、其余全开；测损失。</p></li>
+<li><p>回答“它现在贡献多少”。</p></li>
+<li><p>从朴素算法加一项回答另一个问题。</p></li>
+<li><p>两者都不是“唯一”价值：技术有相互作用。</p></li>
 </ul>
-<span class="num">6/11</span></section>
-<section id="实现中的陷阱" class="slide">
-<h2>实现中的陷阱</h2>
+<span class="num">25/38</span></section>
+<section id="互相覆盖的两项技术" class="slide">
+<h2>互相覆盖的两项技术</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">时间（秒）</th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+开</th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+关</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+开</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+关</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">100</td>
+</tr>
+</tbody>
+</table>
 <ul>
-<li><p>2 与 0.5 的算术平均是 1.25</p></li>
-<li><p>在报告所用的基准上调参</p></li>
-<li><p>用脚本获取语料并记校验和</p></li>
+<li><p>消融
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>：无影响。消融
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>：无影响。</p></li>
+<li><p>据此全删是灾难。</p></li>
+<li><p>可能互相覆盖的对要一起关。</p></li>
 </ul>
-<span class="num">7/11</span></section>
-<section id="案例两个错误结论" class="slide">
-<h2>案例：两个错误结论</h2>
+<span class="num">26/38</span></section>
+<section id="阅读消融表" class="slide">
+<h2>阅读消融表</h2>
 <ul>
-<li><p>旧二进制：13.2 s 报成 7.1 s</p></li>
-<li><p>负载机器：wall time 波动 70%</p></li>
-<li><p>第一轮消融按固定顺序：比值偏高 10–20%</p></li>
+<li><p>比值旁报告解出数。</p></li>
+<li><p>“无影响”只对该负载成立。</p></li>
+<li><p>开关不得改变答案。</p></li>
+<li><p>开关别放在热点路径。</p></li>
 </ul>
-<span class="num">8/11</span></section>
-<section id="案例消融" class="slide">
-<h2>案例：消融</h2>
+<span class="num">27/38</span></section>
+<section id="性能-delta-debugging" class="slide">
+<h2>性能 delta debugging</h2>
 <ul>
-<li><p>最大：模型剪枝、吸收、带索引的检查器、增量视图、扫描记忆、规则查找器的表、ABox
-拆分</p></li>
-<li><p>无可测效果：八项机制，含冲突学习</p></li>
-<li><p>任何变体都没有错误的 OWL 2 答案</p></li>
+<li><p>在运行仍超阈值的前提下删公理。</p></li>
+<li><p>阈值必须远离噪声。</p></li>
+<li><p>否则保留的只是负载尖峰时跑的东西。</p></li>
 </ul>
-<span class="num">9/11</span></section>
-<section id="案例dali-0.35.0-对照-ore-2015" class="slide">
-<h2>案例：Dali 0.35.0 对照 ORE 2015</h2>
+<span class="num">28/38</span></section>
+<section id="实现陷阱" class="slide">
+<h2>实现陷阱</h2>
+<ul>
+<li><p>2 与 0.5 的算术平均是 1.25。</p></li>
+<li><p>在报告用基准上调优。</p></li>
+<li><p>把无输出的运行算作很快。</p></li>
+<li><p>语料有许可证：脚本下载、记录校验和。</p></li>
+<li><p>自己取多次最优，别人只跑一次。</p></li>
+</ul>
+<span class="num">29/38</span></section>
+<section id="两个错误结论" class="slide">
+<h2>两个错误结论</h2>
+<ul>
+<li><p>旧二进制：13.2 秒报成 7.1 秒，下一改动看似变慢。</p></li>
+<li><p>有负载的机器：墙钟波动 70%；8 秒阈值得到的核心空闲时只要 2.85
+秒。</p></li>
+<li><p>规则：与父版本比；只看大的 CPU 差距；小差距看指令数。</p></li>
+</ul>
+<span class="num">30/38</span></section>
+<section id="有偏的第一轮" class="slide">
+<h2>有偏的第一轮</h2>
+<ul>
+<li><p>变体按顺序跑，基线机器更空闲。</p></li>
+<li><p>许多比值偏高 10–20%。</p></li>
+<li><p>第二轮打乱顺序、重复三次。</p></li>
+</ul>
+<span class="num">31/38</span></section>
+<section id="消融实验结果" class="slide">
+<h2>消融实验结果</h2>
+<ul>
+<li><p>14 个 ORE 任务、31 个 DL’98 层次、381 个 OWL 2 任务。</p></li>
+<li><p>最大：模型剪枝、吸收、带索引检查器、增量视图、扫描记忆、规则查找表、ABox
+拆分。</p></li>
+<li><p>八种机制无可测效果，含冲突学习。</p></li>
+<li><p>任何变体都没有错误的 OWL 2 答案。</p></li>
+</ul>
+<span class="num">32/38</span></section>
+<section id="对照-ore-2015" class="slide">
+<h2>对照 ORE 2015</h2>
 <table>
 <thead>
 <tr>
 <th style="text-align: left;">解出数</th>
 <th style="text-align: right;">Dali</th>
-<th style="text-align: right;">本机 HermiT</th>
+<th style="text-align: right;">HermiT（本机）</th>
 <th style="text-align: right;">发表值</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">EL (298)</td>
+<td style="text-align: left;">EL（298）</td>
 <td style="text-align: right;">184</td>
 <td style="text-align: right;">272</td>
 <td style="text-align: right;">272</td>
 </tr>
 <tr>
-<td style="text-align: left;">DL (306)</td>
+<td style="text-align: left;">DL（306）</td>
 <td style="text-align: right;">89</td>
 <td style="text-align: right;">248</td>
 <td style="text-align: right;">236</td>
@@ -133,17 +446,54 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tbody>
 </table>
 <ul>
-<li><p>跑一个已发表系统来标定</p></li>
-<li><p>超过 100,000 条公理的全部解不出</p></li>
+<li><p>用 HermiT 校准硬件。</p></li>
+<li><p>解出 = 与参考层次一致；三路并行，已注明。</p></li>
 </ul>
-<span class="num">10/11</span></section>
+<span class="num">33/38</span></section>
+<section id="规模指出下一步" class="slide">
+<h2>规模指出下一步</h2>
+<ul>
+<li><p>EL 至多 1,000 条公理：90 个中 87 个。</p></li>
+<li><p>EL 超过 10 万条：58 个中 0 个（ELK：58）。</p></li>
+<li><p>下一步：大型 EL 的饱和，再降低分类代价。</p></li>
+<li><p>Dali 目前没有竞争力，报告照实写。</p></li>
+</ul>
+<span class="num">34/38</span></section>
+<section id="小结" class="slide">
+<h2>小结</h2>
+<ul>
+<li><p>先定汇总方式；报告解出数。</p></li>
+<li><p>固定语料、限制与“解出”定义。</p></li>
+<li><p>测噪声与偏差；打乱顺序。</p></li>
+<li><p>消融是边际价值；警惕互相覆盖。</p></li>
+</ul>
+<span class="num">35/38</span></section>
 <section id="练习" class="slide">
 <h2>练习</h2>
+<ol>
+<li><p>用 60 秒和 600 秒限时重算开头的表。</p></li>
+<li><p>找总时间与几何平均结论相反的时间。</p></li>
+<li><p>互不相交的两半：cactus 与散点图掩盖什么？</p></li>
+<li><p>两项互相覆盖的优化。</p></li>
+</ol>
+<span class="num">36/38</span></section>
+<section id="更多练习" class="slide">
+<h2>更多练习</h2>
+<ol start="5">
+<li><p>空闲与有负载各跑 20 次，比较墙钟、CPU、指令数。</p></li>
+<li><p>写带进程树限制、续跑和答案比较的运行器。</p></li>
+<li><p>对一篇已发表比较填清单。</p></li>
+</ol>
+<span class="num">37/38</span></section>
+<section id="阅读" class="slide">
+<h2>阅读</h2>
 <ul>
-<li><p>单独关掉无损失、一起关掉致命的两个优化</p></li>
-<li><p>带限制、续跑和答案比较的运行器</p></li>
+<li><p>ORE 2015 竞赛报告；Dentler 等。</p></li>
+<li><p>Beyer、Löwe、Wendler，<em>Reliable benchmarking</em>。</p></li>
+<li><p>Mytkowicz 等；Kalibera 和 Jones。</p></li>
+<li><p>Heiser，UNSW 性能课件。</p></li>
 </ul>
-<span class="num">11/11</span></section>
+<span class="num">38/38</span></section>
 <div class="pager"><a href="/zh/slides/16-correctness/">← 16. 正确性：测试与证书</a><a href="/zh/slides/18-strategy/">18. 策略选择 →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

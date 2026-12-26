@@ -8,7 +8,48 @@
 </head>
 <body class=deck>
 <nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/03-owl/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-03-owl-zh.pdf">PDF</a><a href="/slides/03-owl/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>第 3 讲：OWL</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/10</span></section><section id="一条公理几种语法" class="slide">
+<section class="slide on"><h1>第 3 讲：OWL</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/37</span></section><section id="学习目标" class="slide">
+<h2>学习目标</h2>
+<p>学完本讲，你应当能够：</p>
+<ul>
+<li><p>读三种语法的公理并画出三元组；</p></li>
+<li><p>把 OWL 构造和小本体翻译成描述逻辑；</p></li>
+<li><p>解释声明、导入、匿名个体、全局限制；</p></li>
+<li><p>解释键和数据类型；判断 profile 归属；</p></li>
+<li><p>指出读入器会出什么错、怎样测试。</p></li>
+</ul>
+<span class="num">2/37</span></section>
+<section id="提纲" class="slide">
+<h2>提纲</h2>
+<ol>
+<li><p>背景、语法、三元组</p></li>
+<li><p>声明与导入</p></li>
+<li><p>语义与翻译（带算例）</p></li>
+<li><p>匿名个体与全局限制</p></li>
+<li><p>键、数据类型、profile</p></li>
+<li><p>Dali 的读入器</p></li>
+</ol>
+<span class="num">3/37</span></section>
+<section id="从-rdf-到-owl" class="slide">
+<h2>从 RDF 到 OWL</h2>
+<ul>
+<li><p>RDF：三元组<em>主语、谓词、宾语</em>，IRI 为全局名；RDF Schema
+加类与子类。</p></li>
+<li><p>还不足以定义术语。</p></li>
+<li><p>OWL 派生自 DAML+OIL。</p></li>
+<li><p>2004 年 2 月成为 W3C 推荐标准；现用 2009 版的 2012
+年第二版。</p></li>
+</ul>
+<span class="num">4/37</span></section>
+<section id="两个主人" class="slide">
+<h2>两个主人</h2>
+<ul>
+<li><p>作者和推理机要清楚、可判定的逻辑。</p></li>
+<li><p>Web 要每个本体是一张 RDF 图。</p></li>
+<li><p>结果：一个抽象结构、几种语法、到 RDF 的映射、两种语义。</p></li>
+</ul>
+<span class="num">5/37</span></section>
+<section id="一条公理几种语法" class="slide">
 <h2>一条公理，几种语法</h2>
 <pre><code>SubClassOf(:A ObjectSomeValuesFrom(:r :B))
 
@@ -16,75 +57,228 @@ Class: :A
     SubClassOf: :r some :B
 
 :A rdfs:subClassOf [ a owl:Restriction ;
-      owl:onProperty :r ; owl:someValuesFrom :B ] .</code></pre>
-<p>只有 RDF/XML 是必须支持的</p>
-<span class="num">2/10</span></section>
+    owl:onProperty :r ; owl:someValuesFrom :B ] .</code></pre>
+<p>Functional、Manchester、Turtle。</p>
+<span class="num">6/37</span></section>
+<section id="五种语法" class="slide">
+<h2>五种语法</h2>
+<ul>
+<li><p>RDF/XML：唯一必须支持的。</p></li>
+<li><p>functional-style：用来定义语言。</p></li>
+<li><p>OWL/XML、Manchester：可选 W3C 格式。Turtle：可选 RDF
+序列化。</p></li>
+<li><p>结构规范：实体、字面量、表达式、公理。</p></li>
+</ul>
+<span class="num">7/37</span></section>
+<section id="公理变三元组" class="slide">
+<h2>公理变三元组</h2>
+<div class="center">
+<p><img src="/fig/l03-triples.svg" alt="image" /></p>
+</div>
+<p>复合表达式需要<em>空白节点</em>。省略名字空间。</p>
+<span class="num">8/37</span></section>
+<section id="列表" class="slide">
+<h2>列表</h2>
+<div class="center">
+<p><img src="/fig/l03-list.svg" alt="image" /></p>
+</div>
+<p><code>ObjectIntersectionOf(:B :C)</code>：六个三元组。</p>
+<span class="num">9/37</span></section>
+<section id="反向读三元组" class="slide">
+<h2>反向读三元组</h2>
+<ul>
+<li><p>三元组顺序任意：先建索引。</p></li>
+<li><p>拒绝成环列表和共享尾部。</p></li>
+<li><p>剩下的三元组：不是 OWL 2 DL 本体。</p></li>
+<li><p>带注释的公理要具体化：用节点代表三元组。</p></li>
+</ul>
+<span class="num">10/37</span></section>
+<section id="声明与导入" class="slide">
+<h2>声明与导入</h2>
+<ul>
+<li><p>三元组不说 <code>:r</code>
+是哪种属性：<code>Declaration(ObjectProperty(:r))</code>。</p></li>
+<li><p>声明可在使用之后，或在导入本体中。</p></li>
+<li><p>导入闭包：全部可达本体；允许成环。</p></li>
+<li><p>规范解析：先收集全部声明。</p></li>
+</ul>
+<span class="num">11/37</span></section>
+<section id="对推理机的后果" class="slide">
+<h2>对推理机的后果</h2>
+<ul>
+<li><p>类型约束：同一 IRI
+不能既是对象属性又是数据属性，或既是类又是数据类型。</p></li>
+<li><p>缺一个导入会悄悄改变答案。</p></li>
+<li><p>Dali 命令行不跟随导入，并且明说。</p></li>
+<li><p>一致性测试脚本用本地副本，从不联网。</p></li>
+</ul>
+<span class="num">12/37</span></section>
 <section id="两种语义" class="slide">
 <h2>两种语义</h2>
-<ul>
-<li><p>属性链、键、限定基数、新属性公理、数据类型</p></li>
-<li><p>直接语义：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>𝒟</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}(\mathcal{D})</annotation></semantics></math>，用于
-OWL 2 DL</p></li>
-<li><p>基于 RDF 的语义：任意图，不可判定</p></li>
-</ul>
-<span class="num">3/10</span></section>
+<dl>
+<dt>直接语义</dt>
+<dd>
+<p>本体是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>𝒟</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}(\mathcal{D})</annotation></semantics></math>
+知识库；适用于 OWL 2 DL。</p>
+</dd>
+<dt>基于 RDF</dt>
+<dd>
+<p>任意 RDF 图有含义（OWL Full）；不可判定。</p>
+</dd>
+</dl>
+<p>本课程用直接语义。</p>
+<span class="num">13/37</span></section>
 <section id="构造大多是缩写" class="slide">
 <h2>构造大多是缩写</h2>
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">OWL</th>
-<th style="text-align: left;">DL</th>
+<th style="text-align: left;">functional</th>
+<th style="text-align: left;">逻辑</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
-的定义域
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
+style="text-align: left;"><code>ObjectSomeValuesFrom(r C)</code></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>ObjectMinCardinality(n r C)</code></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}n\,r.C</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ObjectHasValue(r a)</code></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\exists r.\{a\}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>DisjointClasses(C D)</code></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqcap D\sqsubseteq\bot</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>ObjectPropertyDomain(r C)</code></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.\top\sqsubseteq C</annotation></semantics></math></td>
 </tr>
 <tr>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
-的值域
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\forall r.C</annotation></semantics></math></td>
-</tr>
-<tr>
-<td style="text-align: left;">函数属性
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math></td>
+style="text-align: left;"><code>FunctionalObjectProperty(r)</code></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq{\leq}1\,r.\top</annotation></semantics></math></td>
 </tr>
 <tr>
-<td style="text-align: left;">对称属性
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math></td>
+<td
+style="text-align: left;"><code>SymmetricObjectProperty(r)</code></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><msup><mi>r</mi><mo>−</mo></msup></mrow><annotation encoding="application/x-tex">r\sqsubseteq r^-</annotation></semantics></math></td>
 </tr>
-<tr>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
-不交</td>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqcap D\sqsubseteq\bot</annotation></semantics></math></td>
-</tr>
 </tbody>
 </table>
-<span class="num">4/10</span></section>
-<section id="陷阱" class="slide">
-<h2>陷阱</h2>
+<p>任何推理机的第一项优化：小内核。</p>
+<span class="num">14/37</span></section>
+<section id="例一个小本体" class="slide">
+<h2>例：一个小本体</h2>
+<pre><code>EquivalentClasses(:Teacher
+  ObjectIntersectionOf(:Person ObjectSomeValuesFrom(:teaches :Course)))
+SubClassOf(:Student :Person)
+ObjectPropertyDomain(:attends :Student)
+DisjointClasses(:Person :Course)
+InverseObjectProperties(:teaches :taughtBy)
+SubClassOf(:Course ObjectMaxCardinality(1 :taughtBy))
+ClassAssertion(:Person :ann)    ClassAssertion(:Course :logic)
+ObjectPropertyAssertion(:teaches :ann :logic)
+ObjectPropertyAssertion(:teaches :carl :logic)
+ObjectPropertyAssertion(:attends :bob :logic)</code></pre>
+<span class="num">15/37</span></section>
+<section id="用描述逻辑写" class="slide">
+<h2>用描述逻辑写</h2>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="left" style="text-align: left"><mi>T</mi><mo>≡</mo><mi>P</mi><mo>⊓</mo><mo>∃</mo><mi>t</mi><mi>e</mi><mi>a</mi><mi>c</mi><mi>h</mi><mi>e</mi><mi>s</mi><mi>.</mi><mi>C</mi><mspace width="2.0em"></mspace><mi>S</mi><mo>⊑</mo><mi>P</mi><mspace width="2.0em"></mspace><mo>∃</mo><mi>a</mi><mi>t</mi><mi>t</mi><mi>e</mi><mi>n</mi><mi>d</mi><mi>s</mi><mi>.</mi><mi>⊤</mi><mo>⊑</mo><mi>S</mi><mspace width="2.0em"></mspace><mi>P</mi><mo>⊓</mo><mi>C</mi><mo>⊑</mo><mi>⊥</mi></mtd></mtr><mtr><mtd columnalign="left" style="text-align: left"><mrow><mi>𝑡</mi><mi>𝑎</mi><mi>𝑢</mi><mi>𝑔</mi><mi>ℎ</mi><mi>𝑡</mi><mi>𝐵</mi><mi>𝑦</mi></mrow><mo>≡</mo><msup><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>−</mo></msup><mspace width="2.0em"></mspace><mi>C</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑎</mi><mi>𝑢</mi><mi>𝑔</mi><mi>ℎ</mi><mi>𝑡</mi><mi>𝐵</mi><mi>𝑦</mi></mrow></mtd></mtr><mtr><mtd columnalign="left" style="text-align: left"><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mi>n</mi><mi>n</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mi>n</mi><mi>n</mi><mo>,</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo></mtd></mtr><mtr><mtd columnalign="left" style="text-align: left"><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi><mo>,</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mrow><mi>𝑎</mi><mi>𝑡</mi><mi>𝑡</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑑</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo>,</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mtd></mtr></mtable><annotation encoding="application/x-tex">\begin{array}{l}
+T\equiv P\sqcap\exists teaches.C\qquad S\sqsubseteq P\qquad \exists attends.\top\sqsubseteq S\qquad P\sqcap C\sqsubseteq\bot\\
+\mathit{taughtBy}\equiv\mathit{teaches}^-\qquad C\sqsubseteq{\leq}1\,\mathit{taughtBy}\\
+P(ann),\ C(logic),\ \mathit{teaches}(ann,logic),\\
+\mathit{teaches}(carl,logic),\ \mathit{attends}(bob,logic)
+\end{array}</annotation></semantics></math> 能推出什么？</p>
+<span class="num">16/37</span></section>
+<section id="能推出什么" class="slide">
+<h2>能推出什么</h2>
 <ul>
-<li><p>定义域用来推理，不做检查</p></li>
-<li><p>Punning：同名的类与个体互不相干</p></li>
-<li><p>注释没有含义；带注释的公理有</p></li>
-<li><p>键只作用于具名个体</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mi>n</mi><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T(ann)</annotation></semantics></math>。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">S(bob)</annotation></semantics></math>，从而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(bob)</annotation></semantics></math>：定义域公理归类，不做检查。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>n</mi><mi>n</mi><mo>≈</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi></mrow><annotation encoding="application/x-tex">ann\approx carl</annotation></semantics></math>：一门课至多一个教师。于是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T(carl)</annotation></semantics></math>。</p></li>
+<li><p>不蕴涵：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T(bob)</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mi>o</mi><mi>b</mi><mo>≉</mo><mi>a</mi><mi>n</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">bob\not\approx ann</annotation></semantics></math>。</p></li>
+<li><p>加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>n</mi><mi>n</mi><mo>≉</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi></mrow><annotation encoding="application/x-tex">ann\not\approx carl</annotation></semantics></math>：不一致。</p></li>
 </ul>
-<span class="num">5/10</span></section>
+<span class="num">17/37</span></section>
+<section id="三个陷阱" class="slide">
+<h2>三个陷阱</h2>
+<ul>
+<li><p>定义域不是约束：有 <em>hasWing</em> 的飞机变成鸟。</p></li>
+<li><p>punning：同名既是类又是个体；直接语义下无关系。</p></li>
+<li><p>注释没有逻辑含义，但带注释的公理仍是公理。</p></li>
+</ul>
+<span class="num">18/37</span></section>
+<section id="匿名个体" class="slide">
+<h2>匿名个体</h2>
+<ul>
+<li><p>作为数据的空白节点：存在变量，局部于本体。</p></li>
+<li><p>彼此之间必须成树。</p></li>
+<li><p>不能用于相等/不等、否定断言、枚举。</p></li>
+</ul>
+<span class="num">19/37</span></section>
+<section id="树可以卷起" class="slide">
+<h2>树可以卷起</h2>
+<div class="center">
+<p><img src="/fig/l03-anon.svg" alt="image" /></p>
+</div>
+<p>左：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>∈</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">a\in\exists r.(\exists r.\top\sqcap\exists r.\top)</annotation></semantics></math>。右：环写不成概念。</p>
+<span class="num">20/37</span></section>
+<section id="全局限制" class="slide">
+<h2>全局限制</h2>
+<ul>
+<li><p>类型约束。</p></li>
+<li><p>数量限制等只用简单属性；链正则。</p></li>
+<li><p>匿名个体树形；数据类型定义无环。</p></li>
+<li><p>顶数据属性只作超属性。</p></li>
+</ul>
+<span class="num">21/37</span></section>
+<section id="两个违例" class="slide">
+<h2>两个违例</h2>
+<pre><code>TransitiveObjectProperty(:partOf)
+SubClassOf(:Hand ObjectMaxCardinality(1 :partOf :Arm))  # not simple
+
+SubObjectPropertyOf(ObjectPropertyChain(:r :s) :t)
+SubObjectPropertyOf(ObjectPropertyChain(:t :s) :r)      # not regular</code></pre>
+<p>分别是非简单和非正则；单条公理都没问题。</p>
+<span class="num">22/37</span></section>
+<section id="键" class="slide">
+<h2>键</h2>
+<ul>
+<li><p><code>HasKey(C (r) (d))</code>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的实例取值相同则相同。</p></li>
+<li><p>只作用于本体中<em>具名</em>的个体。</p></li>
+<li><p>这种 DL-safe 性保持可判定性。</p></li>
+<li><p>以 <code>hasSSN</code> 为键：两名一号，即一人。</p></li>
+</ul>
+<span class="num">23/37</span></section>
+<section id="数据类型" class="slide">
+<h2>数据类型</h2>
+<ul>
+<li><p>固定的数据类型映射：数、字符串、布尔、二进制、URI、时间、XML。</p></li>
+<li><p>facet：“0 到 150 的整数”。</p></li>
+<li><p><code>float</code> 与小数值空间不相交。</p></li>
+<li><p>三个互异布尔值：无模型。</p></li>
+</ul>
+<span class="num">24/37</span></section>
 <section id="profile" class="slide">
 <h2>Profile</h2>
 <table>
@@ -101,27 +295,35 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <td style="text-align: left;">基础</td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><mrow><mi>+</mi><mo>+</mo></mrow></msup><annotation encoding="application/x-tex">\mathcal{EL}^{++}</annotation></semantics></math></td>
-<td style="text-align: left;">DL-Lite</td>
+<td
+style="text-align: left;">DL-Lite<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi></mi><mi>R</mi></msub><annotation encoding="application/x-tex">_R</annotation></semantics></math></td>
 <td style="text-align: left;">规则</td>
 </tr>
 <tr>
-<td style="text-align: left;">复杂度</td>
+<td style="text-align: left;">包含</td>
 <td style="text-align: left;">PTime</td>
 <td style="text-align: left;">NLogSpace</td>
 <td style="text-align: left;">PTime</td>
 </tr>
 <tr>
-<td style="text-align: left;">方法</td>
+<td style="text-align: left;">数据</td>
+<td style="text-align: left;">PTime</td>
+<td
+style="text-align: left;">AC<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi></mi><mn>0</mn></msup><annotation encoding="application/x-tex">^0</annotation></semantics></math></td>
+<td style="text-align: left;">PTime</td>
+</tr>
+<tr>
+<td style="text-align: left;">算法</td>
 <td style="text-align: left;">饱和</td>
-<td style="text-align: left;">查询重写</td>
-<td style="text-align: left;">前向链接</td>
+<td style="text-align: left;">重写</td>
+<td style="text-align: left;">链接</td>
 </tr>
 </tbody>
 </table>
-<p>就类名而言；三者互不包含</p>
-<span class="num">6/10</span></section>
-<section id="位置很重要" class="slide">
-<h2>位置很重要</h2>
+<p>类名之间的包含。三者互不包含。</p>
+<span class="num">25/37</span></section>
+<section id="位置决定归属" class="slide">
+<h2>位置决定归属</h2>
 <table>
 <thead>
 <tr>
@@ -155,6 +357,13 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tr>
 <tr>
 <td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq{\leq}1\,r.B</annotation></semantics></math></td>
+<td style="text-align: center;">否</td>
+<td style="text-align: center;">否</td>
+<td style="text-align: center;">是</td>
+</tr>
+<tr>
+<td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcup C</annotation></semantics></math></td>
 <td style="text-align: center;">否</td>
 <td style="text-align: center;">否</td>
@@ -176,34 +385,123 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </tr>
 </tbody>
 </table>
-<span class="num">7/10</span></section>
-<section id="案例dali-的读入器" class="slide">
-<h2>案例：Dali 的读入器</h2>
+<span class="num">26/37</span></section>
+<section id="各自为什么便宜" class="slide">
+<h2>各自为什么便宜</h2>
+<dl>
+<dt>EL</dt>
+<dd>
+<p>无分情形、信息不回流：饱和。</p>
+</dd>
+<dt>QL</dt>
+<dd>
+<p>重写查询，数据不动。</p>
+</dd>
+<dt>RL</dt>
+<dd>
+<p>已有个体上的规则：多项式数量的事实。</p>
+</dd>
+</dl>
+<p>教师本体哪个都不属于。</p>
+<span class="num">27/37</span></section>
+<section id="ql-的重写" class="slide">
+<h2>QL 的重写</h2>
+<p>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi><mi>𝑒</mi><mi>𝑠</mi><mi>𝑠</mi><mi>𝑜</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mi>t</mi><mi>e</mi><mi>a</mi><mi>c</mi><mi>h</mi><mi>e</mi><mi>s</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\mathit{Professor}\sqsubseteq\mathit{Teacher}\sqsubseteq\exists teaches.\top</annotation></semantics></math>：</p>
+<blockquote>
+<p>“谁教了什么？”变成“谁教了什么，或是教师，或是教授？”</p>
+</blockquote>
 <ul>
-<li><p>五种语法、两套翻译、一个小内核</p></li>
-<li><p>键：每对具名个体一条包含</p></li>
-<li><p>未经验证：证明只覆盖翻译后的知识库</p></li>
-<li><p>用 W3C 测试和 OWL API 渲染结果测试</p></li>
+<li><p>在 RL 之外用 RL 规则：结论正确，可能不全。</p></li>
 </ul>
-<span class="num">8/10</span></section>
-<section id="案例两个发现" class="slide">
-<h2>案例：两个发现</h2>
+<span class="num">28/37</span></section>
+<section id="读入器骨架" class="slide">
+<h2>读入器骨架</h2>
+<pre><code>index the triples by subject and predicate
+collect declarations
+for each axiom triple (s, p, o):
+    translate s and o recursively (name or blank node)
+    mark every triple used
+if some logical triple is unused: report it</code></pre>
+<span class="num">29/37</span></section>
+<section id="测试读入器" class="slide">
+<h2>测试读入器</h2>
 <ul>
-<li><p>丢掉结论中的本体头是错的：由一个 W3C 测试发现</p></li>
-<li><p>丢掉
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo></mrow><annotation encoding="application/x-tex">r\sqsubseteq</annotation></semantics></math>
-顶属性：某本体 180 秒降到 54 秒的原因之一</p></li>
+<li><p>跳过看不懂的内容，回答的是更弱的本体：“是”仍对，“否”和“一致”可能错。</p></li>
+<li><p>W3C 一致性测试。</p></li>
+<li><p>跨语法差分测试。</p></li>
+<li><p>在真实本体上与其他推理机比较。</p></li>
 </ul>
-<span class="num">9/10</span></section>
+<span class="num">30/37</span></section>
+<section id="五个读入器两套翻译" class="slide">
+<h2>五个读入器，两套翻译</h2>
+<div class="center">
+<p><img src="/fig/l03-readers.svg" alt="image" /></p>
+</div>
+<p>键变成每对具名个体一条包含。Lean 内核不懂 OWL。</p>
+<span class="num">31/37</span></section>
+<section id="未经验证的部分" class="slide">
+<h2>未经验证的部分</h2>
+<ul>
+<li><p>翻译错误：对错误问题给出带证书的答案。</p></li>
+<li><p>测试：W3C Turtle 与 N-Triples；OWL API
+渲染成其他语法后比较语法树和答案。</p></li>
+<li><p>发现：结论中一律丢了本体头；一个 W3C 测试答“错”。</p></li>
+</ul>
+<span class="num">32/37</span></section>
+<section id="读入器也做优化" class="slide">
+<h2>读入器也做优化</h2>
+<ul>
+<li><p>包含于顶属性处处成立。</p></li>
+<li><p>照字面翻译会把全角色带进每次测试。</p></li>
+<li><p>丢掉后：一个 ORE 本体从约 180 秒到 54
+秒（其他改动未分开测量）。</p></li>
+<li><p>依据是论证，不是 Lean 证明。</p></li>
+</ul>
+<span class="num">33/37</span></section>
+<section id="小结" class="slide">
+<h2>小结</h2>
+<ul>
+<li><p>一个结构、几种语法、到三元组的映射。</p></li>
+<li><p>直接语义：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>𝒟</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}(\mathcal{D})</annotation></semantics></math>；大部分构造是缩写。</p></li>
+<li><p>声明、导入、全局限制、profile。</p></li>
+<li><p>读入器出错，答案就错。</p></li>
+</ul>
+<span class="num">34/37</span></section>
 <section id="练习" class="slide">
 <h2>练习</h2>
+<ol>
+<li><p><code>:A</code>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>⊑</mo><annotation encoding="application/x-tex">\sqsubseteq</annotation></semantics></math>
+所有 <code>:r</code> 后继属于 <code>:B</code> 或 <code>:C</code> 的
+Turtle 三元组，几个？</p></li>
+<li><p>从语义证明
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>n</mi><mi>n</mi><mo>≈</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi></mrow><annotation encoding="application/x-tex">ann\approx carl</annotation></semantics></math>。</p></li>
+<li><p>翻译 <code>DisjointUnion</code> 和
+<code>InverseFunctionalObjectProperty</code>。</p></li>
+<li><p>EL 栏每个“否”：什么威胁到多项式算法？</p></li>
+</ol>
+<span class="num">35/37</span></section>
+<section id="更多练习" class="slide">
+<h2>更多练习</h2>
+<ol start="5">
+<li><p>一个带键的本体：若键作用于匿名个体就会合并。</p></li>
+<li><p>为含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+的类公理写读入器；用第 4 讲的证明器分类。</p></li>
+<li><p>教师本体哪些公理属于 RL？</p></li>
+</ol>
+<span class="num">36/37</span></section>
+<section id="延伸阅读" class="slide">
+<h2>延伸阅读</h2>
 <ul>
-<li><p>翻译 DisjointUnion 与反函数性</p></li>
-<li><p>每条公理为何超出 EL</p></li>
-<li><p>键与匿名个体</p></li>
-<li><p>写一个小的 functional 语法读入器</p></li>
+<li><p>W3C，OWL 2 文档概览；Profiles。</p></li>
+<li><p>结构规范；到 RDF 图的映射。</p></li>
+<li><p>A Description Logic Primer。</p></li>
+<li><p>德累斯顿工业大学，<em>Foundations of Semantic Web
+Technologies</em>。</p></li>
 </ul>
-<span class="num">10/10</span></section>
+<span class="num">37/37</span></section>
 <div class="pager"><a href="/zh/slides/02-dl/">← 2. 描述逻辑的语法与语义</a><a href="/zh/slides/04-tableau/">4. Tableau 方法基础 →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

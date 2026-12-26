@@ -8,97 +8,608 @@
 </head>
 <body class=deck>
 <nav><span><a href="/">← Course</a></span><span><button type="button" id="play" title="f">Present</button><a href="/notes/05-architecture/">Notes</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-05-architecture-en.pdf">PDF</a><a href="/zh/slides/05-architecture/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>Lecture 5: Architecture of a reasoner</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/12</span></section><section id="the-problem" class="slide">
-<h2>The problem</h2>
+<section class="slide on"><h1>Lecture 5: Architecture of a reasoner</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/44</span></section><section id="learning-goals" class="slide">
+<h2>Learning goals</h2>
+<p>After this lecture you should be able to</p>
 <ul>
-<li><p>A calculus says which steps are allowed</p></li>
-<li><p>A program must find the next one, undo choices, store the
-graph</p></li>
-<li><p>The answers do not change; what finishes does</p></li>
+<li><p>explain when a recursive label prover is enough and when it is
+not;</p></li>
+<li><p>choose data structures from the operations the calculus
+performs;</p></li>
+<li><p>write a tableau main loop with a ToDo list and keep it
+complete;</p></li>
+<li><p>compare the ways of undoing a choice;</p></li>
+<li><p>name the layers around a tableau, and measure where time
+goes.</p></li>
 </ul>
-<span class="num">2/12</span></section>
-<section id="recursion-is-not-enough" class="slide">
-<h2>Recursion is not enough</h2>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists r.\forall r^-.B</annotation></semantics></math>
+<span class="num">2/44</span></section>
+<section id="outline" class="slide">
+<h2>Outline</h2>
+<ol>
+<li><p>Why this is a problem: from calculus to system</p></li>
+<li><p>Recursion and why it fails</p></li>
+<li><p>Data structures: concepts, labels, edges, triggers</p></li>
+<li><p>Finding the next rule</p></li>
+<li><p>Saving and restoring</p></li>
+<li><p>A whole system, profiling, Dali</p></li>
+</ol>
+<span class="num">3/44</span></section>
+<section id="a-calculus-is-not-a-program" class="slide">
+<h2>A calculus is not a program</h2>
+<ul>
+<li><p>A tableau paper proves that <em>some</em> sequence of choices
+finds a model and <em>every</em> sequence terminates.</p></li>
+<li><p>It does not say which rule to take next, how to find it, or how
+to go back.</p></li>
+<li><p>A literal implementation rescans everything, copies everything
+and tries disjunctions in storage order.</p></li>
+</ul>
+<span class="num">4/44</span></section>
+<section id="a-short-history" class="slide">
+<h2>A short history</h2>
+<ul>
+<li><p>KRIS: a careful tableau with lazy expansion is reasonable in
+typical cases; an empirical study of classification
+optimizations.</p></li>
+<li><p>FaCT and DLP (late 1990s): absorption, semantic branching,
+backjumping, caching.</p></li>
+<li><p>FaCT++: a ToDo list and ordering heuristics.</p></li>
+<li><p>HermiT: hypertableau clauses. Konclude: tableau coupled with
+saturation, many threads.</p></li>
+</ul>
+<span class="num">5/44</span></section>
+<section id="what-a-reasoner-is" class="slide">
+<h2>What a reasoner is</h2>
+<div class="block">
+<p><span>The view of this course</span> A search program over a mutable
+graph.</p>
+</div>
+<p>Its relatives lend techniques:</p>
+<ul>
+<li><p>SAT solvers: trails, learning from conflicts;</p></li>
+<li><p>databases: indexes, incremental maintenance;</p></li>
+<li><p>compilers: hash-consing, worklists.</p></li>
+</ul>
+<span class="num">6/44</span></section>
+<section id="the-same-answers-very-different-costs" class="slide">
+<h2>The same answers, very different costs</h2>
+<ul>
+<li><p>Order of rules, representation of the state and undoing do not
+change which concepts are satisfiable.</p></li>
+<li><p>They decide what finishes within the time and memory you
+have.</p></li>
+<li><p>Lectures 6–9 shrink the search; this lecture makes each step
+cheap.</p></li>
+</ul>
+<span class="num">7/44</span></section>
+<section id="the-textbook-prover" class="slide">
+<h2>The textbook prover</h2>
+<pre><code>sat(L):
+  if L contains A and not-A, or bottom:   return false
+  if (C and D) in L, C or D missing:      return sat(L + C + D)
+  if (C or D) in L, both missing:  return sat(L + C) or sat(L + D)
+  for each (exists r.C) in L:
+      if not sat({C} + {D | (forall r.D) in L}):  return false
+  return true</code></pre>
+<span class="num">8/44</span></section>
+<section id="why-it-is-right-for-mathcalalc" class="slide">
+<h2>Why it is right for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math></h2>
+<ul>
+<li><p>When successors are built, the label of the node is final:
+nothing flows upwards.</p></li>
+<li><p>So each successor is an independent problem.</p></li>
+<li><p>Hang the successors’ models below a new element: their disjoint
+union is a model (tree model property).</p></li>
+<li><p>Memory is one path of the model, the classical route to PSPACE
+without a TBox.</p></li>
+</ul>
+<span class="num">9/44</span></section>
+<section id="add-inverse-roles" class="slide">
+<h2>Add inverse roles</h2>
+<div class="block">
+<p><span>Example</span>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists r.\forall r^-.B</annotation></semantics></math>
 is unsatisfiable.</p>
+</div>
 <ul>
-<li><p>The successor adds
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-to the root</p></li>
-<li><p>A recursion that never returns to a node says
-“satisfiable”</p></li>
-<li><p>State = the whole completion graph</p></li>
+<li><p>The root has
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+and gets an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\forall r^-.B</annotation></semantics></math>.</p></li>
+<li><p>The recursion finds nothing to do in the successor and says
+“satisfiable”.</p></li>
 </ul>
-<span class="num">3/12</span></section>
-<section id="what-the-data-structure-answers" class="slide">
-<h2>What the data structure answers</h2>
+<span class="num">10/44</span></section>
+<section id="the-successor-writes-to-its-predecessor" class="slide">
+<h2>The successor writes to its predecessor</h2>
+<div class="center">
+<p><img src="/fig/l05-inverse.svg" alt="image" /></p>
+</div>
+<p>The successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+sends
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+back to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>,
+where it clashes with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>.
+Creating the successors does not finish a node.</p>
+<span class="num">11/44</span></section>
+<section id="the-completion-graph" class="slide">
+<h2>The completion graph</h2>
 <ul>
-<li><p>Is
+<li><p>Inverse roles add to predecessors; number restrictions merge
+nodes; nominals add edges to distant nodes.</p></li>
+<li><p>The state is the whole graph, and a step may act anywhere in
+it.</p></li>
+<li><p>Recursion survives only where the graph is a tree and nothing
+flows upwards (the trace technique).</p></li>
+</ul>
+<span class="num">12/44</span></section>
+<section id="start-from-the-operations" class="slide">
+<h2>Start from the operations</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">operation</th>
+<th style="text-align: left;">asked by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">is
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
 in the label of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>?</p></li>
-<li><p>Which are the
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbors?</p></li>
-<li><p>Which rule applies somewhere?</p></li>
-<li><p>Is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>?
+add it</td>
+<td style="text-align: left;">rules, clash tests</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbors
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>,
+number rules</td>
+</tr>
+<tr>
+<td style="text-align: left;">axioms triggered by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></td>
+<td style="text-align: left;">unfolding, absorption</td>
+</tr>
+<tr>
+<td style="text-align: left;">which rule applies? is
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
-blocked?</p></li>
-<li><p>Merge; go back to an earlier state</p></li>
-</ul>
-<span class="num">4/12</span></section>
-<section id="todo-list" class="slide">
-<h2>ToDo list</h2>
+blocked?</td>
+<td style="text-align: left;">main loop, generating rules</td>
+</tr>
+<tr>
+<td style="text-align: left;">merge; return to an earlier state</td>
+<td style="text-align: left;">number rules, closed branches</td>
+</tr>
+</tbody>
+</table>
+<p>Membership tests dominate, reads outnumber writes, and writes must be
+reversible.</p>
+<span class="num">13/44</span></section>
+<section id="concepts-as-numbers-hash-consing" class="slide">
+<h2>Concepts as numbers (hash-consing)</h2>
 <ul>
-<li><p>Rescanning: order of
+<li><p>Store each distinct concept once; subconcepts are
+shared.</p></li>
+<li><p>Record constructor, children and the number of the
+negation.</p></li>
+<li><p>Equality is an integer comparison; a clash test is one
+lookup.</p></li>
+<li><p>A label is a set of small integers.</p></li>
+</ul>
+<span class="num">14/44</span></section>
+<section id="example-the-concept-table" class="slide">
+<h2>Example: the concept table</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>=</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C=\exists r.(A\sqcap B)\sqcap\forall r.\neg(A\sqcap B)</annotation></semantics></math></p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">no.</th>
+<th style="text-align: left;">concept</th>
+<th style="text-align: right;">neg.</th>
+<th style="text-align: right;">no.</th>
+<th style="text-align: left;">concept</th>
+<th style="text-align: right;">neg.</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">5</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap B</annotation></semantics></math></td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math></td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">6</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊔</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg A\sqcup\neg B</annotation></semantics></math></td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">7</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>#</mi><mn>5</mn></mrow><annotation encoding="application/x-tex">\exists r.\#5</annotation></semantics></math></td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math></td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">8</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>#</mi><mn>6</mn></mrow><annotation encoding="application/x-tex">\forall r.\#6</annotation></semantics></math></td>
+<td style="text-align: right;">7</td>
+</tr>
+</tbody>
+</table>
+</div>
+<span class="num">15/44</span></section>
+<section id="example-the-clash-for-free" class="slide">
+<h2>Example: the clash for free</h2>
+<ul>
+<li><p>The successor gets the label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>5</mn><mo>,</mo><mn>6</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{5,6\}</annotation></semantics></math>.</p></li>
+<li><p>6 is the negation of 5: clash, before any decomposition.</p></li>
+<li><p>An implementation that only compares atoms decomposes both and
+branches on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊔</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg A\sqcup\neg B</annotation></semantics></math>.</p></li>
+<li><p>Normalization (lecture 6) gives more equal concepts the same
+number.</p></li>
+</ul>
+<span class="num">16/44</span></section>
+<section id="labels-edges-triggers" class="slide">
+<h2>Labels, edges, triggers</h2>
+<ul>
+<li><p>Label: a set for membership and a list in insertion order for
+iteration and undo.</p></li>
+<li><p>Edges: kept at both ends and in both directions; the role
+hierarchy is closed once.</p></li>
+<li><p>Absorbed axioms: indexed by the triggering concept, so adding
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+costs as many steps as there are axioms about
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>.</p></li>
+</ul>
+<span class="num">17/44</span></section>
+<section id="the-naive-loop" class="slide">
+<h2>The naive loop</h2>
+<ul>
+<li><p>Scan all nodes and all their concepts until some rule
+applies.</p></li>
+<li><p>A step usually changes one node; the rest of the scan repeats the
+previous one.</p></li>
+<li><p>Building
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+nodes costs on the order of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
-node visits</p></li>
-<li><p>Queue (node, concept) when a concept is added</p></li>
-<li><p>Priorities (FaCT++): nominal rules, other rules, generating,
-disjunction</p></li>
-<li><p>Disjunctions late: cheap clashes first</p></li>
+node visits.</p></li>
 </ul>
-<span class="num">5/12</span></section>
-<section id="keeping-the-queue-complete" class="slide">
-<h2>Keeping the queue complete</h2>
-<p>Empty queue must mean: no rule applies.</p>
+<span class="num">18/44</span></section>
+<section id="the-todo-list" class="slide">
+<h2>The ToDo list</h2>
 <ul>
-<li><p>A new edge wakes an old
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\forall r.D</annotation></semantics></math></p></li>
-<li><p>A node becomes unblocked</p></li>
-<li><p>A merge moves concepts, edges, inequalities</p></li>
+<li><p>Whenever a concept is added to a label, put (node, concept) on a
+queue.</p></li>
+<li><p>The main loop takes entries from the queue; it never
+searches.</p></li>
+<li><p>An entry is a hint: the rule condition is checked again when it
+is popped.</p></li>
+<li><p>Pushing too much is safe. Pushing too little is not.</p></li>
 </ul>
-<span class="num">6/12</span></section>
-<section id="saving-and-restoring" class="slide">
-<h2>Saving and restoring</h2>
+<span class="num">19/44</span></section>
+<section id="the-loop" class="slide">
+<h2>The loop</h2>
+<pre><code>expand(graph, todo):
+  while todo is not empty:
+      (x, C) := todo.pop_highest_priority()
+      if x was merged away or C needs no work at x:  continue
+      apply the rule for C at x
+      for each new fact (y, D):
+          if neg(D) in label(y):         return CLASH
+          add D to label(y); todo.push(y, D)
+  return COMPLETE</code></pre>
+<span class="num">20/44</span></section>
+<section id="priorities" class="slide">
+<h2>Priorities</h2>
+<p>The order FaCT++ reports as best on most realistic ontologies, from
+highest to lowest:</p>
+<ol>
+<li><p>rules for nominals (their priority is also needed for
+termination);</p></li>
+<li><p>all other deterministic rules;</p></li>
+<li><p>generating rules;</p></li>
+<li><p>disjunction.</p></li>
+</ol>
+<p>Cheap work finds clashes before any choice; nodes are full before
+successors are built.</p>
+<span class="num">21/44</span></section>
+<section id="a-worked-trace" class="slide">
+<h2>A worked trace</h2>
+<p>Test
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo>⊔</mo><mi>D</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqcap\forall r.B\sqcap(C\sqcup D)\sqcap\forall r.\neg A</annotation></semantics></math>
+at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>.</p>
+<ol>
+<li><p>Decompose; queue
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>
+(low),
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\forall r.B</annotation></semantics></math>
+(high),
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>
+(lowest),
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\forall r.\neg A</annotation></semantics></math>
+(high).</p></li>
+<li><p>Pop the two
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>:
+no neighbors yet, nothing happens.</p></li>
+<li><p>Pop
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>:
+create
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>;
+the new edge wakes both
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+gets
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>:
+clash.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>
+was never touched.</p></li>
+</ol>
+<span class="num">22/44</span></section>
+<section id="why-any-order-is-allowed" class="slide">
+<h2>Why any order is allowed</h2>
 <ul>
-<li><p>Full copy: simple, usually worst</p></li>
-<li><p>Trail: undo recorded changes</p></li>
-<li><p>Lazy saving: copy a node before its first change at a new
-level</p></li>
-<li><p>Persistent structures: saving is free, updates pay</p></li>
-<li><p>Queue, blocking and indexes are part of the state</p></li>
+<li><p>Which applicable rule comes next is a <em>don’t care</em>
+choice.</p></li>
+<li><p>Exception: priorities the calculus prescribes, as for the nominal
+rules of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>.</p></li>
+<li><p>What must be preserved: an empty queue means that <em>no</em>
+rule is applicable.</p></li>
 </ul>
-<span class="num">7/12</span></section>
-<section id="a-whole-system-konclude" class="slide">
-<h2>A whole system: Konclude</h2>
+<span class="num">23/44</span></section>
+<section id="events-that-wake-a-node" class="slide">
+<h2>Events that wake a node</h2>
+<div class="center">
+<p><img src="/fig/l05-wake.svg" alt="image" /></p>
+</div>
+<p>A new edge makes an old
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">\forall .</annotation></semantics></math>
+concept applicable: at the source, and with inverse roles at the
+target.</p>
+<span class="num">24/44</span></section>
+<section id="more-waking-events" class="slide">
+<h2>More waking events</h2>
 <ul>
-<li><p>Parsing, loading, preprocessing, saturation,
-classification</p></li>
+<li><p>A node becomes unblocked: its
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+concepts must be considered again.</p></li>
+<li><p>A merge moves concepts, edges and inequalities.</p></li>
+<li><p>A satisfied
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">{\leq}n</annotation></semantics></math>
+restriction becomes violated by a new edge or a new concept at a
+neighbor.</p></li>
+<li><p>A forgotten event yields an unfinished graph reported as a model,
+and nothing warns you.</p></li>
+</ul>
+<span class="num">25/44</span></section>
+<section id="cheap-generating-rules" class="slide">
+<h2>Cheap generating rules</h2>
+<ul>
+<li><p>When an edge is created, apply the matching
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">\forall .</annotation></semantics></math>
+concepts at once instead of queueing them.</p></li>
+<li><p>Only restrictions on the new edge’s role or a superrole of it
+need a look.</p></li>
+<li><p>Most tableau reasoners are thought to do this.</p></li>
+</ul>
+<span class="num">26/44</span></section>
+<section id="other-designs" class="slide">
+<h2>Other designs</h2>
+<ul>
+<li><p>One stack per rule type: priorities without a heap.</p></li>
+<li><p>No queue: remember for each rule and node that a scan found
+nothing; clear the mark when the node changes.</p></li>
+<li><p>The unit of invalidation is then a node: fewer places to
+forget.</p></li>
+</ul>
+<span class="num">27/44</span></section>
+<section id="why-not-copy-the-graph" class="slide">
+<h2>Why not copy the graph</h2>
+<ul>
+<li><p>A branch changes a few nodes out of hundreds or
+thousands.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>4</mn></msup><annotation encoding="application/x-tex">10^4</annotation></semantics></math>
+nodes, 50 concepts each, depth 100: full copies keep
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>5</mn><mo>⋅</mo><msup><mn>10</mn><mn>7</mn></msup></mrow><annotation encoding="application/x-tex">5\cdot 10^7</annotation></semantics></math>
+entries alive.</p></li>
+<li><p>Saving only 20 touched nodes per level keeps
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>5</mn></msup><annotation encoding="application/x-tex">10^5</annotation></semantics></math>.</p></li>
+</ul>
+<span class="num">28/44</span></section>
+<section id="three-alternatives" class="slide">
+<h2>Three alternatives</h2>
+<dl>
+<dt>Trail</dt>
+<dd>
+<p>record each change and undo it on backtracking; every operation needs
+an inverse.</p>
+</dd>
+<dt>Lazy saving</dt>
+<dd>
+<p>copy a node before its first change at a new choice level.</p>
+</dd>
+<dt>Persistent</dt>
+<dd>
+<p>new versions share the unchanged parts; saving keeps a pointer,
+updates pay.</p>
+</dd>
+</dl>
+<span class="num">29/44</span></section>
+<section id="lazy-saving" class="slide">
+<h2>Lazy saving</h2>
+<div class="center">
+<p><img src="/fig/l05-lazy.svg" alt="image" /></p>
+</div>
+<p>At level 2 only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>3</mn></msub><annotation encoding="application/x-tex">x_3</annotation></semantics></math>
+were changed; their old states wait on the save stack. Going back
+restores those two and nothing else.</p>
+<span class="num">30/44</span></section>
+<section id="persistent-structures" class="slide">
+<h2>Persistent structures</h2>
+<div class="center">
+<p><img src="/fig/l05-persist.svg" alt="image" /></p>
+</div>
+<p>Changing
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>3</mn></msub><annotation encoding="application/x-tex">x_3</annotation></semantics></math>
+copies the path to the root; the rest is shared, and the old version is
+still there.</p>
+<span class="num">31/44</span></section>
+<section id="why-not-restore-lazily" class="slide">
+<h2>Why not restore lazily?</h2>
+<ul>
+<li><p>Lazy restoring would check on every read; reads are much more
+frequent than writes.</p></li>
+<li><p>In FaCT++ experiments restores were only 0.5 to 5% as frequent as
+saves.</p></li>
+<li><p>So it saves lazily and restores eagerly.</p></li>
+</ul>
+<span class="num">32/44</span></section>
+<section id="what-belongs-to-the-state" class="slide">
+<h2>What belongs to the state</h2>
+<ul>
+<li><p>The queue, blocking marks, dependency sets, every index over the
+graph.</p></li>
+<li><p>An index that survives a backtrack describes a graph that no
+longer exists.</p></li>
+<li><p>Knowledge about the <em>problem</em> (heuristic weights,
+unsatisfiable sets) must not be undone.</p></li>
+</ul>
+<span class="num">33/44</span></section>
+<section id="the-layers-of-a-system" class="slide">
+<h2>The layers of a system</h2>
+<ol>
+<li><p>Parsing and loading</p></li>
+<li><p>Preprocessing</p></li>
+<li><p>Saturation</p></li>
+<li><p>Classification manager</p></li>
+<li><p>Tableau</p></li>
 <li><p>Caches: satisfiability, unsatisfiability, completion
 graphs</p></li>
-<li><p>Parallel tests and even parallel branches</p></li>
-</ul>
-<span class="num">8/12</span></section>
+</ol>
+<p>This is how Konclude is organized; it also runs tests, and even
+branches, in parallel.</p>
+<span class="num">34/44</span></section>
 <section id="profile-first" class="slide">
 <h2>Profile first</h2>
 <ul>
-<li><p>Count rule applications, nodes, choice points, clashes</p></li>
-<li><p>Changed counts: you changed the search</p></li>
-<li><p>Often: equality tests, allocation, model handling</p></li>
+<li><p>Count rule applications, nodes, choice points, clashes.</p></li>
+<li><p>If the counts change, the search changed: time alone says nothing
+about your data structure.</p></li>
+<li><p>Iteration order of hash sets may differ between runs: fix it or
+repeat runs.</p></li>
+<li><p>The time is often in equality tests, allocation and model
+handling.</p></li>
 </ul>
-<span class="num">9/12</span></section>
-<section id="case-study-dali" class="slide">
-<h2>Case study: Dali</h2>
+<span class="num">35/44</span></section>
+<section id="a-measuring-routine" class="slide">
+<h2>A measuring routine</h2>
+<ol>
+<li><p>Pick inputs that are slow for different reasons.</p></li>
+<li><p>Record counters and time.</p></li>
+<li><p>Profile; name the largest cost not inherent in the
+search.</p></li>
+<li><p>Change one thing; check answers and counters; measure
+again.</p></li>
+</ol>
+<span class="num">36/44</span></section>
+<section id="implementation-traps" class="slide">
+<h2>Implementation traps</h2>
+<ul>
+<li><p>Structural or textual comparison in inner loops.</p></li>
+<li><p>A shared copy-on-write array: every update copies it.</p></li>
+<li><p>A lookup structure rebuilt at each use inside a loop or
+closure.</p></li>
+<li><p>Queue entries for nodes that are gone; deep recursion on long
+chains.</p></li>
+<li><p>Timing an old binary after a failed build.</p></li>
+</ul>
+<span class="num">37/44</span></section>
+<section id="design" class="slide">
+<h2>Design</h2>
+<ul>
+<li><p>Version 0.3 replaced the recursive engine by a completion
+graph.</p></li>
+<li><p>The unverified search proposes one <em>action</em>; a checked
+function executes it.</p></li>
+<li><p>No ToDo list: scans remember where nothing was found; actions
+clear marks.</p></li>
+<li><p>A wrong mark can only cost time or end in a model that fails its
+check.</p></li>
+</ul>
+<span class="num">38/44</span></section>
+<section id="measurements" class="slide">
+<h2>Measurements</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">change</th>
+<th style="text-align: left;">effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">per-query tables</td>
+<td style="text-align: left;">0.4 ms to 0.05 ms per step (one
+ontology)</td>
+</tr>
+<tr>
+<td style="text-align: left;">scan memory</td>
+<td style="text-align: left;">238 s to 33 s (one ontology)</td>
+</tr>
+<tr>
+<td style="text-align: left;">incremental view, one proof rebuild</td>
+<td style="text-align: left;">DL’98 total 624 s to 401 s</td>
+</tr>
+</tbody>
+</table>
+<p>Steps per second rose 3.5 times on two hard ontologies, and they
+still timed out: the limit was the search.</p>
+<span class="num">39/44</span></section>
+<section id="ablation" class="slide">
+<h2>Ablation</h2>
+<div class="center">
 <table>
 <thead>
 <tr>
@@ -130,31 +641,72 @@ graphs</p></li>
 </tr>
 </tbody>
 </table>
-<ul>
-<li><p>No ToDo list: scans that remember finished nodes</p></li>
-<li><p>0.39: quadratic deduplication replaced by a hash set (9.0 s to
-5.7 s on one EL ontology)</p></li>
-</ul>
-<span class="num">10/12</span></section>
+</div>
+<p>CPU time relative to all switched on. Evidence about these inputs
+only; effects do not add up.</p>
+<span class="num">40/44</span></section>
 <section id="traps-in-lean-4" class="slide">
 <h2>Traps in Lean 4</h2>
 <ul>
-<li><p>A shared array is copied at each update: 15.9 s to 6.6 s once
-fixed</p></li>
-<li><p>Kernel cannot run hash sets: proved <code>@[csimp]</code>
-replacement</p></li>
-<li><p>Big-number division of a hash: one test three times
-slower</p></li>
-<li><p>A failed build leaves the old binary</p></li>
+<li><p>A shared array is copied at each update: reading before inserting
+took one ontology from 15.9 s to 6.6 s.</p></li>
+<li><p>The kernel cannot run hash sets: a proved <code>@[csimp]</code>
+equation swaps them into compiled code.</p></li>
+<li><p>Hash reduction through big numbers: one test three times
+slower.</p></li>
+<li><p>Quadratic deduplication replaced (0.39): 9.0 s to 5.7 s on an EL
+ontology.</p></li>
 </ul>
-<span class="num">11/12</span></section>
-<section id="exercise" class="slide">
-<h2>Exercise</h2>
+<span class="num">41/44</span></section>
+<section id="summary" class="slide">
+<h2>Summary</h2>
 <ul>
-<li><p>Add a rescan loop, then a ToDo list, to your prover</p></li>
-<li><p>Count node visits on long existential chains</p></li>
+<li><p>The graph, not the label, is the unit of work once information
+flows upwards.</p></li>
+<li><p>Number and share concepts.</p></li>
+<li><p>A ToDo list is correct only if every enabling event puts work
+back.</p></li>
+<li><p>Undo in proportion to what changed.</p></li>
+<li><p>Change data structures on the evidence of counters and
+profiles.</p></li>
 </ul>
-<span class="num">12/12</span></section>
+<span class="num">42/44</span></section>
+<section id="exercises" class="slide">
+<h2>Exercises</h2>
+<ol>
+<li><p>Which rule does the recursive prover never apply on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists r.\forall r^-.B</annotation></semantics></math>?</p></li>
+<li><p>List every event after which a ToDo prover with inverse roles and
+equality blocking must add entries.</p></li>
+<li><p>Add a rescan loop, then a ToDo list; plot node visits on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq\exists r.A_{i+1}</annotation></semantics></math>.</p></li>
+<li><p>Compare copying, trail and persistent sets; which counter
+predicts the winner?</p></li>
+<li><p>Design trail-based undo for merging
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>.</p></li>
+<li><p>Prove the recursive
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+prover sound; where does
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>
+break the proof?</p></li>
+</ol>
+<span class="num">43/44</span></section>
+<section id="further-reading" class="slide">
+<h2>Further reading</h2>
+<ul>
+<li><p>Tsarkov, Horrocks, Patel-Schneider 2007, section 4: the
+engineering of a tableau core.</p></li>
+<li><p>Horrocks, Description Logic Handbook, chapter 9.</p></li>
+<li><p>Steigmiller, Liebig, Glimm 2014: the Konclude system
+description.</p></li>
+<li><p>Motik, Shearer, Horrocks 2009: implementation of a hypertableau
+reasoner.</p></li>
+<li><p>TU Dresden, <em>Deduction Systems</em>: lecture on tableau
+optimizations.</p></li>
+</ul>
+<span class="num">44/44</span></section>
 <div class="pager"><a href="/slides/04-tableau/">← 4. Tableau calculi</a><a href="/slides/06-preprocessing/">6. Preprocessing →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

@@ -14,6 +14,43 @@
 ontologies are exchanged. A reasoner does not receive the formulas of
 lecture 2; it receives a file, often of RDF triples. This lecture goes
 from the file to the logic.</p>
+<section id="learning-goals." class="level5">
+<h5>Learning goals.</h5>
+<p>After this lecture you should be able to</p>
+<ul>
+<li><p>read an axiom in functional, Manchester and Turtle syntax, and
+draw its triples;</p></li>
+<li><p>translate OWL constructs and a small ontology into description
+logic;</p></li>
+<li><p>say what declarations, imports, anonymous individuals and the
+global restrictions are for;</p></li>
+<li><p>explain keys and datatypes, and decide whether an axiom belongs
+to a profile;</p></li>
+<li><p>say which part of a reasoner reads files, what can go wrong
+there, and how to test it.</p></li>
+</ul>
+</section>
+<section id="background" class="level3">
+<h3>Background</h3>
+<p>The Web had a data model before it had an ontology language. RDF
+describes everything as triples <em>subject, predicate, object</em>,
+with IRIs as global names; RDF Schema adds classes, properties, subclass
+and domain statements. That is not enough to define a term. Description
+logic based languages for the Web followed, and OWL is derived from one
+of them, DAML+OIL <span class="citation" data-cites="owl1ref">(<a
+href="#ref-owl1ref" role="doc-biblioref">W3C 2004</a>)</span>. OWL
+became a W3C Recommendation in February 2004 <span class="citation"
+data-cites="owl1ref">(<a href="#ref-owl1ref" role="doc-biblioref">W3C
+2004</a>)</span>; the specification used today is the version of 2009 in
+its second edition of 2012 <span class="citation" data-cites="owl2">(<a
+href="#ref-owl2" role="doc-biblioref">W3C 2012b</a>)</span>. We treat it
+as one language, OWL.</p>
+<p>The design had to serve two masters. Ontology authors and reasoners
+want a logic with a clear semantics and decidable reasoning. The Web
+wants every ontology to be an RDF graph that any RDF tool can store and
+merge. The result is a language with an abstract structure, several
+concrete syntaxes, a mapping to and from RDF, and two semantics.</p>
+</section>
 <section id="one-axiom-several-syntaxes" class="level3">
 <h3>One axiom, several syntaxes</h3>
 <p>The inclusion
@@ -36,15 +73,72 @@ data-cites="owl2">(<a href="#ref-owl2" role="doc-biblioref">W3C
 support; the functional-style syntax defines the language; OWL/XML and
 Manchester syntax are optional W3C formats; Turtle is an optional RDF
 serialization from outside the OWL specifications.</p>
+<p>The language is defined by the <em>structural specification</em>
+<span class="citation" data-cites="owl2syntax">(<a
+href="#ref-owl2syntax" role="doc-biblioref">W3C 2012e</a>)</span>: an
+ontology is a set of axioms, built from <em>entities</em> (classes,
+datatypes, object properties, data properties, annotation properties,
+named individuals), literals and expressions. The functional-style
+syntax writes this structure down directly; the other syntaxes are
+encodings of it.</p>
+<section id="from-a-structure-to-triples" class="level4">
+<h4>From a structure to triples</h4>
+<p>The mapping to RDF <span class="citation"
+data-cites="owl2mapping">(<a href="#ref-owl2mapping"
+role="doc-biblioref">W3C 2012c</a>)</span> produces one triple for
+simple axioms, <code>SubClassOf(:A :B)</code> becomes
+<code>:A rdfs:subClassOf :B</code>. A complex expression needs a new
+node, a <em>blank node</em>, which has no global name:</p>
+<div class="center">
+<p><img src="/fig/l03-triples.svg" alt="image" /></p>
+</div>
+<p>(namespaces omitted). Operands that form a sequence become an RDF
+list, a chain of nodes linked by <code>rdf:first</code> and
+<code>rdf:rest</code> and ended by <code>rdf:nil</code>. The class
+expression <code>ObjectIntersectionOf(:B :C)</code> is six triples:</p>
+<div class="center">
+<p><img src="/fig/l03-list.svg" alt="image" /></p>
+</div>
+<p>A reader has to run this mapping backwards. A graph is a set, so the
+triples arrive in any order and the reader must index them before it can
+interpret any. It must reject what the mapping never produces, for
+example a list that loops or two lists that share a tail, and triples
+that are left over after all patterns are matched are a sign that the
+graph is not an OWL 2 DL ontology. An axiom that carries an annotation
+is written in yet another, <em>reified</em> form, with a node that
+stands for the triple.</p>
+</section>
+<section id="declarations-imports-and-canonical-parsing" class="level4">
+<h4>Declarations, imports and canonical parsing</h4>
+<p>Since triples do not say what kind of property <code>:r</code> is,
+OWL has <em>declarations</em>, such as</p>
+<div class="center">
+<p><code>Declaration(ObjectProperty(:r))</code></p>
+</div>
+<p>A declaration may appear after the use of the entity, or in an
+<em>imported</em> ontology. An ontology can import others
+(<code>owl:imports</code>); its <em>import closure</em> is everything
+reachable in this way, and imports may be cyclic <span class="citation"
+data-cites="owl2syntax">(<a href="#ref-owl2syntax"
+role="doc-biblioref">W3C 2012e</a>)</span>. The specification therefore
+defines <em>canonical parsing</em>: first collect the declarations of
+the whole import closure, then interpret the axioms with their help. An
+implementation may work differently if it gets the same result. In
+OWL 2 DL the <em>typing constraints</em> then forbid, for instance, one
+IRI to be both an object and a data property, or both a class and a
+datatype.</p>
+<p>The practical consequence for a reasoner is that “read the file” is
+not well defined: a missing import silently changes the answers, and a
+missing declaration makes a file ambiguous. Dali’s command-line tool
+does not follow imports and says so; its conformance test harness
+resolves them from local copies and never over the network.</p>
+</section>
 </section>
 <section id="the-language-and-its-semantics" class="level3">
 <h3>The language and its semantics</h3>
-<p>OWL has been a W3C Recommendation since 2004; the current version is
-the second edition of 2012 <span class="citation" data-cites="owl2">(<a
-href="#ref-owl2" role="doc-biblioref">W3C 2012b</a>)</span>. Beyond the
-Boolean constructs, restrictions and nominals it has keys, property
-chains, qualified cardinality restrictions, asymmetric, reflexive,
-irreflexive and disjoint properties,
+<p>Beyond the Boolean constructs, restrictions and nominals it has keys,
+property chains, qualified cardinality restrictions, asymmetric,
+reflexive, irreflexive and disjoint properties,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑆</mi><mi>𝑒</mi><mi>𝑙</mi><mi>𝑓</mi></mrow><annotation encoding="application/x-tex">\mathit{Self}</annotation></semantics></math>,
 data values with ranges, and rich annotations.</p>
 <p>It has two semantics. The <em>Direct Semantics</em> reads an ontology
@@ -56,11 +150,11 @@ applies to <em>OWL 2 DL</em>, the ontologies that satisfy the global
 restrictions (simple roles, regular chains, acyclic datatype
 definitions, tree-shaped anonymous individuals) and the typing
 constraints <span class="citation" data-cites="owl2syntax">(<a
-href="#ref-owl2syntax" role="doc-biblioref">W3C 2012d</a>)</span>. The
+href="#ref-owl2syntax" role="doc-biblioref">W3C 2012e</a>)</span>. The
 <em>RDF-Based Semantics</em> gives meaning to every RDF graph,
 informally OWL Full; its reasoning problems are undecidable <span
 class="citation" data-cites="owl2profiles">(<a href="#ref-owl2profiles"
-role="doc-biblioref">W3C 2012c</a>)</span>. This course uses the Direct
+role="doc-biblioref">W3C 2012d</a>)</span>. This course uses the Direct
 Semantics.</p>
 </section>
 <section id="from-constructs-to-logic" class="level3">
@@ -142,6 +236,71 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <p>The language is large for the convenience of authors; most of it is
 shorthand. This is the first optimization of any reasoner: translate
 into a small core and optimize the core.</p>
+<p>Reading the table from the bottom up is instructive: everything an
+author can write about properties becomes an inclusion between concepts
+or roles. <code>EquivalentClasses(C D E)</code> becomes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq C</annotation></semantics></math>.
+<code>DisjointClasses</code> with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+classes becomes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo stretchy="false" form="prefix">(</mo><mi>k</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">k(k-1)/2</annotation></semantics></math>
+inclusions
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mi>i</mi></msub><mo>⊓</mo><msub><mi>C</mi><mi>j</mi></msub><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C_i\sqcap C_j\sqsubseteq\bot</annotation></semantics></math>.
+<code>DifferentIndividuals</code> with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+names is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo stretchy="false" form="prefix">(</mo><mi>k</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">k(k-1)/2</annotation></semantics></math>
+inequalities in the same way. An n-ary construct is therefore a place
+where translation can blow up quadratically; with thousands of disjoint
+classes a reasoner does better to keep the list and treat it natively.
+Translating early and translating cleverly are different things, and
+lecture 6 returns to the choice.</p>
+<section id="a-small-ontology-translated" class="level4">
+<h4>A small ontology, translated</h4>
+<div id="ex:uni" class="example">
+<p><strong>Example 1</strong>. <em></em></p>
+<pre><code>EquivalentClasses(:Teacher
+    ObjectIntersectionOf(:Person ObjectSomeValuesFrom(:teaches :Course)))
+SubClassOf(:Student :Person)
+ObjectPropertyDomain(:attends :Student)
+DisjointClasses(:Person :Course)
+InverseObjectProperties(:teaches :taughtBy)
+SubClassOf(:Course ObjectMaxCardinality(1 :taughtBy))
+ClassAssertion(:Person :ann)          ClassAssertion(:Course :logic)
+ObjectPropertyAssertion(:teaches :ann :logic)
+ObjectPropertyAssertion(:teaches :carl :logic)
+ObjectPropertyAssertion(:attends :bob :logic)</code></pre>
+<p><em>In description logic:
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="left" style="text-align: left"><mi>T</mi><mo>≡</mo><mi>P</mi><mo>⊓</mo><mo>∃</mo><mi>t</mi><mi>e</mi><mi>a</mi><mi>c</mi><mi>h</mi><mi>e</mi><mi>s</mi><mi>.</mi><mi>C</mi></mtd><mtd columnalign="left" style="text-align: left"><mi>S</mi><mo>⊑</mo><mi>P</mi></mtd></mtr><mtr><mtd columnalign="left" style="text-align: left"><mo>∃</mo><mi>a</mi><mi>t</mi><mi>t</mi><mi>e</mi><mi>n</mi><mi>d</mi><mi>s</mi><mi>.</mi><mi>⊤</mi><mo>⊑</mo><mi>S</mi></mtd><mtd columnalign="left" style="text-align: left"><mi>P</mi><mo>⊓</mo><mi>C</mi><mo>⊑</mo><mi>⊥</mi></mtd></mtr><mtr><mtd columnalign="left" style="text-align: left"><mrow><mi>𝑡</mi><mi>𝑎</mi><mi>𝑢</mi><mi>𝑔</mi><mi>ℎ</mi><mi>𝑡</mi><mi>𝐵</mi><mi>𝑦</mi></mrow><mo>≡</mo><msup><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>−</mo></msup></mtd><mtd columnalign="left" style="text-align: left"><mi>C</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑎</mi><mi>𝑢</mi><mi>𝑔</mi><mi>ℎ</mi><mi>𝑡</mi><mi>𝐵</mi><mi>𝑦</mi></mrow></mtd></mtr><mtr><mtd columnalign="left" style="text-align: left"><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mi>n</mi><mi>n</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mtd><mtd columnalign="left" style="text-align: left"><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mi>n</mi><mi>n</mi><mo>,</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi><mo>,</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mrow><mi>𝑎</mi><mi>𝑡</mi><mi>𝑡</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑑</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo>,</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mtd></mtr></mtable><annotation encoding="application/x-tex">\begin{array}{ll}
+T\equiv P\sqcap\exists teaches.C &amp; S\sqsubseteq P\\
+\exists attends.\top\sqsubseteq S &amp; P\sqcap C\sqsubseteq\bot\\
+\mathit{taughtBy}\equiv\mathit{teaches}^- &amp; C\sqsubseteq{\leq}1\,\mathit{taughtBy}\\
+P(ann),\ C(logic) &amp; \mathit{teaches}(ann,logic),\ \mathit{teaches}(carl,logic),\ \mathit{attends}(bob,logic)
+\end{array}</annotation></semantics></math> Entailed:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mi>n</mi><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T(ann)</annotation></semantics></math>;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">S(bob)</annotation></semantics></math>
+and hence
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(bob)</annotation></semantics></math>;
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>n</mi><mi>n</mi><mo>≈</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi></mrow><annotation encoding="application/x-tex">ann\approx carl</annotation></semantics></math>,
+because <em>logic</em> is a course and both teach it, while a course has
+at most one teacher. Therefore also
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T(carl)</annotation></semantics></math>.
+Not entailed:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T(bob)</annotation></semantics></math>,
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mi>o</mi><mi>b</mi><mo>≉</mo><mi>a</mi><mi>n</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">bob\not\approx ann</annotation></semantics></math>.
+If
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>n</mi><mi>n</mi><mo>≉</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi></mrow><annotation encoding="application/x-tex">ann\not\approx carl</annotation></semantics></math>
+is added, the ontology is inconsistent.</em></p>
+</div>
+<p>Three OWL habits show up. The equality of <em>ann</em> and
+<em>carl</em> is a conclusion, not an error. Nobody said that
+<em>carl</em> is a person. And the domain axiom classified <em>bob</em>;
+it did not check him.</p>
 <section id="three-traps." class="level5">
 <h5>Three traps.</h5>
 <p>A domain is not a database constraint. With
@@ -155,10 +314,58 @@ the reasoner concludes
 A name may be both a class and an individual (<em>punning</em>); under
 the Direct Semantics the two have nothing to do with each other <span
 class="citation" data-cites="owl2syntax">(<a href="#ref-owl2syntax"
-role="doc-biblioref">W3C 2012d</a>)</span>. Annotations, such as labels
+role="doc-biblioref">W3C 2012e</a>)</span>. Annotations, such as labels
 and comments, have no logical meaning, but an annotated axiom is still
 an axiom.</p>
 </section>
+</section>
+</section>
+<section id="anonymous-individuals" class="level3">
+<h3>Anonymous individuals</h3>
+<p>A blank node can also be data: “Ann teaches something that is a
+course”, with no name for the course. An <em>anonymous individual</em>
+is local to its ontology, and when ontologies are merged, equal labels
+must be kept apart. Semantically it is an existential variable. The
+global restrictions require that the property assertions between
+anonymous individuals form <em>trees</em> (with at most one assertion
+per edge, and a limited connection to named individuals), because then
+each tree can be <em>rolled up</em> into a class expression:</p>
+<div class="center">
+<p><img src="/fig/l03-anon.svg" alt="image" /></p>
+</div>
+<p>On the left,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(x,y)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(x,z)</annotation></semantics></math>
+says just
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>∈</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">a\in\exists r.(\exists r.\top\sqcap\exists r.\top)</annotation></semantics></math>.
+On the right, a cycle of anonymous individuals cannot be written as a
+concept, since concepts cannot say “back to the same element”; such
+ontologies are not in OWL 2 DL, and allowing them can make reasoning
+undecidable <span class="citation" data-cites="owl2syntax">(<a
+href="#ref-owl2syntax" role="doc-biblioref">W3C 2012e</a>)</span>.
+Anonymous individuals may not be used in equality, inequality or
+negative property assertions, nor in enumerations of individuals or
+<code>ObjectHasValue</code>.</p>
+</section>
+<section id="the-global-restrictions" class="level3">
+<h3>The global restrictions</h3>
+<p>Besides the typing constraints, an OWL 2 DL ontology satisfies
+conditions on the whole import closure <span class="citation"
+data-cites="owl2syntax">(<a href="#ref-owl2syntax"
+role="doc-biblioref">W3C 2012e</a>)</span>: the restrictions on simple
+properties and on the property hierarchy of lecture 2, the tree shape of
+anonymous individuals, conditions on datatype definitions (acyclic), and
+the restriction that the top data property is only used as a
+super-property. Two examples of violations:</p>
+<pre><code>TransitiveObjectProperty(:partOf)
+SubClassOf(:Hand ObjectMaxCardinality(1 :partOf :Arm))       # not simple
+
+SubObjectPropertyOf(ObjectPropertyChain(:r :s) :t)
+SubObjectPropertyOf(ObjectPropertyChain(:t :s) :r)           # not regular</code></pre>
+<p>Each axiom alone is harmless. A reasoner that does not check the
+restrictions must say what it does with such input; one that does check
+can at least warn.</p>
 </section>
 <section id="keys" class="level3">
 <h3>Keys</h3>
@@ -174,7 +381,7 @@ existential restriction, and the shared value of the object property
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
 must be a named individual too <span class="citation"
 data-cites="owl2syntax owl2direct">(<a href="#ref-owl2syntax"
-role="doc-biblioref">W3C 2012d</a>, <a href="#ref-owl2direct"
+role="doc-biblioref">W3C 2012e</a>, <a href="#ref-owl2direct"
 role="doc-biblioref">2012a</a>)</span>. With <code>hasSSN</code> as a
 key and two names carrying the same number, the two names denote one
 person. The restriction to named individuals makes keys a form of
@@ -188,7 +395,7 @@ rationals, decimals and integers with their derived types,
 <code>float</code> and <code>double</code>, strings, booleans, binary
 data, URIs, dates with times, XML literals <span class="citation"
 data-cites="owl2syntax">(<a href="#ref-owl2syntax"
-role="doc-biblioref">W3C 2012d</a>)</span>. <em>Facets</em> restrict a
+role="doc-biblioref">W3C 2012e</a>)</span>. <em>Facets</em> restrict a
 type, as in “integers from 0 to 150” or “strings matching a pattern”.
 Note that <code>float</code> and the decimal numbers have disjoint value
 spaces, and that the number of values matters: a property that needs
@@ -198,7 +405,7 @@ three distinct booleans has no model.</p>
 <h3>Profiles</h3>
 <p>A <em>profile</em> is a syntactic subset that trades expressivity for
 cheaper algorithms <span class="citation" data-cites="owl2profiles">(<a
-href="#ref-owl2profiles" role="doc-biblioref">W3C 2012c</a>)</span>.
+href="#ref-owl2profiles" role="doc-biblioref">W3C 2012d</a>)</span>.
 None of the three contains another.</p>
 <div class="center">
 <table>
@@ -328,6 +535,61 @@ given individual as value), so that no rule ever has to invent an
 individual, and disjunctions there, so that no rule has to guess.
 Applying RL rules to an ontology outside RL gives correct conclusions
 but maybe not all of them.</p>
+<section id="why-each-profile-has-a-cheap-algorithm" class="level4">
+<h4>Why each profile has a cheap algorithm</h4>
+<p>The three profiles are three different reasons for tractability <span
+class="citation" data-cites="owl2profiles">(<a href="#ref-owl2profiles"
+role="doc-biblioref">W3C 2012d</a>)</span>. In <em>EL</em> no axiom
+forces a case distinction and no information flows from a successor back
+to its predecessor by inverse properties, so one can saturate: start
+from each class name and apply rules that add subsumers until nothing
+changes (lecture 13). In <em>QL</em> a query is rewritten into a union
+of queries that already contain the consequences of the schema, and the
+database answers it; the data is never modified. For instance, with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi><mi>𝑒</mi><mi>𝑠</mi><mi>𝑠</mi><mi>𝑜</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Professor}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mi>t</mi><mi>e</mi><mi>a</mi><mi>c</mi><mi>h</mi><mi>e</mi><mi>s</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\mathit{Teacher}\sqsubseteq\exists teaches.\top</annotation></semantics></math>,
+the query “who teaches something?” is rewritten into “who teaches
+something, or is a teacher, or is a professor?”. In <em>RL</em> every
+axiom reads as a rule “if these facts, then this fact” over existing
+individuals, so forward chaining reaches a fixpoint after polynomially
+many facts (lecture 12). The small ontology of Example <a href="#ex:uni"
+data-reference-type="ref" data-reference="ex:uni">1</a> is in none of
+them: the inverse property and the cardinality restriction are outside
+EL, the cardinality restriction is outside QL, and an existential on the
+right-hand side is outside RL, which the equivalence for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
+requires.</p>
+</section>
+</section>
+<section id="writing-and-testing-a-reader" class="level3">
+<h3>Writing and testing a reader</h3>
+<p>An RDF reader for OWL is a pattern matcher over an indexed graph. Its
+skeleton:</p>
+<pre><code>index the triples by subject and predicate
+collect declarations (rdf:type owl:Class, owl:ObjectProperty, ...)
+for each axiom triple (s, p, o):
+    translate s and o as expressions, recursively
+      a name            -&gt; itself
+      a blank node      -&gt; look at its triples: restriction, intersection, ...
+    mark every triple used
+if some logical triple is unused: report it</code></pre>
+<p>Recursion must detect cycles of blank nodes, lists must be checked
+for loops, and shared expressions should be translated once, or a small
+graph can expand into a large formula. The last line matters most: a
+reader that silently skips what it does not understand answers questions
+about a <em>weaker</em> ontology. Its “yes, entailed” stays correct,
+since consequences survive adding axioms, but its “no” and “consistent”
+can be wrong. Refusing is better than ignoring.</p>
+<p>How does one test a translation that has no proof? Three ways are
+cheap. <em>Conformance tests</em>: the W3C collection pairs premise
+ontologies with conclusions that are or are not entailed.
+<em>Differential testing across syntaxes</em>: the same ontology
+rendered in several syntaxes must give the same parse tree and the same
+answers. <em>Comparison with other systems</em> on real ontologies: a
+disagreement is a defect in one of them, and a small example can be cut
+out of it (lecture 16). None of these proves the reader right; each
+finds a different kind of mistake.</p>
 </section>
 <section id="case-study-dali" class="level3">
 <h3>Case study: Dali</h3>
@@ -336,11 +598,15 @@ there are only two translations: one from RDF triples and one from the
 parse tree of the functional syntax. The Turtle reader produces the same
 triples as the RDF/XML reader; the OWL/XML and Manchester readers
 produce the same tree as the functional reader. So the meaning of each
-construct is written down twice, not five times. The translations target
-a small core: concepts, concept inclusions, role axioms. Keys, for
-example, become one inclusion for each pair of named individuals, a
-quadratic but exact expansion, and domain and range become the
-inclusions of the table above. The Lean core knows nothing of OWL.</p>
+construct is written down twice, not five times.</p>
+<div class="center">
+<p><img src="/fig/l03-readers.svg" alt="image" /></p>
+</div>
+<p>The translations target a small core: concepts, concept inclusions,
+role axioms. Keys, for example, become one inclusion for each pair of
+named individuals, a quadratic but exact expansion, and domain and range
+become the inclusions of the table above. The Lean core knows nothing of
+OWL.</p>
 <section id="the-unverified-part." class="level5">
 <h5>The unverified part.</h5>
 <p>Proofs and models speak about the knowledge base after translation. A
@@ -363,45 +629,79 @@ were not separated. The step is justified by an argument, not by a Lean
 proof, since it happens before the logic.</p>
 </section>
 </section>
+<section id="summary" class="level3">
+<h3>Summary</h3>
+<p>OWL has one abstract structure, several syntaxes and a mapping to RDF
+triples. Under the Direct Semantics an OWL 2 DL ontology is a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>𝒟</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}(\mathcal{D})</annotation></semantics></math>
+knowledge base, and most constructs are shorthand. Declarations and
+imports are needed to parse correctly; global restrictions keep
+reasoning decidable; profiles trade expressivity for polynomial or
+database-like algorithms. The reader is part of the reasoner: an error
+there is an error in the answers.</p>
+</section>
 <section id="exercises" class="level3">
 <h3>Exercises</h3>
 <div class="exercise">
-<p><strong>Exercise 1</strong>. <em>Translate
+<p><strong>Exercise 1</strong>. <em>Write the Turtle triples for the
+following axiom. How many are there?</em></p>
+<pre><code>SubClassOf(:A ObjectAllValuesFrom(:r ObjectUnionOf(:B :C)))</code></pre>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>In Example <a href="#ex:uni"
+data-reference-type="ref" data-reference="ex:uni">1</a>, prove
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>n</mi><mi>n</mi><mo>≈</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi></mrow><annotation encoding="application/x-tex">ann\approx carl</annotation></semantics></math>
+from the semantics. Which axioms does the proof use?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Translate
 <code>DisjointUnion(C A B)</code> and
 <code>InverseFunctionalObjectProperty(r)</code> into description logic
 axioms.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2</strong>. <em>For each row of the last table with
+<p><strong>Exercise 4</strong>. <em>For each row of the last table with
 a “no” under EL, say what in the axiom threatens a polynomial algorithm:
 a case distinction, merging of successors, information flowing back to a
 predecessor, or something else.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3</strong>. <em>Give an ontology with a key where an
+<p><strong>Exercise 5</strong>. <em>Give an ontology with a key where an
 individual introduced by
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
 would be merged if keys applied to unnamed individuals.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Write a reader for the class axioms
+<p><strong>Exercise 6</strong>. <em>Write a reader for the class axioms
 of the functional syntax with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
 and class names, and classify a small EL ontology by calling your prover
 from lecture 4.</em></p>
 </div>
-<section id="reading." class="level5">
-<h5>Reading.</h5>
+<div class="exercise">
+<p><strong>Exercise 7</strong>. <em>Which of the axioms of Example <a
+href="#ex:uni" data-reference-type="ref" data-reference="ex:uni">1</a>
+belong to RL, taken one by one?</em></p>
+</div>
+<section id="further-reading." class="level5">
+<h5>Further reading.</h5>
 <p><span class="citation" data-cites="owl2">(<a href="#ref-owl2"
 role="doc-biblioref">W3C 2012b</a>)</span> first, then <span
 class="citation" data-cites="owl2profiles">(<a href="#ref-owl2profiles"
-role="doc-biblioref">W3C 2012c</a>)</span>; the structural specification
+role="doc-biblioref">W3C 2012d</a>)</span>; the structural specification
 <span class="citation" data-cites="owl2syntax">(<a
-href="#ref-owl2syntax" role="doc-biblioref">W3C 2012d</a>)</span> for
-details; <span class="citation" data-cites="dlprimer">(<a
-href="#ref-dlprimer" role="doc-biblioref">Krötzsch, Simančík, and
-Horrocks 2012</a>)</span> for the link to logic.</p>
+href="#ref-owl2syntax" role="doc-biblioref">W3C 2012e</a>)</span> for
+details and the mapping to RDF graphs <span class="citation"
+data-cites="owl2mapping">(<a href="#ref-owl2mapping"
+role="doc-biblioref">W3C 2012c</a>)</span>; <span class="citation"
+data-cites="dlprimer">(<a href="#ref-dlprimer"
+role="doc-biblioref">Krötzsch, Simančík, and Horrocks 2012</a>)</span>
+for the link to logic. The TU Dresden lectures on OWL syntax and
+semantics <span class="citation" data-cites="fswttableau">(<a
+href="#ref-fswttableau" role="doc-biblioref">TU Dresden, International
+Center for Computational Logic 2017</a>)</span> cover the same ground
+with more examples.</p>
 </section>
 </section>
 </section>
@@ -413,8 +713,20 @@ data-entry-spacing="0" role="list">
 Krötzsch, Markus, František Simančík, and Ian Horrocks. 2012. <span>“A
 Description Logic Primer.”</span> arXiv:1201.4089.
 </div>
+<div id="ref-fswttableau" class="csl-entry" role="listitem">
+TU Dresden, International Center for Computational Logic. 2017.
+<span>“Foundations of <span>Semantic Web</span> Technologies: Lecture
+Slides.”</span> <a
+href="https://iccl.inf.tu-dresden.de/web/Foundations_of_Semantic_Web_Technologies_(SS2017)/en"
+class="uri">https://iccl.inf.tu-dresden.de/web/Foundations_of_Semantic_Web_Technologies_(SS2017)/en</a>.
+</div>
+<div id="ref-owl1ref" class="csl-entry" role="listitem">
+W3C. 2004. <span>“<span>OWL</span> <span>Web Ontology Language</span>
+Reference.”</span> <a href="https://www.w3.org/TR/owl-ref/"
+class="uri">https://www.w3.org/TR/owl-ref/</a>.
+</div>
 <div id="ref-owl2direct" class="csl-entry" role="listitem">
-W3C. 2012a. <span>“<span>OWL</span> 2 <span>Web Ontology Language</span>
+———. 2012a. <span>“<span>OWL</span> 2 <span>Web Ontology Language</span>
 Direct Semantics (Second Edition).”</span> <a
 href="https://www.w3.org/TR/owl2-direct-semantics/"
 class="uri">https://www.w3.org/TR/owl2-direct-semantics/</a>.
@@ -425,14 +737,20 @@ Document Overview (Second Edition).”</span> <a
 href="https://www.w3.org/TR/owl2-overview/"
 class="uri">https://www.w3.org/TR/owl2-overview/</a>.
 </div>
-<div id="ref-owl2profiles" class="csl-entry" role="listitem">
+<div id="ref-owl2mapping" class="csl-entry" role="listitem">
 ———. 2012c. <span>“<span>OWL</span> 2 <span>Web Ontology Language</span>
+Mapping to <span>RDF</span> Graphs (Second Edition).”</span> <a
+href="https://www.w3.org/TR/owl2-mapping-to-rdf/"
+class="uri">https://www.w3.org/TR/owl2-mapping-to-rdf/</a>.
+</div>
+<div id="ref-owl2profiles" class="csl-entry" role="listitem">
+———. 2012d. <span>“<span>OWL</span> 2 <span>Web Ontology Language</span>
 Profiles (Second Edition).”</span> <a
 href="https://www.w3.org/TR/owl2-profiles/"
 class="uri">https://www.w3.org/TR/owl2-profiles/</a>.
 </div>
 <div id="ref-owl2syntax" class="csl-entry" role="listitem">
-———. 2012d. <span>“<span>OWL</span> 2 <span>Web Ontology Language</span>
+———. 2012e. <span>“<span>OWL</span> 2 <span>Web Ontology Language</span>
 Structural Specification and Functional-Style Syntax (Second
 Edition).”</span> <a href="https://www.w3.org/TR/owl2-syntax/"
 class="uri">https://www.w3.org/TR/owl2-syntax/</a>.

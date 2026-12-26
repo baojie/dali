@@ -10,231 +10,758 @@
 <nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/12-abox/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-12-abox-zh.pdf">PDF</a><a href="/notes/12-abox/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="abox-与查询回答" class="level2">
 <h1>第 12 讲：ABox 与查询回答</h1>
-<section id="问题" class="level3">
-<h3>问题</h3>
+<section id="学习目标" class="level5">
+<h5>学习目标。</h5>
+<p>学完本讲，你应当能够</p>
+<ul>
+<li><p>定义实例检查、实例检索和合取查询的确定答案；</p></li>
+<li><p>用例子解释描述逻辑知识库为什么不是数据库；</p></li>
+<li><p>对 DL-Lite TBox 改写查询，用 datalog 规则做物化；</p></li>
+<li><p>把一个可靠方法和一个完备方法结合起来，减少昂贵推理机的工作量；</p></li>
+<li><p>说出分类时什么时候可以忽略数据，并加以证明。</p></li>
+</ul>
+</section>
+<section id="背景与动机" class="level3">
+<h3>背景与动机</h3>
 <p>一个应用的 TBox
-有几百到几千条公理，数据却可能有几百万条断言。两种服务最重要。<em>实例检索</em>（instance
-retrieval）：所有满足
+有几百几千条公理，它的数据可能有几百万条断言。医院保存规模适中的医学术语和几百万病人的记录；
+工业企业保存设备模型和源源不断的传感器读数。描述逻辑最早的服务是关于模式的（第
+4–11 讲）。本讲的问题关于
+数据：哪些个体是某概念的实例，哪些元组回答一个查询？</p>
+<p>这个领域沿两个方向发展。<em>推理机一方</em>让 tableau 方法在大 ABox
+上可用，主要靠少测个体 <span class="citation" data-cites="sher">(<a
+href="#ref-sher" role="doc-biblioref">Dolby 等 2007</a>)</span>。
+<em>数据库一方</em>限制本体语言，使查询回答可以交给关系数据库或 datalog
+引擎：DL-Lite 家族 <span class="citation" data-cites="dllite">(<a
+href="#ref-dllite" role="doc-biblioref">Calvanese 等 2007</a>)</span>
+与基于 本体的数据访问 <span class="citation" data-cites="obda">(<a
+href="#ref-obda" role="doc-biblioref">Xiao 等 2018</a>)</span>；OWL 2
+的两个轮廓 OWL 2 QL（用于查询改写）和 OWL 2
+RL（用于规则引擎）就来自这条线。 第三条线把两者结合起来 <span
+class="citation" data-cites="pagoda">(<a href="#ref-pagoda"
+role="doc-biblioref">Zhou 等 2015</a>)</span>。</p>
+</section>
+<section id="确定答案" class="level3">
+<h3>确定答案</h3>
+<p>知识库
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mi>𝒯</mi><mo>,</mo><mi>𝒜</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal K=(\mathcal{T},\mathcal A)</annotation></semantics></math>
+由 TBox 和断言
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(a)</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,b)</annotation></semantics></math>
+组成的 ABox 构成。其模型是同时满足两者的 解释。</p>
+<dl>
+<dt>实例检查</dt>
+<dd>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>⊨</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal K\models C(a)</annotation></semantics></math>
+是否成立，即在<em>每个</em>模型中
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>a</mi><mi>ℐ</mi></msup><mo>∈</mo><msup><mi>C</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">a^\mathcal{I}\in C^\mathcal{I}</annotation></semantics></math>？</p>
+</dd>
+<dt>实例检索</dt>
+<dd>
+<p>所有满足
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>⊨</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal K\models C(a)</annotation></semantics></math>
 的个体
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>。<em>查询回答</em>：在
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
-的<em>每个</em> 模型中都满足某个合取查询（如
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists y\,(\mathit{teaches}(x,y)\wedge\mathit{Course}(y))</annotation></semantics></math>）的所有元组，即
-<em>确定答案</em>（certain answer）。这不是数据库求值：</p>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>。</p>
+</dd>
+<dt>合取查询</dt>
+<dd>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>q</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>x</mi><mo accent="true">→</mo></mover><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo>∃</mo><mover><mi>y</mi><mo accent="true">→</mo></mover><mspace width="0.167em"></mspace><mi>φ</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>x</mi><mo accent="true">→</mo></mover><mo>,</mo><mover><mi>y</mi><mo accent="true">→</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q(\vec x)=\exists\vec y\,\varphi(\vec x,\vec y)</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>φ</mi><annotation encoding="application/x-tex">\varphi</annotation></semantics></math>
+是原子
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>t</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(t)</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>t</mi><mo>,</mo><msup><mi>t</mi><mo>′</mo></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(t,t&#39;)</annotation></semantics></math>
+的合取。若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>⊨</mo><mi>q</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>a</mi><mo accent="true">→</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal K\models q(\vec a)</annotation></semantics></math>，即每个模型中都有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>y</mi><mo accent="true">→</mo></mover><annotation encoding="application/x-tex">\vec y</annotation></semantics></math>
+的取值使
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>φ</mi><annotation encoding="application/x-tex">\varphi</annotation></semantics></math>
+为真，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>a</mi><mo accent="true">→</mo></mover><annotation encoding="application/x-tex">\vec a</annotation></semantics></math>
+是<em>确定答案</em>。</p>
+</dd>
+</dl>
+<p>实例检索是只有一个原子的特例。查询回答不是数据库求值：</p>
 <ul>
-<li><p>有
+<li><p><em>无名对象。</em>有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\exists \mathit{teaches}.\mathit{Course}</annotation></semantics></math>
 和
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Prof}(\mathit{ann})</annotation></semantics></math>
-时，
-数据里没有任何课程，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>
-仍是答案；</p></li>
-<li><p>有
+时，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>
+回答
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>q</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q(x)=\exists y\,\mathit{teaches}(x,y)\wedge
+\mathit{Course}(y)</annotation></semantics></math>，尽管数据里没有任何课程。见证者在每个模型中存在，但没有名字。</p></li>
+<li><p><em>分情况分析。</em>有
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">P\sqsubseteq A\sqcup C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq Q</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq Q</annotation></semantics></math>
 和
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(\mathit{ann})</annotation></semantics></math>
 时，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>
 是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math>
-的实例，却既不是
+的实例， 虽然既不是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
 也不是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-的：这个答案需要分情况讨论。</p></li>
+的实例：答案需要分情况证明。</p></li>
+<li><p><em>开放世界。</em>如果没有任何话说
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑏</mi><mi>𝑜</mi><mi>𝑏</mi></mrow><annotation encoding="application/x-tex">\mathit{bob}</annotation></semantics></math>
+不是教授，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑏</mi><mi>𝑜</mi><mi>𝑏</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg\mathit{Prof}(\mathit{bob})</annotation></semantics></math>
+不会仅仅因为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑏</mi><mi>𝑜</mi><mi>𝑏</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Prof}(\mathit{bob})</annotation></semantics></math>
+缺席而成为答案。</p></li>
+<li><p><em>没有唯一名假设。</em>在 OWL
+中，除非另行声明，两个名字可以指同一个元素。</p></li>
 </ul>
-<p>tableau 一次在整个 ABox 上测试一个元组。有
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>6</mn></msup><annotation encoding="application/x-tex">10^6</annotation></semantics></math>
-个个体时这行不通。</p>
+<section id="复杂度" class="level5">
+<h5>复杂度。</h5>
+<p>对表达力强的逻辑，有意义的度量是<em>数据复杂度</em>，即固定 TBox
+与查询时代价作为 ABox 的 函数。对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>，实例检查在数据规模上是
+coNP 完全的，其 Horn 片段是 P 完全的 <span class="citation"
+data-cites="kaon2">(<a href="#ref-kaon2" role="doc-biblioref">Hustadt,
+Motik, 和 Sattler 2007</a>)</span>。DL-Lite 则低到和 SQL 查询一样 <span
+class="citation" data-cites="dllite">(<a href="#ref-dllite"
+role="doc-biblioref">Calvanese 等
+2007</a>)</span>。这些数字解释了该领域为何分成几路。组合复杂度（TBox
+和查询也作输入）更 高 <span class="citation" data-cites="omqa">(<a
+href="#ref-omqa" role="doc-biblioref">Bienvenu 和 Ortiz
+2015</a>)</span>。</p>
+</section>
 </section>
 <section id="让-tableau-检索更便宜" class="level3">
 <h3>让 tableau 检索更便宜</h3>
-<p>一次一致性检查给出一个模型。在该模型中不属于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-的个体不是答案；<em>确定性地</em>属于
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-的是答案；只有其余 的需要单独测试，即问
+<p>朴素方法：对每个个体
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>，测
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal K\cup\{\neg C(a)\}</annotation></semantics></math>
-是否不一致 <span class="citation" data-cites="steigmiller-phd">(<a
-href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
-2016</a>)</span>。缓存的完成图使后续测试 只需展开它触及的那部分 ABox
-<span class="citation" data-cites="konclude steigmiller-phd">(<a
+是否不一致。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>6</mn></msup><annotation encoding="application/x-tex">10^6</annotation></semantics></math>
+个个体时这根本不可行，每次测试都 要装入并展开整个 ABox。</p>
+<section id="用一个模型" class="level5">
+<h5>用一个模型。</h5>
+<p>对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+做一次一致性检查得到一个模型。在该模型中不属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的个体不是答案：模型 本身就是反例。<em>确定性地</em>属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的是答案。只有其余的需要单独测试 <span class="citation"
+data-cites="steigmiller-phd">(<a href="#ref-steigmiller-phd"
+role="doc-biblioref">Steigmiller 2016</a>)</span>。这与分类（第 11
+讲）的思想相同。缓存的补全图让之后的测试只展开它碰到的那部分 ABox <span
+class="citation" data-cites="konclude steigmiller-phd">(<a
 href="#ref-konclude" role="doc-biblioref">Steigmiller, Liebig, 和 Glimm
 2014</a>; <a href="#ref-steigmiller-phd"
-role="doc-biblioref">Steigmiller 2016</a>)</span>。</p>
-<section id="概要与细化summarization-and-refinement" class="level5">
-<h5>概要与细化（summarization and refinement）。</h5>
-<p>SHER 把断言类相同的个体合成一个并保留它们的边，得到
-小得多的<em>概要</em> ABox <span class="citation" data-cites="sher">(<a
-href="#ref-sher" role="doc-biblioref">Dolby 等
-2007</a>)</span>。概要的每个模型都给出数据的一个模型（把每个个体解释成代表它的那个个体），因此若概要加上
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg C(s)</annotation></semantics></math>
-是一致的，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
-背后的 个体都不是
+role="doc-biblioref">Steigmiller 2016</a>)</span>，还能一
+次测几个个体：若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>a</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>…</mi><mo>,</mo><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>a</mi><mi>k</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal K\cup\{\neg C(a_1),\ldots,\neg C(a_k)\}</annotation></semantics></math>
+一致，则这些
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mi>i</mi></msub><annotation encoding="application/x-tex">a_i</annotation></semantics></math>
+都不是答案。</p>
+<div class="example">
+<p><strong>例 1</strong>.
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑃</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑡</mi></mrow><mo>≡</mo><mo>∃</mo><mrow><mi>𝑐</mi><mi>ℎ</mi><mi>𝑖</mi><mi>𝑙</mi><mi>𝑑</mi></mrow><mi>.</mi><mi>⊤</mi><mo>,</mo><mspace width="0.222em"></mspace><mo>∃</mo><mrow><mi>𝑐</mi><mi>ℎ</mi><mi>𝑖</mi><mi>𝑙</mi><mi>𝑑</mi></mrow><mi>.</mi><mrow><mi>𝑃</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑡</mi></mrow><mo>⊑</mo><mrow><mi>𝐺</mi><mi>𝑟</mi><mi>𝑎</mi><mi>𝑛</mi><mi>𝑑</mi><mi>𝑝</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{\mathit{Parent}\equiv\exists \mathit{child}.\top,\ \exists \mathit{child}.\mathit{Parent}\sqsubseteq\mathit{Grandparent}\}</annotation></semantics></math>，
+数据为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑐</mi><mi>ℎ</mi><mi>𝑖</mi><mi>𝑙</mi><mi>𝑑</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑙</mi></mrow><mo>,</mo><mrow><mi>𝑏</mi><mi>𝑒</mi><mi>𝑎</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{child}(\mathit{al},\mathit{bea})</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑐</mi><mi>ℎ</mi><mi>𝑖</mi><mi>𝑙</mi><mi>𝑑</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑏</mi><mi>𝑒</mi><mi>𝑎</mi></mrow><mo>,</mo><mrow><mi>𝑐</mi><mi>𝑦</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{child}(\mathit{bea},\mathit{cy})</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑑</mi><mi>𝑎</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{dan}</annotation></semantics></math>
+只知道是个人； 求
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝐺</mi><mi>𝑟</mi><mi>𝑎</mi><mi>𝑛</mi><mi>𝑑</mi><mi>𝑝</mi><mi>𝑎</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑡</mi></mrow><annotation encoding="application/x-tex">\mathit{Grandparent}</annotation></semantics></math>
+的实例。一次一致性检查建出含这两条边的模型。其中
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑐</mi><mi>𝑦</mi></mrow><annotation encoding="application/x-tex">\mathit{cy}</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑑</mi><mi>𝑎</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{dan}</annotation></semantics></math>
+没有
+孩子，所以不是祖父母；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑏</mi><mi>𝑒</mi><mi>𝑎</mi></mrow><annotation encoding="application/x-tex">\mathit{bea}</annotation></semantics></math>
+只有一个不是家长的孩子，也不是。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑙</mi></mrow><annotation encoding="application/x-tex">\mathit{al}</annotation></semantics></math>
+是祖父母，因为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑏</mi><mi>𝑒</mi><mi>𝑎</mi></mrow><annotation encoding="application/x-tex">\mathit{bea}</annotation></semantics></math>
+在每个模型中都是家长，不涉及任何选择。四个个体，一次一致性检查，不需要更多测试。</em></p>
+</div>
+<p>当模型里到处是选择时，这种节省就消失了：析取很多时，“在这个模型里属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>”说明不了什么，候选必须逐个测试，
+缓存在这时才要紧。</p>
+</section>
+<section id="分批与排序" class="level5">
+<h5>分批与排序。</h5>
+<p>当大多数个体不是答案时，一次测多个很划算，因为一次一致的运行把它们全部否决；不一致时
+必须把组拆开，例如对半分（下面 SHER
+的细化则沿着冲突拆分）。候选的次序也有影响：邻居少、不涉及 nominal 的
+个体便宜，能很快定下来。</p>
+</section>
+<section id="摘要与细化" class="level4">
+<h4>摘要与细化</h4>
+<p>SHER <span class="citation" data-cites="sher">(<a href="#ref-sher"
+role="doc-biblioref">Dolby 等 2007</a>)</span>
+把声明类相同的个体并为一个并保留它们的边，得到小得多的<em>摘要</em>
+ABox。记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math>
+为个体到摘要 个体的映射，并假定被合并的个体没有被声明为不同。</p>
+<dl>
+<dt>断言</dt>
+<dd>
+<p>若摘要加上
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg C(f(a))</annotation></semantics></math>
+一致，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+不是
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-的实例。若不一致，冲突可能是真的，也可能是合并造成的：这时按照
-justification 用到的边拆分
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>，<em>细化</em>概要，直到它一致或答案得到证明。发表的方法覆盖
+的实例。</p>
+</dd>
+</dl>
+<p><em>证明。</em>取摘要加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg C(f(a))</annotation></semantics></math>
+的模型
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>，把数据里每个个体
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+解释为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><msup><mo stretchy="false" form="postfix">)</mo><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">f(a)^\mathcal{I}</annotation></semantics></math>。数据中每条断言
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(b)</annotation></semantics></math>、
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(b,c)</annotation></semantics></math>
+都变成一条摘要断言，它成立。所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+是数据的模型，且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+不属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>。反之不成立：摘要的不一致可能
+来自合并本身。</p>
+<div class="example">
+<p><strong>例 2</strong>. <em>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>B</mi><mo>⊑</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{\exists r.B\sqcap\exists s.B\sqsubseteq C\}</annotation></semantics></math>，ABox
+为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>a</mi><mn>1</mn></msub><mo>,</mo><msub><mi>a</mi><mn>2</mn></msub><mo>:</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">a_1,a_2:A</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>b</mi><mn>1</mn></msub><mo>,</mo><msub><mi>b</mi><mn>2</mn></msub><mo>:</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">b_1,b_2:B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>a</mi><mn>1</mn></msub><mo>,</mo><msub><mi>b</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a_1,b_1)</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>a</mi><mn>2</mn></msub><mo>,</mo><msub><mi>b</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">s(a_2,b_2)</annotation></semantics></math>。没有个体是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的
+实例：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>1</mn></msub><annotation encoding="application/x-tex">a_1</annotation></semantics></math>
+只有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+边，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>2</mn></msub><annotation encoding="application/x-tex">a_2</annotation></semantics></math>
+只有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+边。摘要把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>a</mi><mn>1</mn></msub><mo>,</mo><msub><mi>a</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">a_1,a_2</annotation></semantics></math>
+并为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>a</mi><mo accent="true">‾</mo></mover><annotation encoding="application/x-tex">\bar a</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>b</mi><mn>1</mn></msub><mo>,</mo><msub><mi>b</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">b_1,b_2</annotation></semantics></math>
+并为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>b</mi><mo accent="true">‾</mo></mover><annotation encoding="application/x-tex">\bar b</annotation></semantics></math>；在那里
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>a</mi><mo accent="true">‾</mo></mover><annotation encoding="application/x-tex">\bar a</annotation></semantics></math>
+两条边都有，于是摘要加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>a</mi><mo accent="true">‾</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg C(\bar a)</annotation></semantics></math>
+不一致：这是<em>虚假</em>冲突。</em></p>
+<div class="center">
+<p><img src="/fig/l12-summary.svg" alt="image" /></p>
+</div>
+<p><em>细化查看冲突的 justification（第 15
+讲），发现它用到来自不同个体的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>a</mi><mo accent="true">‾</mo></mover><mo>,</mo><mover><mi>b</mi><mo accent="true">‾</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(\bar a,\bar b)</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>a</mi><mo accent="true">‾</mo></mover><mo>,</mo><mover><mi>b</mi><mo accent="true">‾</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">s(\bar a,\bar b)</annotation></semantics></math>，
+于是按所用的边拆分
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>a</mi><mo accent="true">‾</mo></mover><annotation encoding="application/x-tex">\bar a</annotation></semantics></math>：细化后的摘要里
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>a</mi><mo accent="true">‾</mo></mover><mn>1</mn></msub><annotation encoding="application/x-tex">\bar a_1</annotation></semantics></math>
+带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+边、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>a</mi><mo accent="true">‾</mo></mover><mn>2</mn></msub><annotation encoding="application/x-tex">\bar a_2</annotation></semantics></math>
+带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+边，是一致的。所以没有答案。</em></p>
+</div>
+<p>若一直拆到真实个体、细化摘要仍不一致，冲突就是真的，这些个体就是答案。每次细化都严格拆分类，所以过程终止。
+已发表的方法覆盖
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒩</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIN}</annotation></semantics></math>，不含
-nominal 和数据类型 <span class="citation" data-cites="sher">(<a
-href="#ref-sher" role="doc-biblioref">Dolby 等
-2007</a>)</span>。被合并的个体之间不能有“不同”断言。</p>
+nominal 和数据类型，作者报告了在 UOBM 基准上处理数百万断言 ABox 的实验
+<span class="citation" data-cites="sher">(<a href="#ref-sher"
+role="doc-biblioref">Dolby 等
+2007</a>)</span>。它依赖摘要远小于数据；若每个个体的断言集合都不同，就摘要不出什么。</p>
 </section>
 </section>
-<section id="查询重写dl-lite" class="level3">
-<h3>查询重写：DL-Lite</h3>
-<p>如果本体语言足够弱，可以把 TBox 编译<em>进查询</em>。在 DL-Lite
-族的核心语言中，包含式左边只能是名字、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">\exists r</annotation></semantics></math>
+<section id="查询改写dl-lite" class="level3">
+<h3>查询改写：DL-Lite</h3>
+<p>如果本体语言足够弱，TBox 可以<em>编译进查询</em>。在 DL-Lite
+家族的核心中，概念包含形如
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>B</mi><mn>1</mn></msub><mo>⊑</mo><msub><mi>B</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">B_1\sqsubseteq B_2</annotation></semantics></math>
 或
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><msup><mi>r</mi><mo>−</mo></msup></mrow><annotation encoding="application/x-tex">\exists r^-</annotation></semantics></math>，并且没有析取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>B</mi><mn>1</mn></msub><mo>⊑</mo><mo>¬</mo><msub><mi>B</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">B_1\sqsubseteq\neg B_2</annotation></semantics></math>，每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+是名字、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">\exists r</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><msup><mi>r</mi><mo>−</mo></msup></mrow><annotation encoding="application/x-tex">\exists r^-</annotation></semantics></math>；没有析取，左边没有全称
 <span class="citation" data-cites="dllite">(<a href="#ref-dllite"
-role="doc-biblioref">Calvanese 等 2007</a>)</span>。对
+role="doc-biblioref">Calvanese 等 2007</a>)</span>。在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>
 和
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\exists\mathit{teaches}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>，查询
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\exists\mathit{teaches}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>
+下，查询
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)</annotation></semantics></math>
-变为
+变成
 <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.222em"></mspace><mo>∨</mo><mspace width="0.222em"></mspace><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.222em"></mspace><mo>∨</mo><mspace width="0.222em"></mspace><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)\ \vee\ \mathit{Prof}(x)\ \vee\ \exists y\,\mathit{teaches}(x,y),</annotation></semantics></math>
-关系数据库在不改动的数据上就能求值。数据复杂度与 SQL
-相同（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>𝖠</mi><mi>𝖢</mi></mrow><mn>0</mn></msup><annotation encoding="application/x-tex">\mathsf{AC}^0</annotation></semantics></math>），OWL
-2 QL 就是据此设计的 profile <span class="citation"
-data-cites="dllite obda">(<a href="#ref-dllite"
-role="doc-biblioref">Calvanese 等 2007</a>; <a href="#ref-obda"
+数据库在原封不动的数据上即可求值。</p>
+<section id="算法perfectref" class="level5">
+<h5>算法（PerfectRef）。</h5>
+<p>从合取查询集合
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>q</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{q\}</annotation></semantics></math>
+开始，重复直到没有新查询 <span class="citation" data-cites="dllite">(<a
+href="#ref-dllite" role="doc-biblioref">Calvanese 等
+2007</a>)</span>：</p>
+<ol>
+<li><p>对某个原子<em>反向应用一条包含</em>。由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>1</mn></msub><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A_1\sqsubseteq A</annotation></semantics></math>，原子
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>
+可换成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>1</mn></msub><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A_1(x)</annotation></semantics></math>；由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>p</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists p\sqsubseteq A</annotation></semantics></math>
+换成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>_</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p(x,\_)</annotation></semantics></math>；由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>p</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists p</annotation></semantics></math>，原子
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>_</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p(x,\_)</annotation></semantics></math>
+换成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>_</mi><annotation encoding="application/x-tex">\_</annotation></semantics></math>
+表示别处不出现的变量；只有这时，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+的存在性 所承诺的原子才可以丢掉。</p></li>
+<li><p><em>归约（reduce）</em>：若查询中两个原子可合一，就合一。这可能把一个共享变量变成非共享的，从而使第
+1 类 步骤能再次应用。</p></li>
+</ol>
+<p>它会终止，因为查询长度从不增长，而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>
+的项上只有有限多个原子。查询个数至多是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>
+大小的指数。</p>
+<div class="example">
+<p><strong>例 3</strong>.
+<em>TBox：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\mathit{Lecturer}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Lecturer}\sqsubseteq\exists\mathit{teaches}</annotation></semantics></math>、
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><msup><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>−</mo></msup><mo>⊑</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\exists\mathit{teaches}^-\sqsubseteq\mathit{Course}</annotation></semantics></math>。查询
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>q</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q(x)=\mathit{teaches}(x,y)\wedge\mathit{Course}(y)</annotation></semantics></math>。</em></p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"><em>查询</em></th>
+<th style="text-align: left;"><em>由何得到</em></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>q</mi><mn>1</mn></msub><mo>=</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q_1=\mathit{teaches}(x,y),\mathit{Course}(y)</annotation></semantics></math></em></td>
+<td style="text-align: left;"><em>原查询</em></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>q</mi><mn>2</mn></msub><mo>=</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>_</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q_2=\mathit{teaches}(x,y),\mathit{teaches}(\_,y)</annotation></semantics></math></em></td>
+<td style="text-align: left;"><em>对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Course}(y)</annotation></semantics></math>
+用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><msup><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>−</mo></msup><mo>⊑</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\exists\mathit{teaches}^-\sqsubseteq\mathit{Course}</annotation></semantics></math></em></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>q</mi><mn>3</mn></msub><mo>=</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>_</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q_3=\mathit{teaches}(x,\_)</annotation></semantics></math></em></td>
+<td style="text-align: left;"><em>归约
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>q</mi><mn>2</mn></msub><annotation encoding="application/x-tex">q_2</annotation></semantics></math>
+的两个原子</em></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>q</mi><mn>4</mn></msub><mo>=</mo><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q_4=\mathit{Lecturer}(x)</annotation></semantics></math></em></td>
+<td style="text-align: left;"><em>对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>q</mi><mn>3</mn></msub><annotation encoding="application/x-tex">q_3</annotation></semantics></math>
+用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Lecturer}\sqsubseteq\exists\mathit{teaches}</annotation></semantics></math></em></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>q</mi><mn>5</mn></msub><mo>=</mo><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q_5=\mathit{Prof}(x)</annotation></semantics></math></em></td>
+<td style="text-align: left;"><em>对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>q</mi><mn>4</mn></msub><annotation encoding="application/x-tex">q_4</annotation></semantics></math>
+用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝐿</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\mathit{Lecturer}</annotation></semantics></math></em></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><em>没有归约步骤，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+会一直是共享的，存在公理永远用不上，带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Prof}(\mathit{ann})</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>
+就漏掉了。
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>q</mi><mn>3</mn></msub><mo>,</mo><msub><mi>q</mi><mn>4</mn></msub><mo>,</mo><msub><mi>q</mi><mn>5</mn></msub></mrow><annotation encoding="application/x-tex">q_3,q_4,q_5</annotation></semantics></math>
+的并已经包含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>q</mi><mn>1</mn></msub><mo>,</mo><msub><mi>q</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">q_1,q_2</annotation></semantics></math>
+的全部答案：这种冗余正是实际系统花力气的地方。</em></p>
+</div>
+</section>
+<section id="为什么正确" class="level5">
+<h5>为什么正确。</h5>
+<p>没有违反不相交的每个 DL-Lite
+知识库都有一个<em>典范模型</em>，从数据出发，对每个未满足
+的存在限制加一个新的无名后继（<em>chase</em>）构成。元组是确定答案当且仅当它在这个模型中是答案。每个改写步骤
+撤销 chase 的一步，所以改写后查询的并在数据上找到的恰是 chase
+上的答案。对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Prof}(\mathit{ann})</annotation></semantics></math>，
+chase 是：</p>
+<div class="center">
+<p><img src="/fig/l12-chase.svg" alt="image" /></p>
+</div>
+<p>形如
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>B</mi><mn>1</mn></msub><mo>⊑</mo><mo>¬</mo><msub><mi>B</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">B_1\sqsubseteq\neg B_2</annotation></semantics></math>
+的不相交公理不参与改写；它们用各自的查询先做一致性检查，因为不一致的知识库蕴含一切
+<span class="citation" data-cites="dllite">(<a href="#ref-dllite"
+role="doc-biblioref">Calvanese 等 2007</a>)</span>。</p>
+</section>
+<section id="代价与限度" class="level5">
+<h5>代价与限度。</h5>
+<p>改写把代价从数据移到查询：数据复杂度是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>𝖠</mi><mi>𝖢</mi></mrow><mn>0</mn></msup><annotation encoding="application/x-tex">\mathsf{AC}^0</annotation></semantics></math>，即
+SQL 的复杂度，但最坏情况下改
+写结果指数大，实际系统把精力放在去掉冗余子查询和自连接上 <span
+class="citation" data-cites="obda">(<a href="#ref-obda"
 role="doc-biblioref">Xiao 等
-2018</a>)</span>。再加上从本体词汇到数据库表的映射，就是<em>基于本体的数据访问</em>（OBDA）。代价：
-最坏情况下重写结果可能指数大，实际系统的功夫花在删除冗余子查询和自连接上
-<span class="citation" data-cites="obda">(<a href="#ref-obda"
-role="doc-biblioref">Xiao 等 2018</a>)</span>。DL-Lite 无法表达
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqsubseteq A</annotation></semantics></math>：可达性不是一阶的。</p>
+2018</a>)</span>。加上从本体词汇到数据库表的<em>映射</em>，
+就是基于本体的数据访问：数据留在源数据库中。语言是故意做得很弱的。DL-Lite
+不能说
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqsubseteq A</annotation></semantics></math>：那样
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>
+的答案是所有沿
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+能到达某个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的东西，而可达性不能用一阶逻辑表达，因而没有递归的 SQL 也表达不了 <span
+class="citation" data-cites="dllite">(<a href="#ref-dllite"
+role="doc-biblioref">Calvanese 等 2007</a>)</span>。</p>
+</section>
 </section>
 <section id="物化datalog" class="level3">
 <h3>物化：datalog</h3>
-<p>相反的选择是把 TBox 编译成规则并让<em>数据</em>饱和。datalog
-引擎反复应用
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)</annotation></semantics></math>
-直到不再变化，之后查询就是普通查找。OWL 2 RL 是对应于这类 规则的 profile
-<span class="citation" data-cites="pagoda">(<a href="#ref-pagoda"
-role="doc-biblioref">Zhou 等
-2015</a>)</span>。它无法造出第一个例子中那门没有名字的课程，也不能分情况推理。对表达力更强的
-逻辑，KAON2 把
+<p>相反的选择是把 TBox 编译成规则并<em>饱和数据</em>。datalog 规则是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi><mo>←</mo><msub><mi>B</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>B</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">H\leftarrow B_1,\ldots,B_k</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>H</mi><annotation encoding="application/x-tex">H</annotation></semantics></math>
+中无新变量；公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\exists\mathit{teaches}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>
+变成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)</annotation></semantics></math>，传递角色变成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(x,z)\leftarrow r(x,y),r(y,z)</annotation></semantics></math>。引擎反复应用规则直到没有新东西；此后查询就是简单查找。为避免一遍遍推出相同
+事实，<em>半朴素</em>求值只把规则应用到至少用到上一轮新事实的实例上。</p>
+<div class="example">
+<p><strong>例 4</strong>. <em>在链
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>→</mo><mi>b</mi><mo>→</mo><mi>c</mi><mo>→</mo><mi>d</mi></mrow><annotation encoding="application/x-tex">a\to b\to c\to d</annotation></semantics></math>（三条事实）上求
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+的传递性。第 1 轮事实与事实连接，推出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,c)</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo>,</mo><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(b,d)</annotation></semantics></math>。第
+2 轮 至少要用一条第 1 轮的事实：推出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,d)</annotation></semantics></math>（由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo>,</mo><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,b),r(b,d)</annotation></semantics></math>
+得一次，由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mo>,</mo><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,c),r(c,d)</annotation></semantics></math>
+又得一次）。第 3 轮把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,d)</annotation></semantics></math>
+与已有事实连接，没有新东西：停止。朴素求值会在第 2、3 轮重复第 1
+轮的全部连接。还要注意
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,d)</annotation></semantics></math>
+有两个 推导，删除事实时这一点会很要紧（第 14 讲）。</em></p>
+</div>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">改写</th>
+<th style="text-align: left;">物化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">数据是否改变</td>
+<td style="text-align: left;">完全不变</td>
+<td style="text-align: left;">变大，需要维护</td>
+</tr>
+<tr>
+<td style="text-align: left;">查询是否改变</td>
+<td style="text-align: left;">变长（可能指数）</td>
+<td style="text-align: left;">不变</td>
+</tr>
+<tr>
+<td style="text-align: left;">适合</td>
+<td style="text-align: left;">巨大且常变的数据</td>
+<td style="text-align: left;">查询多、数据稳定</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>OWL 2 RL 是与这类规则对应的轮廓 <span class="citation"
+data-cites="pagoda">(<a href="#ref-pagoda" role="doc-biblioref">Zhou 等
+2015</a>)</span>。datalog
+程序造不出第一个例子里那门无名课程，也不会分情况推理。
+对表达力更强的逻辑，KAON2 把
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>
-知识库归约为有相同基事实后承的<em>析取</em> datalog，从而复用 magic sets
-等 数据库技术；实例检查在数据规模上仍是 coNP 完全的，Horn 片段则是 P
-完全的 <span class="citation" data-cites="kaon2">(<a href="#ref-kaon2"
+知识库归约为有相同基事实后果的<em>析取</em> datalog，从而复用
+魔集（magic sets）等数据库技术，把计算限制在查询需要的部分 <span
+class="citation" data-cites="kaon2">(<a href="#ref-kaon2"
 role="doc-biblioref">Hustadt, Motik, 和 Sattler
-2007</a>)</span>。归约出的程序可能指数 大 <span class="citation"
+2007</a>)</span>。归约出的程序可能指数大 <span class="citation"
 data-cites="kaon2">(<a href="#ref-kaon2" role="doc-biblioref">Hustadt,
-Motik, 和 Sattler
-2007</a>)</span>。物化后的数据发生更新时需要增量维护（第 14 讲）。</p>
+Motik, 和 Sattler 2007</a>)</span>。物化数据的更新需要增量维护（第 14
+讲）。</p>
 </section>
-<section id="下界与上界" class="level3">
-<h3>下界与上界</h3>
-<p>PAGOdA 把两个世界结合起来 <span class="citation"
-data-cites="pagoda">(<a href="#ref-pagoda" role="doc-biblioref">Zhou 等
-2015</a>)</span>。对 OWL 2 本体上的一个查询：</p>
+<section id="上下界" class="level3">
+<h3>上下界</h3>
+<p>PAGOdA 结合两个世界 <span class="citation" data-cites="pagoda">(<a
+href="#ref-pagoda" role="doc-biblioref">Zhou 等 2015</a>)</span>。对 OWL
+2 本体上的查询：</p>
 <ol>
-<li><p>datalog
-引擎从弱化的本体计算<em>下界</em>（可靠，可能不完全），从加强的本体计算<em>上界</em>（完全，可能
-不可靠），后者对析取和存在量词做过近似。</p></li>
-<li><p>两者相等则结束。否则由 datalog
-引擎抽取本体和数据中对<em>间隙</em>（gap）元组足够的一小部分。</p></li>
-<li><p>完整的推理机在这个子集上测试这些元组，之前先用概要方法去掉伪答案。</p></li>
+<li><p>datalog 引擎从弱化版本算出<em>下界</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>（可靠，可能不完备），从强化版本算出<em>上界</em>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>U</mi><annotation encoding="application/x-tex">U</annotation></semantics></math>（完备，可能
+不可靠），后者把析取变成合取、给存在限制配新常元。确定答案夹在中间：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>⊆</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mo>⊆</mo><mi>U</mi></mrow><annotation encoding="application/x-tex">L\subseteq\mathit{ans}\subseteq U</annotation></semantics></math>。</p></li>
+<li><p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mi>U</mi></mrow><annotation encoding="application/x-tex">L=U</annotation></semantics></math>
+就结束。否则 datalog 引擎抽出足以判定<em>缺口</em>元组
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>U</mi><mo>\</mo><mi>L</mi></mrow><annotation encoding="application/x-tex">U\setminus L</annotation></semantics></math>
+的一小部分本体与数据。</p></li>
+<li><p>完整推理机在这个子集上测试这些元组，之前先用摘要去掉虚假的。</p></li>
 </ol>
-<p>在作者的实验中，8 个不属于任何 profile 的本体上的 4,000 多个查询，有
-99% 以上根本没有用到完整推理机 <span class="citation"
-data-cites="pagoda">(<a href="#ref-pagoda" role="doc-biblioref">Zhou 等
-2015</a>)</span>。这个模式是通用的：一个便宜的可靠方法加一个便宜的完全方法，只把差额留给昂贵的方法。</p>
+<div class="example">
+<p><strong>例 5</strong>. <em>对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">P\sqsubseteq A\sqcup C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq Q</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq Q</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(\mathit{ann})</annotation></semantics></math>
+与查询
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">Q(x)</annotation></semantics></math>：下界程序只有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq Q</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq Q</annotation></semantics></math>，所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mi>∅</mi></mrow><annotation encoding="application/x-tex">L=\emptyset</annotation></semantics></math>；上界程序把析取换成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>⊑</mo><mi>A</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">P\sqsubseteq A\sqcap C</annotation></semantics></math>，所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>U</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">U=\{\mathit{ann}\}</annotation></semantics></math>。缺口是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>，完整推理机予以
+确认。对查询
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>，上下界相同，但推理机拒绝缺口元组。</em></p>
+</div>
+<p>在作者的实验中，8 个超出各轮廓的本体上的 4000 多个查询里，99%
+以上从未到达完整推理机 <span class="citation" data-cites="pagoda">(<a
+href="#ref-pagoda" role="doc-biblioref">Zhou 等
+2015</a>)</span>。这个模式
+是通用的：便宜的可靠方法和便宜的完备方法，只把两者之差留给昂贵的方法。强化必须是<em>完备的</em>过近似、弱化必
+须是可靠的欠近似；弄反就会给出错误答案。</p>
+</section>
+<section id="什么情况用什么方法" class="level3">
+<h3>什么情况用什么方法</h3>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">情形</th>
+<th style="text-align: left;">方法</th>
+<th style="text-align: left;">可能出什么问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">表达力强的 TBox、个体少</td>
+<td style="text-align: left;">带缓存的 tableau</td>
+<td style="text-align: left;">每次测试装入 ABox</td>
+</tr>
+<tr>
+<td style="text-align: left;">表达力强的 TBox、数据重复性高</td>
+<td style="text-align: left;">摘要</td>
+<td style="text-align: left;">摘要和数据一样大</td>
+</tr>
+<tr>
+<td style="text-align: left;">DL-Lite TBox、数据大或常变</td>
+<td style="text-align: left;">改写</td>
+<td style="text-align: left;">查询巨大</td>
+</tr>
+<tr>
+<td style="text-align: left;">规则型 TBox、查询很多</td>
+<td style="text-align: left;">物化</td>
+<td style="text-align: left;">内存；更新</td>
+</tr>
+<tr>
+<td style="text-align: left;">表达力强的 TBox、数据大</td>
+<td style="text-align: left;">上下界（PAGOdA）</td>
+<td style="text-align: left;">缺口太大</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>因此对一个本体首先要问的是它的公理属于哪种语言。OWL 2 的 EL、QL、RL
+轮廓正是存在便宜完备方法之处 <span class="citation"
+data-cites="omqa pagoda">(<a href="#ref-omqa"
+role="doc-biblioref">Bienvenu 和 Ortiz 2015</a>; <a href="#ref-pagoda"
+role="doc-biblioref">Zhou 等
+2015</a>)</span>；在它们之外，系统要么放弃完备性，要么为完整推理机付费。</p>
+</section>
+<section id="什么时候可以忽略数据" class="level3">
+<h3>什么时候可以忽略数据</h3>
+<p>反方向同样重要：分类（第 11 讲）问的是模式，每次测试都装入大 ABox
+是浪费。可以丢掉它吗？不总是：
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>⊤</mi><mo>⊑</mo><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{\top\sqsubseteq\{o\}\}</annotation></semantics></math>
+时每个模型只有一个元素，于是断言
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo stretchy="false" form="prefix">(</mo><mi>o</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">B(o)</annotation></semantics></math>
+使任何
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+都有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>：数据改变了层次。但没有
+nominal 时数据改变不了它。</p>
+<section id="引理不相交并" class="level5">
+<h5>引理（不相交并）。</h5>
+<p>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>
+没有 nominal
+和数据值域，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+的模型，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒥</mi><annotation encoding="application/x-tex">\mathcal J</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>
+的 模型。则不相交并
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℐ</mi><mo>⊎</mo><mi>𝒥</mi></mrow><annotation encoding="application/x-tex">\mathcal{I}\uplus\mathcal J</annotation></semantics></math>（两个论域并排，名字与角色分开保留，个体名在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+中解释）是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+的模型。</p>
+<p><em>证明思路。</em>对概念做归纳：每个元素的概念归属与它在自己那一部分中相同，因为没有角色边跨越两部分，也没有
+概念能指名另一部分的元素。因此每条 TBox 公理在每个元素上成立，ABox 在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+部分成立。</p>
+</section>
+<section id="推论" class="level5">
+<h5>推论。</h5>
+<p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+一致，而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒥</mi><annotation encoding="application/x-tex">\mathcal J</annotation></semantics></math>
+表明
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>
+下
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℐ</mi><mo>⊎</mo><mi>𝒥</mi></mrow><annotation encoding="application/x-tex">\mathcal{I}\uplus\mathcal J</annotation></semantics></math>
+表明
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+下
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>。反过来，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>
+证得的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+也证得。所以对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+做一次一致性检查之后，
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>
+在名字之间有相同的包含关系。</p>
+</section>
 </section>
 <section id="实现中的陷阱" class="level3">
 <h3>实现中的陷阱</h3>
 <ul>
-<li><p>OWL 没有唯一名假设（unique name assumption）；DL-Lite
-系统常常做这个假设。要说清你用哪个。</p></li>
+<li><p>OWL 没有唯一名假设；DL-Lite
+系统常常采用它。要说明你用的是哪一种。</p></li>
 <li><p>先检查一致性：不一致的知识库蕴含一切答案。</p></li>
-<li><p>弱化公理保持答案可靠；只有加强才保持完全。不要混淆。</p></li>
-<li><p>有 nominal 时，分类中“把 ABox 放到一边”是错的：TBox 中有
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊔</mo><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\{a\}\sqcup\{b\}</annotation></semantics></math>
-时，数据可以改变包含 关系。</p></li>
+<li><p>弱化公理保证答案可靠；只有强化才保证完备。别把两者弄反。</p></li>
+<li><p>有 nominal 时，分类时“丢开 ABox”是错的。</p></li>
+<li><p>改写结果必须最小化，否则数据库会看到几千个子查询。</p></li>
+<li><p>对只触及小连通分量的查询，不要装入整个
+ABox：先按连通性划分数据。</p></li>
 </ul>
 </section>
 <section id="案例dali" class="level3">
 <h3>案例：Dali</h3>
 <p>Dali
-<em>没有</em>查询回答、没有实例检索服务，也没有概要、重写或物化。实例检查就是包含关系
+<em>没有</em>查询回答、实例检索服务、摘要、改写或物化。实例检查就是包含
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>。ABox
-对它的影响体现在分类上。</p>
-<section id="把-abox-放到一边" class="level5">
-<h5>把 ABox 放到一边。</h5>
-<p>有几百条断言时，每个测试都要把它们全部展开。当 TBox 和定义中没有
-nominal 和 数据值域时，Dali 只做一次一致性检查，然后仅对 TBox
-分类。有定理保证：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
-的一个模型与 TBox 的一个 模型的不交并是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
-的模型，所以 TBox 的每个反例都是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
-的反例。一个本体从 48 s 降到 15 s，另一个从超时变成
-1.2 s。消融实验中关掉它，14 个 ORE 2015 任务的代价是 2.20 倍（解出 13
-个）。更早的
-版本在运行时构造并集，让模型检查器验收：可靠，但比不拆分还慢。</p>
+在分类中对它有 影响。</p>
+<section id="丢开-abox" class="level5">
+<h5>丢开 ABox。</h5>
+<p>有几百条断言时，每次测试都把它们全展开。当 TBox 与定义不含 nominal
+和数据值域时，Dali 检查一次一致性，然后只对 TBox 分类。上面的引理对 Dali
+的语义在 Lean 中证明过（<code>Dali/Split.lean</code>，定理
+<code>KB.not_sub_of_split</code> 与
+<code>KB.sat_of_split</code>），所以运行时不花任何代价。一个本体从 48
+秒降到 15 秒，另一个从超时降到 1.2 秒。消融实验中关掉它，在 14 个 ORE
+2015 任务（解出 13 个）上代价是 2.20 倍。早先一个
+版本在运行时构造并集再让模型检查器接受：可靠，但比不拆分还慢。排除数据值域是因为两部分中相等的值必须被视为
+同一个。</p>
 </section>
-<section id="不能拆分时" class="level5">
-<h5>不能拆分时。</h5>
-<p>当 ABox 不能放到一边且 TBox 至少有 16 个 nominal
-时，测试现在从一致性检查的完成图
-出发；只有检查器接受的模型才被采用，否则从头再测。断言
+<section id="拆分不适用时" class="level5">
+<h5>拆分不适用时。</h5>
+<p>当无法丢开 ABox 且 TBox 至少有 16 个 nominal
+时，测试现在从一致性检查的图出发
+（<em>预模型复用</em>）；只有检查器接受的模型才使用，否则从头再跑。断言
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>
 只在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
-的节点上检查。再加上 pre-model 复用、把
+的节点上检查。再加 上把
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\exists r.\{o\}</annotation></semantics></math>
-当作一条边 处理，以及对这类断言的更快检查，一个有 415 个个体的本体从
-180 s 超时变为 21 s。</p>
+当作一条边、加快这类断言的测试，这使一个有 415 个个体的本体从 180
+秒超时降到 21 秒。一个有 1<span>,</span>063
+个个体、大量“个体互异”断言（约
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
+对）的本体仍然超时。</p>
 </section>
+</section>
+<section id="小结" class="level3">
+<h3>小结</h3>
+<p>数据以一种特定方式使推理变难：确定答案是对所有模型量化，包括无名元素和分情况。tableau
+推理机靠模型、缓存和 摘要减少测试次数；改写把 TBox
+编译进查询、物化编译进数据，各自只适用于弱语言；上下界把快速近似与对余下部分
+的精确测试结合起来。分类常常可以完全忘掉数据，靠的是一个容易证明也容易用错的引理。</p>
 </section>
 <section id="练习" class="level3">
 <h3>练习</h3>
 <div class="exercise">
-<p><strong>练习 1</strong>. <em>对
+<p><strong>练习 1</strong>.
+<em>（易）下列哪些是确定答案，为什么？<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{A\sqsubseteq\exists r.B\}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo>,</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal A=\{A(a), r(b,a)\}</annotation></semantics></math>，查询
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists y\, r(x,y)</annotation></semantics></math>。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 2</strong>. <em>（易）相对于
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Teacher}\sqsubseteq\exists\mathit{teaches}</annotation></semantics></math>
 和
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑙</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{lectures}\sqsubseteq\mathit{teaches}</annotation></semantics></math>，重写查询
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑙</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{lectures}\sqsubseteq\mathit{teaches}</annotation></semantics></math>
+改写查询
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists y\,\mathit{teaches}(x,y)</annotation></semantics></math>。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 2</strong>. <em>为
+<p><strong>练习 3</strong>. <em>（中）为
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math>
-的例子给出下界和上界 datalog 程序。查询
+例子给出 datalog 下界与上界程序。查询
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>
-的间隙是什么？</em></p>
+的缺口是什么？</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 3</strong>. <em>构造数据，使概要 ABox 与
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg C(s)</annotation></semantics></math>
-不一致，但
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
-背后没有任何个体是
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-的实例。</em></p>
+<p><strong>练习 4</strong>.
+<em>（中）在摘要例子里加一个函数性角色，说明这时合并个体要小心。摘要什么时候会不一致而数据一致？</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 4</strong>. <em>对
+<p><strong>练习 5</strong>. <em>（中）对
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCHIQ}</annotation></semantics></math>
-证明不交并引理，并给出有 nominal 时的反例。</em></p>
+证明不相交并引理，并给出有 nominal 时的反例。</em></p>
 </div>
-<section id="阅读" class="level5">
-<h5>阅读。</h5>
-<p>领域综述见 <span class="citation" data-cites="omqa">(<a
-href="#ref-omqa" role="doc-biblioref">Bienvenu 和 Ortiz
-2015</a>)</span>；重写见 <span class="citation"
-data-cites="dllite obda">(<a href="#ref-dllite"
-role="doc-biblioref">Calvanese 等 2007</a>; <a href="#ref-obda"
-role="doc-biblioref">Xiao 等 2018</a>)</span>；<span class="citation"
-data-cites="kaon2">(<a href="#ref-kaon2" role="doc-biblioref">Hustadt,
-Motik, 和 Sattler 2007</a>)</span>；<span class="citation"
-data-cites="pagoda">(<a href="#ref-pagoda" role="doc-biblioref">Zhou 等
-2015</a>)</span>； <span class="citation" data-cites="sher">(<a
-href="#ref-sher" role="doc-biblioref">Dolby 等 2007</a>)</span>。</p>
+<div class="exercise">
+<p><strong>练习 6</strong>. <em>（难）证明
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{\exists r.A\sqsubseteq A\}</annotation></semantics></math>
+下查询
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>
+没有一阶改写。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 7</strong>.
+<em>（项目）为传递角色的规则写半朴素求值，在长链上与朴素求值比较。</em></p>
+</div>
 </section>
+<section id="延伸阅读" class="level3">
+<h3>延伸阅读</h3>
+<ul>
+<li><p><span class="citation" data-cites="omqa">(<a href="#ref-omqa"
+role="doc-biblioref">Bienvenu 和 Ortiz
+2015</a>)</span>：基于本体的查询回答领域及复杂度。</p></li>
+<li><p><span class="citation" data-cites="dllite">(<a href="#ref-dllite"
+role="doc-biblioref">Calvanese 等 2007</a>)</span>：DL-Lite、PerfectRef
+与证明。<span class="citation" data-cites="obda">(<a href="#ref-obda"
+role="doc-biblioref">Xiao 等 2018</a>)</span>：系统综述。</p></li>
+<li><p><span class="citation" data-cites="kaon2">(<a href="#ref-kaon2"
+role="doc-biblioref">Hustadt, Motik, 和 Sattler 2007</a>)</span>；<span
+class="citation" data-cites="pagoda">(<a href="#ref-pagoda"
+role="doc-biblioref">Zhou 等 2015</a>)</span>；<span class="citation"
+data-cites="sher">(<a href="#ref-sher" role="doc-biblioref">Dolby 等
+2007</a>)</span>。</p></li>
+<li><p>带详细改写例子的课件：D. Calvanese 的 Ontology and Database
+Systems 第 4 部分 （<a
+href="https://www.inf.unibz.it/~calvanese/teaching/13-14-odbs/lecture-notes/ODBS-2.4-obda.pdf"
+class="uri">https://www.inf.unibz.it/~calvanese/teaching/13-14-odbs/lecture-notes/ODBS-2.4-obda.pdf</a>），以及吕贝克大学
+Ö. Özçep 的 OBDA 讲义 （<a
+href="https://www.ifis.uni-luebeck.de/~oezcep/teaching/SoSe2020/Informationssysteme/09-OBDA-02-Informationssysteme-SoSe2020.pdf">吕贝克大学
+2020 夏季学期课件</a>）。</p></li>
+</ul>
 </section>
 </section>
 <section id="bibliography" class="level2 unnumbered">

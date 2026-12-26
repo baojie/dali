@@ -12,6 +12,38 @@
 <h1>第 3 讲：OWL</h1>
 <p>Web 本体语言（OWL）是交换本体所用的 W3C 标准。推理机收到的不是第 2
 讲的公式，而是一个文件，常常是一堆 RDF 三元组。本讲从文件走到逻辑。</p>
+<section id="学习目标" class="level5">
+<h5>学习目标。</h5>
+<p>学完本讲，你应当能够：</p>
+<ul>
+<li><p>读懂 functional、Manchester 和 Turtle
+语法写的公理，并画出它的三元组；</p></li>
+<li><p>把 OWL 构造和一个小本体翻译成描述逻辑；</p></li>
+<li><p>说明声明、导入、匿名个体和全局限制各有什么用；</p></li>
+<li><p>解释键和数据类型，判断一条公理是否属于某个 profile；</p></li>
+<li><p>指出推理机中读文件的部分、那里会出什么错、怎样测试它。</p></li>
+</ul>
+</section>
+<section id="背景" class="level3">
+<h3>背景</h3>
+<p>Web 先有数据模型，后有本体语言。RDF
+把一切描述为三元组<em>主语、谓词、宾语</em>，以 IRI 作全局名字；RDF
+Schema
+增加类、属性、子类和定义域声明。这还不足以定义一个术语。随后出现了面向
+Web 的、以描述逻辑为基础的 语言，OWL 就派生自其中之一 DAML+OIL <span
+class="citation" data-cites="owl1ref">(<a href="#ref-owl1ref"
+role="doc-biblioref">W3C 2004</a>)</span>。OWL 于 2004 年 2 月成为 W3C
+推荐标准 <span class="citation" data-cites="owl1ref">(<a
+href="#ref-owl1ref" role="doc-biblioref">W3C
+2004</a>)</span>；今天使用的规范是 2009 年版本的 2012 年第二版 <span
+class="citation" data-cites="owl2">(<a href="#ref-owl2"
+role="doc-biblioref">W3C 2012b</a>)</span>。我们把它当作一种语言，即
+OWL。</p>
+<p>设计要服侍两个主人。本体作者和推理机要的是语义清楚、推理可判定的逻辑；Web
+要的是每个本体都是一张 RDF 图， 任何 RDF
+工具都能存储和合并。结果是一种有抽象结构、几种具体语法、与 RDF
+的双向映射、以及两种语义的语言。</p>
+</section>
 <section id="一条公理几种语法" class="level3">
 <h3>一条公理，几种语法</h3>
 <p>包含公理
@@ -32,12 +64,55 @@ href="#ref-owl2" role="doc-biblioref">W3C 2012b</a>)</span>。只有
 RDF/XML 是每个符合标准的工具都必须支持的；functional-style 语法
 用来定义语言；OWL/XML 和 Manchester 语法是可选的 W3C 格式；Turtle 是 OWL
 规范之外的一种可选 RDF 序列化。</p>
+<p>语言由<em>结构规范</em>定义 <span class="citation"
+data-cites="owl2syntax">(<a href="#ref-owl2syntax"
+role="doc-biblioref">W3C
+2012e</a>)</span>：本体是一组公理，由<em>实体</em>（类、数据类型、对象属性、数据属性、
+注释属性、具名个体）、字面量和表达式构成。functional-style
+语法直接写出这一结构；其他语法是它的编码。</p>
+<section id="从结构到三元组" class="level4">
+<h4>从结构到三元组</h4>
+<p>到 RDF 的映射 <span class="citation" data-cites="owl2mapping">(<a
+href="#ref-owl2mapping" role="doc-biblioref">W3C 2012c</a>)</span>
+把简单公理变成一个三元组：<code>SubClassOf(:A :B)</code> 变成
+<code>:A rdfs:subClassOf :B</code>。复合表达式需要一个新节点，即没有全局名字的<em>空白节点</em>（blank
+node）：</p>
+<div class="center">
+<p><img src="/fig/l03-triples.svg" alt="image" /></p>
+</div>
+<p>（省略了名字空间。）构成序列的操作数变成 RDF 列表：用
+<code>rdf:first</code>、<code>rdf:rest</code> 串起、以
+<code>rdf:nil</code> 结束的节点链。类表达式
+<code>ObjectIntersectionOf(:B :C)</code> 是六个三元组：</p>
+<div class="center">
+<p><img src="/fig/l03-list.svg" alt="image" /></p>
+</div>
+<p>读入器要反向执行这一映射。图是集合，三元组以任意顺序到达，读入器必须先建索引才能解释任何一个。它必须拒绝映射
+永远不会产生的东西，例如成环的列表或共享尾部的两个列表；所有模式匹配完还剩下的三元组，说明这张图不是
+OWL 2 DL
+本体。带注释的公理又有另一种<em>具体化</em>（reified）写法，用一个节点代表那个三元组。</p>
+</section>
+<section id="声明导入与规范解析" class="level4">
+<h4>声明、导入与规范解析</h4>
+<p>三元组本身说不清 <code>:r</code> 是哪种属性，因此 OWL
+有<em>声明</em>：
+<code>Declaration(ObjectProperty(:r))</code>。声明可以出现在实体使用之后，也可以放在<em>导入</em>的本体中。本体可以
+导入别的本体（<code>owl:imports</code>）；沿此可达的全部本体是它的<em>导入闭包</em>，导入还可以成环
+<span class="citation" data-cites="owl2syntax">(<a
+href="#ref-owl2syntax" role="doc-biblioref">W3C
+2012e</a>)</span>。规范因此定义了<em>规范解析</em>（canonical
+parsing）：先收集整个导入闭包中的声明，再借助它们
+解释公理。实现可以用别的做法，只要结果相同。在 OWL 2 DL
+中，<em>类型约束</em>还禁止例如同一个 IRI 既是对象属性又是
+数据属性，或既是类又是数据类型。</p>
+<p>对推理机的实际后果是：“读文件”并不是一件定义清楚的事：缺了一个导入会悄悄改变答案，缺了一个声明会使文件有歧义。
+Dali
+的命令行工具不跟随导入，并且明说；它的一致性测试脚本从本地副本解析导入，从不访问网络。</p>
+</section>
 </section>
 <section id="语言与语义" class="level3">
 <h3>语言与语义</h3>
-<p>OWL 自 2004 年起是 W3C 推荐标准，现行版本是 2012 年的第二版 <span
-class="citation" data-cites="owl2">(<a href="#ref-owl2"
-role="doc-biblioref">W3C 2012b</a>)</span>。除布尔构造、限制和 nominal
+<p>除布尔构造、限制和 nominal
 之外，它还有键（key）、属性链、限定基数限制、非对称、自反、反自反和不交属性、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑆</mi><mi>𝑒</mi><mi>𝑙</mi><mi>𝑓</mi></mrow><annotation encoding="application/x-tex">\mathit{Self}</annotation></semantics></math>、带数据范围
 的数据值，以及丰富的注释。</p>
 <p>它有两种语义。<em>直接语义</em>（Direct Semantics）把本体读作
@@ -48,11 +123,11 @@ href="#ref-owl2direct" role="doc-biblioref">W3C
 <em>OWL 2 DL</em>，即满足全局限制（简单角色、正则角色链、无环的数据类型定义、
 树形的匿名个体）和类型约束的本体 <span class="citation"
 data-cites="owl2syntax">(<a href="#ref-owl2syntax"
-role="doc-biblioref">W3C 2012d</a>)</span>。<em>基于 RDF
+role="doc-biblioref">W3C 2012e</a>)</span>。<em>基于 RDF
 的语义</em>给任意 RDF 图赋义，非正式地称为 OWL Full，其推理问题不可判定
 <span class="citation" data-cites="owl2profiles">(<a
 href="#ref-owl2profiles" role="doc-biblioref">W3C
-2012c</a>)</span>。本课程用直接语义。</p>
+2012d</a>)</span>。本课程用直接语义。</p>
 </section>
 <section id="从构造到逻辑" class="level3">
 <h3>从构造到逻辑</h3>
@@ -126,6 +201,56 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 </table>
 </div>
 <p>语言做得大是为了方便作者，其中大部分是缩写。任何推理机的第一项优化都是：翻译到一个小内核，再优化内核。</p>
+<p>把这张表从下往上读很有启发：作者关于属性能写的一切，最后都成了概念之间或角色之间的包含。
+<code>EquivalentClasses(C D E)</code> 变成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq E</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq C</annotation></semantics></math>。含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+个类的 <code>DisjointClasses</code> 变成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo stretchy="false" form="prefix">(</mo><mi>k</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">k(k-1)/2</annotation></semantics></math>
+条包含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mi>i</mi></msub><mo>⊓</mo><msub><mi>C</mi><mi>j</mi></msub><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C_i\sqcap C_j\sqsubseteq\bot</annotation></semantics></math>；含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+个名字的 <code>DifferentIndividuals</code> 同样是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo stretchy="false" form="prefix">(</mo><mi>k</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">k(k-1)/2</annotation></semantics></math>
+个不等式。因此 n 元构造是翻译可能平方膨胀的地方；面对上千个
+不交类，推理机最好保留列表、原生处理。“早翻译”与“聪明地翻译”是两回事，第
+6 讲会回到这个选择。</p>
+<section id="一个小本体的翻译" class="level4">
+<h4>一个小本体的翻译</h4>
+<div id="ex:uni" class="example">
+<p><strong>例 1</strong>. <em></em></p>
+<pre><code>EquivalentClasses(:Teacher
+    ObjectIntersectionOf(:Person ObjectSomeValuesFrom(:teaches :Course)))
+SubClassOf(:Student :Person)
+ObjectPropertyDomain(:attends :Student)
+DisjointClasses(:Person :Course)
+InverseObjectProperties(:teaches :taughtBy)
+SubClassOf(:Course ObjectMaxCardinality(1 :taughtBy))
+ClassAssertion(:Person :ann)          ClassAssertion(:Course :logic)
+ObjectPropertyAssertion(:teaches :ann :logic)
+ObjectPropertyAssertion(:teaches :carl :logic)
+ObjectPropertyAssertion(:attends :bob :logic)</code></pre>
+<p><em>用描述逻辑写：
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="left" style="text-align: left"><mi>T</mi><mo>≡</mo><mi>P</mi><mo>⊓</mo><mo>∃</mo><mi>t</mi><mi>e</mi><mi>a</mi><mi>c</mi><mi>h</mi><mi>e</mi><mi>s</mi><mi>.</mi><mi>C</mi></mtd><mtd columnalign="left" style="text-align: left"><mi>S</mi><mo>⊑</mo><mi>P</mi></mtd></mtr><mtr><mtd columnalign="left" style="text-align: left"><mo>∃</mo><mi>a</mi><mi>t</mi><mi>t</mi><mi>e</mi><mi>n</mi><mi>d</mi><mi>s</mi><mi>.</mi><mi>⊤</mi><mo>⊑</mo><mi>S</mi></mtd><mtd columnalign="left" style="text-align: left"><mi>P</mi><mo>⊓</mo><mi>C</mi><mo>⊑</mo><mi>⊥</mi></mtd></mtr><mtr><mtd columnalign="left" style="text-align: left"><mrow><mi>𝑡</mi><mi>𝑎</mi><mi>𝑢</mi><mi>𝑔</mi><mi>ℎ</mi><mi>𝑡</mi><mi>𝐵</mi><mi>𝑦</mi></mrow><mo>≡</mo><msup><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>−</mo></msup></mtd><mtd columnalign="left" style="text-align: left"><mi>C</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑎</mi><mi>𝑢</mi><mi>𝑔</mi><mi>ℎ</mi><mi>𝑡</mi><mi>𝐵</mi><mi>𝑦</mi></mrow></mtd></mtr><mtr><mtd columnalign="left" style="text-align: left"><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mi>n</mi><mi>n</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mtd><mtd columnalign="left" style="text-align: left"><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mi>n</mi><mi>n</mi><mo>,</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi><mo>,</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mrow><mi>𝑎</mi><mi>𝑡</mi><mi>𝑡</mi><mi>𝑒</mi><mi>𝑛</mi><mi>𝑑</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo>,</mo><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mtd></mtr></mtable><annotation encoding="application/x-tex">\begin{array}{ll}
+T\equiv P\sqcap\exists teaches.C &amp; S\sqsubseteq P\\
+\exists attends.\top\sqsubseteq S &amp; P\sqcap C\sqsubseteq\bot\\
+\mathit{taughtBy}\equiv\mathit{teaches}^- &amp; C\sqsubseteq{\leq}1\,\mathit{taughtBy}\\
+P(ann),\ C(logic) &amp; \mathit{teaches}(ann,logic),\ \mathit{teaches}(carl,logic),\ \mathit{attends}(bob,logic)
+\end{array}</annotation></semantics></math>
+蕴涵：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mi>n</mi><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T(ann)</annotation></semantics></math>；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">S(bob)</annotation></semantics></math>，从而
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(bob)</annotation></semantics></math>；以及
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>n</mi><mi>n</mi><mo>≈</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi></mrow><annotation encoding="application/x-tex">ann\approx carl</annotation></semantics></math>，因为
+<em>logic</em> 是课程、两人都教它，而一门 课至多一个教师。于是也有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T(carl)</annotation></semantics></math>。不被蕴涵：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>T</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mi>o</mi><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T(bob)</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mi>o</mi><mi>b</mi><mo>≉</mo><mi>a</mi><mi>n</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">bob\not\approx ann</annotation></semantics></math>。若加上
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>n</mi><mi>n</mi><mo>≉</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi></mrow><annotation encoding="application/x-tex">ann\not\approx carl</annotation></semantics></math>，本体就不一致。</em></p>
+</div>
+<p>这里显出 OWL 的三个习性：<em>ann</em> 与 <em>carl</em>
+相等是结论，不是错误；没有人说过 <em>carl</em> 是人；定义域公理 给
+<em>bob</em> 归了类，而不是检查他。</p>
 <section id="三个陷阱" class="level5">
 <h5>三个陷阱。</h5>
 <p>定义域不是数据库约束。有
@@ -137,8 +262,44 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 在直接语义下二者毫无关系 <span class="citation"
 data-cites="owl2syntax">(<a href="#ref-owl2syntax"
 role="doc-biblioref">W3C
-2012d</a>)</span>。标签、评论等注释没有逻辑含义，但带注释的公理仍然是公理。</p>
+2012e</a>)</span>。标签、评论等注释没有逻辑含义，但带注释的公理仍然是公理。</p>
 </section>
+</section>
+</section>
+<section id="匿名个体" class="level3">
+<h3>匿名个体</h3>
+<p>空白节点也可以是数据：“Ann
+教某个是课程的东西”，而这门课没有名字。<em>匿名个体</em>局部于它所在的本体，合并本体时
+相同的标签必须区分开。语义上它是一个存在量化的变量。全局限制要求匿名个体之间的属性断言构成<em>树</em>（每条边至多
+一个断言，与具名个体的连接也受限），因为这样每棵树都能<em>卷起</em>（roll
+up）成一个类表达式：</p>
+<div class="center">
+<p><img src="/fig/l03-anon.svg" alt="image" /></p>
+</div>
+<p>左边
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,x)</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(x,y)</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(x,z)</annotation></semantics></math>
+只是说
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>∈</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">a\in\exists r.(\exists r.\top\sqcap\exists r.\top)</annotation></semantics></math>。右边匿名个体成环，写不成
+概念，因为概念无法说“回到同一个元素”；这样的本体不在 OWL 2 DL
+中，放开它会使推理不可判定 <span class="citation"
+data-cites="owl2syntax">(<a href="#ref-owl2syntax"
+role="doc-biblioref">W3C 2012e</a>)</span>。
+匿名个体不能用于相等、不等和否定属性断言，也不能出现在个体枚举或
+<code>ObjectHasValue</code> 中。</p>
+</section>
+<section id="全局限制" class="level3">
+<h3>全局限制</h3>
+<p>除类型约束外，OWL 2 DL 本体的整个导入闭包还要满足一些条件 <span
+class="citation" data-cites="owl2syntax">(<a href="#ref-owl2syntax"
+role="doc-biblioref">W3C 2012e</a>)</span>：第 2
+讲中的简单属性限制与属性层次
+限制、匿名个体的树形、数据类型定义的条件（无环），以及顶数据属性只能用作超属性。两个违例：</p>
+<pre><code>TransitiveObjectProperty(:partOf)
+SubClassOf(:Hand ObjectMaxCardinality(1 :partOf :Arm))       # 非简单
+
+SubObjectPropertyOf(ObjectPropertyChain(:r :s) :t)
+SubObjectPropertyOf(ObjectPropertyChain(:t :s) :r)           # 非正则</code></pre>
+<p>每条公理单独看都没问题。不检查限制的推理机必须说清对这类输入怎么办；检查的推理机至少能给出警告。</p>
 </section>
 <section id="键" class="level3">
 <h3>键</h3>
@@ -153,7 +314,7 @@ role="doc-biblioref">W3C
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
 上的共同值也必须是具名个体 <span class="citation"
 data-cites="owl2syntax owl2direct">(<a href="#ref-owl2syntax"
-role="doc-biblioref">W3C 2012d</a>, <a href="#ref-owl2direct"
+role="doc-biblioref">W3C 2012e</a>, <a href="#ref-owl2direct"
 role="doc-biblioref">2012a</a>)</span>。以 <code>hasSSN</code>
 为键，两个
 名字带同一个号码，则两个名字指同一个人。限于具名个体使键成为一种
@@ -165,7 +326,7 @@ role="doc-biblioref">2012a</a>)</span>。以 <code>hasSSN</code>
 的<em>数据类型映射</em>固定了数据论域：实数与有理数、小数与整数及其派生类型、<code>float</code>
 和 <code>double</code>、字符串、布尔、二进制数据、URI、带时间的日期、XML
 字面量 <span class="citation" data-cites="owl2syntax">(<a
-href="#ref-owl2syntax" role="doc-biblioref">W3C 2012d</a>)</span>。
+href="#ref-owl2syntax" role="doc-biblioref">W3C 2012e</a>)</span>。
 <em>facet</em> 对类型加限制，如“0 到 150
 的整数”或“匹配某模式的字符串”。注意 <code>float</code> 与小数的值空间
 不相交；值的个数也有影响：需要三个不同布尔值的属性没有模型。</p>
@@ -174,7 +335,7 @@ href="#ref-owl2syntax" role="doc-biblioref">W3C 2012d</a>)</span>。
 <h3>Profile（子语言）</h3>
 <p><em>profile</em> 是一种语法子集，用表达力换更便宜的算法 <span
 class="citation" data-cites="owl2profiles">(<a href="#ref-owl2profiles"
-role="doc-biblioref">W3C 2012c</a>)</span>。三者互不包含。</p>
+role="doc-biblioref">W3C 2012d</a>)</span>。三者互不包含。</p>
 <div class="center">
 <table>
 <thead>
@@ -296,6 +457,49 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 有逆属性、右侧的否定，但没有属性链、传递性、 函数性、键和个体相等。RL
 不许包含的右侧出现存在限制（以给定个体为值的除外），这样规则永远不必凭空造个体；也不许右侧出现析取，这样规则
 不必猜。把 RL 规则用到 RL 之外的本体上，结论是正确的，但可能不全。</p>
+<section id="每个-profile-为什么有便宜的算法" class="level4">
+<h4>每个 profile 为什么有便宜的算法</h4>
+<p>三个 profile 是易处理性的三种不同理由 <span class="citation"
+data-cites="owl2profiles">(<a href="#ref-owl2profiles"
+role="doc-biblioref">W3C 2012d</a>)</span>。<em>EL</em>
+中没有公理迫使分情形，也没有逆属性把信息从
+后继传回前驱，因此可以饱和：从每个类名出发，反复应用增加超类的规则直到不再变化（第
+13 讲）。<em>QL</em> 把查询
+重写成已经含有模式结论的查询之并，由数据库回答；数据从不改动。例如有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi><mi>𝑒</mi><mi>𝑠</mi><mi>𝑠</mi><mi>𝑜</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Professor}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mi>t</mi><mi>e</mi><mi>a</mi><mi>c</mi><mi>h</mi><mi>e</mi><mi>s</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\mathit{Teacher}\sqsubseteq\exists teaches.\top</annotation></semantics></math>
+时，查询“谁教了什么？”被重写
+为“谁教了什么，或者是教师，或者是教授？”。<em>RL</em>
+中每条公理都读作关于已有个体的规则“若有这些事实，则有那个
+事实”，前向链接在产生多项式数量的事实后到达不动点（第 12 讲）。例 <a
+href="#ex:uni" data-reference-type="ref" data-reference="ex:uni">1</a>
+的小本体哪个都不属于：逆属性和 基数限制超出 EL，基数限制超出
+QL，而右侧的存在限制超出
+RL——<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
+的等价公理恰恰需要它。</p>
+</section>
+</section>
+<section id="写一个读入器并测试它" class="level3">
+<h3>写一个读入器并测试它</h3>
+<p>OWL 的 RDF
+读入器是一个在建了索引的图上工作的模式匹配器。骨架如下：</p>
+<pre><code>index the triples by subject and predicate
+collect declarations (rdf:type owl:Class, owl:ObjectProperty, ...)
+for each axiom triple (s, p, o):
+    translate s and o as expressions, recursively
+      a name            -&gt; itself
+      a blank node      -&gt; look at its triples: restriction, intersection, ...
+    mark every triple used
+if some logical triple is unused: report it</code></pre>
+<p>递归必须检测空白节点的环，列表要检查是否成环，共享的表达式应只翻译一次，否则一张小图会展开成庞大的公式。最后一行
+最重要：悄悄跳过看不懂内容的读入器，回答的是关于一个<em>更弱</em>本体的问题。它说“是，蕴涵”仍然正确，因为增加
+公理结论不会消失；但它说“否”和“一致”就可能是错的。拒绝好过忽略。</p>
+<p>没有证明的翻译怎么测试？三种办法很便宜。<em>一致性测试</em>：W3C
+测试集把前提本体与应当被蕴涵或不被蕴涵的结论
+配对。<em>跨语法的差分测试</em>：同一本体渲染成几种语法，必须得到相同的语法树和答案。在真实本体上<em>与其他系统
+比较</em>：分歧就是某一方的缺陷，并可从中裁出一个小例子（第 16
+讲）。它们都不能证明读入器正确，各自发现不同类型的 错误。</p>
 </section>
 <section id="案例dali" class="level3">
 <h3>案例：Dali</h3>
@@ -303,7 +507,11 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 三元组出发，一套从 functional 语法的 语法树出发。Turtle 读入器产出与
 RDF/XML 读入器相同的三元组；OWL/XML 和 Manchester 读入器产出与
 functional
-读入器相同的树。所以每个构造的含义只写了两遍，而不是五遍。翻译的目标是一个小内核：概念、概念
+读入器相同的树。所以每个构造的含义只写了两遍，而不是五遍。</p>
+<div class="center">
+<p><img src="/fig/l03-readers.svg" alt="image" /></p>
+</div>
+<p>翻译的目标是一个小内核：概念、概念
 包含、角色公理。例如键变成“每一对具名个体一条包含公理”，平方规模但精确；定义域和值域变成上表中的包含。
 Lean 内核对 OWL 一无所知。</p>
 <section id="未经验证的部分" class="level5">
@@ -324,40 +532,69 @@ ORE 本体从约 180 秒 降到 54
 而不是 Lean 证明，因为它发生在进入逻辑之前。</p>
 </section>
 </section>
+<section id="小结" class="level3">
+<h3>小结</h3>
+<p>OWL 有一个抽象结构、几种语法和到 RDF
+三元组的映射。在直接语义下，OWL 2 DL 本体是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>𝒟</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}(\mathcal{D})</annotation></semantics></math>
+知识库，大部分构造是缩写。正确解析需要声明和导入；全局限制保持推理可判定；
+profile
+用表达力换多项式或数据库式的算法。读入器是推理机的一部分：它出错，答案就错。</p>
+</section>
 <section id="练习" class="level3">
 <h3>练习</h3>
 <div class="exercise">
-<p><strong>练习 1</strong>. <em>把 <code>DisjointUnion(C A B)</code> 和
+<p><strong>练习 1</strong>. <em>写出
+<code>SubClassOf(:A ObjectAllValuesFrom(:r ObjectUnionOf(:B :C)))</code>
+的 Turtle 三元组。 共有几个？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 2</strong>. <em>在例 <a href="#ex:uni"
+data-reference-type="ref" data-reference="ex:uni">1</a> 中从语义出发证明
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mi>n</mi><mi>n</mi><mo>≈</mo><mi>c</mi><mi>a</mi><mi>r</mi><mi>l</mi></mrow><annotation encoding="application/x-tex">ann\approx carl</annotation></semantics></math>。证明用到了哪些公理？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 3</strong>. <em>把 <code>DisjointUnion(C A B)</code> 和
 <code>InverseFunctionalObjectProperty(r)</code> 翻译成
 描述逻辑公理。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 2</strong>. <em>对上表中 EL
+<p><strong>练习 4</strong>. <em>对上表中 EL
 一栏为“否”的每一行，说明公理中是什么威胁到多项式算法：分情况讨论、合并后继、信息反向传回前驱，还是别的原因。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 3</strong>.
+<p><strong>练习 5</strong>.
 <em>给出一个带键的本体，使得若键也作用于匿名个体，某个由
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
 引入的个体就会被合并。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 4</strong>. <em>为只含
+<p><strong>练习 6</strong>. <em>为只含
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
 和类名的 functional 语法类公理写一个读入器，再调用第 4 讲的证明器
 给一个小型 EL 本体分类。</em></p>
 </div>
-<section id="阅读" class="level5">
-<h5>阅读。</h5>
+<div class="exercise">
+<p><strong>练习 7</strong>. <em>例 <a href="#ex:uni"
+data-reference-type="ref" data-reference="ex:uni">1</a>
+的公理逐条看，哪些属于 RL？</em></p>
+</div>
+<section id="延伸阅读" class="level5">
+<h5>延伸阅读。</h5>
 <p>先读 <span class="citation" data-cites="owl2">(<a href="#ref-owl2"
 role="doc-biblioref">W3C 2012b</a>)</span>，再读 <span class="citation"
 data-cites="owl2profiles">(<a href="#ref-owl2profiles"
-role="doc-biblioref">W3C 2012c</a>)</span>；细节查结构规范 <span
+role="doc-biblioref">W3C 2012d</a>)</span>；细节查结构规范 <span
 class="citation" data-cites="owl2syntax">(<a href="#ref-owl2syntax"
-role="doc-biblioref">W3C 2012d</a>)</span>；与逻辑的联系见 <span
+role="doc-biblioref">W3C 2012e</a>)</span>，到 RDF 图的映射见 <span
+class="citation" data-cites="owl2mapping">(<a href="#ref-owl2mapping"
+role="doc-biblioref">W3C 2012c</a>)</span>；与逻辑的联系见 <span
 class="citation" data-cites="dlprimer">(<a href="#ref-dlprimer"
 role="doc-biblioref">Krötzsch, Simančík, 和 Horrocks
-2012</a>)</span>。</p>
+2012</a>)</span>。德累斯顿工业大学关于 OWL 语法与语义的讲义 <span
+class="citation" data-cites="fswttableau">(<a href="#ref-fswttableau"
+role="doc-biblioref">TU Dresden, International Center for Computational
+Logic 2017</a>)</span> 用更多例子讲同样的内容。</p>
 </section>
 </section>
 </section>
@@ -369,8 +606,20 @@ data-entry-spacing="0" role="list">
 Krötzsch, Markus, František Simančík, 和 Ian Horrocks. 2012. <span>《A
 Description Logic Primer》</span>. arXiv:1201.4089.
 </div>
+<div id="ref-fswttableau" class="csl-entry" role="listitem">
+TU Dresden, International Center for Computational Logic. 2017.
+<span>《Foundations of <span>Semantic Web</span> Technologies: Lecture
+Slides》</span>. <a
+href="https://iccl.inf.tu-dresden.de/web/Foundations_of_Semantic_Web_Technologies_(SS2017)/en"
+class="uri">https://iccl.inf.tu-dresden.de/web/Foundations_of_Semantic_Web_Technologies_(SS2017)/en</a>.
+</div>
+<div id="ref-owl1ref" class="csl-entry" role="listitem">
+W3C. 2004. <span>《<span>OWL</span> <span>Web Ontology Language</span>
+Reference》</span>. <a href="https://www.w3.org/TR/owl-ref/"
+class="uri">https://www.w3.org/TR/owl-ref/</a>.
+</div>
 <div id="ref-owl2direct" class="csl-entry" role="listitem">
-W3C. 2012a. <span>《<span>OWL</span> 2 <span>Web Ontology
+———. 2012a. <span>《<span>OWL</span> 2 <span>Web Ontology
 Language</span> Direct Semantics (Second Edition)》</span>. <a
 href="https://www.w3.org/TR/owl2-direct-semantics/"
 class="uri">https://www.w3.org/TR/owl2-direct-semantics/</a>.
@@ -381,14 +630,20 @@ Language</span> Document Overview (Second Edition)》</span>. <a
 href="https://www.w3.org/TR/owl2-overview/"
 class="uri">https://www.w3.org/TR/owl2-overview/</a>.
 </div>
-<div id="ref-owl2profiles" class="csl-entry" role="listitem">
+<div id="ref-owl2mapping" class="csl-entry" role="listitem">
 ———. 2012c. <span>《<span>OWL</span> 2 <span>Web Ontology
+Language</span> Mapping to <span>RDF</span> Graphs (Second
+Edition)》</span>. <a href="https://www.w3.org/TR/owl2-mapping-to-rdf/"
+class="uri">https://www.w3.org/TR/owl2-mapping-to-rdf/</a>.
+</div>
+<div id="ref-owl2profiles" class="csl-entry" role="listitem">
+———. 2012d. <span>《<span>OWL</span> 2 <span>Web Ontology
 Language</span> Profiles (Second Edition)》</span>. <a
 href="https://www.w3.org/TR/owl2-profiles/"
 class="uri">https://www.w3.org/TR/owl2-profiles/</a>.
 </div>
 <div id="ref-owl2syntax" class="csl-entry" role="listitem">
-———. 2012d. <span>《<span>OWL</span> 2 <span>Web Ontology
+———. 2012e. <span>《<span>OWL</span> 2 <span>Web Ontology
 Language</span> Structural Specification and Functional-Style Syntax
 (Second Edition)》</span>. <a href="https://www.w3.org/TR/owl2-syntax/"
 class="uri">https://www.w3.org/TR/owl2-syntax/</a>.

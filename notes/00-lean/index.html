@@ -12,22 +12,96 @@
 <h1>Lecture 0: A short introduction to Lean</h1>
 <p>The case studies of this course come from Dali, a reasoner written in
 Lean 4, and some of the arguments are easiest to state as Lean code.
-This lecture teaches enough to <em>read</em> that code. It assumes that
-you can program in some language and know first-order logic; it does not
-assume functional programming or proof assistants.</p>
-<p>Lean is two things at once. It is a functional programming language:
-a program is a collection of definitions of functions, values are not
-modified once built, and repetition is mostly recursion. It is also a
-proof assistant: the same language states properties of those functions,
-and the computer checks the proofs. For a reasoner this means that one
-file can contain the syntax of concepts, their semantics, the algorithm,
-and a theorem saying that the answers of the algorithm are right.</p>
-<p>The lecture builds a miniature of that in seven steps: functions, a
-data type for concepts, their semantics, proofs, induction, and finally
-a certificate checker with its soundness theorem. Each code block uses
-only the definitions before it, so you can paste them into one file and
-run it. All code was compiled with Lean 4.36 and uses no library beyond
-the core.</p>
+This lecture teaches enough to <em>read</em> that code, and to write
+small pieces of it. It assumes that you can program in some language and
+know first-order logic; it does not assume functional programming or
+proof assistants.</p>
+<section id="learning-goals." class="level5">
+<h5>Learning goals.</h5>
+<p>After this lecture you should be able to</p>
+<ul>
+<li><p>read definitions of data types and functions by pattern matching,
+and explain why they terminate;</p></li>
+<li><p>distinguish a statement (<code>Prop</code>) from a truth value
+that a program computes (<code>Bool</code>);</p></li>
+<li><p>read the statement of a theorem, follow a short tactic proof, and
+use induction on concepts;</p></li>
+<li><p>explain the certifying pattern, in which an unverified search is
+followed by a verified check, for both answers of a reasoner:
+“unsatisfiable” and “satisfiable”;</p></li>
+<li><p>say what has to be trusted when a program comes with
+proofs.</p></li>
+</ul>
+</section>
+<section id="background-programs-that-come-with-proofs" class="level3">
+<h3>Background: programs that come with proofs</h3>
+<p>A reasoner is used because its answers follow from the axioms. When
+it says that a class cannot have members, an author changes an ontology;
+when it says that a drug order violates a rule, somebody acts on it. A
+reasoner is also a large and heavily optimized program, and
+optimizations are where errors hide: a cache that forgets a condition, a
+pruning rule that cuts one branch too many. Testing finds many such
+errors, and lecture 16 is about testing, but a test only speaks about
+the inputs that were tried.</p>
+<p>There are two classical ways to get a stronger guarantee. The first
+is to <em>verify the program</em>: prove once, in a logic that a
+computer can check, that every run returns a right answer. Verified
+reasoners for description logics exist for small languages, for example
+tableau procedures for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+<span class="citation" data-cites="verifiedalc">(<a
+href="#ref-verifiedalc" role="doc-biblioref">Hidalgo-Doblado et al.
+2014</a>)</span> and a reasoner for the OWL EL profile <span
+class="citation" data-cites="vel">(<a href="#ref-vel"
+role="doc-biblioref">Ileri et al. 2024</a>)</span>. The difficulty is
+that the proof is tied to the program: change a data structure or add a
+heuristic and the proof has to be changed with it. The second way is the
+<em>certifying algorithm</em> <span class="citation"
+data-cites="certalg">(<a href="#ref-certalg"
+role="doc-biblioref">McConnell et al. 2011</a>)</span>: the program
+returns, with each answer, a certificate, and a small checker decides
+whether the certificate supports the answer. Only the checker needs to
+be correct. The search can be changed freely. Dali takes this second
+route, and uses Lean to prove the checker.</p>
+<section id="proof-assistants." class="level5">
+<h5>Proof assistants.</h5>
+<p>A <em>proof assistant</em> is a program in which one writes
+definitions, statements and proofs, and which checks the proofs. The
+idea that a computer should check mathematics goes back to the Automath
+project of de Bruijn and his colleagues; systems in use today include
+Isabelle, Coq and Lean <span class="citation"
+data-cites="hitchhiker">(<a href="#ref-hitchhiker"
+role="doc-biblioref">Baanen et al. 2023</a>)</span>. A design principle
+that several of them share is that the trusted part is small: whatever
+clever machinery helps to build a proof, the result is a term that a
+small <em>kernel</em> checks again. Note that this is the certifying
+pattern, one level up.</p>
+<p>Lean has been developed by Leonardo de Moura and others since 2012,
+first at Microsoft Research <span class="citation"
+data-cites="hitchhiker">(<a href="#ref-hitchhiker"
+role="doc-biblioref">Baanen et al. 2023</a>)</span>. Version 4 is a
+redesign in which Lean is also a practical programming language that
+compiles to efficient code <span class="citation"
+data-cites="lean4system">(<a href="#ref-lean4system"
+role="doc-biblioref">Moura and Ullrich 2021</a>)</span>; its libraries
+and tools are written largely in Lean itself. This is what makes a
+reasoner in Lean plausible at all: the same file can hold code that runs
+fast enough to be used and theorems about it.</p>
+<p>Lean is therefore two things at once. It is a functional programming
+language: a program is a collection of definitions of functions, values
+are not modified once built, and repetition is mostly recursion. It is
+also a proof assistant. For a reasoner this means that one file can
+contain the syntax of concepts, their semantics, the algorithm, and a
+theorem saying that the answers of the algorithm are right.</p>
+<p>The lecture builds a miniature of that in small steps: functions, a
+data type for concepts, lists, the semantics, proofs, induction, and
+finally two certificate checkers with their soundness theorems, one for
+each answer a reasoner can give. Each code block uses only the
+definitions before it, so you can paste them into one file and run it.
+All code was compiled with Lean 4.36 and uses no library beyond the
+core.</p>
+</section>
+</section>
 <section id="setting-up" class="level3">
 <h3>Setting up</h3>
 <p>Install <code>elan</code>, the toolchain manager (<a
@@ -50,36 +124,33 @@ can be typed for <code>-&gt;</code>, <code>forall</code> and
 <h3>Values, types, functions</h3>
 <p>Every expression in Lean has a <em>type</em>, written after a colon.
 <code>Nat</code> is the type of natural numbers. The keyword
-<code>def</code> gives a name to a value or a function. Read the first
-line below as: <code>double</code> is a function that takes an argument
-<code>n</code> of type <code>Nat</code>, returns a <code>Nat</code>, and
-is defined as <code>n + n</code>.</p>
+<code>def</code> gives a name to a value or a function.</p>
 <pre><code>def double (n : Nat) : Nat := n + n
 
 #eval double 21</code></pre>
-<p>A function is applied by writing the argument after its name,
-<code>double 21</code>, without parentheses. Lines that start with
-<code>#</code> are commands to Lean, not part of the program:
-<code>#eval</code> computes an expression and shows the result, here 42,
-and <code>#check double</code> would show its type,
-<code>Nat -&gt; Nat</code>.</p>
+<p>Read the first line as: <code>double</code> is a function that takes
+an argument <code>n</code> of type <code>Nat</code>, returns a
+<code>Nat</code>, and is defined as <code>n + n</code>. A function is
+applied by writing the argument after its name, <code>double 21</code>,
+without parentheses; parentheses are only used for grouping, as in
+<code>double (double 3)</code>. Lines that start with <code>#</code> are
+commands to Lean, not part of the program: <code>#eval</code> computes
+an expression and shows the result, here 42, and
+<code>#check double</code> would show its type,
+<code>Nat -&gt; Nat</code>, read “from a natural number to a natural
+number”.</p>
+<p>A function of two arguments has a type such as
+<code>Nat -&gt; Nat -&gt; Nat</code>, which is read from the right:
+given a number, you get a function from numbers to numbers. So
+<code>f 2 3</code> means <code>(f 2) 3</code>. There are no statements
+that change variables. Where an imperative program updates a variable, a
+functional one passes the new value to the next function call.</p>
 </section>
 <section id="inductive-types-and-recursion" class="level3">
 <h3>Inductive types and recursion</h3>
 <p>A reasoner works on concepts, which are trees: a concept is a name,
 or is built from smaller concepts. An <code>inductive</code> type says
-exactly this. Each line starting with <code>|</code> is a
-<em>constructor</em>, one way to build a value, and there is no other
-way. To keep the example small there is a single role, so
-<code>ex c</code> stands for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
-and <code>all c</code> for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>.</p>
-<p>A function on such a type is written by <em>cases</em>, one for each
-constructor. The pattern <code>.and c d</code> matches a conjunction and
-names its two parts; the leading dot means that the constructor belongs
-to the expected type, <code>Concept</code>; <code>_</code> stands for a
-part we do not need.</p>
+exactly this.</p>
 <pre><code>inductive Concept where
   | atom (name : Nat)
   | not (c : Concept)
@@ -97,26 +168,94 @@ def Concept.size : Concept -&gt; Nat
   | .all c   =&gt; c.size + 1
 
 #eval (Concept.and (.atom 0) (.not (.atom 0))).size</code></pre>
-<p><code>Concept.size</code> counts the constructors of a concept. It
-calls itself, but only on parts of its argument, so it must terminate,
-and Lean checks this: a function that might loop is rejected unless it
-is explicitly marked <code>partial</code>. Because the function is named
-<code>Concept.size</code>, it can be written <code>c.size</code> for a
-concept <code>c</code>. The command prints 4, for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg A</annotation></semantics></math>.</p>
+<p>Each line starting with <code>|</code> under <code>inductive</code>
+is a <em>constructor</em>, one way to build a value, and there is no
+other way. The first says: given a number, <code>atom</code> makes a
+concept (concept names are numbered to keep the example small). The
+second says: given a concept <code>c</code>, <code>not</code> makes a
+concept. To keep the example small there is a single role, so
+<code>ex c</code> stands for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+and <code>all c</code> for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>.
+The concept
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg A</annotation></semantics></math>,
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+numbered 0, is the value <code>.and (.atom 0) (.not (.atom 0))</code>, a
+tree:</p>
+<div class="center">
+<p><img src="/fig/l00-tree.svg" alt="image" /></p>
+</div>
+<p>A function on such a type is written by <em>cases</em>, one for each
+constructor. The pattern <code>.and c d</code> matches a conjunction and
+names its two parts; the leading dot means that the constructor belongs
+to the expected type, <code>Concept</code>; <code>_</code> stands for a
+part we do not need. So <code>Concept.size</code> says: an atom has size
+1; a negation has one more than its argument; a conjunction or
+disjunction has one more than its two parts together. Because the
+function is named <code>Concept.size</code>, it can be written
+<code>c.size</code> for a concept <code>c</code>. The command at the end
+prints 4, one for each node of the tree above.</p>
+<section id="termination." class="level5">
+<h5>Termination.</h5>
+<p><code>Concept.size</code> calls itself, but only on parts of its
+argument. Such a recursion, called <em>structural</em>, must terminate,
+since a value is a finite tree. Lean checks this: a function that might
+loop is rejected unless it is explicitly marked <code>partial</code>.
+This is not pedantry. In a logic, a function that loops could be used to
+“prove” anything, so only terminating functions may appear in proofs. A
+tableau procedure does not recurse on parts of its input (it creates new
+nodes), which is why its termination needs an argument of its own: in
+lecture 4 we prove one, and Dali gives its search a <em>fuel</em> number
+that decreases at each step and answers “unknown” if it runs out.</p>
+</section>
+</section>
+<section id="lists-and-missing-values" class="level3">
+<h3>Lists and missing values</h3>
+<p>Reasoners keep sets of concepts. The simplest container in Lean is
+the list: <code>[]</code> is empty, and <code>x :: rest</code> is the
+list with first element <code>x</code> followed by <code>rest</code>. A
+list is itself an inductive type with these two constructors, so
+functions on lists are written by cases too. A computation that may fail
+returns an <code>Option</code>: either <code>some v</code> or
+<code>none</code>.</p>
+<pre><code>def second (l : List Nat) : Option Nat :=
+  match l with
+  | _ :: y :: _ =&gt; some y
+  | _ =&gt; none
+
+#eval second [10, 20, 30]
+#eval second [10]
+
+def names : Concept -&gt; List Nat
+  | .atom a  =&gt; [a]
+  | .not c   =&gt; names c
+  | .and c d =&gt; names c ++ names d
+  | .or c d  =&gt; names c ++ names d
+  | .ex c    =&gt; names c
+  | .all c   =&gt; names c
+
+#eval names (.and (.atom 0) (.ex (.atom 1)))</code></pre>
+<p><code>second</code> matches a list with at least two elements and
+returns the second; for any other list it returns <code>none</code>. The
+two commands print <code>some 20</code> and <code>none</code>. There is
+no null value and no exception: the type says that the result may be
+missing, and whoever uses it has to handle both cases.
+<code>names</code> collects the concept names of a concept, with
+repetitions; <code>++</code> appends two lists, and the command prints
+<code>[0, 1]</code>.</p>
+<p>Other list functions that appear in Dali are <code>map</code> (apply
+a function to every element), <code>filterMap</code> (keep the elements
+for which a function returns <code>some</code>), <code>any</code> and
+<code>all</code> (does some, or every, element satisfy a test?),
+<code>contains</code>, and <code>length</code>.</p>
 </section>
 <section id="semantics-as-a-function" class="level3">
 <h3>Semantics as a function</h3>
 <p>Now the meaning of concepts, as in lecture 2. An interpretation has a
 domain, says which elements belong to each concept name, and which pairs
-are related by the role. A <code>structure</code> bundles such
-components into one value: <code>I.D</code> is the domain of the
-interpretation <code>I</code>.</p>
-<p><code>Prop</code> is the type of <em>statements</em>. So
-<code>atom : Nat -&gt; D -&gt; Prop</code> takes a name and an element
-and gives the statement “this element belongs to that name”. The
-function below gives, for a concept and an element, the statement “the
-element belongs to the concept”.</p>
+are related by the role.</p>
 <pre><code>structure Interp where
   D : Type
   atom : Nat -&gt; D -&gt; Prop
@@ -129,24 +268,60 @@ def Concept.sem (I : Interp) : Concept -&gt; I.D -&gt; Prop
   | .or c d,  x =&gt; c.sem I x \/ d.sem I x
   | .ex c,    x =&gt; Exists fun y =&gt; I.role x y /\ c.sem I y
   | .all c,   x =&gt; forall y, I.role x y -&gt; c.sem I y</code></pre>
-<p>Compare it line by line with the table of the semantics: conjunction
-becomes “and” (<code>/\</code>), disjunction “or” (<code>‘</code><br />
+<p>A <code>structure</code> bundles such components into one value:
+<code>I.D</code> is the domain of the interpretation <code>I</code>.
+<code>Prop</code> is the type of <em>statements</em>. So
+<code>atom : Nat -&gt; D -&gt; Prop</code> takes a name and an element
+and gives the statement “this element belongs to that name”, and
+<code>role : D -&gt; D -&gt; Prop</code> gives the statement “the first
+element is related to the second”. The function <code>Concept.sem</code>
+gives, for a concept and an element, the statement “the element belongs
+to the concept”.</p>
+<p>Compare it line by line with the table of the semantics in lecture 2:
+conjunction becomes “and” (<code>/\</code>), disjunction “or”
+(<code>‘</code><br />
 <code>/</code>),
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
 becomes “there is a successor in
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>”
-and
+(<code>Exists fun y =&gt; ...</code>, where <code>fun y =&gt; e</code>
+is the function that maps <code>y</code> to <code>e</code>) and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>
 “every successor is in
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>”.
 Note that this function cannot be run to get true or false: a domain may
-be infinite. It defines what we want to be right about.</p>
+be infinite, and then no program can check “for all <code>y</code>”. It
+defines what we want to be right about. Satisfiability of a concept is
+then the statement that there are an interpretation and an element with
+<code>c.sem I x</code>, and entailment quantifies over all
+interpretations.</p>
 </section>
 <section id="propositions-as-types" class="level3">
 <h3>Propositions as types</h3>
 <p>Lean represents proofs with the same machinery as programs. A
 statement is a type, and a proof of the statement is a value of that
-type; a statement is true when we can construct such a value. Checking a
+type; a statement is true when we can construct such a value. This is
+known as the <em>Curry–Howard correspondence</em>. A proof of
+“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>”
+is a pair of a proof of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+and a proof of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>;
+a proof of
+“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+implies
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>”
+is a function that turns proofs of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+into proofs of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>;
+a proof of “there is a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+with property
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>”
+is a pair of a value and a proof that it has the property. Checking a
 proof is then type checking, which the computer can do reliably.</p>
 <p>A <code>theorem</code> is a definition whose type is a statement. Its
 arguments before the last colon are the assumptions. There are two
@@ -175,14 +350,40 @@ follows
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>
 and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>.
-The third is a first fact about a description logic: an element that
-belongs to
+In the first, <code>h.left</code> and <code>h.right</code> are the two
+components of the pair <code>h</code>, and <code>And.intro</code> builds
+a new pair in the other order. In the second, after <code>intro h</code>
+the assumption is <code>h : p /‘</code><br />
+<code>q</code> and the goal is <code>q /‘</code><br />
+<code>p</code>; <code>cases</code> replaces <code>h</code> by its two
+halves, called <code>hp</code> and <code>hq</code>; <code>exact</code>
+then supplies the pair. The third is a first fact about a description
+logic: an element that belongs to
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math>
 belongs to
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqcap C</annotation></semantics></math>.
 <code>simp only [Concept.sem] at h</code> replaces the semantics of the
 conjunction in the assumption <code>h</code> by its definition, after
 which the two halves can be swapped.</p>
+<section id="prop-and-bool." class="level5">
+<h5><code>Prop</code> and <code>Bool</code>.</h5>
+<p>The type <code>Bool</code> has two values, <code>true</code> and
+<code>false</code>, which a program computes. A <code>Prop</code> is a
+statement, which may or may not have a proof; there need not be any
+program that finds out. The two meet where a statement is
+<em>decidable</em>, meaning that there is a program that computes its
+truth value. Equality of numbers and membership in a finite list are
+decidable; “every element of the domain has a successor” is not.</p>
+<pre><code>example : double 21 = 42 := rfl
+example : second [10, 20, 30] = some 20 := by decide</code></pre>
+<p>The first example is proved by <code>rfl</code>: both sides compute
+to the same value, and Lean’s kernel checks this by computing. The
+second uses <code>decide</code>, which runs the decision procedure of
+the statement inside the kernel. This is convenient and, for large
+computations, slow; we return to it at the end of the lecture. The Dali
+project forbids <code>native_decide</code>, a variant that runs compiled
+code and thereby adds the compiler to what has to be trusted.</p>
+</section>
 </section>
 <section id="induction" class="level3">
 <h3>Induction</h3>
@@ -210,16 +411,22 @@ theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
   | all c ih =&gt; simp [mirror, Concept.size, ih]</code></pre>
 <p><code>induction c with</code> creates one goal for each constructor;
 <code>ih</code> (“induction hypothesis”) is the fact already available
-for a part. <code>rfl</code> closes a goal whose two sides compute to
-the same thing. <code>simp</code> rewrites with the listed definitions
-and facts, and <code>omega</code> finishes goals of linear arithmetic,
-here that
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>+</mo><mi>b</mi><mo>+</mo><mn>1</mn><mo>=</mo><mi>b</mi><mo>+</mo><mi>a</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">a+b+1 = b+a+1</annotation></semantics></math>.
-If a case were forgotten, Lean would report it: a proof cannot silently
-skip a constructor.</p>
+for a part. Read the case of <code>and</code>. The goal is
+<code>(mirror (.and c d)).size = (Concept.and c d).size</code>.
+Available are <code>ihc : (mirror c).size = c.size</code> and the same
+for <code>d</code>. <code>simp</code> unfolds <code>mirror</code> and
+<code>size</code> and rewrites with the induction hypotheses, leaving
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>+</mo><mi>c</mi><mo>+</mo><mn>1</mn><mo>=</mo><mi>c</mi><mo>+</mo><mi>d</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">d+c+1 = c+d+1</annotation></semantics></math>
+for the sizes, and <code>omega</code>, a procedure for linear
+arithmetic, finishes. In the atom case <code>rfl</code> suffices, since
+both sides compute to the same thing. If a case were forgotten, Lean
+would report it: a proof cannot silently skip a constructor. This
+matters when a reasoner grows: adding a constructor for number
+restrictions makes every function and every proof that does not handle
+it fail to compile.</p>
 </section>
-<section id="the-certifying-pattern" class="level3">
-<h3>The certifying pattern</h3>
+<section id="the-certifying-pattern-unsatisfiable" class="level3">
+<h3>The certifying pattern: “unsatisfiable”</h3>
 <p>This is the idea behind Dali, in miniature. Finding out that a
 concept is unsatisfiable may need a large and clever search. Checking a
 given <em>reason</em> is easy. So we separate the two. A
@@ -227,6 +434,9 @@ given <em>reason</em> is easy. So we separate the two. A
 positions in a list of concepts of an atom and of its negation. A
 <em>checker</em> is a function that returns <code>true</code> or
 <code>false</code>.</p>
+<div class="center">
+<p><img src="/fig/l00-certify.svg" alt="image" /></p>
+</div>
 <pre><code>/-- A claimed contradiction: the positions of a concept and of its negation -/
 structure Clash where
   pos : Nat
@@ -241,12 +451,17 @@ def check (label : List Concept) (k : Clash) : Bool :=
   match label[k.pos]?, label[k.neg]? with
   | some c, some d =&gt; isAtomPair c d
   | _, _ =&gt; false</code></pre>
-<p><code>label[k.pos]?</code> looks up a position and returns
-<code>some c</code> if it exists and <code>none</code> otherwise, so a
-certificate pointing outside the list is simply rejected. The checker is
-a program; by itself it promises nothing. The promise is a theorem:
-<em>if</em> the check returns <code>true</code>, <em>then</em> no
-element of any interpretation belongs to all concepts of the label.</p>
+<p>The structure <code>Clash</code> holds the two positions.
+<code>isAtomPair</code> returns <code>true</code> exactly when its first
+argument is an atom <code>a</code>, its second is the negation of an
+atom <code>b</code>, and the numbers agree; <code>==</code> is the
+Boolean equality test. In <code>check</code>, <code>label[k.pos]?</code>
+looks up a position and returns <code>some c</code> if it exists and
+<code>none</code> otherwise, so a certificate pointing outside the list
+is simply rejected. The checker is a program; by itself it promises
+nothing. The promise is a theorem: <em>if</em> the check returns
+<code>true</code>, <em>then</em> no element of any interpretation
+belongs to all concepts of the label.</p>
 <pre><code>theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
     (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
   unfold isAtomPair at h
@@ -267,15 +482,35 @@ theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true
     exact isAtomPair_sound I x c d h
       (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
   next =&gt; contradiction</code></pre>
-<p>The proof follows the shape of the checker: <code>split at h</code>
-considers the branches of the <code>match</code>, and only the branch
-that can return <code>true</code> needs an argument. The other ones
-contradict <code>h</code>. It does not matter if you cannot yet write
-such a proof; what matters is that you can read the <em>statement</em>
-of <code>check_sound</code>, because that is what you are asked to
-trust.</p>
+<p>The first theorem treats the pair. Its assumptions are that the check
+succeeded (<code>h</code>) and that the element <code>x</code> belongs
+to both concepts (<code>hc</code>, <code>hd</code>); its conclusion is
+<code>False</code>, so the assumptions are contradictory.
+<code>unfold</code> inserts the definition; <code>split at h</code>
+considers the two branches of the <code>match</code>. In the first,
+<code>c</code> is <code>atom a</code> and <code>d</code> is
+<code>not (atom b)</code>, the semantics says that <code>x</code> is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mi>a</mi></msub><annotation encoding="application/x-tex">A_a</annotation></semantics></math>
+and not in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mi>b</mi></msub><annotation encoding="application/x-tex">A_b</annotation></semantics></math>,
+and since
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>=</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a=b</annotation></semantics></math>
+the two contradict each other
+(<code>hab </code><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊳</mi><annotation encoding="application/x-tex">\triangleright</annotation></semantics></math><code> hc</code>
+rewrites the membership in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mi>a</mi></msub><annotation encoding="application/x-tex">A_a</annotation></semantics></math>
+into membership in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mi>b</mi></msub><annotation encoding="application/x-tex">A_b</annotation></semantics></math>).
+In the second branch the function returned <code>false</code>, which
+contradicts <code>h</code>. The second theorem lifts this to the list:
+<code>hall</code> says that <code>x</code> is in every concept of the
+label, and the two concepts found by the lookups are members of the
+label (<code>List.mem_of_getElem?</code>).</p>
+<p>It does not matter if you cannot yet write such a proof; what matters
+is that you can read the <em>statement</em> of <code>check_sound</code>,
+because that is what you are asked to trust.</p>
 <p>Finally, the search. It can be written in the ordinary imperative
-style, with loops, and marked <code>partial</code>.</p>
+style, with loops.</p>
 <pre><code>/-- The search may be any program at all -/
 partial def findClash (label : List Concept) : Option Clash := Id.run do
   for i in List.range label.length do
@@ -287,20 +522,152 @@ partial def findClash (label : List Concept) : Option Clash := Id.run do
 #eval (findClash [.atom 0, .ex (.atom 1), .not (.atom 0)]).map fun k =&gt; (k.pos, k.neg)
 
 #print axioms check_sound</code></pre>
-<p>The search that finds certificates needs no proof. It may be
-<code>partial</code>, use heuristics, or be wrong: whoever uses its
-answer calls <code>check</code> on it, and only the checker is
-trusted.</p>
+<p><code>Id.run do</code> opens a block in which one can use
+<code>for</code>, <code>return</code> and local variables; it is
+notation for functional code. The search tries all pairs of positions
+and returns the first pair that passes the check. The command prints
+<code>some (0, 2)</code>: the concept at position 0 is the atom and the
+one at position 2 its negation. The search needs no proof. It is marked
+<code>partial</code>, so no theorem can speak about it; it may use
+heuristics, or be wrong: whoever uses its answer calls
+<code>check</code> on it, and only the checker is trusted. Replacing
+this quadratic loop by a hash table would make the search faster and
+leave every theorem untouched.</p>
+</section>
+<section id="the-certifying-pattern-satisfiable" class="level3">
+<h3>The certifying pattern: “satisfiable”</h3>
+<p>The other answer of a reasoner is “satisfiable”, and there the
+natural certificate is a model. An interpretation as defined above
+cannot be handed around as data, since its relations are statements. A
+<em>finite</em> interpretation can: it is a list of memberships and a
+list of edges.</p>
+<pre><code>/-- A finite interpretation as plain data -/
+structure FinModel where
+  atoms : List (Nat × Nat)   -- (name, element)
+  edges : List (Nat × Nat)   -- (from, to)
+
+def FinModel.toInterp (m : FinModel) : Interp where
+  D := Nat
+  atom a x := (a, x) ∈ m.atoms
+  role x y := (x, y) ∈ m.edges
+
+def holds (m : FinModel) : Concept -&gt; Nat -&gt; Bool
+  | .atom a,  x =&gt; decide ((a, x) ∈ m.atoms)
+  | .not c,   x =&gt; !(holds m c x)
+  | .and c d, x =&gt; holds m c x &amp;&amp; holds m d x
+  | .or c d,  x =&gt; holds m c x || holds m d x
+  | .ex c,    x =&gt; m.edges.any fun e =&gt; e.1 == x &amp;&amp; holds m c e.2
+  | .all c,   x =&gt; m.edges.all fun e =&gt; e.1 != x || holds m c e.2
+
+/-- ∃r.A ⊓ ∃r.¬A, and a model of it -/
+def twoSucc : Concept := .and (.ex (.atom 0)) (.ex (.not (.atom 0)))
+def witness : FinModel := { atoms := [(0, 1)], edges := [(0, 1), (0, 2)] }
+
+#eval holds witness twoSucc 0
+#eval holds witness twoSucc 1</code></pre>
+<p><code>FinModel</code> is plain data. <code>toInterp</code> reads it
+as an interpretation in the sense above, with all natural numbers as the
+domain; numbers that occur in no list simply belong to nothing and have
+no successors. <code>holds</code> is the checker: it computes whether an
+element belongs to a concept. The cases <code>ex</code> and
+<code>all</code> run through the list of edges, asking whether some edge
+from <code>x</code> leads into <code>c</code>, or whether every edge
+either starts elsewhere or leads into <code>c</code>. Here is a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqcap\exists r.\neg A</annotation></semantics></math>:</p>
+<div class="center">
+<p><img src="/fig/l00-model.svg" alt="image" /></p>
+</div>
+<p>The command <code>holds witness twoSucc 0</code> prints
+<code>true</code>, and for element 1 it prints <code>false</code>.
+Again, a program that computes <code>true</code> proves nothing until a
+theorem connects it with the semantics.</p>
+<pre><code>theorem holds_iff (m : FinModel) (c : Concept) :
+    forall x : Nat, holds m c x = true &lt;-&gt; c.sem m.toInterp x := by
+  induction c with
+  | atom a =&gt; intro x; simp [holds, Concept.sem, FinModel.toInterp]
+  | not c ih =&gt; intro x; simp [holds, Concept.sem, &lt;- ih x]
+  | and c d ihc ihd =&gt; intro x; simp [holds, Concept.sem, ihc x, ihd x]
+  | or c d ihc ihd =&gt; intro x; simp [holds, Concept.sem, ihc x, ihd x]
+  | ex c ih =&gt;
+    intro x
+    simp only [holds, Concept.sem, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · intro ⟨e, he, hx, hc⟩
+      exact ⟨e.2, hx ▸ he, (ih e.2).1 hc⟩
+    · intro ⟨y, hr, hc⟩
+      exact ⟨(x, y), hr, rfl, (ih y).2 hc⟩
+  | all c ih =&gt;
+    intro x
+    simp only [holds, Concept.sem, List.all_eq_true, Bool.or_eq_true, bne_iff_ne]
+    constructor
+    · intro h y hr
+      cases h (x, y) hr with
+      | inl hne =&gt; exact absurd rfl hne
+      | inr hc =&gt; exact (ih y).1 hc
+    · intro h e he
+      by_cases hx : e.1 = x
+      · exact Or.inr ((ih e.2).2 (h e.2 (hx ▸ he)))
+      · exact Or.inl hx</code></pre>
+<p>The statement says that the computed value is <code>true</code>
+exactly when the element belongs to the concept. It is proved by
+induction on the concept, and it has to hold for <em>all</em> elements
+(<code>forall x</code> is part of the goal, not a fixed assumption),
+because the cases <code>ex</code> and <code>all</code> apply the
+induction hypothesis to a different element, a successor. The first four
+cases are immediate: the Boolean operations <code>&amp;&amp;</code>,
+<code>||</code> and <code>!</code> correspond to the logical
+connectives, and <code>simp</code> knows this. In the case
+<code>ex</code>, one direction takes the edge found by <code>any</code>
+and offers its end point as the witness; the other takes the witness
+<code>y</code> and shows that the edge <code>(x, y)</code> passes the
+test. The case <code>all</code> is the dual. From the theorem, a checked
+model proves satisfiability:</p>
+<pre><code>/-- A checked model proves satisfiability -/
+theorem sat_of_holds (m : FinModel) (c : Concept) (x : Nat) (h : holds m c x = true) :
+    Exists fun I : Interp =&gt; Exists fun y : I.D =&gt; c.sem I y :=
+  ⟨m.toInterp, x, (holds_iff m c x).1 h⟩
+
+theorem twoSucc_sat : Exists fun I : Interp =&gt; Exists fun y : I.D =&gt; twoSucc.sem I y :=
+  sat_of_holds witness twoSucc 0 (by decide)
+
+#print axioms twoSucc_sat</code></pre>
+<p>The last theorem is a proof that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqcap\exists r.\neg A</annotation></semantics></math>
+is satisfiable: the model is given, and <code>decide</code> lets the
+kernel run <code>holds</code>. In a real reasoner the model is produced
+by the search at run time, the check is run by the compiled program, and
+the theorem <code>holds_iff</code> is what turns its <code>true</code>
+into knowledge. This is exactly the shape of
+<code>Graph.check_sound</code> in Dali.</p>
+<p>The two certificates are not symmetric. A model is a single object
+that shows satisfiability. A reason for unsatisfiability must cover all
+ways a model could be built, so for concepts with disjunctions it is a
+whole tree of cases (lecture 4); the single clash of our miniature is
+one leaf of such a tree.</p>
 </section>
 <section id="what-is-trusted" class="level3">
 <h3>What is trusted</h3>
-<p><code>#print axioms check_sound</code> lists the axioms a theorem
-rests on; here the three standard ones, <code>propext</code>,
-<code>Classical.choice</code> and <code>Quot.sound</code>. A proof left
-open with <code>sorry</code> shows up there as <code>sorryAx</code>. One
-must still trust Lean’s kernel, and read the <em>statement</em> of a
-theorem: a correct proof of the wrong statement proves nothing
-useful.</p>
+<p>The command <code>#print axioms check_sound</code> lists the axioms a
+theorem rests on; here the three standard ones, <code>propext</code>
+(equivalent statements are equal), <code>Classical.choice</code> and
+<code>Quot.sound</code> (quotient types). A proof left open with
+<code>sorry</code> shows up there as <code>sorryAx</code>. Beyond the
+axioms one must trust:</p>
+<ul>
+<li><p>Lean’s kernel, which checks the proofs;</p></li>
+<li><p>the compiler and the hardware, for the checks that run as
+compiled programs;</p></li>
+<li><p>the <em>statements</em>: a correct proof of the wrong statement
+proves nothing useful. If <code>Concept.sem</code> gave
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>
+the wrong meaning, every theorem would still check;</p></li>
+<li><p>everything that happens before the logic, such as reading a file
+(lecture 3).</p></li>
+</ul>
+<p>This is far less than trusting the whole reasoner, and it can be
+inspected: in the miniature, the definitions of <code>Concept</code>,
+<code>Interp</code>, <code>Concept.sem</code> and the statements of the
+two theorems fit on half a page.</p>
 </section>
 <section id="traps-when-writing-a-reasoner-in-lean" class="level3">
 <h3>Traps when writing a reasoner in Lean</h3>
@@ -312,43 +679,137 @@ copy. Dali once copied a table at every fact and was quadratic.</p></li>
 slower than compiled code and can need many gigabytes.</p></li>
 <li><p>A function marked <code>partial</code> cannot be reasoned about:
 keep it on the untrusted side.</p></li>
+<li><p>A clever data structure inside the checker has to be proved
+correct; inside the search it does not. Decide on which side a piece of
+code lives before optimizing it.</p></li>
 </ul>
 </section>
 <section id="where-to-look-in-dali" class="level3">
 <h3>Where to look in Dali</h3>
 <p><code>Dali/Syntax.lean</code> and <code>Dali/Semantics.lean</code>
-are the full versions of the first definitions above; the soundness
-theorems of lecture 16 are the full version of
+are the full versions of the first definitions above: several role
+names, number restrictions, nominals, <code>Self</code> and data ranges.
+<code>Dali/Tableau.lean</code> is a short tableau procedure for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+with its soundness theorem, which lecture 4 reads.
+<code>Dali/Graph.lean</code> holds the finite models and their checker.
+The soundness theorems of lecture 16 are the full version of
 <code>check_sound</code>.</p>
+</section>
+<section id="summary" class="level3">
+<h3>Summary</h3>
+<p>A Lean program is a set of definitions; data is described by
+inductive types and consumed by pattern matching, and structural
+recursion terminates. Statements are types and proofs are values,
+checked by a small kernel; induction over an inductive type proves facts
+about all its values. A certifying reasoner splits the work: an
+unrestricted search produces certificates, and verified checkers turn
+them into theorems, a clash-based reason for “unsatisfiable” and a
+finite model for “satisfiable”.</p>
 </section>
 <section id="exercises" class="level3">
 <h3>Exercises</h3>
 <div class="exercise">
-<p><strong>Exercise 1</strong>. <em>Add <code>top</code> and
-<code>bot</code> to <code>Concept</code>, and extend <code>size</code>,
-<code>sem</code> and <code>size_mirror</code>.</em></p>
+<p><strong>Exercise 1</strong>. <em>(Warm-up.) Write
+<code>depth : Concept -&gt; Nat</code>, the maximal nesting of
+<code>ex</code> and <code>all</code>. What does Lean say if you forget
+one constructor?</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 2</strong>. <em>Prove
+<p><strong>Exercise 2</strong>. <em>Add <code>top</code> and
+<code>bot</code> to <code>Concept</code>, and extend <code>size</code>,
+<code>sem</code> and <code>size_mirror</code>. Which further functions
+stop compiling?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Prove
 <code>(mirror c).sem I x &lt;-&gt; c.sem I x</code>. Which cases need
 the induction hypothesis for every element?</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 3</strong>. <em>Write a negation normal form
-function and prove that it preserves the semantics.</em></p>
+<p><strong>Exercise 4</strong>. <em>Write a negation normal form
+function and prove that it preserves the semantics. Hint: compute the
+normal form of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+and of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>
+together.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Extend the certificate so that it
+<p><strong>Exercise 5</strong>. <em>Give a <code>FinModel</code> for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap\exists r.A)\sqcap\neg A</annotation></semantics></math>
+and prove satisfiability with <code>sat_of_holds</code>. Then find a
+satisfiable concept of the miniature that no <code>FinModel</code> with
+one element satisfies.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 6</strong>. <em>Extend the certificate so that it
 can split a conjunction before finding the clash, and prove the new
 checker sound.</em></p>
 </div>
-<section id="reading." class="level5">
-<h5>Reading.</h5>
-<p><em>Theorem Proving in Lean 4</em> and <em>Functional Programming in
-Lean</em>, both linked from <a href="https://lean-lang.org"
-class="uri">https://lean-lang.org</a>.</p>
+<div class="exercise">
+<p><strong>Exercise 7</strong>. <em>(Harder.) Define certificates as a
+tree that splits disjunctions and ends in clashes, write its checker,
+and prove it sound.</em></p>
+</div>
+<section id="further-reading." class="level5">
+<h5>Further reading.</h5>
+<p><em>Theorem Proving in Lean 4</em> <span class="citation"
+data-cites="tpil">(<a href="#ref-tpil" role="doc-biblioref">Avigad et
+al., n.d.</a>)</span> is the standard introduction to proofs;
+<em>Functional Programming in Lean</em>, linked from <a
+href="https://lean-lang.org" class="uri">https://lean-lang.org</a>, to
+programming. <em>The Hitchhiker’s Guide to Logical Verification</em>
+<span class="citation" data-cites="hitchhiker">(<a
+href="#ref-hitchhiker" role="doc-biblioref">Baanen et al.
+2023</a>)</span> is a university course on proof assistants using Lean,
+with chapters on semantics that are close in spirit to this lecture.
+<span class="citation" data-cites="certalg">(<a href="#ref-certalg"
+role="doc-biblioref">McConnell et al. 2011</a>)</span> is a long survey
+of certifying algorithms.</p>
 </section>
 </section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-tpil" class="csl-entry" role="listitem">
+Avigad, Jeremy, Leonardo de Moura, Soonho Kong, and Sebastian Ullrich.
+n.d. <span>“Theorem Proving in <span>Lean</span> 4.”</span> <a
+href="https://lean-lang.org/theorem_proving_in_lean4/"
+class="uri">https://lean-lang.org/theorem_proving_in_lean4/</a>.
+</div>
+<div id="ref-hitchhiker" class="csl-entry" role="listitem">
+Baanen, Anne, Alexander Bentkamp, Jasmin Blanchette, Johannes Hölzl, and
+Jannis Limperg. 2023. <span>“The Hitchhiker’s Guide to Logical
+Verification.”</span> <a
+href="https://browncs1951x.github.io/static/files/hitchhikersguide.pdf"
+class="uri">https://browncs1951x.github.io/static/files/hitchhikersguide.pdf</a>.
+</div>
+<div id="ref-verifiedalc" class="csl-entry" role="listitem">
+Hidalgo-Doblado, María-José, José A. Alonso-Jiménez, Joaquín
+Borrego-Díaz, Francisco J. Martín-Mateos, and José-Luis Ruiz-Reina.
+2014. <span>“Formally Verified Tableau-Based Reasoners for a Description
+Logic.”</span> <em>Journal of Automated Reasoning</em> 52 (3): 331–60.
+</div>
+<div id="ref-vel" class="csl-entry" role="listitem">
+Ileri, Atalay Mert, Nalen Rangarajan, Jack Cannell, and Hande McGinty.
+2024. <span>“<span>VEL</span>: A Formally Verified Reasoner for
+<span>OWL2</span> <span>EL</span> Profile.”</span> arXiv:2412.08739.
+</div>
+<div id="ref-certalg" class="csl-entry" role="listitem">
+McConnell, R. M., K. Mehlhorn, S. Näher, and P. Schweitzer. 2011.
+<span>“Certifying Algorithms.”</span> <em>Computer Science Review</em> 5
+(2): 119–61.
+</div>
+<div id="ref-lean4system" class="csl-entry" role="listitem">
+Moura, Leonardo de, and Sebastian Ullrich. 2021. <span>“The
+<span>Lean</span> 4 Theorem Prover and Programming Language.”</span> In
+<em>Automated Deduction – CADE 28</em>, 625–35. LNCS. <a
+href="https://doi.org/10.1007/978-3-030-79876-5_37">https://doi.org/10.1007/978-3-030-79876-5_37</a>.
+</div>
+</div>
 </section>
 
 <div class="pager"><span></span><a href="/notes/01-ontologies/">1. Ontologies and reasoning →</a></div>

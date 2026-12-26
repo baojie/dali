@@ -8,106 +8,440 @@
 </head>
 <body class=deck>
 <nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/09-caching/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-09-caching-zh.pdf">PDF</a><a href="/slides/09-caching/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>第 9 讲：缓存与复用</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="同一个子问题反复出现" class="slide">
-<h2>同一个子问题反复出现</h2>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>⊓</mo><mo>∃</mo><mi>s</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq\exists r.A_{i+1}\sqcap\exists s.A_{i+1}</annotation></semantics></math></p>
+<section class="slide on"><h1>第 9 讲：缓存与复用</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/36</span></section><section id="学习目标" class="slide">
+<h2>学习目标</h2>
+<p>学完本讲，应当能够</p>
 <ul>
-<li><p>约
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
-个节点，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-种标记</p></li>
-<li><p>分类的各测试之间也重复</p></li>
-<li><p>缓存答案；复用模型</p></li>
+<li><p>说出标记何时决定答案，并对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+证明；</p></li>
+<li><p>说明阻塞和逆角色为何破坏朴素缓存；</p></li>
+<li><p>应用伪模型合并；</p></li>
+<li><p>描述阻塞缓存和 completion graph 复用；</p></li>
+<li><p>针对给定逻辑判断什么可以缓存。</p></li>
 </ul>
-<span class="num">2/11</span></section>
-<section id="状态缓存" class="slide">
-<h2>状态缓存</h2>
+<span class="num">2/36</span></section>
+<section id="提纲" class="slide">
+<h2>提纲</h2>
+<ol>
+<li><p>为什么缓存</p></li>
+<li><p>标记的可满足性状态</p></li>
+<li><p>两个陷阱</p></li>
+<li><p>精确的不可满足缓存</p></li>
+<li><p>复用模型</p></li>
+<li><p>伪模型合并与饱和</p></li>
+<li><p>案例：Dali</p></li>
+</ol>
+<span class="num">3/36</span></section>
+<section id="同一个子问题很多次" class="slide">
+<h2>同一个子问题，很多次</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>⊓</mo><mo>∃</mo><mi>s</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq\exists r.A_{i+1}\sqcap\exists s.A_{i+1}</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+个节点的树，只有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+种标记。</p>
+<div class="center">
+<p><img src="/fig/l09-dag.svg" alt="image" /></p>
+</div>
+<span class="num">4/36</span></section>
+<section id="测试之间也是" class="slide">
+<h2>测试之间也是</h2>
 <ul>
-<li><p>无逆角色、数量限制和 nominal：标记是独立问题</p></li>
-<li><p>不可满足的超集：不可满足</p></li>
-<li><p>可满足的子集：可满足</p></li>
-<li><p>命中时没有依赖信息</p></li>
+<li><p>分类要对同一 TBox 问成千上万个问题。</p></li>
+<li><p>每个测试都重建根的后继。</p></li>
+<li><p>祖先阻塞帮不上：路径上标记不重复。</p></li>
 </ul>
-<span class="num">3/11</span></section>
-<section id="陷阱阻塞" class="slide">
-<h2>陷阱：阻塞</h2>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B\sqcap\exists r.D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq\exists r.A</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq\bot</annotation></semantics></math></p>
+<span class="num">5/36</span></section>
+<section id="历史" class="slide">
+<h2>历史</h2>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-后继靠对根的阻塞而完成</p></li>
-<li><p>缓存：“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-可满足”</p></li>
-<li><p>随后
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
-后继冲突：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-都不可满足</p></li>
+<li><p>FaCT 与 DLP：状态缓存，然后是伪模型。</p></li>
+<li><p>FaCT 在 GALEN 上：缓存把测试从 122<span>,</span>695 次减到
+23<span>,</span>492 次。</p></li>
+<li><p>后来：completion graph 复用、阻塞缓存、精确条目、饱和。</p></li>
 </ul>
-<span class="num">4/11</span></section>
-<section id="陷阱逆角色与-nominal" class="slide">
-<h2>陷阱：逆角色与 nominal</h2>
+<span class="num">6/36</span></section>
+<section id="标记何时足够" class="slide">
+<h2>标记何时足够</h2>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\forall r^-.B</annotation></semantics></math>
-单独无害，在
+<li><p>无逆角色、数量限制、nominal。</p></li>
+<li><p>生成规则最后：后继已收到一切。</p></li>
+<li><p>于是初始标记是独立问题。</p></li>
+</ul>
+<span class="num">7/36</span></section>
+<section id="方案" class="slide">
+<h2>方案</h2>
+<pre><code>sat(L):
+  if L in cache:                 return cache[L]
+  if L is on the current path:   return SAT, depending on L
+  r := expand(L)                 -- calls sat on successor labels
+  if r depends on no node above: cache[L] := r
+  return r</code></pre>
+<span class="num">8/36</span></section>
+<section id="为什么正确" class="slide">
+<h2>为什么正确</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+中后继对前驱没有要求。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>⊓</mo><mi>L</mi></mrow><annotation encoding="application/x-tex">\mathop{\sqcap}L</annotation></semantics></math>
+的任何模型都能挂到前驱下：不交并。</p></li>
+<li><p>前驱的模型包含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>⊓</mo><mi>L</mi></mrow><annotation encoding="application/x-tex">\mathop{\sqcap}L</annotation></semantics></math>
+的模型。</p></li>
+<li><p>所以答案只取决于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒯</mi><annotation encoding="application/x-tex">\mathcal{T}</annotation></semantics></math>。</p></li>
+</ul>
+<span class="num">9/36</span></section>
+<section id="子集与超集" class="slide">
+<h2>子集与超集</h2>
+<ul>
+<li><p>不可满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>⇒</mo><annotation encoding="application/x-tex">\Rightarrow</annotation></semantics></math>
+超集都不可满足。</p></li>
+<li><p>可满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>⇒</mo><annotation encoding="application/x-tex">\Rightarrow</annotation></semantics></math>
+子集都可满足。</p></li>
+<li><p>需要集合索引，例如概念编号上的 set-trie。</p></li>
+<li><p>比哈希查找贵得多：测命中率。</p></li>
+</ul>
+<span class="num">10/36</span></section>
+<section id="缓存与回跳" class="slide">
+<h2>缓存与回跳</h2>
+<ul>
+<li><p>命中“不可满足”没说为什么。</p></li>
+<li><p>取整个标记全部依赖的并：安全但更弱。</p></li>
+<li><p>缓存可能省一棵子树、丢一次跳跃。</p></li>
+</ul>
+<span class="num">11/36</span></section>
+<section id="陷阱一阻塞" class="slide">
+<h2>陷阱一：阻塞</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>D</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{A\sqsubseteq\exists r.B\sqcap\exists r.D,\ B\sqsubseteq\exists r.A,\ D\sqsubseteq\bot\}</annotation></semantics></math>；测试
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>。</p>
+<div class="center">
+<p><img src="/fig/l09-cycle.svg" alt="image" /></p>
+</div>
+<span class="num">12/36</span></section>
+<section id="错在哪里" class="slide">
+<h2>错在哪里</h2>
+<ol>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>（标记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>）已完成：它的后继被
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+阻塞。</p></li>
+<li><p>朴素缓存记下“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+可满足”。</p></li>
+<li><p>然后
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>
+冲突：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+不可满足。</p></li>
+<li><p>于是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+也不可满足。条目是假的。</p></li>
+</ol>
+<span class="num">13/36</span></section>
+<section id="补救" class="slide">
+<h2>补救</h2>
+<ul>
+<li><p>不缓存依赖祖先阻塞的结果。</p></li>
+<li><p>或记下假设；确定后确认或删除条目。</p></li>
+<li><p>借阻塞发现的不可满足不需要这种小心。</p></li>
+</ul>
+<span class="num">14/36</span></section>
+<section id="陷阱二逆角色与-nominal" class="slide">
+<h2>陷阱二：逆角色与 nominal</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\forall r^-.B\}</annotation></semantics></math>
+单独可满足，在带
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
-之下致命</p></li>
-<li><p>缓存成对标记或回传信息；nominal 更难</p></li>
-<li><p>精确缓存：导致冲突的小集合</p></li>
+的根下致命。</p></li>
+<li><p>有 nominal 时任意节点影响任意节点。</p></li>
+<li><p>缓存标记对，或记住子树向上传的东西。</p></li>
+<li><p>折中：只缓存从未上行、未用 nominal 的子树。</p></li>
 </ul>
-<span class="num">5/11</span></section>
-<section id="复用模型" class="slide">
-<h2>复用模型</h2>
+<span class="num">15/36</span></section>
+<section id="精确的不可满足缓存" class="slide">
+<h2>精确的不可满足缓存</h2>
 <ul>
-<li><p>无 nominal：模型的不交并是模型</p></li>
-<li><p>先前节点在后续测试中阻塞（HermiT）</p></li>
-<li><p>从一致性测试的图出发（Konclude）</p></li>
-<li><p>确定性部分安全；选择部分要小心</p></li>
+<li><p>追踪冲突直到相关事实都是一个节点上的概念。</p></li>
+<li><p>连同依赖存下这个小集合。</p></li>
+<li><p>后来标记包含它就命中；给出精确回跳信息。</p></li>
 </ul>
-<span class="num">6/11</span></section>
-<section id="伪模型合并" class="slide">
-<h2>伪模型合并</h2>
+<span class="num">16/36</span></section>
+<section id="标记缓存与精确缓存" class="slide">
+<h2>标记缓存与精确缓存</h2>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+<li><p>后继因
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>s</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists s.(A\sqcap B)</annotation></semantics></math>
 与
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
-模型的摘要</p></li>
-<li><p>无相互作用：不测试即得
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq D</annotation></semantics></math></p></li>
-<li><p>“不能合并”不说明任何事</p></li>
-<li><p>只在没有 nominal 时可靠</p></li>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\forall s.\neg A</annotation></semantics></math>
+失败。</p></li>
+<li><p>标记缓存存全部及全部依赖。</p></li>
+<li><p>精确缓存只存两个概念：跳得更远。</p></li>
+<li><p>报告：在 Konclude 部分测试上分支数最多少两个数量级。</p></li>
 </ul>
-<span class="num">7/11</span></section>
-<section id="饱和作缓存" class="slide">
-<h2>饱和作缓存</h2>
+<span class="num">17/36</span></section>
+<section id="模型能回答问题" class="slide">
+<h2>模型能回答问题</h2>
 <ul>
-<li><p>确定性后承加进标记</p></li>
-<li><p>已知冲突；更少后继；父类</p></li>
-<li><p>可能不完备的节点被标记</p></li>
+<li><p>属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+不属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+的元素，不经测试就反驳
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>。</p></li>
 </ul>
-<span class="num">8/11</span></section>
-<section id="案例dali" class="slide">
-<h2>案例：Dali</h2>
+<span class="num">18/36</span></section>
+<section id="阻塞缓存" class="slide">
+<h2>阻塞缓存</h2>
 <ul>
-<li><p>没有标记缓存、阻塞缓存、饱和</p></li>
-<li><p>学到的冲突回放后才使用</p></li>
-<li><p>关掉模型剪枝：10 倍（ORE，3/14）、72 倍（DL’98，21/31）</p></li>
-<li><p>运行时拼接模型：48 s 变 300 s 以上；改用证明</p></li>
+<li><p>无 nominal：模型的不交并是模型。</p></li>
+<li><p>所以早先测试的未阻塞节点可阻塞后来的节点。</p></li>
+<li><p>GALEN 上 HermiT 的一个测试建出模型的大部分，以后复用。</p></li>
 </ul>
-<span class="num">9/11</span></section>
-<section id="从一致性检查出发" class="slide">
-<h2>从一致性检查出发</h2>
+<span class="num">19/36</span></section>
+<section id="为什么并集是模型" class="slide">
+<h2>为什么并集是模型</h2>
 <ul>
-<li><p>0.38 版；只用检查过的模型</p></li>
-<li><p>冲突不证明什么：重做</p></li>
-<li><p>108/143 个测试；与另两项改动一起，超时 180 s 到 21 s</p></li>
+<li><p>每个元素邻居不变，满足的概念不变。</p></li>
+<li><p>每条公理仍成立。</p></li>
+<li><p>有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{o\}</annotation></semantics></math>
+就会有两个元素：论证失败。</p></li>
 </ul>
-<span class="num">10/11</span></section>
+<span class="num">20/36</span></section>
+<section id="completion-graph-复用" class="slide">
+<h2>completion graph 复用</h2>
+<ul>
+<li><p>保留一致性测试的图。</p></li>
+<li><p>确定性部分在所有模型中成立。</p></li>
+<li><p>依赖选择的部分可能要撤销。</p></li>
+<li><p>Konclude 逐节点检查缓存何时仍适用。</p></li>
+</ul>
+<span class="num">21/36</span></section>
+<section id="伪模型" class="slide">
+<h2>伪模型</h2>
+<p>每个概念保存：根文字、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+用到的角色。</p>
+<pre><code>mergeable(M1, M2):
+  no A in M1.literals with not-A in M2.literals
+  and M1.exists disjoint from M2.forall
+  and M2.exists disjoint from M1.forall</code></pre>
+<span class="num">22/36</span></section>
+<section id="例" class="slide">
+<h2>例</h2>
+<div class="center">
+<p><img src="/fig/l09-merge.svg" alt="image" /></p>
+</div>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msup><mi>C</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">A\sqcap\exists r.C&#39;</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists s.E</annotation></semantics></math>
+可合并：包含关系不成立。</p>
+<span class="num">23/36</span></section>
+<section id="什么时候放弃" class="slide">
+<h2>什么时候放弃</h2>
+<ul>
+<li><p>换成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><msup><mi>C</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">\neg B\sqcap\forall r.\neg C&#39;</annotation></semantics></math>，角色
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+两边都有。</p></li>
+<li><p>“不能合并”什么也不证明：跑测试。</p></li>
+<li><p>有层次和逆角色时，“同一角色”指相互作用的角色。</p></li>
+<li><p>有 nominal 时，多于一个模型用到就放弃（FaCT++）。</p></li>
+</ul>
+<span class="num">24/36</span></section>
+<section id="饱和当缓存" class="slide">
+<h2>饱和当缓存</h2>
+<ul>
+<li><p>基于推论的一遍算出每个名字的推论。</p></li>
+<li><p>加进标记、立即报冲突、跳过部分后继、直接读包含者。</p></li>
+<li><p>可能不完备处交给 tableau：按需付费。</p></li>
+</ul>
+<span class="num">25/36</span></section>
+<section id="什么可以缓存" class="slide">
+<h2>什么可以缓存</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">缓存</th>
+<th style="text-align: left;">何时有效</th>
+<th style="text-align: left;">否则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">标记状态</td>
+<td style="text-align: left;">简单逻辑、无假设</td>
+<td style="text-align: left;">无依赖信息</td>
+</tr>
+<tr>
+<td style="text-align: left;">不可满足集合</td>
+<td style="text-align: left;">节点上自足</td>
+<td style="text-align: left;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;">伪模型</td>
+<td style="text-align: left;">互不作用</td>
+<td style="text-align: left;">跑测试</td>
+</tr>
+<tr>
+<td style="text-align: left;">阻塞缓存</td>
+<td style="text-align: left;">无 nominal</td>
+<td style="text-align: left;">扩展</td>
+</tr>
+<tr>
+<td style="text-align: left;">completion graph</td>
+<td style="text-align: left;">未被扰动</td>
+<td style="text-align: left;">撤销</td>
+</tr>
+</tbody>
+</table>
+<span class="num">26/36</span></section>
+<section id="一次小的分类运行" class="slide">
+<h2>一次小的分类运行</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.C</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq\exists s.E</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq\forall r.\neg C</annotation></semantics></math>：谁包含谁？</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">名字</th>
+<th style="text-align: left;">文字</th>
+<th
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math></th>
+<th
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math></td>
+<td style="text-align: left;">—</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math></td>
+<td style="text-align: left;">—</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math></td>
+<td style="text-align: left;">—</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+<p>要反驳
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>X</mi><mo>⊑</mo><mi>Y</mi></mrow><annotation encoding="application/x-tex">X\sqsubseteq Y</annotation></semantics></math>，合并
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>Y</mi></mrow><annotation encoding="application/x-tex">\neg Y</annotation></semantics></math>
+的摘要。</p>
+<span class="num">27/36</span></section>
+<section id="六对不需额外测试" class="slide">
+<h2>六对，不需额外测试</h2>
+<ul>
+<li><p>每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>Y</mi></mrow><annotation encoding="application/x-tex">\neg Y</annotation></semantics></math>
+的摘要是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">{</mo><mo>¬</mo><mi>Y</mi><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mi>∅</mi><mo>,</mo><mi>∅</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\{\neg Y\},\emptyset,\emptyset)</annotation></semantics></math>，只与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Y</mi><annotation encoding="application/x-tex">Y</annotation></semantics></math>
+作用。</p></li>
+<li><p>六次合并都成功：六个非包含。</p></li>
+<li><p>只跑了建摘要的测试。</p></li>
+<li><p>有定义时否定的摘要带角色，有些合并会失败。</p></li>
+</ul>
+<span class="num">28/36</span></section>
+<section id="合并的代价与收益" class="slide">
+<h2>合并的代价与收益</h2>
+<ul>
+<li><p>每个名字和它的否定各测一次。</p></li>
+<li><p>合并检查是几个集合运算。</p></li>
+<li><p>宽而浅的层次里多数对是非包含，多数能合并。</p></li>
+<li><p>结合 told 包含者和遍历，多数对根本不考虑。</p></li>
+</ul>
+<span class="num">29/36</span></section>
+<section id="假设如何兑现" class="slide">
+<h2>假设如何兑现</h2>
+<ul>
+<li><p>待定条目记下它假设的标记。</p></li>
+<li><p>假设的标记可满足：确认条目。</p></li>
+<li><p>不可满足：删除它及依赖它的。</p></li>
+<li><p>与逻辑程序的带表计算同样的纪律。</p></li>
+</ul>
+<span class="num">30/36</span></section>
+<section id="dali-只复用检查过的东西" class="slide">
+<h2>Dali 只复用检查过的东西</h2>
+<ul>
+<li><p>没有标记表、跨测试阻塞缓存、饱和。</p></li>
+<li><p>学到的冲突带反驳，最终证明使用前重放。</p></li>
+<li><p>早先测试的检查过的模型反驳包含关系。</p></li>
+</ul>
+<span class="num">31/36</span></section>
+<section id="消融实验" class="slide">
+<h2>消融实验</h2>
+<ul>
+<li><p>关掉用模型剪枝候选：ORE CPU 多 10 倍（14 个完成 3 个），DL’98 多
+72 倍（31 个完成 21 个）。</p></li>
+<li><p>关掉叠合两个模型：无可测变化。检查器代替了合并条件。</p></li>
+</ul>
+<span class="num">32/36</span></section>
+<section id="两个实验" class="slide">
+<h2>两个实验</h2>
+<ul>
+<li><p>检查 ABox 模型与反模型之并：一个本体 48 s 到超过
+300 s；改用定理。</p></li>
+<li><p>从一致性图出发：一个本体 143 个测试答了 108 个；连同另两项改动从
+180 s 超时到 21 s。</p></li>
+</ul>
+<span class="num">33/36</span></section>
+<section id="小结" class="slide">
+<h2>小结</h2>
+<ul>
+<li><p>只在使答案有效的条件下缓存。</p></li>
+<li><p>阻塞让可满足性变成有条件的。</p></li>
+<li><p>小的不可满足集合命中更多、跳得更远。</p></li>
+<li><p>模型免费回答许多问题。</p></li>
+</ul>
+<span class="num">34/36</span></section>
 <section id="练习" class="slide">
 <h2>练习</h2>
+<ol>
+<li><p>二叉树在有无缓存时的节点数。</p></li>
+<li><p>让错误缓存条目在一次测试内改变答案。</p></li>
+<li><p>两个无共享名字而联合不可满足的伪模型。</p></li>
+<li><p>给
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+证明器加缓存并找出分歧。</p></li>
+<li><p>为分类实现合并。</p></li>
+<li><p>证明带 TBox 的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+缓存正确。</p></li>
+<li><p>写出带层次和逆角色时的合并条件。</p></li>
+</ol>
+<span class="num">35/36</span></section>
+<section id="延伸阅读" class="slide">
+<h2>延伸阅读</h2>
 <ul>
-<li><p>在证明器里做朴素缓存</p></li>
-<li><p>找出答案不一致的输入</p></li>
+<li><p>Horrocks，手册第 9 章。</p></li>
+<li><p>Tsarkov 等 2007 第 4.7、5.3 节。</p></li>
+<li><p>Steigmiller、Liebig、Glimm 2012。</p></li>
+<li><p>Motik、Shearer、Horrocks 2009。</p></li>
+<li><p>Steigmiller、Glimm 2015：tableau 与饱和。</p></li>
 </ul>
-<span class="num">11/11</span></section>
+<span class="num">36/36</span></section>
 <div class="pager"><a href="/zh/slides/08-model-size/">← 8. 模型规模：阻塞与 hypertableau</a><a href="/zh/slides/10-counting/">10. 数量、nominal 与数据 →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

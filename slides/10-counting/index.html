@@ -8,146 +8,795 @@
 </head>
 <body class=deck>
 <nav><span><a href="/">← Course</a></span><span><button type="button" id="play" title="f">Present</button><a href="/notes/10-counting/">Notes</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-10-counting-en.pdf">PDF</a><a href="/zh/slides/10-counting/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>Lecture 10: Numbers, nominals and data</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/12</span></section><section id="the-problem" class="slide">
-<h2>The problem</h2>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>m</mi><mi>.</mi><mi>W</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>m</mi><mi>.</mi><mi>S</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mo>≤</mo><mn>4</mn><mspace width="0.167em"></mspace><mi>m</mi><mi>.</mi><mi>⊤</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">({\geq}3\,m.W)\sqcap({\geq}3\,m.S)\sqcap({\leq}4\,m.\top)</annotation></semantics></math></p>
+<section class="slide on"><h1>Lecture 10: Numbers, nominals and data</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/49</span></section><section id="goals" class="slide">
+<h2>Goals</h2>
+<p>After this lecture you can</p>
 <ul>
-<li><p>Build six successors, then merge down to four</p></li>
-<li><p>Cost grows with the <em>value</em> of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>,
-written in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">\log n</annotation></semantics></math>
-bits</p></li>
-<li><p>Nominals and data values count too</p></li>
+<li><p>state the syntax and semantics of number restrictions, nominals
+and data ranges;</p></li>
+<li><p>run the counting rules of a tableau and say why they are
+sound;</p></li>
+<li><p>compare ways of merging successors and of counting without
+building them;</p></li>
+<li><p>explain the NN rule, and how a datatype checker is separated from
+the tableau.</p></li>
 </ul>
-<span class="num">2/12</span></section>
-<section id="the-counting-rules" class="slide">
-<h2>The counting rules</h2>
+<span class="num">2/49</span></section>
+<section id="outline" class="slide">
+<h2>Outline</h2>
+<ol>
+<li><p>Why counting is expensive; history and definitions</p></li>
+<li><p>The counting rules and their correctness</p></li>
+<li><p>Merging strategies</p></li>
+<li><p>Counting without building</p></li>
+<li><p>Nominals and the NN rule</p></li>
+<li><p>Data ranges; the Dali case study</p></li>
+</ol>
+<span class="num">3/49</span></section>
+<section id="a-committee" class="slide">
+<h2>A committee</h2>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>m</mi><mi>.</mi><mi>W</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>m</mi><mi>.</mi><mi>S</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mo>≤</mo><mn>4</mn><mspace width="0.167em"></mspace><mi>m</mi><mi>.</mi><mi>⊤</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">({\geq}3\,m.W)\sqcap({\geq}3\,m.S)\sqcap({\leq}4\,m.\top)</annotation></semantics></math>
+At least three women, at least three senior members, at most four
+members.</p>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geq</annotation></semantics></math>:
+<li><p>The tableau builds three successors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>
+and three in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>:
+six.</p></li>
+<li><p>Only four are allowed, so it merges them in pairs.</p></li>
+<li><p>It is satisfiable, but only if at least two members are
+both.</p></li>
+</ul>
+<span class="num">4/49</span></section>
+<section id="the-cost-grows-with-the-value" class="slide">
+<h2>The cost grows with the value</h2>
+<ul>
+<li><p>With 3 and 4 this is harmless. With 300 and 400 it is
+not.</p></li>
+<li><p>Writing the number takes about
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">\log n</annotation></semantics></math>
+bits, the work grows with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-new successors, pairwise different</p></li>
-<li><p>choose: each neighbor gets
+or worse.</p></li>
+<li><p>Nominals and data values are counted too: a nominal has exactly
+one element, a data range may have only a few values.</p></li>
+</ul>
+<span class="num">5/49</span></section>
+<section id="counting-is-everywhere" class="slide">
+<h2>Counting is everywhere</h2>
+<ul>
+<li><p>“A polygon has at least three sides”, “a car has exactly four
+wheels”.</p></li>
+<li><p>OWL has qualified number restrictions and enumerated
+classes.</p></li>
+<li><p>Its description logic
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>
+contains
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>,
+the logic of this lecture.</p></li>
+</ul>
+<span class="num">6/49</span></section>
+<section id="a-short-history" class="slide">
+<h2>A short history</h2>
+<ul>
+<li><p>Early systems such as CLASSIC and CRACK already had forms of
+enumeration (nominals).</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>,
+with inverse roles and counting: practical tableaux in the late
+1990s.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>,
+adding nominals: a practical calculus only in 2005 (Horrocks and
+Sattler).</p></li>
+<li><p>The difficulty is the interaction of the three features.</p></li>
+</ul>
+<span class="num">7/49</span></section>
+<section id="syntax-and-semantics" class="slide">
+<h2>Syntax and semantics</h2>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">constructor</th>
+<th style="text-align: left;">syntax</th>
+<th style="text-align: left;">extension</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">at-least</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}n\,r.C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+with at least
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successors
+in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">at-most</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+with at most
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+such successors</td>
+</tr>
+<tr>
+<td style="text-align: left;">nominal</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{o\}</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msup><mi>o</mi><mi>ℐ</mi></msup><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{o^\mathcal{I}\}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">inverse</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math></td>
+<td style="text-align: left;">pairs
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(y,x)</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><msup><mi>r</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">(x,y)\in r^\mathcal{I}</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A restriction is <em>qualified</em> when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>≠</mo><mi>⊤</mi></mrow><annotation encoding="application/x-tex">C\neq\top</annotation></semantics></math>;
+“exactly
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>”
+is the conjunction of both.</p>
+<span class="num">8/49</span></section>
+<section id="negation-and-the-quantifiers" class="slide">
+<h2>Negation and the quantifiers</h2>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo stretchy="false" form="postfix">)</mo><mo>≡</mo><mo>≤</mo><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mspace width="2.0em"></mspace><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo stretchy="false" form="postfix">)</mo><mo>≡</mo><mo>≥</mo><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg({\geq}n\,r.C)\equiv{\leq}(n-1)\,r.C\qquad \neg({\leq}n\,r.C)\equiv{\geq}(n+1)\,r.C</annotation></semantics></math>
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>≡</mo><mo>≥</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mspace width="2.0em"></mspace><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>≡</mo><mo>≤</mo><mn>0</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C\equiv{\geq}1\,r.C\qquad \forall r.C\equiv{\leq}0\,r.\neg C</annotation></semantics></math>
+Counting contains both quantifiers of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>;
+negation normal form stays closed under it.</p>
+<span class="num">9/49</span></section>
+<section id="only-simple-roles-can-be-counted" class="slide">
+<h2>Only simple roles can be counted</h2>
+<ul>
+<li><p>A role is <em>simple</em> if it is not transitive and has no
+transitive subrole.</p></li>
+<li><p>Number restrictions on other roles make satisfiability
+undecidable.</p></li>
+<li><p>So
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
+forbids them, and an implementation must check this.</p></li>
+</ul>
+<span class="num">10/49</span></section>
+<section id="no-finite-models" class="slide">
+<h2>No finite models</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>f</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq{\leq}1\,f.\top</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mo>∃</mo><msup><mi>f</mi><mo>−</mo></msup><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq\exists f^-.C</annotation></semantics></math>,
+find an element of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊓</mo><mo>∃</mo><msup><mi>f</mi><mo>−</mo></msup><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcap\exists f^-.C</annotation></semantics></math>.</p>
+<div class="center">
+<p><img src="/fig/l10-infinite.svg" alt="image" /></p>
+</div>
+<p>If the chain closed at the first repeat
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>k</mi></msub><mo>=</mo><msub><mi>x</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">x_k=x_j</annotation></semantics></math>:
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">j&gt;0</annotation></semantics></math>
+functionality gives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mrow><mi>k</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>x</mi><mrow><mi>j</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">x_{k-1}=x_{j-1}</annotation></semantics></math>;
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">j=0</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>k</mi></msub><mo>∈</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">x_k\in C</annotation></semantics></math>
+but
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>0</mn></msub><mo>∉</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">x_0\notin C</annotation></semantics></math>.</p>
+<span class="num">11/49</span></section>
+<section id="consequence-blocking-stands-for-infinity" class="slide">
+<h2>Consequence: blocking stands for infinity</h2>
+<ul>
+<li><p>A tableau cannot build the model. It builds a finite graph that
+<em>stands for</em> an infinite one.</p></li>
+<li><p>With inverse roles and counting, blocking compares a node
+<em>and</em> its predecessor with another pair (pairwise blocking,
+lecture 4).</p></li>
+</ul>
+<span class="num">12/49</span></section>
+<section id="a-new-relation-on-the-graph" class="slide">
+<h2>A new relation on the graph</h2>
+<p>The completion graph gets an inequality relation
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≠</mo><annotation encoding="application/x-tex">\neq</annotation></semantics></math>
+between nodes.</p>
+<dl>
+<dt><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geq</annotation></semantics></math></dt>
+<dd>
+<p>create
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+new successors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>,
+pairwise
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≠</mo><annotation encoding="application/x-tex">\neq</annotation></semantics></math>.</p>
+</dd>
+<dt>choose</dt>
+<dd>
+<p>every
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbor
+gets
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
 or
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math></p></li>
-<li><p>merge: too many in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>.</p>
+</dd>
+<dt><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leq</annotation></semantics></math></dt>
+<dd>
+<p>more than
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+neighbors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>:
+merge two that are not
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≠</mo><annotation encoding="application/x-tex">\neq</annotation></semantics></math>.</p>
+</dd>
+<dt>clash</dt>
+<dd>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n+1</annotation></semantics></math>
+pairwise different neighbors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>.</p>
+</dd>
+</dl>
+<span class="num">13/49</span></section>
+<section id="merging" class="slide">
+<h2>Merging</h2>
+<p>Merge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>:</p>
+<ul>
+<li><p>add the label of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+to the label of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>;</p></li>
+<li><p>move the edges and the inequalities of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>;</p></li>
+<li><p>remove
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>,
+pruning the successors it generated.</p></li>
+</ul>
+<span class="num">14/49</span></section>
+<section id="why-the-rules-are-sound-1" class="slide">
+<h2>Why the rules are sound (1)</h2>
+<p>Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>
+(nodes to elements) satisfy the graph.</p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geq</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mi>x</mi></mrow><annotation encoding="application/x-tex">\pi x</annotation></semantics></math>
+has
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+distinct successors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>;
+send the new nodes to them.</p></li>
+<li><p>choose: either
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mi>y</mi><mo>∈</mo><msup><mi>C</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">\pi y\in C^\mathcal{I}</annotation></semantics></math>
+or not, so one branch stays satisfied.</p></li>
+</ul>
+<span class="num">15/49</span></section>
+<section id="why-the-rules-are-sound-2-pigeonhole" class="slide">
+<h2>Why the rules are sound (2): pigeonhole</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mi>x</mi></mrow><annotation encoding="application/x-tex">\pi x</annotation></semantics></math>
+has at most
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+successors in
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>,
-identify two</p></li>
-<li><p>clash: more than
+but more than
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-pairwise different</p></li>
-<li><p>Prune, or merging and generating loop (yo-yo)</p></li>
+neighbors are labeled
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>.</p></li>
+<li><p>So two of them have the same image, and they were not declared
+different.</p></li>
+<li><p>One of the branches “merge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mi>i</mi></msub><mo>,</mo><msub><mi>y</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">y_i,y_j</annotation></semantics></math>”
+is therefore satisfied.</p></li>
+<li><p>Clash rule:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n+1</annotation></semantics></math>
+different nodes need
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n+1</annotation></semantics></math>
+different elements.</p></li>
 </ul>
-<span class="num">3/12</span></section>
-<section id="merging-strategies" class="slide">
-<h2>Merging strategies</h2>
-<p>Four nodes into two: 18 merge sequences, 7 groupings.</p>
+<span class="num">16/49</span></section>
+<section id="order-of-the-rules" class="slide">
+<h2>Order of the rules</h2>
 <ul>
-<li><p>Branch on equal / different: keep the inequality</p></li>
-<li><p>Pool-based merging: place nodes into
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-pools; only one empty pool is tried</p></li>
+<li><p>choose must run before
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leq</annotation></semantics></math>
+can be trusted: an unknown neighbor makes the count wrong.</p></li>
+<li><p>Its price: every neighbor gets a disjunction
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqcup\neg C</annotation></semantics></math>,
+whether or not anything depends on it.</p></li>
+</ul>
+<span class="num">17/49</span></section>
+<section id="example" class="slide">
+<h2>Example</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mi>⊓</mi><mo>≤</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap B)\sqcap\exists r.(A\sqcap\neg B)\sqcap\exists r.C\sqcap{\leq}2\,r.A</annotation></semantics></math></p>
+<ul>
+<li><p>Successors
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mn>1</mn></msub><mo>:</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">y_1:\{A,B\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mn>2</mn></msub><mo>:</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">y_2:\{A,\neg B\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mn>3</mn></msub><mo>:</mo><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">y_3:\{C\}</annotation></semantics></math>.</p></li>
+<li><p>choose on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mn>3</mn></msub><annotation encoding="application/x-tex">y_3</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>.</p></li>
+<li><p>With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>:
+two neighbors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+nothing to do. Satisfiable.</p></li>
+</ul>
+<span class="num">18/49</span></section>
+<section id="example-the-other-branch" class="slide">
+<h2>Example, the other branch</h2>
+<p>With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>y</mi><mn>3</mn></msub><annotation encoding="application/x-tex">y_3</annotation></semantics></math>
+there are three neighbors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+at most two allowed.</p>
+<ul>
+<li><p>merge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mn>1</mn></msub><mo>,</mo><msub><mi>y</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">y_1,y_2</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>,
+clash;</p></li>
+<li><p>merge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mn>1</mn></msub><mo>,</mo><msub><mi>y</mi><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">y_1,y_3</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mn>2</mn></msub><mo>,</mo><msub><mi>y</mi><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">y_2,y_3</annotation></semantics></math>:
+succeeds.</p></li>
+</ul>
+<p>A good order tries
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>
+first and never merges.</p>
+<span class="num">19/49</span></section>
+<section id="the-committee-counted" class="slide">
+<h2>The committee, counted</h2>
+<ul>
+<li><p>The three
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>
+successors are pairwise different, and so are the three
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+successors.</p></li>
+<li><p>Two merges are needed, each between a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>
+node and an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+node.</p></li>
+<li><p>Choose two of each and match them:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mfrac linethickness="0"><mn>3</mn><mn>2</mn></mfrac><mo stretchy="true" form="postfix">)</mo></mrow><mrow><mo stretchy="true" form="prefix">(</mo><mfrac linethickness="0"><mn>3</mn><mn>2</mn></mfrac><mo stretchy="true" form="postfix">)</mo></mrow><mo>⋅</mo><mn>2</mn><mo>=</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">\binom32\binom32\cdot2=18</annotation></semantics></math>
+groupings.</p></li>
+<li><p>With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>⊓</mo><mi>S</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">W\sqcap S\sqsubseteq\bot</annotation></semantics></math>
+all 18 fail, one after another.</p></li>
+</ul>
+<span class="num">20/49</span></section>
+<section id="pruning-and-the-yo-yo" class="slide">
+<h2>Pruning and the yo-yo</h2>
+<ul>
+<li><p>Merging removes a node and gives its label to another.</p></li>
+<li><p>That node may then generate its successors again, which are
+merged again, forever.</p></li>
+<li><p>Franz Baader called this the <em>yo-yo</em> effect.</p></li>
+<li><p>Pruning the removed node’s successors stops it; it throws away
+work that may be needed again.</p></li>
+</ul>
+<span class="num">21/49</span></section>
+<section id="trying-all-pairs-is-wasteful" class="slide">
+<h2>Trying all pairs is wasteful</h2>
+<p>Four nodes into two groups:</p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>6</mn><mo>⋅</mo><mn>3</mn><mo>=</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">6\cdot3=18</annotation></semantics></math>
+sequences of two pairwise merges,</p></li>
+<li><p>but only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>7</mn><annotation encoding="application/x-tex">7</annotation></semantics></math>
+ways to split four nodes into two non-empty groups.</p></li>
+</ul>
+<p>The same result is reached along several paths, and every dead end is
+explored again.</p>
+<span class="num">22/49</span></section>
+<section id="record-the-failed-pair" class="slide">
+<h2>Record the failed pair</h2>
+<p>Branch on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>=</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a=b</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>≠</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\neq b</annotation></semantics></math>,
+and keep
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>≠</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\neq b</annotation></semantics></math>
+in the second branch.</p>
+<ul>
+<li><p>The cases exclude each other: no grouping is visited
+twice.</p></li>
+<li><p>This is semantic branching (lecture 7) applied to
+merging.</p></li>
+<li><p>In their four-node example Steigmiller et al. count nine
+alternatives with these inequalities.</p></li>
+</ul>
+<span class="num">23/49</span></section>
+<section id="pool-based-merging" class="slide">
+<h2>Pool-based merging</h2>
+<ul>
+<li><p>One pool per allowed element; place nodes one at a time.</p></li>
+<li><p>A node goes into a used pool, or into <em>one</em> empty pool
+(empty pools are alike).</p></li>
+<li><p>Same pool: merged. Different pools: distinct.</p></li>
+<li><p>Konclude does this; the tree is thin and uniform and suits
+backjumping.</p></li>
+</ul>
+<span class="num">24/49</span></section>
+<section id="pool-tree-for-wxy-and-two-pools" class="slide">
+<h2>Pool tree for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>w</mi><mo>,</mo><mi>x</mi><mo>,</mo><mi>y</mi></mrow><annotation encoding="application/x-tex">w,x,y</annotation></semantics></math>
+and two pools</h2>
+<div class="center">
+<p><img src="/fig/l10-merge-pool.svg" alt="image" /></p>
+</div>
+<p>Each of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>w</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="prefix">{</mo><mi>x</mi><mi>y</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{w\}\{xy\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>w</mi><mi>y</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="prefix">{</mo><mi>x</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{wy\}\{x\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>w</mi><mi>x</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="prefix">{</mo><mi>y</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{wx\}\{y\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>w</mi><mi>x</mi><mi>y</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{wxy\}</annotation></semantics></math>
+appears exactly once.</p>
+<span class="num">25/49</span></section>
+<section id="pool-based-merging-sketched" class="slide">
+<h2>Pool-based merging, sketched</h2>
+<pre><code>place(queue, pools):
+  if the bound holds: continue with the other rules
+  v := next node in queue
+  for each used pool P, and one empty pool:
+    if v is not marked different from a node in P:
+      merge v into P; place(rest of queue, pools); undo
+  report clash (with the dependencies that ruled out each pool)</code></pre>
+<span class="num">26/49</span></section>
+<section id="easy-cases-first-and-the-limit" class="slide">
+<h2>Easy cases first, and the limit</h2>
+<ul>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">{\leq}1</annotation></semantics></math>:
-nothing to choose</p></li>
+nothing to choose. Merge at once, before splitting
+disjunctions.</p></li>
+<li><p>All these methods still build the successors first.</p></li>
+<li><p>For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>500</mn></mrow><annotation encoding="application/x-tex">n=500</annotation></semantics></math>:
+500 nodes and up to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>124</mn><mo>,</mo><mn>750</mn></mrow><annotation encoding="application/x-tex">124{,}750</annotation></semantics></math>
+inequalities before the first choice.</p></li>
 </ul>
-<span class="num">4/12</span></section>
-<section id="algebraic-reasoning" class="slide">
-<h2>Algebraic reasoning</h2>
-<p>One variable per kind of successor:
-<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mrow><mi>C</mi><mi>D</mi></mrow></msub><mo>+</mo><msub><mi>x</mi><mrow><mi>C</mi><mover><mi>D</mi><mo accent="true">‾</mo></mover></mrow></msub><mo>≥</mo><mn>500</mn><mo>,</mo><mspace width="1.0em"></mspace><msub><mi>x</mi><mrow><mi>C</mi><mi>D</mi></mrow></msub><mo>+</mo><msub><mi>x</mi><mrow><mover><mi>C</mi><mo accent="true">‾</mo></mover><mi>D</mi></mrow></msub><mo>≥</mo><mn>500</mn><mo>,</mo><mspace width="1.0em"></mspace><mo>∑</mo><mi>x</mi><mo>≤</mo><mn>700</mn></mrow><annotation encoding="application/x-tex">x_{CD}+x_{C\bar D}\ge500,\quad x_{CD}+x_{\bar CD}\ge500,\quad \textstyle\sum x\le700</annotation></semantics></math></p>
+<span class="num">27/49</span></section>
+<section id="arithmetic-clashes" class="slide">
+<h2>Arithmetic clashes</h2>
 <ul>
-<li><p>Integer solver decides; no merging</p></li>
-<li><p>Successors are built as the solution says (one per kind would
-suffice for logic)</p></li>
-<li><p>Variables exponential in the number of restrictions</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>5</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}5\,r.C</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}3\,r.C</annotation></semantics></math>
+on one node: clash, no successors needed.</p></li>
+<li><p>Cheap, but only direct conflicts.</p></li>
+<li><p>Misses
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi><mi>⊓</mi><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi><mi>⊓</mi><mo>≤</mo><mn>5</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">{\geq}3\,r.A\sqcap{\geq}3\,r.B\sqcap{\leq}5\,r.\top</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqcap B\sqsubseteq\bot</annotation></semantics></math>.</p></li>
 </ul>
-<span class="num">5/12</span></section>
-<section id="nominals" class="slide">
-<h2>Nominals</h2>
+<span class="num">28/49</span></section>
+<section id="atomic-decomposition" class="slide">
+<h2>Atomic decomposition</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>500</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mi>⊓</mi><mo>≥</mo><mn>500</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>D</mi><mi>⊓</mi><mo>≤</mo><mn>700</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">{\geq}500\,r.C\sqcap{\geq}500\,r.D\sqcap{\leq}700\,r.\top</annotation></semantics></math>.
+One variable per <em>kind</em> of successor:
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mrow><mi>C</mi><mi>D</mi></mrow></msub><mo>+</mo><msub><mi>x</mi><mrow><mi>C</mi><mover><mi>D</mi><mo accent="true">‾</mo></mover></mrow></msub><mo>≥</mo><mn>500</mn><mo>,</mo><mspace width="1.0em"></mspace><msub><mi>x</mi><mrow><mi>C</mi><mi>D</mi></mrow></msub><mo>+</mo><msub><mi>x</mi><mrow><mover><mi>C</mi><mo accent="true">‾</mo></mover><mi>D</mi></mrow></msub><mo>≥</mo><mn>500</mn><mo>,</mo><mspace width="1.0em"></mspace><msub><mi>x</mi><mrow><mi>C</mi><mi>D</mi></mrow></msub><mo>+</mo><msub><mi>x</mi><mrow><mi>C</mi><mover><mi>D</mi><mo accent="true">‾</mo></mover></mrow></msub><mo>+</mo><msub><mi>x</mi><mrow><mover><mi>C</mi><mo accent="true">‾</mo></mover><mi>D</mi></mrow></msub><mo>+</mo><msub><mi>x</mi><mrow><mover><mi>C</mi><mo accent="true">‾</mo></mover><mover><mi>D</mi><mo accent="true">‾</mo></mover></mrow></msub><mo>≤</mo><mn>700</mn></mrow><annotation encoding="application/x-tex">x_{CD}+x_{C\bar D}\ge500,\quad x_{CD}+x_{\bar CD}\ge500,\quad x_{CD}+x_{C\bar D}+x_{\bar CD}+x_{\bar C\bar D}\le700</annotation></semantics></math></p>
 <ul>
-<li><p>Two nodes with
+<li><p>e.g. <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>300</mn><mo>,</mo><mn>200</mn><mo>,</mo><mn>200</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">300, 200, 200, 0</annotation></semantics></math>;
+minimizing the total gives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mrow><mi>C</mi><mi>D</mi></mrow></msub><mo>=</mo><mn>500</mn></mrow><annotation encoding="application/x-tex">x_{CD}=500</annotation></semantics></math>.</p></li>
+</ul>
+<span class="num">29/49</span></section>
+<section id="adding-disjointness" class="slide">
+<h2>Adding disjointness</h2>
+<p>With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqcap D\sqsubseteq\bot</annotation></semantics></math>:</p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mrow><mi>C</mi><mi>D</mi></mrow></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">x_{CD}=0</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mrow><mi>C</mi><mover><mi>D</mi><mo accent="true">‾</mo></mover></mrow></msub><mo>+</mo><msub><mi>x</mi><mrow><mover><mi>C</mi><mo accent="true">‾</mo></mover><mi>D</mi></mrow></msub><mo>≥</mo><mn>1000</mn><mo>&gt;</mo><mn>700</mn></mrow><annotation encoding="application/x-tex">x_{C\bar D}+x_{\bar CD}\ge1000&gt;700</annotation></semantics></math>:
+unsatisfiable;</p></li>
+<li><p>found without creating a single node.</p></li>
+</ul>
+<span class="num">30/49</span></section>
+<section id="logic-and-arithmetic-together" class="slide">
+<h2>Logic and arithmetic together</h2>
+<ul>
+<li><p>The arithmetic does not know which kinds are possible.</p></li>
+<li><p>The calculus chooses empty or non-empty per variable, and builds
+the successors asked for.</p></li>
+<li><p>A kind that clashes must be empty; the solver is asked again.
+Nothing is merged.</p></li>
+<li><p>Up to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>k</mi></msup><annotation encoding="application/x-tex">2^k</annotation></semantics></math>
+variables for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+overlapping restrictions; the cited calculus covers
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCQ}</annotation></semantics></math>
+without TBox.</p></li>
+</ul>
+<span class="num">31/49</span></section>
+<section id="a-certificate-view-our-remark" class="slide">
+<h2>A certificate view (our remark)</h2>
+<ul>
+<li><p>Satisfiable: one representative per kind plus counts.</p></li>
+<li><p>Rational infeasibility: non-negative multipliers combining the
+inequalities into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>≤</mo><mi>−</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0\le-1</annotation></semantics></math>
+(Farkas).</p></li>
+<li><p>Both are easy to check, so the solver need not be
+trusted.</p></li>
+<li><p>An integer system may be infeasible although the rational one is
+not.</p></li>
+</ul>
+<span class="num">32/49</span></section>
+<section id="a-concept-with-one-element" class="slide">
+<h2>A concept with one element</h2>
+<ul>
+<li><p>Two nodes labeled
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{o\}</annotation></semantics></math>
-must be merged</p></li>
-<li><p>Nominal nodes connect arbitrarily; blockable nodes form
-trees</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∃</mo><msup><mi>u</mi><mo>−</mo></msup><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\exists u^-.\{o\}</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>u</mi><mi>.</mi><mi>F</mi></mrow><annotation encoding="application/x-tex">\{o\}\sqsubseteq{\leq}n\,u.F</annotation></semantics></math>:
-at most
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-elements of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
-anywhere</p></li>
+<em>must</em> be merged, without choice (the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>o</mi><annotation encoding="application/x-tex">o</annotation></semantics></math>-rule).</p></li>
+<li><p>Enumerations:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊔</mo><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo><mo>⊔</mo><mi>⋯</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqcup\{b\}\sqcup\cdots</annotation></semantics></math>.
+Assertions:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C(a)</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,b)</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq\exists r.\{b\}</annotation></semantics></math>.</p></li>
+<li><p>The graph is no longer a forest: <em>nominal</em> nodes connect
+arbitrarily, <em>blockable</em> nodes form trees.</p></li>
 </ul>
-<span class="num">6/12</span></section>
+<span class="num">33/49</span></section>
+<section id="one-individual-bounds-the-whole-model" class="slide">
+<h2>One individual bounds the whole model</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∃</mo><mi>u</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\exists u.\{o\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><msup><mi>u</mi><mo>−</mo></msup><mi>.</mi><mi>F</mi></mrow><annotation encoding="application/x-tex">\{o\}\sqsubseteq{\leq}n\,u^-.F</annotation></semantics></math></p>
+<ul>
+<li><p>Every element is a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>u</mi><annotation encoding="application/x-tex">u</annotation></semantics></math>-predecessor
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>o</mi><annotation encoding="application/x-tex">o</annotation></semantics></math>.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>o</mi><annotation encoding="application/x-tex">o</annotation></semantics></math>
+has at most
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+such predecessors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>.</p></li>
+<li><p>So the model has at most
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+elements in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>.</p></li>
+</ul>
+<span class="num">34/49</span></section>
+<section id="why-blocking-is-not-enough" class="slide">
+<h2>Why blocking is not enough</h2>
+<ul>
+<li><p>Blocking assumes a tree can be unraveled as often as we
+like.</p></li>
+<li><p>Unraveling copies nodes that the nominal bound limits.</p></li>
+<li><p>Plain merging can destroy the tree shape, or loop
+(yo-yo).</p></li>
+</ul>
+<span class="num">35/49</span></section>
 <section id="the-nn-rule" class="slide">
 <h2>The NN rule</h2>
-<ul>
-<li><p>Nominal node,
+<p>Nominal node
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math>,
-a blockable neighbor it did not generate</p></li>
-<li><p>Guess
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">m\le n</annotation></semantics></math>;
-create
+a blockable neighbor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+it did not generate:</p>
+<ol>
+<li><p>guess
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
-new nominal nodes; merge the rest into them</p></li>
-<li><p>They are never blocked</p></li>
-<li><p>Fires only when nominals, inverses and counting meet</p></li>
-</ul>
-<span class="num">7/12</span></section>
-<section id="data-ranges" class="slide">
-<h2>Data ranges</h2>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>≤</mo><mi>m</mi><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">1\le m\le n</annotation></semantics></math>,
+add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>m</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}m\,r.C</annotation></semantics></math>;</p></li>
+<li><p>create
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+new <em>nominal</em> nodes, pairwise different;</p></li>
+<li><p>merge the blockable neighbors into them.</p></li>
+</ol>
+<span class="num">36/49</span></section>
+<section id="nn-rule-pictured-m2" class="slide">
+<h2>NN rule, pictured:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">m=2</annotation></semantics></math></h2>
+<div class="center">
+<p><img src="/fig/l10-nn.svg" alt="image" /></p>
+</div>
+<p>Other groupings of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>,</mo><msub><mi>x</mi><mn>2</mn></msub><mo>,</mo><msub><mi>x</mi><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">x_1,x_2,x_3</annotation></semantics></math>
+are alternative branches.</p>
+<span class="num">37/49</span></section>
+<section id="price-of-the-nn-rule" class="slide">
+<h2>Price of the NN rule</h2>
 <ul>
-<li><p>A datatype checker: ranges and inequalities, is there an
-assignment?</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑖</mi><mi>𝑛</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="prefix">[</mo><mo>&gt;</mo><mn>12</mn><mo>,</mo><mo>&lt;</mo><mn>15</mn><mo stretchy="false" form="postfix">]</mo><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>13</mn><mo>,</mo><mn>14</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathit{int}[{&gt;}12,{&lt;}15]=\{13,14\}</annotation></semantics></math>:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">{\geq}3</annotation></semantics></math>
-is a clash</p></li>
-<li><p>More values than inequalities: remove the node</p></li>
-<li><p>In general NP-hard (graph coloring)</p></li>
+<li><p>New nominal nodes are never blocked; their number is bounded, so
+the algorithm terminates.</p></li>
+<li><p>One more source of non-determinism; deterministic for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">{\leq}1</annotation></semantics></math>.</p></li>
+<li><p>It fires only when nominals, inverses and counting meet.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
+is NExpTime-complete, against ExpTime without this interaction.</p></li>
 </ul>
-<span class="num">8/12</span></section>
+<span class="num">38/49</span></section>
+<section id="a-datatype-checker" class="slide">
+<h2>A datatype checker</h2>
+<p>The tableau creates data nodes and hands their constraints to a
+checker:</p>
+<ul>
+<li><p>input: ranges
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">d(x_i)</annotation></semantics></math>
+and inequalities
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>i</mi></msub><mo>≠</mo><msub><mi>x</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">x_i\neq x_j</annotation></semantics></math>;
+question: is there an assignment?</p></li>
+<li><p>operations: at least
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+values? list a finite range, test a value, compare two values.</p></li>
+<li><p>The tableau knows no arithmetic, the checker knows no description
+logic.</p></li>
+</ul>
+<span class="num">39/49</span></section>
+<section id="removing-easy-nodes" class="slide">
+<h2>Removing easy nodes</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑖</mi><mi>𝑛</mi><mi>𝑡</mi></mrow><mo stretchy="false" form="prefix">[</mo><mo>&gt;</mo><mn>12</mn><mo>,</mo><mo>&lt;</mo><mn>15</mn><mo stretchy="false" form="postfix">]</mo><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mn>13</mn><mo>,</mo><mn>14</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathit{int}[{&gt;}12,{&lt;}15]=\{13,14\}</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">{\geq}3</annotation></semantics></math>
+values is a clash.</p>
+<ul>
+<li><p>A node with more values than inequalities can be removed: one
+value is always left.</p></li>
+<li><p>Removals cascade.</p></li>
+</ul>
+<span class="num">40/49</span></section>
+<section id="worked-example" class="slide">
+<h2>Worked example</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>,</mo><mi>b</mi><mo>,</mo><mi>c</mi></mrow><annotation encoding="application/x-tex">a,b,c</annotation></semantics></math>
+range
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1,2,3\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>
+range
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>≠</mo><mi>b</mi><mo>≠</mo><mi>c</mi><mo>≠</mo><mi>d</mi></mrow><annotation encoding="application/x-tex">a\neq b\neq c\neq d</annotation></semantics></math>.</p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+has one inequality and three values: remove it.</p></li>
+<li><p>Then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>,
+then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math>.
+Only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>
+remains: satisfiable without search.</p></li>
+<li><p>Build the solution backwards.</p></li>
+</ul>
+<span class="num">41/49</span></section>
+<section id="the-hard-residue" class="slide">
+<h2>The hard residue</h2>
+<ul>
+<li><p>With inequalities and three-element ranges, checking is
+NP-hard.</p></li>
+<li><p>Reduction from graph 3-coloring: a node per vertex, three colors,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≠</mo><annotation encoding="application/x-tex">\neq</annotation></semantics></math>
+per edge.</p></li>
+</ul>
+<span class="num">42/49</span></section>
 <section id="implementation-traps" class="slide">
 <h2>Implementation traps</h2>
 <ul>
 <li><p>“Already
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-different neighbors?” is a clique problem</p></li>
+different neighbors?” is a clique problem; a greedy miss makes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geq</annotation></semantics></math>
+loop.</p></li>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">n(n-1)/2</annotation></semantics></math>
 inequalities: 32,640 for
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>256</mn></mrow><annotation encoding="application/x-tex">n=256</annotation></semantics></math></p></li>
-<li><p>Count only simple roles</p></li>
-<li><p>Fix value spaces before counting values</p></li>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>256</mn></mrow><annotation encoding="application/x-tex">n=256</annotation></semantics></math>.
+Store “all different” as a group.</p></li>
+<li><p>Count only simple roles. After a merge, update every
+reference.</p></li>
+<li><p>Decide value spaces before counting values; keep dependencies of
+merges.</p></li>
 </ul>
-<span class="num">9/12</span></section>
-<section id="case-study-dali" class="slide">
-<h2>Case study: Dali</h2>
+<span class="num">43/49</span></section>
+<section id="dali-merging-and-nn" class="slide">
+<h2>Dali: merging and NN</h2>
 <ul>
 <li><p>Merge or record
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>≠</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a\neq b</annotation></semantics></math>:
-a checked case split</p></li>
-<li><p>NN from existing actions; first version did not terminate; no
-test gained</p></li>
-<li><p>Data: pigeonhole clash instead of building successors</p></li>
-<li><p>No pool-based merging, no algebraic reasoning</p></li>
+a checked case split; failed pairs are remembered.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">{\leq}1</annotation></semantics></math>
+merges happen before disjunctions are split (since v0.15).</p></li>
+<li><p>NN built from existing checked actions; first version did not
+terminate; no test gained.</p></li>
+<li><p>No pool-based merging, no algebraic reasoning.</p></li>
 </ul>
-<span class="num">10/12</span></section>
+<span class="num">44/49</span></section>
+<section id="dali-data-values" class="slide">
+<h2>Dali: data values</h2>
+<ul>
+<li><p>Values are domain elements, different values on different
+elements.</p></li>
+<li><p>Building
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+successors first: 20 values for 19 integers took minutes.</p></li>
+<li><p>A checked pigeonhole clash now counts the values of the
+range.</p></li>
+</ul>
+<span class="num">45/49</span></section>
 <section id="open-large-numbers" class="slide">
 <h2>Open: large numbers</h2>
 <ul>
-<li><p>Several W3C tests need 500 to 60,000 elements: “unknown”</p></li>
+<li><p>Several W3C tests need 500 to 60,000 elements:
+“unknown”.</p></li>
 <li><p>One clash over 500 successors costs about
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>4</mn></msup><annotation encoding="application/x-tex">n^4</annotation></semantics></math>:
-dropped</p></li>
-<li><p>Plan: checked infeasibility certificates and compressed
-models</p></li>
+dropped.</p></li>
+<li><p>Plan: checked infeasibility certificates and compressed models
+(not implemented).</p></li>
 </ul>
-<span class="num">11/12</span></section>
-<section id="exercise" class="slide">
-<h2>Exercise</h2>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi><mi>⊓</mi><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi><mi>⊓</mi><mo>≤</mo><mn>4</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi><mi>⊓</mi><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\geq}3\,r.A\sqcap{\geq}3\,r.B\sqcap{\leq}4\,r.\top\sqcap{\leq}1\,r.(A\sqcap B)</annotation></semantics></math>
-Write the inequalities. Is it satisfiable?</p>
-<span class="num">12/12</span></section>
+<span class="num">46/49</span></section>
+<section id="summary" class="slide">
+<h2>Summary</h2>
+<ul>
+<li><p>Cost grows with the value of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>;
+soundness is the pigeonhole principle.</p></li>
+<li><p>Merging: record failed pairs, use pools, or replace choice with
+arithmetic.</p></li>
+<li><p>Nominals turn forests into graphs; with inverses and counting,
+the NN rule.</p></li>
+<li><p>Data: a separate checker behind a narrow interface.</p></li>
+</ul>
+<span class="num">47/49</span></section>
+<section id="exercises" class="slide">
+<h2>Exercises</h2>
+<ol>
+<li><p>NNF of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mo>≥</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi><mi>⊓</mi><mo>≤</mo><mn>4</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg({\geq}2\,r.A\sqcap{\leq}4\,r.B)</annotation></semantics></math>.</p></li>
+<li><p>Committee: how many results, with and without
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>⊓</mo><mi>S</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">W\sqcap S\sqsubseteq\bot</annotation></semantics></math>?</p></li>
+<li><p>Pool tree for four nodes and two pools: leaves and group
+sizes.</p></li>
+<li><p>Inequalities for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi><mi>⊓</mi><mo>≥</mo><mn>3</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi><mi>⊓</mi><mo>≤</mo><mn>4</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi><mi>⊓</mi><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\geq}3\,r.A\sqcap{\geq}3\,r.B\sqcap{\leq}4\,r.\top\sqcap{\leq}1\,r.(A\sqcap B)</annotation></semantics></math>.</p></li>
+<li><p>A datatype checker for integer intervals; an input where it must
+search.</p></li>
+</ol>
+<span class="num">48/49</span></section>
+<section id="further-reading" class="slide">
+<h2>Further reading</h2>
+<ul>
+<li><p>Horrocks and Sattler,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
+tableau; Tsarkov et al., section 2.</p></li>
+<li><p>Steigmiller et al., pool-based merging; Faddoul et al., algebraic
+method.</p></li>
+<li><p>Motik and Horrocks, OWL datatypes; Steigmiller’s thesis, chapters
+2 and 3.</p></li>
+<li><p>Hitzler’s tableau slides: <a
+href="https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf"
+class="uri">https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf</a></p></li>
+</ul>
+<span class="num">49/49</span></section>
 <div class="pager"><a href="/slides/09-caching/">← 9. Caching and reuse</a><a href="/slides/11-classification/">11. Classification and realization →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;

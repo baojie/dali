@@ -8,89 +8,531 @@
 </head>
 <body class=deck>
 <nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/05-architecture/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-05-architecture-zh.pdf">PDF</a><a href="/slides/05-architecture/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>第 5 讲：推理机的架构</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/12</span></section><section id="问题" class="slide">
-<h2>问题</h2>
+<section class="slide on"><h1>第 5 讲：推理机的架构</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/44</span></section><section id="学习目标" class="slide">
+<h2>学习目标</h2>
+<p>学完本讲，应当能够</p>
 <ul>
-<li><p>演算只说哪些步骤允许</p></li>
-<li><p>程序要找下一步、撤销选择、存放图</p></li>
-<li><p>答案不变，能否跑完大不相同</p></li>
+<li><p>说清递归的标记证明器何时够用、何时不够；</p></li>
+<li><p>根据演算执行的操作选择数据结构；</p></li>
+<li><p>写出带 ToDo list 的 tableau 主循环并保持其完备；</p></li>
+<li><p>比较几种撤销选择的办法；</p></li>
+<li><p>说出 tableau 周围的层次，并测量时间花在哪里。</p></li>
 </ul>
-<span class="num">2/12</span></section>
-<section id="递归不够用" class="slide">
-<h2>递归不够用</h2>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists r.\forall r^-.B</annotation></semantics></math>
+<span class="num">2/44</span></section>
+<section id="提纲" class="slide">
+<h2>提纲</h2>
+<ol>
+<li><p>问题从哪里来：从演算到系统</p></li>
+<li><p>递归及其失效</p></li>
+<li><p>数据结构：概念、标记、边、触发项</p></li>
+<li><p>寻找下一条规则</p></li>
+<li><p>保存与恢复</p></li>
+<li><p>完整系统、性能剖析、Dali</p></li>
+</ol>
+<span class="num">3/44</span></section>
+<section id="演算不是程序" class="slide">
+<h2>演算不是程序</h2>
+<ul>
+<li><p>tableau
+论文证明：<em>某个</em>选择序列能找到模型，<em>任何</em>序列都终止。</p></li>
+<li><p>它不说下一条用哪条规则、怎样找到它、怎样退回去。</p></li>
+<li><p>照字面实现会：重扫一切、复制一切、按存储顺序尝试析取。</p></li>
+</ul>
+<span class="num">4/44</span></section>
+<section id="一段简史" class="slide">
+<h2>一段简史</h2>
+<ul>
+<li><p>KRIS：精心实现、惰性展开的 tableau
+在典型情形下表现尚可；并对分类优化做了实验研究。</p></li>
+<li><p>FaCT 与 DLP（1990
+年代后期）：吸收、语义分支、回跳、缓存。</p></li>
+<li><p>FaCT++：ToDo list 与顺序启发式。</p></li>
+<li><p>HermiT：hypertableau 子句。Konclude：tableau
+与饱和结合，多线程。</p></li>
+</ul>
+<span class="num">5/44</span></section>
+<section id="推理机是什么" class="slide">
+<h2>推理机是什么</h2>
+<div class="block">
+<p><span>本课程的看法</span> 推理机是在可变的图上做搜索的程序。</p>
+</div>
+<p>它的近亲为我们提供技术：</p>
+<ul>
+<li><p>SAT 求解器：trail、从冲突中学习；</p></li>
+<li><p>数据库：索引、增量维护；</p></li>
+<li><p>编译器：hash-consing、工作表。</p></li>
+</ul>
+<span class="num">6/44</span></section>
+<section id="答案相同代价悬殊" class="slide">
+<h2>答案相同，代价悬殊</h2>
+<ul>
+<li><p>规则顺序、状态表示和撤销办法不改变哪些概念可满足。</p></li>
+<li><p>它们决定在给定的时间和内存内能做完什么。</p></li>
+<li><p>第 6–9 讲缩小搜索；本讲让每一步变便宜。</p></li>
+</ul>
+<span class="num">7/44</span></section>
+<section id="教科书式证明器" class="slide">
+<h2>教科书式证明器</h2>
+<pre><code>sat(L):
+  if L contains A and not-A, or bottom:   return false
+  if (C and D) in L, C or D missing:      return sat(L + C + D)
+  if (C or D) in L, both missing:  return sat(L + C) or sat(L + D)
+  for each (exists r.C) in L:
+      if not sat({C} + {D | (forall r.D) in L}):  return false
+  return true</code></pre>
+<span class="num">8/44</span></section>
+<section id="它对-mathcalalc-为什么正确" class="slide">
+<h2>它对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+为什么正确</h2>
+<ul>
+<li><p>建后继时节点的标记已经定型：没有信息向上流。</p></li>
+<li><p>所以每个后继是独立的子问题。</p></li>
+<li><p>把各后继的模型挂在一个新元素下面，不交并就是模型（树模型性质）。</p></li>
+<li><p>内存只需模型中的一条路径，这是无 TBox 时 PSPACE
+的经典论证。</p></li>
+</ul>
+<span class="num">9/44</span></section>
+<section id="加上逆角色" class="slide">
+<h2>加上逆角色</h2>
+<div class="block">
+<p><span>例</span>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists r.\forall r^-.B</annotation></semantics></math>
 不可满足。</p>
+</div>
 <ul>
-<li><p>后继要把
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
-加到根上</p></li>
-<li><p>不回看父节点的递归回答“可满足”</p></li>
-<li><p>状态 = 整张 completion graph</p></li>
+<li><p>根带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>，得到一个带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\forall r^-.B</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继。</p></li>
+<li><p>递归在后继上无事可做，回答“可满足”。</p></li>
 </ul>
-<span class="num">3/12</span></section>
-<section id="数据结构要回答什么" class="slide">
-<h2>数据结构要回答什么</h2>
+<span class="num">10/44</span></section>
+<section id="后继会改写前驱" class="slide">
+<h2>后继会改写前驱</h2>
+<div class="center">
+<p><img src="/fig/l05-inverse.svg" alt="image" /></p>
+</div>
+<p>后继
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+送回
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>，与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+冲突。后继建好，节点并没有做完。</p>
+<span class="num">11/44</span></section>
+<section id="completion-graph" class="slide">
+<h2>Completion graph</h2>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+<li><p>逆角色给前驱添概念；数量限制合并节点；nominal
+给远处节点添边。</p></li>
+<li><p>状态是整张图，每一步可以作用在任何地方。</p></li>
+<li><p>只有图是树、信息不上行时才能保留递归（trace 技术）。</p></li>
+</ul>
+<span class="num">12/44</span></section>
+<section id="从操作出发" class="slide">
+<h2>从操作出发</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">操作</th>
+<th style="text-align: left;">谁在问</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
 在
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
-的标记里吗？</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居有哪些？</p></li>
-<li><p>哪里还有规则可用？</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
-被阻塞了吗？</p></li>
-<li><p>合并；回到先前状态</p></li>
+的标记中吗？加入它</td>
+<td style="text-align: left;">规则、冲突检查</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>、数量规则</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+触发哪些公理</td>
+<td style="text-align: left;">展开、吸收</td>
+</tr>
+<tr>
+<td
+style="text-align: left;">哪条规则可用？<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+被阻塞吗？</td>
+<td style="text-align: left;">主循环、生成规则</td>
+</tr>
+<tr>
+<td style="text-align: left;">合并；回到先前状态</td>
+<td style="text-align: left;">数量规则、被关闭的分支</td>
+</tr>
+</tbody>
+</table>
+<p>成员判断占主导，读多于写，写必须可撤销。</p>
+<span class="num">13/44</span></section>
+<section id="用数字表示概念hash-consing" class="slide">
+<h2>用数字表示概念（hash-consing）</h2>
+<ul>
+<li><p>每个不同的概念只存一份，子概念共享。</p></li>
+<li><p>记录构造子、子项和否定的编号。</p></li>
+<li><p>判等是整数比较；冲突检查是一次查找。</p></li>
+<li><p>标记就是小整数的集合。</p></li>
 </ul>
-<span class="num">4/12</span></section>
+<span class="num">14/44</span></section>
+<section id="例概念表" class="slide">
+<h2>例：概念表</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>=</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C=\exists r.(A\sqcap B)\sqcap\forall r.\neg(A\sqcap B)</annotation></semantics></math></p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">编号</th>
+<th style="text-align: left;">概念</th>
+<th style="text-align: right;">否定</th>
+<th style="text-align: right;">编号</th>
+<th style="text-align: left;">概念</th>
+<th style="text-align: right;">否定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">5</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap B</annotation></semantics></math></td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math></td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">6</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊔</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg A\sqcup\neg B</annotation></semantics></math></td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">7</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>#</mi><mn>5</mn></mrow><annotation encoding="application/x-tex">\exists r.\#5</annotation></semantics></math></td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math></td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">8</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>#</mi><mn>6</mn></mrow><annotation encoding="application/x-tex">\forall r.\#6</annotation></semantics></math></td>
+<td style="text-align: right;">7</td>
+</tr>
+</tbody>
+</table>
+</div>
+<span class="num">15/44</span></section>
+<section id="例白捡的冲突" class="slide">
+<h2>例：白捡的冲突</h2>
+<ul>
+<li><p>后继的标记是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>5</mn><mo>,</mo><mn>6</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{5,6\}</annotation></semantics></math>。</p></li>
+<li><p>6 是 5 的否定：不做任何分解就发现冲突。</p></li>
+<li><p>只比较原子的实现会分解两者，并在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>⊔</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg A\sqcup\neg B</annotation></semantics></math>
+上分支。</p></li>
+<li><p>规范化（第 6 讲）让更多相等的概念得到同一编号。</p></li>
+</ul>
+<span class="num">16/44</span></section>
+<section id="标记边触发项" class="slide">
+<h2>标记、边、触发项</h2>
+<ul>
+<li><p>标记：一个集合用于判断成员，一个按插入顺序的列表用于遍历和撤销。</p></li>
+<li><p>边：两端、两个方向都存；角色层次只算一次闭包。</p></li>
+<li><p>吸收后的公理按触发概念建索引：加入
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的代价只取决于关于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的公理数。</p></li>
+</ul>
+<span class="num">17/44</span></section>
+<section id="朴素循环" class="slide">
+<h2>朴素循环</h2>
+<ul>
+<li><p>扫描所有节点和概念，直到某条规则可用。</p></li>
+<li><p>一步通常只改一个节点，扫描大部分是重复劳动。</p></li>
+<li><p>建
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个节点要
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
+量级次节点访问。</p></li>
+</ul>
+<span class="num">18/44</span></section>
 <section id="todo-list" class="slide">
 <h2>ToDo list</h2>
 <ul>
-<li><p>整图重扫：节点访问
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
-量级</p></li>
-<li><p>概念加入标记时把（节点, 概念）入队</p></li>
-<li><p>FaCT++ 优先级：nominal 规则、其他规则、生成规则、析取</p></li>
-<li><p>析取最后：先发现廉价的冲突</p></li>
+<li><p>概念加入标记时，把（节点, 概念）放进队列。</p></li>
+<li><p>主循环从队列取项，不再搜索。</p></li>
+<li><p>条目只是提示：取出时重新检查规则条件。</p></li>
+<li><p>多放安全，少放不安全。</p></li>
 </ul>
-<span class="num">5/12</span></section>
-<section id="队列必须完整" class="slide">
-<h2>队列必须完整</h2>
-<p>队列空必须意味着没有规则可用。</p>
+<span class="num">19/44</span></section>
+<section id="主循环" class="slide">
+<h2>主循环</h2>
+<pre><code>expand(graph, todo):
+  while todo is not empty:
+      (x, C) := todo.pop_highest_priority()
+      if x was merged away or C needs no work at x:  continue
+      apply the rule for C at x
+      for each new fact (y, D):
+          if neg(D) in label(y):         return CLASH
+          add D to label(y); todo.push(y, D)
+  return COMPLETE</code></pre>
+<span class="num">20/44</span></section>
+<section id="优先级" class="slide">
+<h2>优先级</h2>
+<p>FaCT++ 报告的在多数实际本体上最好的顺序，从高到低：</p>
+<ol>
+<li><p>nominal 相关规则（其优先级也是终止性所需）；</p></li>
+<li><p>其他确定性规则；</p></li>
+<li><p>生成规则；</p></li>
+<li><p>析取。</p></li>
+</ol>
+<p>廉价工作先发现冲突；节点信息齐全后再建后继。</p>
+<span class="num">21/44</span></section>
+<section id="一次完整追踪" class="slide">
+<h2>一次完整追踪</h2>
+<p>在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+上测试
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo>⊔</mo><mi>D</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqcap\forall r.B\sqcap(C\sqcup D)\sqcap\forall r.\neg A</annotation></semantics></math>。</p>
+<ol>
+<li><p>分解；入队
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>（低）、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\forall r.B</annotation></semantics></math>（高）、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>（最低）、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\forall r.\neg A</annotation></semantics></math>（高）。</p></li>
+<li><p>取出两个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>：还没有邻居，什么也不发生。</p></li>
+<li><p>取出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>：建带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>；新边唤醒两个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>：冲突。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>
+从未被碰过。</p></li>
+</ol>
+<span class="num">22/44</span></section>
+<section id="为什么任何顺序都行" class="slide">
+<h2>为什么任何顺序都行</h2>
 <ul>
-<li><p>新边唤醒旧的
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\forall r.D</annotation></semantics></math></p></li>
-<li><p>节点解除阻塞</p></li>
-<li><p>合并搬动概念、边、不等关系</p></li>
+<li><p>下一条用哪个可用规则是 <em>don’t care</em> 选择。</p></li>
+<li><p>例外：演算规定的优先级，如
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
+的 nominal 规则。</p></li>
+<li><p>必须保持：队列空意味着<em>没有</em>任何规则可用。</p></li>
 </ul>
-<span class="num">6/12</span></section>
-<section id="保存与恢复" class="slide">
-<h2>保存与恢复</h2>
+<span class="num">23/44</span></section>
+<section id="唤醒节点的事件" class="slide">
+<h2>唤醒节点的事件</h2>
+<div class="center">
+<p><img src="/fig/l05-wake.svg" alt="image" /></p>
+</div>
+<p>新边让旧的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">\forall .</annotation></semantics></math>
+概念可用：在起点上；有逆角色时也在终点上。</p>
+<span class="num">24/44</span></section>
+<section id="更多唤醒事件" class="slide">
+<h2>更多唤醒事件</h2>
 <ul>
-<li><p>整图复制：简单，通常最差</p></li>
-<li><p>trail：撤销记录下的改动</p></li>
-<li><p>惰性保存：节点在新层级首次改动前复制</p></li>
-<li><p>持久化结构：保存免费，更新付费</p></li>
-<li><p>队列、阻塞标记和索引都是状态</p></li>
+<li><p>节点解除阻塞：它的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+概念要重新考虑。</p></li>
+<li><p>合并会搬动概念、边和不等关系。</p></li>
+<li><p>原本满足的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">{\leq}n</annotation></semantics></math>
+因新边或邻居上的新概念而被违反。</p></li>
+<li><p>漏掉一个事件，未完成的图就被当作模型报告，而且毫无警告。</p></li>
 </ul>
-<span class="num">7/12</span></section>
-<section id="完整系统konclude" class="slide">
-<h2>完整系统：Konclude</h2>
+<span class="num">25/44</span></section>
+<section id="廉价的生成规则" class="slide">
+<h2>廉价的生成规则</h2>
 <ul>
-<li><p>解析、装载、预处理、饱和、分类</p></li>
+<li><p>建边时立刻应用相应的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">\forall .</annotation></semantics></math>
+概念，不排队。</p></li>
+<li><p>只需看新边角色（及其超角色）上的限制。</p></li>
+<li><p>一般认为多数 tableau 推理机都这样做。</p></li>
+</ul>
+<span class="num">26/44</span></section>
+<section id="其他设计" class="slide">
+<h2>其他设计</h2>
+<ul>
+<li><p>每类规则一个栈：不用堆就有优先级。</p></li>
+<li><p>不要队列：记住每条规则在每个节点上“没有收获”，节点一变就清除。</p></li>
+<li><p>失效单位是节点，容易忘记的地方更少。</p></li>
+</ul>
+<span class="num">27/44</span></section>
+<section id="为什么不复制整图" class="slide">
+<h2>为什么不复制整图</h2>
+<ul>
+<li><p>一个分支只改成百上千节点中的几个。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>4</mn></msup><annotation encoding="application/x-tex">10^4</annotation></semantics></math>
+节点、每个 50 个概念、深度 100：整体复制要保留
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>5</mn><mo>⋅</mo><msup><mn>10</mn><mn>7</mn></msup></mrow><annotation encoding="application/x-tex">5\cdot 10^7</annotation></semantics></math>
+项。</p></li>
+<li><p>每层只存碰过的 20 个节点则是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>5</mn></msup><annotation encoding="application/x-tex">10^5</annotation></semantics></math>
+项。</p></li>
+</ul>
+<span class="num">28/44</span></section>
+<section id="三种替代" class="slide">
+<h2>三种替代</h2>
+<dl>
+<dt>trail</dt>
+<dd>
+<p>记录每次改动，回溯时撤销；每种操作都要有逆操作。</p>
+</dd>
+<dt>惰性保存</dt>
+<dd>
+<p>节点在新选择层上第一次改动前复制。</p>
+</dd>
+<dt>持久化</dt>
+<dd>
+<p>新版本共享未改部分；保存只留指针，代价在更新上。</p>
+</dd>
+</dl>
+<span class="num">29/44</span></section>
+<section id="惰性保存" class="slide">
+<h2>惰性保存</h2>
+<div class="center">
+<p><img src="/fig/l05-lazy.svg" alt="image" /></p>
+</div>
+<p>第 2 层只改了
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>3</mn></msub><annotation encoding="application/x-tex">x_3</annotation></semantics></math>，旧状态在保存栈里。回退时只恢复这两个。</p>
+<span class="num">30/44</span></section>
+<section id="持久化结构" class="slide">
+<h2>持久化结构</h2>
+<div class="center">
+<p><img src="/fig/l05-persist.svg" alt="image" /></p>
+</div>
+<p>改
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>3</mn></msub><annotation encoding="application/x-tex">x_3</annotation></semantics></math>
+只复制到根的路径，其余共享，旧版本仍然存在。</p>
+<span class="num">31/44</span></section>
+<section id="为什么不惰性恢复" class="slide">
+<h2>为什么不惰性恢复</h2>
+<ul>
+<li><p>惰性恢复要在每次读时检查，而读远多于写。</p></li>
+<li><p>FaCT++ 的实验中恢复次数只有保存次数的 0.5 到 5%。</p></li>
+<li><p>所以它惰性保存、即时恢复。</p></li>
+</ul>
+<span class="num">32/44</span></section>
+<section id="哪些属于状态" class="slide">
+<h2>哪些属于状态</h2>
+<ul>
+<li><p>队列、阻塞标记、依赖集、图上的每个索引。</p></li>
+<li><p>回溯后幸存的索引描述一张不存在的图。</p></li>
+<li><p>关于<em>问题</em>的知识（启发式权重、不可满足集合）不能撤销。</p></li>
+</ul>
+<span class="num">33/44</span></section>
+<section id="系统的层次" class="slide">
+<h2>系统的层次</h2>
+<ol>
+<li><p>解析与装载</p></li>
+<li><p>预处理</p></li>
+<li><p>饱和</p></li>
+<li><p>分类管理器</p></li>
+<li><p>tableau</p></li>
 <li><p>缓存：可满足、不可满足、completion graph</p></li>
-<li><p>并行测试，甚至并行分支</p></li>
-</ul>
-<span class="num">8/12</span></section>
+</ol>
+<p>Konclude 就这样组织；它还并行执行测试，甚至并行执行分支。</p>
+<span class="num">34/44</span></section>
 <section id="先剖析" class="slide">
 <h2>先剖析</h2>
 <ul>
-<li><p>数规则应用、节点、选择点、冲突</p></li>
-<li><p>计数变了：你改了搜索</p></li>
-<li><p>时间常在相等判断、分配和模型处理上</p></li>
+<li><p>记录规则应用、节点、选择点、冲突次数。</p></li>
+<li><p>计数变了说明搜索变了：单看时间说明不了数据结构。</p></li>
+<li><p>哈希集合遍历顺序可能每次不同：固定它或重复运行。</p></li>
+<li><p>时间常花在判等、分配和模型处理上。</p></li>
 </ul>
-<span class="num">9/12</span></section>
-<section id="案例dali" class="slide">
-<h2>案例：Dali</h2>
+<span class="num">35/44</span></section>
+<section id="测量步骤" class="slide">
+<h2>测量步骤</h2>
+<ol>
+<li><p>选几个慢因各异的输入。</p></li>
+<li><p>记录计数和时间。</p></li>
+<li><p>剖析；指出最大的非搜索固有开销。</p></li>
+<li><p>只改一处；核对答案和计数；再测。</p></li>
+</ol>
+<span class="num">36/44</span></section>
+<section id="实现陷阱" class="slide">
+<h2>实现陷阱</h2>
+<ul>
+<li><p>内层循环里按结构或文本比较。</p></li>
+<li><p>被共享的写时复制数组：每次更新都整个复制。</p></li>
+<li><p>在循环或闭包里反复重建查找结构。</p></li>
+<li><p>指向已消失节点的队列条目；长链上的深递归。</p></li>
+<li><p>构建失败后测到旧的二进制。</p></li>
+</ul>
+<span class="num">37/44</span></section>
+<section id="设计" class="slide">
+<h2>设计</h2>
+<ul>
+<li><p>0.3 版用 completion graph 取代递归引擎。</p></li>
+<li><p>不经验证的搜索提出<em>动作</em>，带检查的函数执行。</p></li>
+<li><p>没有 ToDo list：扫描记住哪里没有收获，动作清除标记。</p></li>
+<li><p>标错只会费时间，或得到通不过检查的模型。</p></li>
+</ul>
+<span class="num">38/44</span></section>
+<section id="实测" class="slide">
+<h2>实测</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">改动</th>
+<th style="text-align: left;">效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">按查询预建表</td>
+<td style="text-align: left;">每步 0.4 ms 降到 0.05 ms（一个本体）</td>
+</tr>
+<tr>
+<td style="text-align: left;">扫描记忆</td>
+<td style="text-align: left;">238 s 到 33 s（一个本体）</td>
+</tr>
+<tr>
+<td style="text-align: left;">增量视图、证明只重建一次</td>
+<td style="text-align: left;">DL’98 总时间 624 s 到 401 s</td>
+</tr>
+</tbody>
+</table>
+<p>两个难本体上每秒步数提高到 3.5 倍，仍然超时：瓶颈在搜索。</p>
+<span class="num">39/44</span></section>
+<section id="消融实验" class="slide">
+<h2>消融实验</h2>
+<div class="center">
 <table>
 <thead>
 <tr>
@@ -122,29 +564,67 @@
 </tr>
 </tbody>
 </table>
-<ul>
-<li><p>没有 ToDo list：记住已处理完节点的扫描</p></li>
-<li><p>0.39：平方复杂度的去重换成哈希集（一个 EL 本体 9.0 s 降到 5.7
-s）</p></li>
-</ul>
-<span class="num">10/12</span></section>
+</div>
+<p>相对全部打开时的 CPU 时间。只是关于这些输入的证据，效果不能相加。</p>
+<span class="num">40/44</span></section>
 <section id="lean-4-的陷阱" class="slide">
 <h2>Lean 4 的陷阱</h2>
 <ul>
-<li><p>被共享的数组每次更新都复制：修掉后 15.9 s 到 6.6 s</p></li>
-<li><p>内核算不了哈希集合：用已证明的 <code>@[csimp]</code>
-替换</p></li>
-<li><p>哈希做大数除法：一个测试慢三倍</p></li>
-<li><p>构建失败会留下旧二进制</p></li>
+<li><p>被共享的数组每次更新都复制：改为先读后插，一个本体从 15.9 s 到
+6.6 s。</p></li>
+<li><p>内核跑不了哈希集合：用已证明的 <code>@[csimp]</code>
+等式在编译代码里替换。</p></li>
+<li><p>用大数运算约减哈希：一个测试慢三倍。</p></li>
+<li><p>平方复杂度的去重已替换（0.39）：一个 EL 本体 9.0 s 到
+5.7 s。</p></li>
 </ul>
-<span class="num">11/12</span></section>
+<span class="num">41/44</span></section>
+<section id="小结" class="slide">
+<h2>小结</h2>
+<ul>
+<li><p>一旦信息上行，工作单位是整张图而不是单个标记。</p></li>
+<li><p>给概念编号并共享。</p></li>
+<li><p>ToDo list 只有在每个启用事件都放回工作时才正确。</p></li>
+<li><p>撤销代价与改动量成正比。</p></li>
+<li><p>以计数和剖析为依据改数据结构。</p></li>
+</ul>
+<span class="num">42/44</span></section>
 <section id="练习" class="slide">
 <h2>练习</h2>
+<ol>
+<li><p>在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists r.\forall r^-.B</annotation></semantics></math>
+上，递归证明器从不应用哪条规则？</p></li>
+<li><p>列出带逆角色和相等阻塞的 ToDo
+证明器必须补队列的全部事件。</p></li>
+<li><p>先做重扫循环，再做 ToDo list；在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq\exists r.A_{i+1}</annotation></semantics></math>
+上画节点访问次数。</p></li>
+<li><p>比较复制、trail、持久化集合；哪个计数能预测胜者？</p></li>
+<li><p>为合并
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+设计基于 trail 的撤销。</p></li>
+<li><p>证明递归
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+证明器可靠；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>
+在哪里破坏证明？</p></li>
+</ol>
+<span class="num">43/44</span></section>
+<section id="延伸阅读" class="slide">
+<h2>延伸阅读</h2>
 <ul>
-<li><p>给证明器先写整图重扫，再改 ToDo list</p></li>
-<li><p>在长存在量词链上数节点访问次数</p></li>
+<li><p>Tsarkov、Horrocks、Patel-Schneider 2007 第 4 节：tableau
+核心的工程。</p></li>
+<li><p>Horrocks，《描述逻辑手册》第 9 章。</p></li>
+<li><p>Steigmiller、Liebig、Glimm 2014：Konclude 系统描述。</p></li>
+<li><p>Motik、Shearer、Horrocks 2009：hypertableau
+推理机的实现。</p></li>
+<li><p>TU Dresden <em>Deduction Systems</em> 课程的 tableau
+优化一讲。</p></li>
 </ul>
-<span class="num">12/12</span></section>
+<span class="num">44/44</span></section>
 <div class="pager"><a href="/zh/slides/04-tableau/">← 4. Tableau 方法基础</a><a href="/zh/slides/06-preprocessing/">6. 预处理 →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;
