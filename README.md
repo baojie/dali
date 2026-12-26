@@ -128,15 +128,15 @@ Test data is downloaded by these scripts, not vendored. The suite scripts cap me
 
 ## Results
 
-Standard suites (no wrong answer; the RDF/XML runs were repeated at v0.38.0 with the same outcome, the
-other syntaxes were last run at v0.27.0 or earlier):
+Standard suites (no wrong answer; run at v0.47.0 from RDF/XML, the other OWL 2 syntaxes were last run at
+v0.27.0 or earlier):
 
 | Suite | Result |
 |---|---|
 | W3C OWL 2, Approved (350 tasks, 15 s) | 350 pass, in RDF/XML and in the OWL API's Turtle, OWL/XML, Manchester and functional syntax |
-| W3C OWL 2, Extracredit (31) | 21 pass, 5 unknown, 4 timeout, and one test shown to be wrong |
+| W3C OWL 2, Extracredit (31) | 22 pass, 5 unknown, 3 timeout, and one test shown to be wrong |
 | W3C OWL 2, Proposed (9) and no status (21) | all pass |
-| WebOnt OWL 1 reasoning (281, 120 s) | 182 pass, 5 unknown, 1 timeout, 92 unsupported (82 of them OWL Full), 1 wrong test |
+| WebOnt OWL 1 reasoning (281, 120 s) | 182 pass, 5 unknown, 92 unsupported (82 of them OWL Full), 2 wrong tests |
 | Liebig (31), Pellet KRSS (5) | all pass |
 | Pellet DIG (49) | 45 pass, 3 unknown, 1 unsupported |
 | DL'98 hierarchies (31, 300 s) | 29 exact, 2 differ only by documented errors in the expected trees |
@@ -144,7 +144,7 @@ other syntaxes were last run at v0.27.0 or earlier):
 
 "Wrong test" means that the expected answer is wrong and the reasoner shows it with a checked model;
 see [the errata](tests/known-errata.md). Proofs cover the KB as translated: the readers are unverified.
-Under load the two wine consistency checks can exceed 15 s.
+
 
 Real ontologies, ORE 2015 classification (v0.47.0, ontologies up to 10,000 axioms, 300 s each, 3 in parallel)
 
