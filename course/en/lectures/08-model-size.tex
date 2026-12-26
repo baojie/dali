@@ -1,0 +1,140 @@
+\section{Model size: blocking and hypertableau}
+
+\subsection{The problem}
+Lecture 7 dealt with the number of branches. The other source of cost is the size of one branch: every
+$\ex rC$ creates a node, with its own label, its own disjunctions and its own successors. This is
+\emph{and-branching}; the choice between disjuncts is \emph{or-branching} \cite{msh2009}.
+
+\begin{example}
+Take $A_i\sq {\geq}2\,s.A_{i+1}$ for $i<n$, $A_n\sq A_1$, and on each $A_i$ a choice between $B_j$
+and $C_j$ for $j\le m$. The tableau builds a binary tree, and there are $2^m$ different choices per
+node. With blocking by ancestors only, an unlucky run can go exponentially deep before a label repeats,
+giving a tree of doubly exponential size; a run that may block on any earlier node can stay polynomial
+\cite{msh2009}.
+\end{example}
+
+\subsection{Blocking conditions}
+A blocked node is not expanded. In the model it is replaced by (a copy of) its blocker, so the
+condition must guarantee that everything true of the blocker fits the place of the blocked node
+\cite{msh2009,glimmkazakov}.
+\begin{center}
+\begin{tabular}{@{}llp{6.4cm}@{}}
+\toprule condition & compares & sufficient for\\ \midrule
+subset & $\Lab(y)\subseteq\Lab(w)$ & no inverse roles\\
+equality & $\Lab(y)=\Lab(w)$ & inverse roles, no number restrictions\\
+pairwise & $y$, $w$, their parents, the edges & inverse roles and number restrictions\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{example}\label{ex:subset}
+Let $\T=\{A\sq\ex s{\all{s^-}X},\; X\sq\all{r^-}\bot\}$. The concept $A\n\ex rA$ is unsatisfiable:
+an element of $A$ has an $s$-successor that forces it into $X$; its $r$-successor is in $A$, hence
+in $X$, and then may have no $r$-predecessor. In the tableau, expand the root $x$ by $\exists s$
+first: $x$ receives $X$. Then create the $r$-successor $y$, with label
+$\{A,\ex s{\all{s^-}X}\}$. This is a \emph{subset} of $\Lab(x)$; subset blocking stops at $y$ and
+answers ``satisfiable''. With equality blocking $y$ is expanded, receives $X$, and $\all{r^-}\bot$
+puts $\bot$ on $x$.
+\end{example}
+
+The labels alone do not say what a node still owes its predecessor. Pairwise blocking adds the
+parent and the edge for the same reason: a number restriction at the blocker counts the predecessor
+too. Weaker, \emph{precise} conditions compare only the concepts that can actually interact with the
+predecessor; they block earlier and are costlier to check \cite{thp2007,coreblocking,steigmiller-phd}.
+
+\subsection{Anywhere blocking}
+\emph{Ancestor} blocking takes the blocker from the path to the root. \emph{Anywhere} blocking takes
+any node earlier in a fixed strict order that respects ancestry \cite{msh2009}.
+\paragraph{Why the order.} Without it two nodes could block each other, and neither would get the
+successors that the model needs \cite{msh2009}.
+\paragraph{Trap.} A blocker can be any node, so a change anywhere can invalidate a block far away.
+Blocked status has to be recomputed, or maintained carefully, after labels change and after merges.
+
+\subsection{Core blocking}
+Compare only a \emph{core} of each label, typically the concept a node was created for, block
+aggressively, and check afterwards \cite{coreblocking}. When no rule applies, every block is
+validated: would any rule apply if the blocked node were unraveled? Invalid blocks are broken and
+expansion continues. The calculus remains sound, complete and terminating, since in the worst case
+it falls back to ordinary blocking \cite{coreblocking}. In the authors' HermiT prototype, classifying
+DOLCE took 1 hour 19 minutes with ordinary pairwise anywhere blocking and 3.75 minutes with one core
+variant; on the Wine ontology, where hardly anything is blocked, it made no useful difference
+\cite{coreblocking}.
+
+\subsection{Individual reuse}
+Blocking cuts a path only after it has repeated. \emph{Individual reuse} avoids creating the node:
+to satisfy $\ex rA$, first try an existing individual that stands for $A$ \cite{individualreuse}.
+This is a guess. Reusing may introduce clashes that a fresh node would avoid, so a failure has to be
+traced back to the reuse, which dependency-directed backtracking does, and a concept whose reuse
+failed is not reused again. A ``satisfiable'' answer needs no care, a model is a model;
+``unsatisfiable'' requires that the standard expansion was also covered \cite{individualreuse}. For
+$\mathcal{ELOH}$ the reuse is deterministic and gives a polynomial procedure \cite{individualreuse}.
+
+\subsection{Hypertableau}
+The hypertableau calculus attacks or-branching and, with anywhere pairwise blocking, and-branching
+\cite{msh2009}. The TBox is translated once into \emph{DL-clauses}, implications from a conjunction of
+atoms to a disjunction:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule axiom & DL-clause\\ \midrule
+$\ex rA\sq A$ & $r(x,y)\land A(y)\to A(x)$\\
+$A\sq\ex rB$ & $A(x)\to(\exists r.B)(x)$\\
+$A\sq B\U C$ & $A(x)\to B(x)\lor C(x)$\\
+$\top\sq\all r{\neg C}\U\all sD$ & $r(x,y_1)\land C(y_1)\land s(x,y_2)\to D(y_2)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The single main rule fires a clause only when its \emph{whole} body matches, and then adds one head
+atom. Absorption moves one condition of an axiom into a trigger (lecture 6); a clause body is a
+conjunction of guards over a node and its neighbors. The first line shows the difference. Role
+absorption gives $\ex r\top\sq A\U\all r{\neg A}$, still a disjunction, while the clause is
+deterministic: it derives $A$ backwards along an edge only where $A$ holds at the end. An ontology
+in a Horn fragment yields Horn clauses and needs no backtracking at all \cite{msh2009}.
+
+\paragraph{The price.} Translation needs a normalization with new names; ${\leq}n$ becomes a clause
+of size quadratic in $n$; matching bodies is a join; and subset blocking is no longer sound, because
+the difference between a role and its inverse disappears in the clauses, so that an inverse-free
+TBox can behave like one with inverses \cite{msh2009}. Clause-based reasoning removes much
+nondeterminism but does not by itself make models small.
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item A blocking condition chosen for one fragment, used for a larger one: wrong answers.
+\item Model construction from blocks is part of correctness: folding the blocked node into the
+blocker and copying the blocker's edges give different models, with different failures.
+\item Check the cheap part first (a hash of the label) before comparing sets.
+\item Random tests that always generate inverse roles never exercise the blocking used without them.
+\end{itemize}
+
+\subsection{Case study: Dali}
+Dali uses equality blocking, pairwise blocking once ${\leq}n$ is present, and, without inverse roles
+and role chains, anywhere subset blocking. It has no core blocking, no individual reuse and no
+hypertableau calculus. Blocking lives in the unproved search: a ``satisfiable'' answer is a finite
+model built from the blocked graph and checked against all axioms, so a wrong block ends in
+``unknown''.
+
+\begin{itemize}
+\item Anywhere subset blocking (0.24) first copied all edges of the blocker into the blocked node's
+copy. The extra edges triggered domain axioms, and the model check rejected the models. In the
+ablation study, switching anywhere blocking off costs a factor 1.67 on the ORE tasks and nothing on
+DL'98.
+\item The $\exists$ rule used to require the filler $C$ literally in a neighbor's label. Accepting a
+neighbor where $C$ is true by propositional rules (for instance $A$ for $A\U B$) reduced one core of
+39 axioms from 1\,933 nodes to 12.
+\item A change that made things worse: try equality blocking even with ${\leq}1$, and use pairwise
+blocking only if the model fails. One ontology shrank (one test from 547 to 184 nodes), but on a
+DL'98 ontology the first run's models failed the check and the search ran twice, from 38.8 to 54
+billion instructions. It was not released.
+\end{itemize}
+
+\subsection{Exercises}
+\begin{exercise} In Example~\ref{ex:subset}, expand $\ex rA$ before $\exists s$. Does subset
+blocking still answer wrongly? When can a blocked node become unblocked? \end{exercise}
+\begin{exercise} Give two nodes that would block each other under anywhere blocking without an order,
+and say which successor is missing from the model. \end{exercise}
+\begin{exercise} Translate $\ex r{B}\sq C\U D$ and $A\sq{\leq}1\,r.B$ into DL-clauses. Which are Horn?
+\end{exercise}
+\begin{exercise} Add equality blocking and then anywhere blocking to your prover, and count nodes on a
+TBox with several cyclic existentials. Check every ``satisfiable'' answer on the model you build.
+\end{exercise}
+
+\paragraph{Reading.} \cite{msh2009}, sections 3 and 5; \cite{coreblocking}; \cite{individualreuse}.

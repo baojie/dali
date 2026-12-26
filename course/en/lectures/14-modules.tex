@@ -1,0 +1,144 @@
+\section{Modules, increments, parallelism}
+
+\subsection{The problem}
+The previous lectures made a single computation cheaper. Three questions remain. A large ontology has
+parts that have nothing to do with a given question: can they be left out? After a small edit, must
+everything be computed again? And machines have many cores: can the work be shared? A reasoner that
+ignores all three tests anatomy axioms while asking about infections, reclassifies the whole ontology
+after one new class, and leaves fifteen of sixteen cores idle.
+
+\subsection{Modules}
+Let $\Sigma$ be a set of names, the \emph{signature} of interest. A subset $M\subseteq O$ is a
+\emph{module} for $\Sigma$ if every model of $M$ can be changed, on the names outside $\Sigma$ only,
+into a model of $O$. Then $M$ and $O$ have the same consequences over $\Sigma$
+\cite{modularity,more}. Deciding this is undecidable already for fairly weak logics \cite{more}, so one
+uses a sufficient condition, \emph{locality}: an axiom is $\bot$-local for $\Sigma$ if it becomes a
+tautology when every concept name outside $\Sigma$ is replaced by $\bot$ and every role outside
+$\Sigma$ by the empty role. Its syntactic version is a cheap test on the shape of the axiom
+\cite{modularity}. The $\bot$-module is the fixpoint:
+\begin{quote}
+$M:=\emptyset$; while some axiom in $O\setminus M$ is not $\bot$-local for $\Sigma\cup\mathrm{sig}(M)$,
+move it into $M$.
+\end{quote}
+
+\begin{example}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+(1) $\mathit{Dog}\sq \mathit{Mammal}$ & (2) $\mathit{Mammal}\sq \mathit{Animal}$ &
+(3) $\mathit{Cat}\sq \mathit{Mammal}$\\
+(4) $\ex{\mathit{owns}}{\mathit{Dog}}\sq \mathit{Owner}$ &
+(5) $\mathit{Animal}\sq\ex{\mathit{eats}}{\mathit{Food}}$ &
+\end{tabular}
+\end{center}
+Start with $\Sigma=\{\mathit{Dog}\}$. Axiom (1) reads $\mathit{Dog}\sq\bot$: not a tautology, take it,
+and $\mathit{Mammal}$ joins. Then (2), then (5). Axiom (3) reads $\bot\sq \mathit{Mammal}$ and (4) has
+an empty role on the left: both are tautologies. The module is $\{(1),(2),(5)\}$.
+\end{example}
+
+For classification there is a sharper fact: if $M$ is the $\bot$-module for $\Sigma$, $A\in\Sigma$ and
+$B$ is any class, then $O\models A\sq B$ exactly when $M\models A\sq B$ \cite{more}. So the subsumers of
+$A$ can be computed in the module of $A$, even those that are not in $\Sigma$.
+
+\paragraph{When it does not help.} Locality is an approximation, so a module may be larger than needed.
+An axiom such as $\top\sq C$ or a general inclusion whose left side stays true when names are emptied
+($\neg A\sq B$) is never local and goes into every module. The $\bot$-module goes upward in the
+hierarchy; for a class near the bottom of a richly defined ontology it can be most of the ontology.
+
+\subsection{Modular combination of reasoners}
+MORe uses modules to give most of the work to a fast reasoner for a fragment $L$, such as EL
+\cite{more}. It looks for a signature $\Sigma_L$, as large as it can, whose module contains only
+$L$-axioms: start with all names, make the non-$L$ axioms local by removing names, check which module
+axioms now use removed names, and repeat until stable. Classes in $\Sigma_L$ are classified by the
+$L$-reasoner, the others by a full reasoner on the module of the remaining names. Neither reasoner is
+modified. In the authors' measurement, an NCI Thesaurus version with 65 axioms outside OWL 2 EL took
+84 seconds with HermiT alone and 29 seconds with the combination; where many axioms are outside the
+fragment the gain is small \cite{more}. Compare the tighter coupling of lecture 13, which shares data
+structures instead of splitting the ontology.
+
+\subsection{Incremental reasoning}
+\paragraph{With modules.} It follows from the definitions that adding axioms that are $\bot$-local for
+$\mathrm{sig}(M_A)\cup\{A\}$, or removing axioms outside $M_A$, leaves $M_A$ the module of $A$ and hence
+the subsumers of $A$ unchanged. Only classes whose modules are touched need to be recomputed.
+
+\paragraph{With derivations.} A saturation or a datalog materialization stores consequences. Addition
+is easy: continue from the old result with the new axioms or facts. Deletion is hard, because a
+consequence may have another derivation. \emph{Counting} keeps the number of derivations of each fact,
+but with recursive rules, facts can support each other in a cycle and keep a positive count after their
+real support is gone. \emph{DRed} (delete and rederive) first deletes everything that used a removed
+fact, then rederives what still follows from the rest, then adds the consequences of the insertions
+\cite{dred}. With edges $a\to b$, $b\to c$, $a\to c$ and transitive closure, deleting the edge $a\to c$
+overdeletes the path $(a,c)$ and rederives it through $b$. When facts have many derivations, much is
+deleted only to be put back; the Forward/Backward/Forward algorithm checks for an alternative proof
+first, and no one of the algorithms is best on all inputs \cite{dred}.
+
+\subsection{Parallelism}
+\paragraph{Saturation.} Rule applications commute, so they can run concurrently, but a shared queue and
+a shared closed set become the bottleneck. ELK splits the conclusions into \emph{contexts}, one per
+concept: all premises of an inference meet in one context, each context has its own queue and set, and
+one worker at a time owns it. Then only the queues must be thread-safe \cite{elk}. On a machine with 4
+physical cores, 8 workers gave a speedup of 3.8 on SNOMED CT and about 1.5 on several small ontologies
+\cite{elk}.
+
+\paragraph{Materialization.} Datalog materialization is PTime-complete in the data, so no general
+large speedup is expected in theory. In practice RDFox lets each thread take one new fact at a time and
+evaluate the matching rules for it, with indexes that are mostly lock-free; the authors report up to
+13.9 times faster on 16 cores than on one \cite{motik2014parallel}. More methods are surveyed in
+\cite{largescale}.
+
+\paragraph{Tableau.} Subsumption tests are independent, and so are the branches of a disjunction.
+Konclude runs both in parallel: tests as tasks that share results through caches, and non-deterministic
+alternatives, which must be cancelled when a sibling succeeds. Its 2014 description says that
+preprocessing and saturation were still sequential \cite{konclude}. The catch for classification is
+that the best pruning is sequential: a test run in parallel may be one that an earlier answer would have
+made unnecessary.
+
+\subsection{What GPUs can and cannot do}
+A GPU applies the same operation to very many data items; it wants dense arrays and little branching.
+Set-oriented joins fit: a GPU datalog engine reports up to 45 times the speed of a CPU engine on a
+program analysis task \cite{sun2024gpulog}. Transfer and memory are the limits: an earlier RDFS reasoner
+had a shorter kernel time on the GPU but a longer total time because data had to be copied
+\cite{largescale}. A tableau search, with irregular graphs, pointers and backtracking, fits badly. We
+know of no GPU reasoner for an expressive description logic; our search was not exhaustive.
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item Module extraction by rescanning all axioms is quadratic; index axioms by name and track when each
+becomes non-local.
+\item Run locality on the normalized or the original axioms consistently, and treat the constructors the
+test does not know as non-local.
+\item A module preserves consequences, not the answer to every task: explanations outside it, or ABox
+data with individuals of other parts, need their own argument.
+\item Incremental state can go stale silently. Compare with a run from scratch in the tests.
+\item Parallel runs change the order of results and of pruning. Test that the hierarchy is the same, not
+the trace; and measure memory, which grows with the number of workers.
+\end{itemize}
+
+\subsection{Case study: Dali}
+Dali has no module extraction, no incremental reasoning and no parallelism inside the reasoner; only the
+test runners run ontologies in parallel. What it has is one special case of splitting. When the TBox has
+no nominals, classification leaves the ABox out, and this is justified by a theorem proved in Lean: the
+disjoint union of a model of the knowledge base with a model of the TBox is again a model. The first
+attempt built this union at run time and checked it with the model checker; checking unions for about a
+thousand models was slower than not splitting at all (one ontology went from 48 seconds to more than
+300). Proving the split once costs nothing at run time. For a certifying reasoner this is the general
+question about every technique in this lecture: a module or a reused result needs a proof that it is
+allowed, preferably a theorem used once rather than a certificate checked every time.
+
+A GPU assessment is open. The project's note proposes a GPU only as an untrusted helper whose results
+Lean still checks, names EL saturation and batched tests as candidates, and says that the measurement
+has not been done; profiles so far pointed to CPU data structures first.
+
+\subsection{Exercises}
+\begin{exercise} In the example, compute the modules of $\{\mathit{Cat}\}$, $\{\mathit{Owner}\}$ and
+$\{\mathit{owns},\mathit{Dog}\}$. \end{exercise}
+\begin{exercise} Let $M$ be the $\bot$-module of $\Sigma$ in $O$. Show that adding an axiom that is $\bot$-local for
+$\Sigma\cup\mathrm{sig}(M)$ does not change the consequences over $\Sigma$. Why is it not enough that $M$
+is some module of $\Sigma$? \end{exercise}
+\begin{exercise} Give a datalog program and a deletion for which counting keeps a fact that no longer
+follows. Run DRed on it by hand. \end{exercise}
+\begin{exercise} Classify an ontology by running your satisfiability and subsumption tests in parallel
+processes. How many more tests are run than sequentially with pruning, and what is the net gain?
+\end{exercise}
+
+\paragraph{Reading.} \cite{modularity}, the parts on conservative extensions and locality; \cite{more};
+\cite{dred}, the introduction and DRed; \cite{elk}, section 6; \cite{largescale}.

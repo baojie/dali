@@ -1,0 +1,137 @@
+\section{Correctness: testing and certificates}
+
+A reasoner that crashes is annoying. A reasoner that answers wrongly is worse, because its answers look
+like all other answers. Optimizations are where such errors come from: each one is an argument that some
+work need not be done, and the argument can be wrong. This lecture is about finding out.
+
+\subsection{A wrong answer that looks normal}
+Recall the absorption trap of lecture 6. The TBox has $A\equiv\neg B$ and $A\sq\bot$, so $\neg B$ is
+unsatisfiable. A reasoner that absorbs the second axiom into the defined name $A$ tests $\neg B$, never
+meets $A$, and answers ``satisfiable''. It terminates quickly, reports no error, and on ontologies
+without such a pair of axioms it is right every time.
+
+\subsection{Testing}
+\paragraph{Conformance tests} are inputs with expected answers, such as the W3C OWL~2 test cases. They
+cover each construct at least once, on small inputs, and say little about combinations of
+optimizations. Expected answers can themselves be wrong.
+
+\paragraph{Differential testing} runs two reasoners, or two configurations of one, on the same input. It
+needs no expected answer and it scales to real ontologies. It finds disagreements, not errors: someone
+has to decide who is right. In ORE 2015 a majority vote decided, which the organizers call
+unsatisfactory: incomplete reasoners vote too, and systems that share code can be wrong together. In
+DL classification 13 cases ended in a tie \cite{ore2015}.
+
+\paragraph{Random testing} generates many small inputs. It is effective on interactions that real
+ontologies rarely contain. Its limit is the generator: fragments it does not produce are not tested.
+
+\paragraph{Metamorphic testing} compares the answers to two inputs that must agree for logical reasons:
+rename all names; add an axiom about fresh names only; write $\ex rC$ as ${\geq}1\,r.C$; turn an ABox
+with three assertions into the concept that says the same. No second reasoner is needed, and a
+rewriting can force a different code path.
+
+\subsection{Certifying algorithms}
+A \emph{certifying algorithm} returns with each answer a witness that a small program, the
+\emph{checker}, can verify \cite{certalg}. The standard small example is bipartiteness: ``yes'' comes
+with a 2-coloring, ``no'' with a cycle of odd length, and checking either takes a few lines. One need
+not trust the algorithm, only the checker. Reasoning fits the pattern, with an asymmetry.
+\begin{center}
+\begin{tabular}{@{}p{3.2cm}p{5cm}p{6cm}@{}}
+\toprule answer & witness & checking\\ \midrule
+satisfiable, not entailed & a model & evaluate every axiom in it\\
+unsatisfiable, entailed & a proof or a closed tableau & verify each step; the proof may be exponentially large\\
+\bottomrule
+\end{tabular}
+\end{center}
+A check that fails does not say that the answer is wrong, only that it is not established. Some
+satisfiable inputs have no finite model (lecture 2), so the first kind of witness does not always exist
+in this simple form. For a class hierarchy, certificates on both sides give more than soundness: if
+every pair of classes has a proof or a countermodel, the hierarchy is complete, whatever the search
+did to find it.
+
+\subsection{Verified reasoners}
+The alternative is to prove once that the program is right on every input. A tableau algorithm for
+$\mathcal{ALC}$ has been verified in PVS and made executable by refinement; termination was the hardest
+part \cite{verifiedalc}. VEL is a reasoner for OWL~2~EL verified in Coq; its authors report that the
+mechanization found two errors in the published completeness proof of the underlying algorithm, which
+led to changes of the algorithm \cite{vel}. Verification gives completeness, which certificates cannot.
+Its price is that every optimization must be proved before it can be used, and in the listed work the
+verified logics are far smaller than $\mathcal{SROIQ}$.
+
+\subsection{Where the guarantee ends}
+A proof or a check covers a statement. Whether that is the statement the user cares about is a separate
+question. Between the file and the theorem stand a parser, a translation into logic, sometimes a
+normalization; between the theorem and the running program stands a compiler. A preprint about KM, an
+OWL reasoner written by coding agents, describes this concretely: its theorems were about certificates
+over clause sets, while defects lay in the code between ontology and clauses, and some proved Lean
+definitions differed from the code that ran \cite{km}. These are the author's own claims, not yet peer
+reviewed. The questions to ask of any ``verified'' system are: which statement, about which objects,
+and is the proved code the code that runs?
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item A checker that shares code or data structures with the search can share its bugs.
+\item Test the checker with forged certificates; a checker that accepts everything passes all other
+tests.
+\item The checker is itself hot code. Optimizing it is fine if the fast version is proved equal to the
+plain one.
+\item Keep ``unknown'' distinct from both answers, all the way to the output and the statistics.
+\item Test the harness too: a comparison script can lose names or misread a timeout.
+\end{itemize}
+
+\subsection{Case study: Dali}
+Dali is certifying, with the checker in Lean. Its search applies \emph{actions} to a completion graph,
+each with a justification; one function, \texttt{exec}, applies an action only if the justification
+holds, and the theorem \texttt{run\_sound} says that a run that ends in ``unsatisfiable'' refutes the
+input \emph{for every rule-finding function}. A ``satisfiable'' answer requires a finite graph that
+passes \texttt{Graph.check}, and \texttt{Graph.check\_sound} says that a graph that passes is a model of
+the knowledge base. Everything else (heuristics, blocking, model construction) is unproved. A faster,
+indexed version of the checker is proved equal to the plain one.
+
+\paragraph{What this has caught.}
+\begin{center}
+\begin{tabular}{@{}p{8.6cm}p{5.6cm}@{}}
+\toprule error in the unproved part & what the user saw\\ \midrule
+the inverse of a transitive role not treated as transitive & 17 random models failed: unknown\\
+absorption into a role strictly below the inverse of $r$ & 8 models failed: unknown\\
+a definition not unfolded when absorbing into a defined name & a model failed on a real ontology: unknown\\
+anywhere blocking copied all edges of the blocker & models failed: unknown\\
+\bottomrule
+\end{tabular}
+\end{center}
+None became a wrong answer. A checker turns a bug into lost completeness, which shows up in the counts
+of ``unknown''.
+
+\paragraph{What it does not cover.} The readers that translate OWL into the knowledge base are unproved
+Python: proofs speak about the translated axioms. A wrong answer recorded in the design notes, after an
+ontology header was dropped from a conclusion, arose exactly there. In a compiled run the proofs carried by
+the result types are erased, so one also trusts the Lean compiler; the examples that are theorems are
+checked by the kernel. Completeness and termination are not proved, and Dali says ``unknown'' when it
+runs out of budget. The main theorems use only Lean's three standard axioms.
+
+\paragraph{Testing on top.} Certificates do not remove the need for tests; they change what tests are
+for, from finding wrong answers to finding missing ones. Dali's random test program has nine groups of
+3000 cases, several of them differential or metamorphic: two engines against each other; $\exists,
+\forall$ against ${\geq}1,{\leq}0$; an ABox against the equivalent concept; two blocking strategies,
+selected by adding an unused inverse role. A change in any count has to be explained. Other tests hand
+\texttt{exec} and the proof checker forged steps, which must be rejected.
+
+\paragraph{Wrong expectations.} Dali also met expected answers that are wrong: two WebOnt tests and two
+reference hierarchies of the DL'98 benchmark. A runner reports such a case as an \emph{erratum}, never
+as a pass, and only after further checked evidence, such as proofs of both inclusions or a second model
+that does not rely on the first encoding. Here
+certificates settle what a vote cannot: one checked countermodel outweighs any number of reasoners.
+
+\subsection{Exercises}
+\begin{exercise} Design a certificate for ``the ontology is consistent'' in $\mathcal{EL}$ and one for
+``$A\sq B$ does not follow''. How large are they? \end{exercise}
+\begin{exercise} Write a model checker for $\mathcal{ALCQ}$ with a TBox. What is its running time in the
+size of the model and of the axioms? \end{exercise}
+\begin{exercise} Give three metamorphic relations for classification. For each, name a kind of bug it
+can find and one it cannot. \end{exercise}
+\begin{exercise} Add to your prover from lecture 4 a record of each closed branch and a separate function
+that checks it. Then plant a bug in blocking and one in backtracking. Which does the checker catch?
+\end{exercise}
+
+\paragraph{Reading.} \cite{certalg}, the introduction and the first examples; \cite{verifiedalc} and
+\cite{vel} for verification; \cite{ore2015} on adjudicating disagreements; \cite{km} as a recent report,
+read critically.

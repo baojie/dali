@@ -1,0 +1,169 @@
+\section{OWL 1 and OWL 2}
+
+The Web Ontology Language (OWL) is the W3C standard in which ontologies are exchanged. A reasoner does
+not receive the formulas of lecture 2; it receives a file, often of RDF triples. This lecture goes from
+the file to the logic.
+
+\subsection{One axiom, several syntaxes}
+The inclusion $A\sq\ex r{B}$ in three of the syntaxes of OWL~2: functional, Manchester and Turtle.
+\begin{verbatim}
+SubClassOf(:A ObjectSomeValuesFrom(:r :B))
+
+Class: :A
+    SubClassOf: :r some :B
+
+:A rdfs:subClassOf [ a owl:Restriction ;
+                     owl:onProperty :r ; owl:someValuesFrom :B ] .
+\end{verbatim}
+The last one is a set of four triples around an unnamed node. A reader has to collect them in any
+order, and it needs to know from elsewhere whether \texttt{:r} relates objects to objects or to data
+values: the same triples express both kinds of restriction.
+
+OWL~2 has five syntaxes in common use \cite{owl2}. RDF/XML is the only one every conforming tool must
+support; the functional-style syntax defines the language; OWL/XML and Manchester syntax are optional
+W3C formats; Turtle is an optional RDF serialization from outside the OWL specifications.
+
+\subsection{OWL 1 and its three species}
+OWL became a W3C Recommendation in 2004 \cite{owl1}. It has three sublanguages \cite{owl1ref}.
+\begin{center}
+\begin{tabular}{@{}llp{9.2cm}@{}}
+\toprule species & logic & restrictions\\ \midrule
+OWL Lite & $\mathcal{SHIF}(\mathcal{D})$ & OWL DL, and further: no enumerations, union, complement,
+\texttt{hasValue} or disjointness; cardinalities only 0 and 1; only class names in several positions\\
+OWL DL & $\mathcal{SHOIN}(\mathcal{D})$ & all constructs, but classes, properties, individuals and data
+values are kept apart; no cardinality on transitive properties; well-formed tree-like syntax\\
+OWL Full & --- & no restrictions on RDF; a class may also be an individual\\
+\bottomrule
+\end{tabular}
+\end{center}
+The correspondence with $\mathcal{SHIF}(\mathcal{D})$ and $\mathcal{SHOIN}(\mathcal{D})$ holds up to
+details of the datatypes \cite{owl1sas}. OWL Full is not a description logic. Lite is less small than
+it looks. It has no disjointness, yet with a fresh role $r$ the two inclusions $C\sq{\geq}1\,r$ and
+$D\sq{\leq}0\,r$, both allowed, make $C$ and $D$ disjoint.
+
+\subsection{OWL 2}
+OWL~2 (2009; second edition 2012) extends OWL~1, and OWL~1 ontologies remain valid \cite{owl2}. New are
+keys, property chains, qualified cardinality restrictions, asymmetric, reflexive, irreflexive and
+disjoint properties, $\mathit{Self}$, more datatypes and data ranges, and richer annotations.
+
+It has two semantics. The \emph{Direct Semantics} reads an ontology as a $\mathcal{SROIQ}(\mathcal{D})$
+knowledge base \cite{owl2direct}; it applies to \emph{OWL~2~DL}, the ontologies that satisfy the global
+restrictions (simple roles, regular chains, acyclic datatype definitions, tree-shaped anonymous
+individuals) and the typing constraints \cite{owl2syntax}. The \emph{RDF-Based Semantics} gives meaning
+to every RDF graph, informally OWL~2~Full; its reasoning problems are undecidable \cite{owl2profiles}.
+This course uses the Direct Semantics.
+
+\subsection{From constructs to logic}
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule functional syntax & description logic\\ \midrule
+\texttt{ObjectIntersectionOf}, \texttt{..UnionOf}, \texttt{..ComplementOf} & $\n$, $\U$, $\neg$\\
+\texttt{ObjectSomeValuesFrom(r C)}, \texttt{..AllValuesFrom(r C)} & $\ex rC$, $\all rC$\\
+\texttt{ObjectMinCardinality(n r C)} & ${\geq}n\,r.C$\\
+\texttt{ObjectHasValue(r a)}, \texttt{ObjectOneOf(a b)} & $\ex r{\{a\}}$, $\{a\}\U\{b\}$\\
+\texttt{ObjectHasSelf(r)} & $\ex r{\mathit{Self}}$\\
+\texttt{DisjointClasses(C D)} & $C\n D\sq\bot$\\
+\texttt{ObjectPropertyDomain(r C)}, \texttt{Range(r C)} & $\ex r{\top}\sq C$, $\top\sq\all rC$\\
+\texttt{FunctionalObjectProperty(r)} & $\top\sq{\leq}1\,r.\top$\\
+\texttt{SymmetricObjectProperty(r)} & $r\sq r^-$\\
+\texttt{ClassAssertion(C a)} & $C(a)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The language is large for the convenience of authors; most of it is shorthand. This is the first
+optimization of any reasoner: translate into a small core and optimize the core.
+
+\paragraph{Three traps.} A domain is not a database constraint. With
+$\ex{hasWing}{\top}\sq\mathit{Bird}$ and $\mathit{hasWing}(x,y)$ for an airplane $x$, the reasoner
+concludes $\mathit{Bird}(x)$. A name may be both a class and an individual (\emph{punning}); under the
+Direct Semantics the two have nothing to do with each other \cite{owl2syntax}. Annotations, such as
+labels and comments, have no logical meaning, but an annotated axiom is still an axiom.
+
+\subsection{Keys}
+\texttt{HasKey(C (r) (d))} says that two instances of $C$ that share a value of $r$ and of $d$ are the
+same. It applies only to individuals \emph{named} in the ontology, not to those whose existence merely
+follows from an existential restriction \cite{owl2syntax}. With \texttt{hasSSN} as a key and two names
+carrying the same number, the two names denote one person. The restriction to named individuals makes
+keys a form of \emph{DL-safe} rules, which preserves decidability; keys typically do not change the class
+hierarchy.
+
+\subsection{Datatypes}
+The \emph{datatype map} of OWL~2 fixes the data domain: reals and rationals, decimals and integers with
+their derived types, \texttt{float} and \texttt{double}, strings, booleans, binary data, URIs, dates
+with times, XML literals \cite{owl2syntax}. \emph{Facets} restrict a type, as in ``integers from 0 to
+150'' or ``strings matching a pattern''. Note that \texttt{float} and the decimal numbers have disjoint
+value spaces, and that the number of values matters: a property that needs three distinct booleans has
+no model.
+
+\subsection{Profiles}
+A \emph{profile} is a syntactic subset that trades expressivity for cheaper algorithms
+\cite{owl2profiles}. None of the three contains another.
+\begin{center}
+\begin{tabular}{@{}p{3.2cm}p{3.5cm}p{3.5cm}p{3.5cm}@{}}
+\toprule & OWL 2 EL & OWL 2 QL & OWL 2 RL\\ \midrule
+basis & $\mathcal{EL}^{++}$ & DL-Lite$_R$ & rules (description logic programs)\\
+made for & large class hierarchies & queries over databases & rules over triples\\
+consistency, subsumption & PTime-complete & NLogSpace-complete & PTime-complete\\
+data complexity & PTime-complete & in AC$^0$ (queries) & PTime-complete\\
+algorithm & saturation & query rewriting & forward chaining\\
+\bottomrule
+\end{tabular}
+\end{center}
+The data complexity of EL and RL is for consistency and instance checking. What each allows depends on
+the \emph{position} of a construct:
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule axiom ($A,B,C$ class names) & EL & QL & RL\\ \midrule
+$A\sq\ex r{B}$ & yes & yes & no\\
+$\ex r{B}\sq A$ & yes & no & yes\\
+$A\sq\all r{B}$ & no & no & yes\\
+$A\sq{\leq}1\,r.B$ & no & no & yes\\
+$A\sq B\U C$ & no & no & no\\
+$\mathrm{Tra}(r)$ & yes & no & yes\\
+$r\equiv s^-$ & no & yes & yes\\
+\bottomrule
+\end{tabular}
+\end{center}
+EL has no negation, union, value restriction, cardinality or inverse property, but it has disjoint
+classes and property chains. QL has inverses and negation on the right-hand side, but no chains,
+transitivity, functionality, keys or equality of individuals. RL excludes existentials on the
+right-hand side of an inclusion (except a given individual as value), so that no rule ever has to invent
+an individual, and disjunctions there, so that no
+rule has to guess. Applying RL rules to an ontology outside RL gives correct conclusions but maybe not
+all of them.
+
+\subsection{Case study: Dali}
+Dali reads all five syntaxes. The readers are Python programs, and there are only two translations: one
+from RDF triples and one from the parse tree of the functional syntax. The Turtle reader produces the
+same triples as the RDF/XML reader; the OWL/XML and Manchester readers produce the same tree as the
+functional reader. So the meaning of each construct is written down twice, not five times. The
+translations target a small core: concepts, concept inclusions, role axioms. Keys, for example, become
+one inclusion for each pair of named individuals, a quadratic but exact expansion, and domain and range
+become the inclusions of the table above. The Lean core knows nothing of OWL.
+
+\paragraph{The unverified part.} Proofs and models speak about the knowledge base after translation. A
+wrong translation gives a certified answer to the wrong question, so the readers are tested instead:
+against the W3C Turtle and N-Triples tests, and by reading the renderings that the OWL API makes of
+every OWL~2 test document in the other syntaxes and comparing parse trees and answers. One error that
+this kind of testing found: a first version dropped the ontology header from conclusions everywhere. In
+OWL~2 a header in a conclusion claims nothing, but in OWL~1 it claims that the premises have one, and an
+OWL~1 test answered ``wrong''.
+
+\paragraph{Readers also optimize.} Ontologies often state that a property is included in the
+top property, which holds in every interpretation. Translated literally it brought a
+universal role into every test. The readers therefore drop such inclusions. One ORE ontology went from about 180 to 54
+seconds against an older version; other changes in between also helped it and were not separated. The
+step is justified by an argument, not by a Lean proof, since it happens before the logic.
+
+\subsection{Exercises}
+\begin{exercise} Translate \texttt{DisjointUnion(C A B)} and \texttt{InverseFunctionalObjectProperty(r)}
+into description logic axioms. \end{exercise}
+\begin{exercise} For each row of the last table with a ``no'' under EL, say which feature of the axiom
+breaks a polynomial algorithm that only adds consequences. \end{exercise}
+\begin{exercise} Give an ontology with a key where an individual introduced by $\exists$ would be merged
+if keys applied to unnamed individuals. \end{exercise}
+\begin{exercise} Write a reader for the class axioms of the functional syntax with $\n$, $\exists$ and
+class names, and classify a small EL ontology by calling your prover from lecture 4. \end{exercise}
+
+\paragraph{Reading.} \cite{owl2} first, then \cite{owl2profiles}; the structural specification
+\cite{owl2syntax} for details; \cite{owl1ref} for the history; \cite{dlprimer} for the link to logic.

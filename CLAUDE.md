@@ -12,13 +12,13 @@ Design notes: `docs/design.md`. History: `CHANGELOG.md`.
   checked by `Graph.check_sound`. New optimizations should keep this shape: prove that whatever they add is
   entailed by the KB, and let the checker vouch for models.
 - **English everywhere**: code, comments, messages, docs, commit messages. American spelling.
-  Exception: the Chinese edition of the public course (`course/zh/`).
+  Exception: the Chinese edition of the public course (`course/zh/`, and its text in the home page).
 - **Course** (`course/`): only LaTeX and BibTeX sources of the course material, in an English and a Chinese edition that keep
   the same structure. PDFs are not committed; `scripts/publish-course.sh` uploads them to the GitHub release `course`.
   Every update changes both editions in the same change; neither is allowed to lag. The only
   language-specific part is the glossary in the Chinese edition.
   Every written lecture has a Beamer deck (`course/<lang>/slides/`). The course home page is
-  `site/` (https://dali.baojie.dev); update it when lectures are added.
+  `site/` (https://dali.baojie.dev), written by `scripts/course-site.py`; edit the script, not the page.
 - **Versioning**: bug fixes bump the patch version, new features bump the minor version. Update
   `lakefile.toml`, `README.md` and `CHANGELOG.md` together. Commit (and tag) once per new expressivity or optimization.
 - **Tests**: `lake build dalitest` must be built explicitly (`lake build` builds only `dali`), then

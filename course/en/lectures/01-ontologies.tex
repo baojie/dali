@@ -1,0 +1,135 @@
+\section{Ontologies and reasoning}
+
+An \emph{ontology} is a set of axioms about classes, properties and individuals, written in a language
+with a formal semantics. A \emph{reasoner} is a program that computes what follows from those axioms.
+This course is about making that program finish.
+
+\subsection{An ontology says more than it states}
+\begin{example}\label{ex:heart}
+In description logic notation ($\n$: and; $\exists r.C$: has an $r$-successor in $C$):
+\[\begin{array}{ll}
+\mathit{HeartDisease}\equiv\mathit{Disease}\n\ex{loc}{\mathit{Heart}} &
+\mathit{Endocarditis}\equiv\mathit{Inflammation}\n\ex{loc}{\mathit{Endocardium}}\\
+\mathit{Inflammation}\sq\mathit{Disease} & \mathit{Endocardium}\sq\ex{partOf}{\mathit{Heart}}\\
+\mathit{loc}\circ\mathit{partOf}\sq\mathit{loc} &
+\end{array}\]
+No axiom says that endocarditis is a heart disease, but it follows. Take any $x$ in
+$\mathit{Endocarditis}$. It is an inflammation, hence a disease. It is located in some $y$ that is an
+endocardium, and $y$ is part of some heart $z$. The last axiom (a location in a part is a location in
+the whole) gives $\mathit{loc}(x,z)$. So $x$ is a disease located in a heart. Delete the last axiom
+and the conclusion is gone.
+\end{example}
+The conclusion holds in \emph{every} situation that satisfies the axioms. That is what
+\emph{entailment} means, and it is why the answer of a reasoner is not a guess or a ranking. Lecture 2
+makes this precise; lecture 3 gives the web syntax in which such ontologies are exchanged.
+
+This is why large terminologies, the clinical vocabulary SNOMED CT for one, can be written in such a
+language \cite{owl2profiles}: authors state definitions, and a reasoner computes the class hierarchy
+instead of a person drawing it by hand.
+
+\subsection{What is computed}
+Write $\mathcal{O}$ for the ontology.
+\begin{center}
+\begin{tabular}{@{}p{3.4cm}p{6.2cm}p{4.6cm}@{}}
+\toprule task & question & typical use\\ \midrule
+consistency & has $\mathcal{O}$ a model at all? & first check of any input\\
+class satisfiability & can class $A$ have a member? & find modeling errors\\
+subsumption & does $\mathcal{O}$ entail $C\sq D$? & one edge of the hierarchy\\
+classification & all entailed $A\sq B$ between named classes & build the hierarchy\\
+instance checking & does $\mathcal{O}$ entail $C(a)$? & test one individual\\
+realization & the most specific named classes of each individual & typing data\\
+instance retrieval & all $a$ with $\mathcal{O}\models C(a)$ & simple queries\\
+query answering & all tuples that satisfy a conjunctive query & database-like access\\
+\bottomrule
+\end{tabular}
+\end{center}
+A consistent ontology with an unsatisfiable named class is called \emph{incoherent}: it has models,
+but that class is empty in all of them, which is almost always a mistake of the author. An
+inconsistent ontology has no model and therefore entails every axiom; no other answer about it is
+informative.
+
+\subsection{Reductions: one procedure for many tasks}
+If the language has negation, all the yes/no tasks are one problem \cite{glimmkazakov,dlintro}. Let
+$a$ be an individual name that does not occur in $\mathcal{O}$.
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule question & equivalent test\\ \midrule
+$\mathcal{O}\models C\sq D$ & $\mathcal{O}\cup\{(C\n\neg D)(a)\}$ is inconsistent\\
+$C$ is satisfiable w.r.t.\ $\mathcal{O}$ & $\mathcal{O}\cup\{C(a)\}$ is consistent\\
+$\mathcal{O}\models C(b)$ & $\mathcal{O}\cup\{(\neg C)(b)\}$ is inconsistent\\
+$\mathcal{O}\models r(b,c)$ (with nominals) & $\mathcal{O}\cup\{(\neg\ex r{\{c\}})(b)\}$ is inconsistent\\
+\bottomrule
+\end{tabular}
+\end{center}
+A reasoner therefore needs one good \emph{satisfiability test}. Two warnings. First, the reductions
+need negation; small languages such as $\mathcal{EL}$ lack it, and their reasoners work in another
+way (lecture 13). Second, a reduction preserves the answer, not the cost: asking for every instance
+of every class as separate consistency tests is correct and hopeless.
+
+\subsection{Why it is expensive}
+Three factors multiply.
+\begin{enumerate}
+\item \emph{One test can be very hard.} For $\mathcal{ALC}$ with a general set of axioms,
+satisfiability is ExpTime-complete; for $\mathcal{SROIQ}$, the logic behind OWL~2~DL, it is
+N2ExpTime-complete (lecture 2). These are worst cases, but ordinary ontologies trigger exponential
+behavior in naive procedures.
+\item \emph{There are very many tests.} With $n$ class names there are $n(n-1)$ ordered pairs. For
+$n=10\,000$ that is about $10^8$ tests; at one millisecond each, more than a day. Lecture 11 is about
+not doing most of them.
+\item \emph{The data is large.} The ABox is usually far bigger than the schema, and a method that
+builds one model containing all of it repeats that work in every test (lecture 12).
+\end{enumerate}
+
+\subsection{The landscape}
+\paragraph{Reasoners.} They differ first in the calculus. \emph{Tableau} reasoners (FaCT++, Pellet)
+try to build a model and cover expressive logics. HermiT uses a \emph{hypertableau} calculus that
+reduces guessing \cite{hermit}. ELK applies inference rules until nothing new follows
+(\emph{consequence-based} reasoning, or \emph{saturation}); it covers the $\mathcal{EL}$ family only,
+and is fast there \cite{elk}. Konclude couples a tableau with saturation \cite{konclude}. For query
+answering over large data there are two further families, query rewriting into a database language
+and rule-based materialization (lecture 12).
+
+\paragraph{Benchmarks.} Correctness is tested with conformance suites such as the W3C OWL~2 test cases;
+speed with corpora of real ontologies. The OWL Reasoner Evaluation (ORE) of 2015 is the usual
+reference point \cite{ore2015}: 14 reasoners, six tracks (consistency, classification and realization,
+each for OWL~2~DL and OWL~2~EL), samples from a corpus of 1920 ontologies, one run per ontology with a
+limit of 180 seconds and 10~GB. Reasoners were ranked by the number of problems solved, ties by time.
+Answers were judged by majority vote among the competitors, which the organizers themselves call
+unsatisfactory: reasoners that share code can outvote a correct one. Lectures 16 and 17 return to
+both points.
+
+\subsection{Case study: Dali on ORE 2015}
+Dali is the reasoner this course takes apart. It was run on the classification corpora of ORE 2015
+with the same time and memory limits, on newer hardware and with three ontologies in parallel. An
+ontology counts as solved if the hierarchy equals that of a reference reasoner.
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule & & \multicolumn{2}{c}{same machine} & published\\
+track (ontologies) & Dali 0.35 & HermiT & ELK & Konclude\\ \midrule
+EL (298) & 184 & 272 & 298 & 294\\
+DL (306) & 89 & 248 & --- & 288\\
+\bottomrule
+\end{tabular}
+\end{center}
+Size decides much of it: of the DL ontologies with at most 1\,000 logical axioms Dali solves 66 of 81,
+and of the 133 ontologies of both tracks with more than 100\,000 axioms it solves none. No answer of
+Dali differed from the reference, and each comes with a proof or a checked model. The gap is the
+subject of the course: the calculus is correct, and correctness is not enough. On a separate
+regression set of ontologies with up to 10\,000 axioms and a limit of 300 seconds, later
+optimizations moved version 0.38 to 153 of 165 (EL) and 127 of 165 (DL); those figures are not
+comparable with the table.
+
+\subsection{Exercises}
+\begin{exercise} In Example~\ref{ex:heart}, replace $\mathit{loc}\circ\mathit{partOf}\sq\mathit{loc}$
+by transitivity of $\mathit{partOf}$. Give an interpretation that satisfies all axioms and in which
+some case of endocarditis is not a heart disease. \end{exercise}
+\begin{exercise} Add axioms to Example~\ref{ex:heart} that make $\mathit{Endocarditis}$ unsatisfiable
+but leave the ontology consistent. Then add one assertion that makes it inconsistent. \end{exercise}
+\begin{exercise} Prove the first line of the table of reductions. Where is it used that $a$ does not
+occur in $\mathcal{O}$? \end{exercise}
+\begin{exercise} A hierarchy of $n$ classes turns out to be a single chain. How many subsumption tests
+does the naive method need, and how many if you insert the classes one by one with binary search?
+\end{exercise}
+
+\paragraph{Reading.} \cite{dlintro}, the opening chapters; \cite{glimmkazakov}, sections 1 and 2;
+\cite{ore2015} for the state of reasoners and how they are compared.

@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Writes the course home page, site/index.html (design by the design agent).
+
+Both languages come from the same table, one row per lecture, so neither can lag.
+RELEASED lists the lectures whose PDFs are in the GitHub release; others show "coming soon"
+instead of a dead link.
+
+Usage: python3 scripts/course-site.py > site/index.html
+"""
+import html
+
+REL = "https://github.com/baojie/dali/releases/download/course/reasoner-optimization-"
+
+# Lectures whose notes and slides are in the release
+RELEASED = set(range(1, 19))
+TECHNIQUES = 62
+
+PARTS = [
+    ("Foundations", "基础", [
+        (1, "ontologies", "Ontologies and reasoning", "本体与推理"),
+        (2, "dl", "Description logics: syntax and semantics", "描述逻辑的语法与语义"),
+        (3, "owl", "OWL 1 and OWL 2", "OWL 1 与 OWL 2"),
+        (4, "tableau", "Tableau calculi", "Tableau 方法基础"),
+    ]),
+    ("Making one satisfiability test fast", "让一次可满足性测试变快", [
+        (5, "architecture", "Architecture of a reasoner", "推理机的架构"),
+        (6, "preprocessing", "Preprocessing", "预处理"),
+        (7, "search", "Search", "搜索"),
+        (8, "model-size", "Model size: blocking and hypertableau", "模型规模：阻塞与 hypertableau"),
+        (9, "caching", "Caching and reuse", "缓存与复用"),
+        (10, "counting", "Numbers, nominals and data", "数量、nominal 与数据"),
+    ]),
+    ("Reasoning services", "推理服务", [
+        (11, "classification", "Classification and realization", "分类与实例化"),
+        (12, "abox", "ABoxes and query answering", "ABox 与查询回答"),
+    ]),
+    ("Beyond one tableau", "超出单一 tableau", [
+        (13, "saturation", "Consequence-based reasoning and saturation", "基于推论（consequence-based）的推理与饱和"),
+        (14, "modules", "Modules, increments, parallelism", "模块化、增量与并行"),
+        (15, "explanation", "Explanation", "解释"),
+    ]),
+    ("Trust and measurement", "可信与度量", [
+        (16, "correctness", "Correctness: testing and certificates", "正确性：测试与证书"),
+        (17, "benchmarking", "Benchmarking and ablation", "基准测试与消融"),
+        (18, "strategy", "Choosing strategies", "策略选择"),
+    ]),
+]
+
+e = html.escape
+
+
+def bi(en, zh, tag="span"):
+    """An English and Chinese pair; only the current language is shown."""
+    return f'<{tag} lang="en">{en}</{tag}><{tag} lang="zh">{zh}</{tag}>'
+
+
+def pdf(kind, lang):
+    return f"{REL}{kind}-{lang}.pdf"
+
+
+def lecture(n, slug, en, zh):
+    num = f"{n:02d}"
+    if n in RELEASED:
+        links = (
+            f'<a class="pill" href="{pdf(f"slides-{num}-{slug}", "en")}" lang="en">Slides</a>'
+            f'<a class="pill" href="{pdf(f"slides-{num}-{slug}", "zh")}" lang="zh">课件</a>'
+            f'<a class="pill ghost" href="{pdf(f"notes-{num}-{slug}", "en")}" lang="en">Notes</a>'
+            f'<a class="pill ghost" href="{pdf(f"notes-{num}-{slug}", "zh")}" lang="zh">讲义</a>'
+        )
+        cls = ""
+    else:
+        links = '<span class="soon">' + bi("coming soon", "待发布") + "</span>"
+        cls = ' class="pending"'
+    return (
+        f'<li{cls}><span class="n">{num}</span>'
+        f'<span class="t">{bi(e(en), e(zh))}</span>'
+        f'<span class="l">{links}</span></li>'
+    )
+
+
+def page():
+    total = sum(len(p[2]) for p in PARTS)
+    nav, body = [], []
+    for i, (en, zh, lec) in enumerate(PARTS, 1):
+        first, last = lec[0][0], lec[-1][0]
+        nav.append(
+            f'<li><a href="#p{i}"><b>{i}</b>{bi(e(en), e(zh))}'
+            f'<small>{first:02d}–{last:02d}</small></a></li>'
+        )
+        body.append(
+            f'<section id="p{i}" class="part"><h3><span class="pn">'
+            f'{bi(f"Part {i}", f"第 {i} 部分")}</span>{bi(e(en), e(zh))}</h3>'
+            f'<ol>{"".join(lecture(*x) for x in lec)}</ol></section>'
+        )
+    return TEMPLATE.format(**SNIPS,
+        nav="".join(nav), parts="".join(body), total=total,
+        nparts=len(PARTS), tech=TECHNIQUES, released=len(RELEASED),
+        syl_en=pdf("syllabus", "en"), syl_zh=pdf("syllabus", "zh"),
+        notes_en=pdf("notes", "en"), notes_zh=pdf("notes", "zh"),
+    )
+
+
+TEMPLATE = """<!doctype html>
+<html lang="zh" data-lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本体推理机优化技术 · Optimization Techniques for Ontology Reasoners</title>
+<meta name="description" content="A free public course on the optimization techniques of ontology reasoners, in English and Chinese.">
+<style>
+:root{{color-scheme:light dark;--bg:#fbfaf7;--fg:#1d1c1a;--mut:#6b675f;--line:#e3dfd6;--acc:#9a3b1f;--accbg:#f4e6df;--card:#fff;
+--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Source Han Serif SC","Noto Serif CJK SC","Songti SC",serif;
+--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}}
+@media (prefers-color-scheme:dark){{:root{{--bg:#161513;--fg:#ece9e2;--mut:#a29d93;--line:#34312c;--acc:#e8875f;--accbg:#3a2419;--card:#1e1d1a}}}}
+*{{box-sizing:border-box}}
+html{{background:var(--bg);color:var(--fg)}}
+body{{font:16.5px/1.7 var(--sans);max-width:52rem;margin:0 auto;padding:1.25rem 1.25rem 3rem}}
+a{{color:var(--acc);text-underline-offset:.18em}}
+[data-lang=zh] [lang=en],[data-lang=en] [lang=zh]{{display:none!important}}
+.top{{display:flex;justify-content:space-between;align-items:center;font-size:.85rem;color:var(--mut)}}
+.seg{{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}}
+.seg button{{font:inherit;border:0;background:none;color:var(--mut);padding:.25rem .8rem;cursor:pointer}}
+.seg button[aria-pressed=true]{{background:var(--fg);color:var(--bg)}}
+header{{padding:2.8rem 0 2rem;border-bottom:1px solid var(--line)}}
+.kicker{{font:600 .78rem/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--acc)}}
+h1{{font:600 clamp(1.9rem,5vw,2.8rem)/1.2 var(--serif);margin:.7rem 0 .3rem;letter-spacing:-.01em}}
+.alt{{font:italic 1.05rem/1.4 var(--serif);color:var(--mut);margin:0 0 1.3rem}}
+.lede{{font-size:1.08rem;max-width:40rem;margin:0 0 1.4rem}}
+.facts{{display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;padding:0;margin:0 0 1.6rem;list-style:none;color:var(--mut);font-size:.9rem}}
+.facts b{{font:600 1.15rem var(--mono);color:var(--fg);margin-right:.3rem}}
+.cta{{display:flex;flex-wrap:wrap;gap:.6rem}}
+.btn{{display:inline-flex;align-items:center;gap:.45rem;padding:.6rem 1.05rem;border-radius:.5rem;text-decoration:none;font-weight:600;border:1px solid var(--acc)}}
+.btn.primary{{background:var(--acc);color:var(--bg)}}
+.btn small{{font:400 .75rem var(--mono);opacity:.8}}
+h2{{font:600 1.35rem/1.3 var(--serif);margin:2.6rem 0 1rem}}
+.map{{list-style:none;padding:0;margin:0 0 1.5rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(9.2rem,1fr));gap:.5rem}}
+.map a{{display:flex;flex-direction:column;height:100%;padding:.7rem .8rem;border:1px solid var(--line);border-radius:.5rem;background:var(--card);color:var(--fg);text-decoration:none;font-size:.88rem;line-height:1.35}}
+.map a:hover{{border-color:var(--acc)}}
+.map b{{font:600 .8rem var(--mono);color:var(--acc);margin-bottom:.3rem}}
+.map small{{margin-top:auto;padding-top:.4rem;font:.75rem var(--mono);color:var(--mut)}}
+.part{{scroll-margin-top:1rem}}
+.part h3{{display:flex;flex-direction:column;font:600 1.08rem/1.35 var(--serif);margin:2rem 0 .3rem}}
+.pn{{font:600 .72rem/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin-bottom:.35rem}}
+.part ol{{list-style:none;padding:0;margin:0}}
+.part li{{display:grid;grid-template-columns:2.6rem 1fr auto;align-items:baseline;gap:.6rem;padding:.62rem 0;border-bottom:1px solid var(--line)}}
+.n{{font:500 .9rem var(--mono);color:var(--acc)}}
+.pending .n,.pending .t{{color:var(--mut)}}
+.l{{display:flex;gap:.35rem;white-space:nowrap}}
+.pill{{font-size:.8rem;line-height:1.5;padding:0 .6rem;border-radius:999px;background:var(--accbg);text-decoration:none;font-weight:600}}
+.pill.ghost{{background:none;border:1px solid var(--line);color:var(--mut);font-weight:400}}
+.soon{{font-size:.78rem;color:var(--mut)}}
+.src{{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:.7rem}}
+.src a{{display:block;padding:.9rem 1rem;border:1px solid var(--line);border-radius:.5rem;background:var(--card);color:var(--fg);text-decoration:none}}
+.src a:hover{{border-color:var(--acc)}}
+.src b{{display:block;font-family:var(--serif);margin-bottom:.15rem}}
+.src span span{{color:var(--mut);font-size:.88rem}}
+footer{{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);font-size:.85rem;color:var(--mut);display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem}}
+footer a{{color:inherit}}
+:focus-visible{{outline:2px solid var(--acc);outline-offset:2px}}
+@media (max-width:34rem){{.part li{{grid-template-columns:2rem 1fr}}.l{{grid-column:2}}.part li.pending{{grid-template-columns:2rem 1fr auto}}.pending .l{{grid-column:auto}}}}
+@media print{{.top,.cta,.map{{display:none}}}}
+</style>
+</head>
+<body>
+<div class="top">
+<span>{bi_draft}</span>
+<div class="seg" role="group" aria-label="Language"><button type="button" data-set="zh">中文</button><button type="button" data-set="en">EN</button></div>
+</div>
+<header>
+<div class="kicker">{bi_kicker}</div>
+<h1>{bi_title}</h1>
+<p class="alt">{bi_alt}</p>
+<p class="lede" lang="zh">从「演算正确」到「推理机跑得完」之间，有哪些工程问题，文献里有哪些优化技术。面向懂命题逻辑和一阶逻辑、会编程的学生与工程师。</p>
+<p class="lede" lang="en">The engineering problems between a correct calculus and a reasoner that finishes, and the optimization techniques the literature has for them. For students and engineers who know propositional and first-order logic and can program.</p>
+<ul class="facts">
+<li><b>{total}</b>{bi_lect}</li><li><b>{nparts}</b>{bi_parts}</li><li><b>{tech}</b>{bi_tech}</li><li><b>2</b>{bi_langs}</li>
+</ul>
+<div class="cta">
+<a class="btn primary" lang="zh" href="{notes_zh}">下载讲义 <small>PDF · 全 {total} 讲</small></a>
+<a class="btn primary" lang="en" href="{notes_en}">Lecture notes <small>PDF · all {total}</small></a>
+<a class="btn" lang="zh" href="{syl_zh}">课程大纲 <small>PDF</small></a>
+<a class="btn" lang="en" href="{syl_en}">Syllabus <small>PDF</small></a>
+</div>
+</header>
+<h2>{bi_lectures}</h2>
+<ol class="map">{nav}</ol>
+{parts}
+<h2>{bi_sources}</h2>
+<div class="src">
+<a href="https://github.com/baojie/dali/tree/main/course"><b>course/</b>{bi_src1}</a>
+<a href="https://github.com/baojie/dali"><b>Dali</b>{bi_src2}</a>
+</div>
+<footer><span>Jie Bao</span><span>{bi_lic} <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></footer>
+<script>
+const r=document.documentElement,bs=document.querySelectorAll('.seg button');
+const set=l=>{{r.dataset.lang=l;r.lang=l;bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.set===l));try{{localStorage.lang=l}}catch(e){{}}}};
+let q=new URLSearchParams(location.search).get('lang'),s;try{{s=localStorage.lang}}catch(e){{}}
+set(['zh','en'].includes(q)?q:s||(navigator.language.startsWith('zh')?'zh':'en'));
+bs.forEach(b=>b.onclick=()=>set(b.dataset.set));
+</script>
+</body>
+</html>
+"""
+
+# Bilingual snippets of the template
+SNIPS = {
+    "bi_draft": bi("Public course · draft", "公开课 · 草案"),
+    "bi_kicker": bi("Free public course", "免费公开课"),
+    "bi_title": bi("Optimization Techniques for Ontology Reasoners", "本体推理机优化技术"),
+    "bi_alt": bi("本体推理机优化技术", "Optimization Techniques for Ontology Reasoners"),
+    "bi_lect": bi("lectures", "讲"),
+    "bi_parts": bi("parts", "个部分"),
+    "bi_tech": bi("optimization techniques catalogued", "项优化技术清单"),
+    "bi_langs": bi("languages, kept in step", "种语言，同步更新"),
+    "bi_lectures": bi("Lectures", "课程内容"),
+    "bi_sources": bi("Sources", "源文件"),
+    "bi_src1": bi("LaTeX sources of the slides, notes and syllabus",
+                  "课件、讲义与大纲的 LaTeX 源文件"),
+    "bi_src2": bi("The certifying reasoner in Lean used as the running example",
+                  "贯穿全课的案例：用 Lean 写的带证书推理机"),
+    "bi_lic": bi("Licensed", "许可"),
+}
+
+if __name__ == "__main__":
+    print(page(), end="")

@@ -1,0 +1,143 @@
+\section{OWL 1 与 OWL 2}
+
+Web 本体语言（OWL）是交换本体所用的 W3C 标准。推理机收到的不是第 2 讲的公式，而是一个文件，常常是一堆
+RDF 三元组。本讲从文件走到逻辑。
+
+\subsection{一条公理，几种语法}
+包含公理 $A\sq\ex r{B}$ 在 OWL~2 三种语法中的写法：functional、Manchester 和 Turtle。
+\begin{verbatim}
+SubClassOf(:A ObjectSomeValuesFrom(:r :B))
+
+Class: :A
+    SubClassOf: :r some :B
+
+:A rdfs:subClassOf [ a owl:Restriction ;
+                     owl:onProperty :r ; owl:someValuesFrom :B ] .
+\end{verbatim}
+最后一种是围绕一个匿名节点的四个三元组。读入器必须能按任意顺序把它们收集起来，还要从别处知道 \texttt{:r}
+联系的是对象与对象，还是对象与数据值：两种限制用的是同样的三元组。
+
+OWL~2 常用的语法有五种 \cite{owl2}。只有 RDF/XML 是每个符合标准的工具都必须支持的；functional-style 语法
+用来定义语言；OWL/XML 和 Manchester 语法是可选的 W3C 格式；Turtle 是 OWL 规范之外的一种可选 RDF 序列化。
+
+\subsection{OWL 1 及其三个子语言}
+OWL 于 2004 年成为 W3C 推荐标准 \cite{owl1}，分三个子语言 \cite{owl1ref}。
+\begin{center}
+\begin{tabular}{@{}llp{9.2cm}@{}}
+\toprule 子语言 & 逻辑 & 限制\\ \midrule
+OWL Lite & $\mathcal{SHIF}(\mathcal{D})$ & 在 OWL DL 之上再加限制：没有枚举、并、补、\texttt{hasValue}
+和不交；基数只能是 0 和 1；若干位置只允许类名\\
+OWL DL & $\mathcal{SHOIN}(\mathcal{D})$ & 可用全部构造，但类、属性、个体和数据值互相分开；传递属性上不许
+加基数限制；语法须是良构的树形结构\\
+OWL Full & --- & 对 RDF 不加限制；类可以同时是个体\\
+\bottomrule
+\end{tabular}
+\end{center}
+与 $\mathcal{SHIF}(\mathcal{D})$、$\mathcal{SHOIN}(\mathcal{D})$ 的对应除数据类型的细节外成立
+\cite{owl1sas}。OWL Full 不是描述逻辑。Lite 没有看上去那么小。它没有不交公理，但取一个新角色 $r$，两条允许的包含 $C\sq{\geq}1\,r$ 和
+$D\sq{\leq}0\,r$ 就使 $C$ 与 $D$ 不交。
+
+\subsection{OWL 2}
+OWL~2（2009 年；第二版 2012 年）扩展了 OWL~1，OWL~1 本体仍然有效 \cite{owl2}。新增内容有键（key）、属性链、
+限定基数限制、非对称、自反、反自反和不交属性、$\mathit{Self}$、更多数据类型与数据范围，以及更丰富的注释。
+
+它有两种语义。\emph{直接语义}（Direct Semantics）把本体读作 $\mathcal{SROIQ}(\mathcal{D})$ 知识库
+\cite{owl2direct}，适用于 \emph{OWL~2~DL}，即满足全局限制（简单角色、正则角色链、无环的数据类型定义、
+树形的匿名个体）和类型约束的本体 \cite{owl2syntax}。\emph{基于 RDF 的语义}给任意 RDF 图赋义，非正式地称为
+OWL~2~Full，其推理问题不可判定 \cite{owl2profiles}。本课程用直接语义。
+
+\subsection{从构造到逻辑}
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule functional 语法 & 描述逻辑\\ \midrule
+\texttt{ObjectIntersectionOf}、\texttt{..UnionOf}、\texttt{..ComplementOf} & $\n$、$\U$、$\neg$\\
+\texttt{ObjectSomeValuesFrom(r C)}、\texttt{..AllValuesFrom(r C)} & $\ex rC$、$\all rC$\\
+\texttt{ObjectMinCardinality(n r C)} & ${\geq}n\,r.C$\\
+\texttt{ObjectHasValue(r a)}、\texttt{ObjectOneOf(a b)} & $\ex r{\{a\}}$、$\{a\}\U\{b\}$\\
+\texttt{ObjectHasSelf(r)} & $\ex r{\mathit{Self}}$\\
+\texttt{DisjointClasses(C D)} & $C\n D\sq\bot$\\
+\texttt{ObjectPropertyDomain(r C)}、\texttt{Range(r C)} & $\ex r{\top}\sq C$、$\top\sq\all rC$\\
+\texttt{FunctionalObjectProperty(r)} & $\top\sq{\leq}1\,r.\top$\\
+\texttt{SymmetricObjectProperty(r)} & $r\sq r^-$\\
+\texttt{ClassAssertion(C a)} & $C(a)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+语言做得大是为了方便作者，其中大部分是缩写。任何推理机的第一项优化都是：翻译到一个小内核，再优化内核。
+
+\paragraph{三个陷阱。}定义域不是数据库约束。有 $\ex{hasWing}{\top}\sq\mathit{Bird}$，又对一架飞机 $x$
+断言 $\mathit{hasWing}(x,y)$，推理机会推出 $\mathit{Bird}(x)$。一个名字可以既是类又是个体（\emph{punning}）；
+在直接语义下二者毫无关系 \cite{owl2syntax}。标签、评论等注释没有逻辑含义，但带注释的公理仍然是公理。
+
+\subsection{键}
+\texttt{HasKey(C (r) (d))} 是说：$C$ 的两个实例若在 $r$ 和 $d$ 上有共同的值，就是同一个。它只作用于本体中
+\emph{具名}的个体，不作用于仅仅由存在限制推出其存在的个体 \cite{owl2syntax}。以 \texttt{hasSSN} 为键，两个
+名字带同一个号码，则两个名字指同一个人。限于具名个体使键成为一种 \emph{DL-safe}
+规则，从而保持可判定性；键通常不改变类层次。
+
+\subsection{数据类型}
+OWL~2 的\emph{数据类型映射}固定了数据论域：实数与有理数、小数与整数及其派生类型、\texttt{float} 和
+\texttt{double}、字符串、布尔、二进制数据、URI、带时间的日期、XML 字面量 \cite{owl2syntax}。
+\emph{facet} 对类型加限制，如“0 到 150 的整数”或“匹配某模式的字符串”。注意 \texttt{float} 与小数的值空间
+不相交；值的个数也有影响：需要三个不同布尔值的属性没有模型。
+
+\subsection{Profile（子语言）}
+\emph{profile} 是一种语法子集，用表达力换更便宜的算法 \cite{owl2profiles}。三者互不包含。
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule & OWL 2 EL & OWL 2 QL & OWL 2 RL\\ \midrule
+理论基础 & $\mathcal{EL}^{++}$ & DL-Lite$_R$ & 规则（description logic programs）\\
+用途 & 大型类层次 & 数据库上的查询 & 三元组上的规则\\
+一致性、包含 & PTime 完全 & NLogSpace 完全 & PTime 完全\\
+数据复杂度 & PTime 完全 & 属于 AC$^0$（查询） & PTime 完全\\
+算法 & 饱和 & 查询重写 & 前向链接\\
+\bottomrule
+\end{tabular}
+\end{center}
+EL 和 RL 的数据复杂度是就一致性与实例检测而言。各自允许什么，取决于构造出现的\emph{位置}：
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule 公理（$A,B,C$ 为类名） & EL & QL & RL\\ \midrule
+$A\sq\ex r{B}$ & 是 & 是 & 否\\
+$\ex r{B}\sq A$ & 是 & 否 & 是\\
+$A\sq\all r{B}$ & 否 & 否 & 是\\
+$A\sq{\leq}1\,r.B$ & 否 & 否 & 是\\
+$A\sq B\U C$ & 否 & 否 & 否\\
+$\mathrm{Tra}(r)$ & 是 & 否 & 是\\
+$r\equiv s^-$ & 否 & 是 & 是\\
+\bottomrule
+\end{tabular}
+\end{center}
+EL 没有否定、并、值限制、基数和逆属性，但有类不交和属性链。QL 有逆属性、右侧的否定，但没有属性链、传递性、
+函数性、键和个体相等。RL 不许包含的右侧出现存在限制（以给定个体为值的除外），这样规则永远不必凭空造个体；也不许右侧出现析取，这样规则
+不必猜。把 RL 规则用到 RL 之外的本体上，结论是正确的，但可能不全。
+
+\subsection{案例：Dali}
+Dali 读全部五种语法。读入器是 Python 程序，翻译只有两套：一套从 RDF 三元组出发，一套从 functional 语法的
+语法树出发。Turtle 读入器产出与 RDF/XML 读入器相同的三元组；OWL/XML 和 Manchester 读入器产出与
+functional 读入器相同的树。所以每个构造的含义只写了两遍，而不是五遍。翻译的目标是一个小内核：概念、概念
+包含、角色公理。例如键变成“每一对具名个体一条包含公理”，平方规模但精确；定义域和值域变成上表中的包含。
+Lean 内核对 OWL 一无所知。
+
+\paragraph{未经验证的部分。}证明和模型说的是翻译之后的知识库。翻译错了，就是对错误的问题给出带证书的答案，
+所以读入器靠测试：W3C 的 Turtle 与 N-Triples 测试；以及把每个 OWL~2 测试文档经 OWL API 渲染成其他语法后
+读入，比较语法树和答案。这类测试发现过一个错误：第一版在结论中一律丢掉本体头。OWL~2 中结论里的本体头
+什么也没断言，但在 OWL~1 中它断言前提里有一个本体头，于是一个 OWL~1 测试答“错”了。
+
+\paragraph{读入器也做优化。}本体常常声明某属性包含于 \texttt{owl:topObjectProperty}，这在任何解释中都成立。
+照字面翻译会把全角色带进每一次测试。读入器因此丢掉这类包含。与一个旧版本相比，一个 ORE 本体从约 180 秒
+降到 54 秒；期间的其他改动对它也有帮助，二者没有分开测量。这一步的依据是一段论证
+而不是 Lean 证明，因为它发生在进入逻辑之前。
+
+\subsection{练习}
+\begin{exercise} 把 \texttt{DisjointUnion(C A B)} 和 \texttt{InverseFunctionalObjectProperty(r)} 翻译成
+描述逻辑公理。 \end{exercise}
+\begin{exercise} 对上表中 EL 一栏为“否”的每一行，说明公理的哪个特征会让“只增加结论”的多项式算法失效。
+\end{exercise}
+\begin{exercise} 给出一个带键的本体，使得若键也作用于匿名个体，某个由 $\exists$ 引入的个体就会被合并。
+\end{exercise}
+\begin{exercise} 为只含 $\n$、$\exists$ 和类名的 functional 语法类公理写一个读入器，再调用第 4 讲的证明器
+给一个小型 EL 本体分类。 \end{exercise}
+
+\paragraph{阅读。}先读 \cite{owl2}，再读 \cite{owl2profiles}；细节查结构规范 \cite{owl2syntax}；历史见
+\cite{owl1ref}；与逻辑的联系见 \cite{dlprimer}。

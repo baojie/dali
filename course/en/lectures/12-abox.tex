@@ -1,0 +1,108 @@
+\section{ABoxes and query answering}
+
+\subsection{The problem}
+The TBox of an application has hundreds or thousands of axioms; its data may have millions of
+assertions. Two services matter. \emph{Instance retrieval}: all individuals $a$ with $\mathcal K\models
+C(a)$. \emph{Query answering}: all tuples that satisfy a conjunctive query, say $\exists y\,
+(\mathit{teaches}(x,y)\wedge \mathit{Course}(y))$, in \emph{every} model of $\mathcal K$ (the
+\emph{certain answers}). This is not database evaluation:
+\begin{itemize}
+\item with $\mathit{Prof}\sq\ex{\mathit{teaches}}{\mathit{Course}}$ and $\mathit{Prof}(\mathit{ann})$,
+$\mathit{ann}$ is an answer although no course is in the data;
+\item with $P\sq A\U C$, $A\sq Q$, $C\sq Q$ and $P(\mathit{ann})$, $\mathit{ann}$ is an instance of
+$Q$, though of neither $A$ nor $C$: the answer needs a case analysis.
+\end{itemize}
+A tableau tests one tuple at a time, on the whole ABox. With $10^6$ individuals that is not an option.
+
+\subsection{Making tableau retrieval cheaper}
+One consistency check yields a model. An individual not in $C$ in that model is not an answer; one that
+is in $C$ \emph{deterministically} is; only the rest need their own test, which asks whether
+$\mathcal K\cup\{\neg C(a)\}$ is inconsistent \cite{steigmiller-phd}. Cached completion graphs let a
+later test expand only the part of the ABox it touches \cite{konclude,steigmiller-phd}.
+
+\paragraph{Summarization and refinement.} SHER merges individuals with the same asserted classes into
+one and keeps their edges, giving a much smaller \emph{summary} ABox \cite{sher}. A model of the data
+maps onto the summary, so if the summary with $\neg C(s)$ is consistent, no individual behind $s$ is an
+instance of $C$. If it is inconsistent, the clash may be real or may come from the merging: the summary
+is then \emph{refined} by splitting $s$ according to the edges used in the justifications, until it is
+consistent or the answers are proved. The method as published covers $\mathcal{SHIN}$, without nominals
+and datatypes \cite{sher}. The merged individuals must not be asserted different.
+
+\subsection{Query rewriting: DL-Lite}
+If the ontology language is weak enough, the TBox can be compiled \emph{into the query}. In the DL-Lite
+family, the left side of an inclusion is a name, $\exists r$ or $\exists r^-$, and there is no
+disjunction \cite{dllite}. For $\mathit{Prof}\sq\mathit{Teacher}$ and
+$\exists\mathit{teaches}\sq\mathit{Teacher}$, the query $\mathit{Teacher}(x)$ becomes
+\[\mathit{Teacher}(x)\ \vee\ \mathit{Prof}(x)\ \vee\ \exists y\,\mathit{teaches}(x,y),\]
+which a relational database evaluates on the unchanged data. The data complexity is that of SQL
+($\mathsf{AC}^0$), and OWL 2 QL is the profile built on this \cite{dllite,obda}. With mappings from the
+ontology vocabulary to database tables this is \emph{ontology-based data access}. The price: rewritings
+can be exponentially large in the worst case, and practical systems spend their effort on removing
+redundant subqueries and self-joins \cite{obda}. DL-Lite cannot say $\ex rA\sq A$: reachability is not
+first-order.
+
+\subsection{Materialization: datalog}
+The opposite choice is to compile the TBox into rules and saturate the \emph{data}. A datalog engine
+applies $\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)$ until nothing changes; queries are then
+plain lookups. OWL 2 RL is the profile that corresponds to such rules \cite{pagoda}. It cannot create
+the unnamed course of the first example, or reason by cases. For more expressive logics, KAON2 reduces a
+$\mathcal{SHIQ}$ knowledge base to \emph{disjunctive} datalog with the same ground consequences, and so
+reuses database techniques such as magic sets; instance checking stays coNP-complete in the size of the
+data, P-complete for the Horn fragment \cite{kaon2}. The reduced program can be exponentially large
+\cite{kaon2}. Updates to materialized data need incremental maintenance (lecture 14).
+
+\subsection{Lower and upper bounds}
+PAGOdA combines the two worlds \cite{pagoda}. For a query over an OWL 2 ontology:
+\begin{enumerate}
+\item A datalog engine computes a \emph{lower bound} (sound, maybe incomplete) from a weakened version
+of the ontology, and an \emph{upper bound} (complete, maybe unsound) from a strengthened one, in which
+disjunctions and existentials are over-approximated.
+\item If they are equal, done. Otherwise the datalog engine extracts a small subset of ontology and data
+sufficient for the \emph{gap} tuples.
+\item A full reasoner tests those tuples on the subset, after summarization has removed spurious ones.
+\end{enumerate}
+In the authors' tests, more than 99\% of over 4,000 queries on 8 ontologies outside the profiles never
+reached the full reasoner \cite{pagoda}. The pattern is general: a cheap sound method and a cheap
+complete method leave only the difference to the expensive one.
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item OWL has no unique name assumption; DL-Lite systems often make it. State which one you use.
+\item Check consistency first: an inconsistent knowledge base entails every answer.
+\item Weakening axioms keeps answers sound; only strengthening keeps them complete. Do not confuse the two.
+\item ``Set the ABox aside'' for classification is wrong with nominals: with $\top\sq\{a\}\U\{b\}$ in the
+TBox, the data can change the subsumptions.
+\end{itemize}
+
+\subsection{Case study: Dali}
+Dali has \emph{no} query answering, no instance retrieval service, no summarization, rewriting or
+materialization. An instance check is a subsumption $\{a\}\sq C$. The ABox matters to it in
+classification.
+
+\paragraph{Setting the ABox aside.} With hundreds of assertions, each test expanded all of them.
+When the TBox and definitions have no nominal and no data range, Dali checks consistency once and then
+classifies against the TBox alone. A theorem justifies it: the disjoint union of a model of $\mathcal K$
+and a model of the TBox is a model of $\mathcal K$, so every counterexample of the TBox is one of
+$\mathcal K$. One ontology went from 48\,s to 15\,s, another from a timeout to 1.2\,s. In the ablation
+study, switching this off costs a factor of 2.20 on 14 ORE 2015 tasks (13 solved). An earlier version
+built the union at run time and let the model checker accept it: sound, but slower than not splitting
+at all.
+
+\paragraph{When the split does not apply.} With nominals in the TBox, a test now starts from the graph
+of the consistency check; only a model the checker accepts is used, and a clash means ``run again from
+scratch''. An assertion $\{a\}\sq C$ is checked at the node of $a$ only. Together with treating $\ex
+r{\{o\}}$ as an edge, this took one ontology with 415 individuals from a timeout at 180\,s to 21\,s.
+
+\subsection{Exercises}
+\begin{exercise} Rewrite the query $\exists y\,\mathit{teaches}(x,y)$ with respect to
+$\mathit{Prof}\sq\mathit{Teacher}$, $\mathit{Teacher}\sq\exists\mathit{teaches}$ and
+$\mathit{lectures}\sq\mathit{teaches}$. \end{exercise}
+\begin{exercise} Give datalog lower and upper bound programs for the $P$, $A$, $C$, $Q$ example. What is
+the gap for the query $A(x)$? \end{exercise}
+\begin{exercise} Find data where the summary ABox is inconsistent with $\neg C(s)$ but no individual
+behind $s$ is an instance of $C$. \end{exercise}
+\begin{exercise} Prove the disjoint union lemma for $\mathcal{ALCHIQ}$, and give the counterexample with
+nominals. \end{exercise}
+
+\paragraph{Reading.} \cite{omqa} for the field; \cite{dllite,obda} for rewriting; \cite{kaon2};
+\cite{pagoda}; \cite{sher}.

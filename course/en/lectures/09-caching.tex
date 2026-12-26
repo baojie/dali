@@ -1,0 +1,125 @@
+\section{Caching and reuse}
+
+\subsection{The problem}
+\begin{example}\label{ex:tree}
+Let $A_i\sq\ex r{A_{i+1}}\n\ex s{A_{i+1}}$ for $i<n$. A test of $A_1$ builds a binary tree with about
+$2^n$ nodes, but only $n$ different labels. Blocking does not help much: ancestor blocking sees no
+repetition on any path.
+\end{example}
+
+The same subproblem also returns between tests: classification asks thousands of questions about one
+TBox (lecture 11). Caching stores the answer to a subproblem; reuse stores part of a model. Both are
+simple when a node can be judged by its label alone, and the difficulty is that it usually cannot.
+
+\subsection{Caching satisfiability status}
+Without inverse roles and nominals, and if generating rules are applied last, a new successor has
+received everything from its predecessor, so its initial label is an independent problem
+\cite{horrocks-ch9,thp2007}. Keep a table from labels to ``satisfiable'' or ``unsatisfiable'' and
+consult it before expanding. An unsatisfiable set makes every superset unsatisfiable, a satisfiable
+set makes every subset satisfiable; using this needs an index over sets
+\cite{horrocks-ch9,thp2007}. A cache hit on ``unsatisfiable'' gives no dependency information;
+backjumping can still use the union of the dependencies of the label, which prunes less
+\cite{thp2007,horrocks-ch9}.
+
+\subsection{Pitfall 1: blocking}
+\begin{example}\label{ex:cache}
+Let $\T=\{A\sq\ex rB\n\ex rD,\; B\sq\ex rA,\; D\sq\bot\}$ and test $A$. The root $x$ gets an
+$r$-successor $y$ with $B$; its successor has the label of $x$ and is blocked. $y$ is finished and
+clash free, and a naive cache records ``$B$ satisfiable''. Then the second successor of $x$ clashes:
+$A$ is unsatisfiable. But then so is $B$, which demands an $r$-successor in $A$. The cache is wrong,
+and a later test of $B$ answers ``satisfiable''.
+\end{example}
+
+The result for $y$ rested on the assumption that $x$ is satisfiable
+\cite{thp2007,horrocks-ch9}. Either do not cache what depends on a block to an ancestor, or record
+the assumption and keep the status ``unknown'' until it is settled \cite{horrocks-ch9}.
+
+\subsection{Pitfall 2: inverse roles and nominals}
+With inverse roles a successor adds concepts to its predecessor: the label $\{\all{r^-}B\}$ is
+satisfiable alone and fatal under a root with $\neg B$. With nominals, any node can affect any other
+\cite{thp2007}. Sound caching with inverse roles has to remember what a subtree sends upwards, or to
+cache pairs of labels; with nominals it is harder still \cite{slg2012merging,steigmiller-phd}.
+
+\paragraph{Precise unsatisfiability caching.} Trace the dependencies of a clash back until all the
+involved facts are concepts on one node; that usually small set, not the whole label, is the entry.
+It hits more often and gives exact dependencies for backjumping \cite{slg2012merging}. Dependencies that
+leave the node, through inverse roles or nominals, can make no entry possible \cite{slg2012merging}.
+
+\subsection{Reusing models}
+\paragraph{Blocking caches.} If the TBox has no nominals, the disjoint union of two models is a
+model. So the unblocked nodes of earlier finished tests can serve as blockers in later ones
+\cite{msh2009}. HermiT's authors report that on GALEN one test builds a large part of the model and
+all later tests reuse it \cite{msh2009}. It is anywhere blocking across tests; only the labels that
+blocking compares need to be kept.
+
+\paragraph{Completion graph reuse.} With individuals, every test would expand the whole ABox again.
+Keep the graph of the initial consistency test and start from it. Its deterministic part can be
+reused as it is. Parts that depended on choices may have to be undone when the new assertion clashes
+with them; Konclude checks, node by node, conditions under which the cached expansion still applies
+\cite{steigmiller-phd,konclude}.
+
+\subsection{Pseudo-model merging}
+To refute $C\sq D$ we need a model of $C\n\neg D$. Keep for each concept a summary of a model of it:
+the names in the root label and the roles its quantifiers and number restrictions use. If the
+summaries of $C$ and of $\neg D$ cannot interact (no complementary names, no $\exists$ on one side
+meeting a $\forall$ on the other), the two models can be joined at the root and $C\not\sq D$ without
+any test \cite{thp2007,horrocks-phd}. The test is sound but incomplete: ``cannot merge'' says nothing.
+With nominals the models can interact away from the root, and FaCT++ then gives up if more than one
+of them uses nominals \cite{thp2007}.
+
+\subsection{Saturation results as a cache}
+A consequence-based procedure (lecture 12) computes, without search, consequences of every named
+concept. Konclude runs it first on data structures shared with the tableau and uses it as a cache:
+derived concepts are added to tableau labels as deterministic consequences, known clashes are
+reported at once, successors of some nodes need not be expanded, and subsumers are read off
+\cite{coupling}. Where the saturation might be incomplete, or depends on nominals, the node is marked
+and the tableau does the work \cite{coupling}.
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item The key must contain everything the answer depends on: the label, and with more expressive
+logics the edge, the predecessor's label or assumptions about blockers.
+\item Entries from a branch that was later abandoned must be valid without that branch.
+\item A cache can cost more than it saves in memory and lookup time \cite{horrocks-ch9}; measure hit
+rates.
+\item A reused model is a claim like any other. If a cheap check exists, run it.
+\end{itemize}
+
+\subsection{Case study: Dali}
+Dali has no table of satisfiable or unsatisfiable node labels, no blocking cache across tests and no
+saturation. What it reuses, it checks.
+
+\paragraph{Unsatisfiable sets.} Learned conflicts (lecture 7) are small graphs that close any later
+graph containing them. Each keeps its refutation, which is replayed before a final proof may use it.
+
+\paragraph{Models.} Classification keeps the checked models of earlier tests: a name that labels some
+node is satisfiable, and a node with $C$ and without $D$ refutes $C\sq D$. Using models to prune
+candidate subsumers is the largest item of the ablation study: without it CPU time is 10 times higher
+on ORE (3 of 14 tasks finish) and 72 times on DL'98 (21 of 31). On small inputs Dali may also overlay
+two models and accept the result only if the checker does; switching this off changed nothing
+measurable.
+
+\paragraph{A certificate that cost too much.} To classify without the ABox, a first attempt joined
+the ABox model with each TBox counter-model and checked the union. It was sound and took one ontology
+from 48\,s to over 300\,s. It was replaced by a theorem proved once that the union is always a model
+when the TBox has no nominals.
+
+\paragraph{Starting from the consistency check.} Version 0.38 starts tests from the final graph of the consistency check when the TBox has at least 16
+nominals. Only a model that passes the checker is used; a clash proves nothing, because the graph
+contains choices, and the test is repeated from scratch. On one ORE ontology 108 of 143 tests were
+answered this way. The ontology went from a timeout at 180\,s to 21\,s, but only together with two
+other changes: an edge to an existing nominal instead of a merge, and faster checking of assertions.
+
+\subsection{Exercises}
+\begin{exercise} How many nodes does the tableau build for Example~\ref{ex:tree} without and with
+satisfiability caching? \end{exercise}
+\begin{exercise} Change Example~\ref{ex:cache} so that the wrong entry is used within the same test
+and turns the answer for the tested concept wrong. \end{exercise}
+\begin{exercise} Give two pseudo-models that share no names or roles but whose concepts are jointly
+unsatisfiable because of a general axiom or a nominal. How must the merge test, or the preprocessing that
+feeds it, deal with your example? \end{exercise}
+\begin{exercise} Add satisfiability caching to your $\mathcal{ALC}$ prover. First cache naively and find
+a random input on which it disagrees with the version without a cache. \end{exercise}
+
+\paragraph{Reading.} \cite{horrocks-ch9}, caching satisfiability status; \cite{thp2007}, sections 4.7
+and 5.3; \cite{slg2012merging}; \cite{coupling}; \cite{steigmiller-phd}, chapter 7.

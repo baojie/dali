@@ -1,0 +1,141 @@
+\section{Numbers, nominals and data}
+
+\subsection{The problem}
+A committee needs at least three women, at least three senior members and at most four members:
+\[({\geq}3\,m.W)\n({\geq}3\,m.S)\n({\leq}4\,m.\top).\]
+A tableau creates three successors in $W$ and three in $S$, sees six where four are allowed, and starts
+to merge them in pairs until four are left. It is satisfiable, but only if two members are both. With
+3 and 4 this is harmless; with 300 and 400 it is not. The cost of number restrictions grows with the
+\emph{value} of the number, which takes only $\log n$ bits to write. Nominals and data values count
+too: a nominal is a concept with exactly one element, and a data range may have only a few values.
+
+\subsection{The counting rules}
+For ${\leq}n\,r.C$ in the label of $x$ a tableau needs three rules \cite{thp2007}:
+\begin{itemize}
+\item \emph{choose}: every $r$-neighbor of $x$ gets $C$ or $\neg C$, so that it is known whether it
+counts;
+\item \emph{merge}: if more than $n$ neighbors are in $C$, pick two that are not marked as different
+and identify them;
+\item \emph{clash}: more than $n$ neighbors in $C$ that are pairwise different.
+\end{itemize}
+The ${\geq}n\,r.C$ rule creates $n$ successors in $C$ and marks them pairwise different. Each merge is
+a choice, and so is each \emph{choose}. A merged node takes over the labels and edges of the other;
+blockable successors of the removed node are pruned. Without pruning, merging and generating can feed
+each other forever, the \emph{yo-yo} effect: a merge hands a node a fresh successor, which allows the
+rules that made it to fire again \cite{msh2009}.
+
+\subsection{Merging strategies}
+Choosing pairs is wasteful. Merging four nodes $w,x,y,z$ into two can be done in $6\cdot 3=18$
+sequences of two pairwise merges, but there are only $7$ ways to split four nodes into two groups.
+\begin{itemize}
+\item \emph{Record the failed pair.} Branch on ``$a$ and $b$ are equal'' or ``$a$ and $b$ are
+different'', and keep the inequality in the second branch. The two cases exclude each other, so no
+final grouping is visited twice. This is semantic branching applied to merging \cite{slg2012merging}.
+\item \emph{Pool-based merging.} Make $n$ pools and place the nodes one at a time, each into a used pool
+or into \emph{one} of the empty ones (empty pools are interchangeable). Nodes in a pool are merged;
+different pools are distinct. Konclude does this and reports less non-determinism and a thinner search
+tree for backjumping \cite{slg2012merging,konclude}.
+\item \emph{Forced merges first.} With ${\leq}1$ there is nothing to choose between partners.
+\end{itemize}
+All of these still build the successors.
+
+\subsection{Counting without building}
+\paragraph{Arithmetic clashes.} ${\geq}5\,r.C$ and ${\leq}3\,r.C$ on one node clash at once; no
+successor is needed. This test is cheap and only finds direct conflicts.
+
+\paragraph{Algebraic reasoning.} In general several restrictions overlap. The \emph{atomic
+decomposition} approach introduces one variable for each \emph{kind} of successor and asks an integer
+programming solver whether the bounds can be met \cite{faddoul2008alcq}. For the fillers $C$ and $D$ of
+${\geq}500\,r.C\n{\geq}500\,r.D\n{\leq}700\,r.\top$ there are kinds $C\n D$, $C\n\neg D$, $\neg C\n D$,
+$\neg C\n\neg D$ with counts $x_1,\ldots,x_4$ and
+\[x_1+x_2\ge500,\qquad x_1+x_3\ge500,\qquad x_1+x_2+x_3+x_4\le700 .\]
+The solver finds, for example, $x_1=300$, $x_2=x_3=200$. The tableau then needs one representative per
+non-empty kind, to check that the kind is logically possible; if it is not, its variable is set to 0 and
+the system is solved again. The numbers no longer drive the size of the graph, and nothing is ever
+merged. The price: the number of variables is exponential in the number of overlapping restrictions,
+and inverse roles, nominals and blocking need their own treatment; the cited calculus covers
+$\mathcal{ALCQ}$ only.
+
+\subsection{Nominals}
+A nominal $\{o\}$ has exactly one instance, so two nodes labeled $\{o\}$ \emph{must} be merged, without
+a choice. In $\mathcal{SHOIQ}$ the merged graph is no longer a forest: nominal nodes may be connected
+arbitrarily, while the other, \emph{blockable}, nodes still form trees \cite{shoiq}.
+
+\begin{example}
+$\top\sq\ex{u^-}{\{o\}}$ and $\{o\}\sq{\leq}n\,u.F$: every element is a $u$-successor of $o$, and $o$
+has at most $n$ such successors in $F$. So the whole model has at most $n$ elements in $F$.
+\end{example}
+
+A bound on a nominal thus limits nodes deep inside the trees, and blocking, which assumes that a tree
+can be unraveled as often as we like, would create more of them. The \emph{NN rule} applies when a
+nominal node $x$ with ${\leq}n\,r.C$ has a blockable neighbor that it did not generate: guess the exact
+number $m\le n$ of neighbors in $C$, and create $m$ new \emph{nominal} nodes, pairwise different. The
+remaining neighbors are merged into them. New nominal nodes are never blocked, and their number is
+bounded \cite{shoiq,thp2007}. The guess is one more source of non-determinism; it is deterministic for
+${\leq}1$, and it never fires unless nominals, inverses and counting meet \cite{shoiq}.
+$\mathcal{SHOIQ}$ is NExpTime-complete, against ExpTime without this interaction \cite{shoiq}.
+
+\subsection{Data ranges and concrete domains}
+Data values are not arbitrary elements: they come from datatypes with fixed meaning. OWL keeps them
+apart from individuals, and a tableau can hand their constraints to a \emph{datatype checker}: given
+data nodes with ranges $d(x)$ and inequalities $x\neq y$, is there an assignment of values
+\cite{mh2008datatypes}? Such a checker needs, for each datatype, only a few operations: does a range
+have at least $k$ values, list a finite range, test a value, compare two values.
+\begin{itemize}
+\item $\mathit{int}[{>}12,{<}15]$ is $\{13,14\}$, so ${\geq}3\,p$ over it is unsatisfiable.
+\item A node whose range has more values than it has inequalities can be removed: whatever the others
+get, a value is left for it \cite{mh2008datatypes}. In practice this removes almost everything.
+\item What remains can be hard: with inequalities and two-element ranges, checking is NP-hard by
+reduction from graph coloring \cite{mh2008datatypes}.
+\end{itemize}
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item Testing ``are there already $n$ pairwise different neighbors'' is a clique problem; a greedy test
+may miss a set, and the generating rule then loops.
+\item Inequalities among $n$ successors are $n(n-1)/2$ pairs: 32,640 for $n=256$. Store them with that in
+mind.
+\item Number restrictions on transitive roles, or roles with transitive subroles, lead to
+undecidability; only \emph{simple} roles may be counted \cite{shoiq}.
+\item Values of different datatypes may be equal or not according to the specification, not to your
+programming language: decide the value spaces before counting.
+\end{itemize}
+
+\subsection{Case study: Dali}
+\paragraph{Merging} is a branch between ``merge $b$ into $a$'' and ``record $a\neq b$'', so each step is
+justified by a case split on $\pi a=\pi b$, and the failed pair is remembered. Nothing is deleted:
+pruning only means that the rule finder stops looking at a node, so it needs no proof. Dali has no
+pool-based merging and no algebraic reasoning.
+
+\paragraph{NN rule.} It is built from existing checked actions (cuts, the $\geq$ rule, merges); the new
+nodes are only marked as unblockable, so no proof changed. The first version also marked successors of
+named nodes that had no blockable predecessor; their successors became roots too and the search never
+ended. An ontology without any inverse role went from under a second to a timeout. With the guard, no
+test suite gained an answer, and 750 random knowledge bases got the same answers with and without the
+rule. It is there for coverage, and completeness is not proved.
+
+\paragraph{Data values} are domain elements, with different values on different elements, so a value
+behaves like a nominal and number restrictions need nothing new. Dali used to build $n$ successors and
+then look for values: 20 values for 19 integers took minutes. A checked \emph{pigeonhole clash} now
+lists the values of the range and closes the node if there are fewer than $n$. Models assign values by
+unverified code, and the model checker checks them.
+
+\paragraph{Large numbers} are still open. A search that does not expand them can give a checked
+refutation or a checked model, but several W3C tests need 500 to 60,000 elements and are answered
+``unknown''. A single clash rule over 500 successors was analyzed and dropped: recording and checking
+their inequalities costs about $n^4$. The plan, not implemented, is algebraic: certificates of linear
+infeasibility and compressed models, both checked in Lean.
+
+\subsection{Exercises}
+\begin{exercise} Run the counting rules on the committee example. How many different final merges are
+there? How does the answer change with $W\n S\sq\bot$? \end{exercise}
+\begin{exercise} Write the inequalities for
+${\geq}3\,r.A\n{\geq}3\,r.B\n{\leq}4\,r.\top\n{\leq}1\,r.(A\n B)$. Is it satisfiable? \end{exercise}
+\begin{exercise} Show that $\top\sq\ex{u^-}{\{o\}}$, $\{o\}\sq{\leq}2\,u.F$ and
+${\geq}3\,s.F$ (on some element) are inconsistent. Which rules find it? \end{exercise}
+\begin{exercise} Write a datatype checker for integer intervals with inequalities, using the removal
+rule above. Give an input on which it still has to search. \end{exercise}
+
+\paragraph{Reading.} \cite{shoiq} for the NN rule; \cite{thp2007}, section 2; \cite{slg2012merging} for
+merging; \cite{faddoul2008alcq} for the algebraic method; \cite{mh2008datatypes} for datatypes; chapter 2
+of \cite{steigmiller-phd} for how one system fits them together.

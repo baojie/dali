@@ -19,6 +19,18 @@ for lang in en zh; do
         mv "$out/$name.pdf" "$out/pdf/reasoner-optimization-$kind-$lang.pdf"
     done
 done
+# One PDF of notes per lecture: the full notes with only that lecture included.
+for lang in en zh; do
+    for src in "$lang"/lectures/[0-9]*.tex; do
+        name=$(basename "$src" .tex)
+        num=${name%%-*}
+        sed -e '/\\input{lectures\//d' -e '/\\setcounter{section}/d' -e '/\\tableofcontents/d' "$lang/notes.tex" |
+            sed "s|^\\\\bibliographystyle|\\\\setcounter{section}{$((${num#0} - 1))}\\\\input{lectures/$name.tex}\\n&|" > "$lang/one-lecture.tex"
+        (cd "$lang" && tectonic --outdir "$out" one-lecture.tex)
+        rm "$lang/one-lecture.tex"
+        mv "$out/one-lecture.pdf" "$out/pdf/reasoner-optimization-notes-$name-$lang.pdf"
+    done
+done
 if [ "${1:-}" = build ]; then ls "$out/pdf"; exit 0; fi
 gh release view course -R "$repo" >/dev/null 2>&1 ||
     gh release create course -R "$repo" --latest=false \

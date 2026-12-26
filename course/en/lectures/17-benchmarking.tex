@@ -1,0 +1,122 @@
+\section{Benchmarking and ablation}
+
+\subsection{The problem}
+Two reasoners on four inputs, limit 180\,s:
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule input & 1 & 2 & 3 & 4\\ \midrule
+$R_1$ & 1 & 1 & 1 & timeout\\
+$R_2$ & 5 & 5 & 5 & 100\\
+\bottomrule
+\end{tabular}
+\end{center}
+``$R_1$ is five times faster'' is true of the inputs both solve. ``$R_2$ solves more'' is true too. With
+the timeout charged at the limit the totals are 183\,s and 115\,s; charged at twice the limit, 363\,s.
+Every summary number chooses what to forget. This lecture is about measuring so that the conclusion
+survives the choice.
+
+\subsection{What a competition fixes: ORE 2015}
+The OWL Reasoner Evaluation is a good model of a protocol \cite{ore2015}:
+\begin{itemize}
+\item a corpus of 1,920 ontologies drawn from BioPortal, the Oxford Ontology Library and a web crawl,
+merged with their imports and serialized in one syntax; samples are \emph{stratified by size};
+\item separate tracks for consistency, classification and realization, in OWL 2 DL and EL;
+\item a limit per ontology (180\,s live, of which 150\,s for reasoning) and a fixed memory budget on
+identical machines;
+\item ranking by the number of problems solved, time only breaking ties.
+\end{itemize}
+Its report is frank about the weak points \cite{ore2015}:
+\begin{itemize}
+\item \emph{Correctness is decided by majority vote.} Deliberately incomplete reasoners vote; variants of
+one reasoner vote several times; a correct minority loses. On DL tracks there was real disagreement,
+partly because of incomplete datatype support.
+\item \emph{Time is not measured alike.} Some systems report loading as part of reasoning; the JVM
+start-up weighs on easy inputs.
+\item \emph{Finishing is not being right.} Of 264 DL realization problems, one reasoner solved 46 and
+returned wrong results on 140.
+\end{itemize}
+An earlier study of EL reasoners shows the other variables: interface used (OWL API or command line),
+whether loading and preprocessing are timed, heap needed, number of runs averaged \cite{dentler}. On
+SNOMED CT the classification times it reports range from 28\,s to 6,794\,s, without loading.
+
+\subsection{Measuring one change}
+\begin{itemize}
+\item \textbf{Baseline:} build the committed parent, not a binary left over from an experiment.
+\item \textbf{Same work:} compare the answers first. A faster wrong or ``unknown'' is not a speed-up.
+Count tests, rule applications or choice points; they do not depend on the machine.
+\item \textbf{Noise:} measure the same binary twice. Wall time on a shared machine can vary by tens of
+percent; CPU time less; instruction counts much less.
+\item \textbf{Order:} interleave or shuffle the variants and repeat. Running all of one variant first
+lets a change in machine load look like a change in the code.
+\item \textbf{Limits:} time and memory, enforced from outside the process. A memory kill is a result,
+and the script must survive it.
+\item \textbf{Hardware:} to compare with published numbers, run a published system on your machine too.
+\end{itemize}
+
+\subsection{Ablation}
+An \emph{ablation study} switches one optimization off, keeps the others, and measures the loss. It
+answers ``what does this contribute \emph{now}?'', not ``what would it contribute alone?''.
+\begin{itemize}
+\item Effects do not add up. Two techniques that avoid the same work can each show no loss, and the
+reasoner fail without both.
+\item Report the number of inputs solved next to the ratio. A ratio over the common inputs hides the
+ones that were lost, which are the ones that needed the technique.
+\item ``No effect'' holds for the workload. A technique added for one hard ontology will show nothing
+on a suite without it.
+\item Switches must not change the answers; check that in every run.
+\end{itemize}
+To find interactions, switch off plausible covering pairs together before removing anything.
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item Averaging ratios arithmetically: a factor of 2 and a factor of 0.5 average to 1.25. Use the ratio of
+totals or a geometric mean, and say which.
+\item Tuning on the benchmark you report. Keep a part of the corpus you do not look at.
+\item Benchmark corpora have licenses; fetch them with a script instead of copying them into the
+repository, and record a checksum.
+\item Delta debugging a slow input with a threshold near the noise level keeps the wrong axioms.
+\end{itemize}
+
+\subsection{Case study: Dali}
+\paragraph{Two wrong conclusions.} One release was measured on a binary built before a fix, so it
+reported 7.1\,s for what was 13.2\,s, and the next change then looked like a slowdown and was recorded as
+a negative result. On a loaded machine one binary varied by 70\% in wall time, and a delta-debugging
+run with an 8\,s threshold produced a ``slow'' core that ran in 2.85\,s when idle. The rules since:
+compare with the committed parent; on shared machines read only large gaps in CPU time and use
+instruction counts for small ones; set thresholds well above the noise.
+
+\paragraph{A biased first run.} The first ablation round ran the ORE variants in order, with the
+baselines on a quieter machine; many ratios came out 10 to 20\% too high. The second round shuffled the
+ORE runs and repeated them three times.
+
+\paragraph{The ablation.} Model pruning (10 times, 3 of 14 ORE tasks solved), absorption, the indexed
+model checker, the incremental view and the scan memory matter most. Eight mechanisms showed no
+measurable effect on these workloads, among them conflict learning, which had been introduced together
+with other changes to solve one ontology and was never separated then. No variant gave a wrong OWL 2
+answer. DL'98 ratios within 7\% of 1 are noise, and that workload was run in round 1 only.
+
+\paragraph{Against published results.} Under the ORE 2015 protocol (180\,s, 10\,GB), with HermiT and ELK
+on the same machine:
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule classification, solved & Dali & HermiT here & HermiT published\\ \midrule
+EL (298) & 184 & 272 & 272\\
+DL (306) & 89 & 248 & 236\\
+\bottomrule
+\end{tabular}
+\end{center}
+The HermiT columns calibrate the hardware. ``Solved'' means the same hierarchy as a reference reasoner,
+not merely termination, and Dali ran three ontologies in parallel, which the comparison states. Dali is not
+competitive: it solves no ontology with more than 100,000 axioms.
+
+\subsection{Exercises}
+\begin{exercise} For the table at the start, compute the ratio of totals, the geometric mean of the
+ratios and the number solved, with limits 60\,s and 600\,s. Which statements change? \end{exercise}
+\begin{exercise} Design two optimizations that each show no loss in ablation although removing both is
+fatal. \end{exercise}
+\begin{exercise} Run one binary 20 times on your machine, idle and loaded. Report the spread of wall
+time, CPU time and, if available, instructions. \end{exercise}
+\begin{exercise} Write a runner that enforces time and memory limits, records errors, can resume after
+being killed, and compares answers with a reference. \end{exercise}
+
+\paragraph{Reading.} \cite{ore2015}; \cite{dentler}.

@@ -1,0 +1,116 @@
+\section{基于推论（consequence-based）的推理与饱和}
+
+\subsection{问题}
+tableau 推理机一次回答一个问题：$C$ 是否可满足？对 $n$ 个名字做分类最多要问 $n^2$ 次，每次都构造一个
+模型。对大型医学本体，这两点都很糟。SNOMED CT 有几十万个类，蕴涵的包含关系只有约 500 万条，不到全部
+类对的 0.01\%；而循环公理可能使单次测试的模型非常大 \cite{elk}。\emph{饱和}（saturation）反过来做：
+对公理反复应用推理规则，直到推不出新东西，然后一次读出全部包含关系。不构造模型，不做猜测，也没有回退。
+在 \cite{elk} 的测量中（以其机器与版本为准），ELK 分类 SNOMED CT 用 5 秒，FaCT++ 用 425 秒，HermiT
+超过时限。
+
+\subsection{EL 的补全规则}
+逻辑 $\mathcal{EL}$ 有 $\top$、$\n$ 和 $\exists$。加上 $\bot$ 以及角色包含 $r\sq s$、
+$r_1\circ r_2\sq s$ 后，分类仍是多项式时间的 \cite{baader2005el}，这是 OWL 2 EL 的核心。下面的规则
+仿照 ELK \cite{elk}，做了简化。它们推出包含关系 $C\sq D$、\emph{链接} $C\stackrel{r}{\to}D$
+（“每个 $C$ 都有一个属于 $D$ 的 $r$ 后继”），以及标记 $\mathrm{init}(C)$（“我们关心 $C$”）。若一个概念
+是某条公理左边的一部分，就说它\emph{负出现}。开始时对每个名字 $A$ 放入 $\mathrm{init}(A)$。
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule 规则 & 前提 & 结论\\ \midrule
+起始 & $\mathrm{init}(C)$ & $C\sq C$；若 $\top$ 负出现，还有 $C\sq\top$\\
+已知公理 & $C\sq D$，公理 $D\sq E$ & $C\sq E$\\
+$\n^-$ & $C\sq D_1\n D_2$ & $C\sq D_1$，$C\sq D_2$\\
+$\n^+$ & $C\sq D_1$，$C\sq D_2$ & $C\sq D_1\n D_2$（若它负出现）\\
+$\exists^-$ & $C\sq\ex rD$ & $C\stackrel{r}{\to}D$\\
+可达 & $C\stackrel{r}{\to}D$ & $\mathrm{init}(D)$\\
+$\exists^+$ & $C\stackrel{r}{\to}D$，$D\sq E$，$r\sq^* s$ & $C\sq\ex sE$（若它负出现）\\
+$\bot$ & $C\stackrel{r}{\to}D$，$D\sq\bot$ & $C\sq\bot$\\
+链 & $C\stackrel{r_1}{\to}D$，$D\stackrel{r_2}{\to}E$ & $C\stackrel{s}{\to}E$（若 $r_i\sq^*s_i$ 且 $s_1\circ s_2\sq s$）\\
+\bottomrule
+\end{tabular}
+\end{center}
+这里 $\sq^*$ 是角色包含的自反传递闭包，事先算好。
+
+\begin{example}
+公理：(1) $A\sq\ex rB$，(2) $B\sq C$，(3) $\ex rC\sq D$，(4) $D\n A\sq E$。概念 $\ex rC$ 和 $D\n A$
+负出现。从 $\mathrm{init}(A)$ 出发：
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+$A\sq A$ & 起始\\
+$A\sq\ex rB$，然后 $A\stackrel{r}{\to}B$、$\mathrm{init}(B)$ & 公理 (1)，$\exists^-$，可达\\
+$B\sq B$，$B\sq C$ & 起始，公理 (2)\\
+$A\sq\ex rC$ & 对 $A\stackrel{r}{\to}B$ 与 $B\sq C$ 用 $\exists^+$\\
+$A\sq D$ & 公理 (3)\\
+$A\sq D\n A$，然后 $A\sq E$ & $\n^+$，公理 (4)
+\end{tabular}
+\end{center}
+\end{example}
+注意没有发生什么：没有任何规则造出输入里没有的概念；无论有多少概念链接到 $B$，上下文 $B$ 只处理一次。
+像 $A\sq\ex rA$ 这样的环只给出一条从 $A$ 到自身的链接，不需要阻塞。
+
+\subsection{为什么正确}
+\emph{可靠}：凡满足前提和公理的模型，也满足每条规则的结论。
+\emph{完备}：饱和之后，对每个已初始化且没有推出 $C\sq\bot$ 的 $C$ 取一个元素 $x_C$；若推出了 $C\sq A$
+则令 $x_C\in A$；若推出了链接 $C\stackrel{s}{\to}D$ 且 $s\sq^*r$，则令 $(x_C,x_D)\in r$。可以证明这个
+\emph{典范模型}（canonical model）满足全部公理 \cite{elk}。于是若没有推出 $A\sq B$（也没有推出
+$A\sq\bot$），$x_A$ 就是一个属于 $A$ 而不属于 $B$ 的元素。一个模型同时否定所有不成立的包含关系。
+\emph{终止且多项式}：结论中的 $C$、$D$、$r$ 都来自输入，可能的结论只有多项式多个，每个至多推出一次。
+
+\paragraph{何时不成立。}典范模型之所以存在，是因为任何规则都不需要做选择。超出 EL 后，可靠性还在，
+完备性没有了。取 $A\sq\ex rB$、$A\sq\all rC$、$\ex rC\sq D$。由于那个属于 $B$ 的后继也属于 $C$，
+$A\sq D$ 成立；而跳过含 $\forall$ 公理的规则永远推不出它。只对本体的“EL 部分”做饱和的推理机，可以相信
+推出来的结论，但不能相信“没推出来”。
+
+\subsection{超出 Horn}
+Kazakov 把该方法推广到 Horn-$\mathcal{SHIQ}$（有逆角色和函数性，没有析取），并分类了一个大型的 Galen 版本；据其所知，当时没有别的推理机能分类它
+\cite{kazakov2009horn}。析取更难：由 $A\sq B\U C$ 既推不出 $A\sq B$，也推不出
+$A\sq C$。因此 \cite{simancik2011alch} 的 $\mathcal{ALCH}$ 演算推导的是\emph{子句} $H\sq M$，其中
+$H$ 是文字的合取（\emph{上下文}），$M$ 是名字的析取，并像归结那样组合它们：
+\[
+A\sq B\U C,\quad B\sq D \;\Rightarrow\; A\sq D\U C,\qquad\text{再与 } C\sq D \text{ 组合}:\quad A\sq D.
+\]
+仍然没有回溯。结论数可能是指数的——这是必然的，因为问题是 ExpTime 完全的；名字上的一个序限制了可以对
+哪个文字做归结，而在 EL 输入上，这个过程做的事并不比 EL 规则多多少。数量限制还需要等词推理
+\cite{sroiqcb}；nominal、逆角色和计数同时出现时问题是 NExpTime 难的，\cite{tenacucala2021sroiq}
+给出了覆盖除数据类型外全部 OWL 2 DL 的演算。这一族方法的综述见 \cite{cb15}。
+
+\subsection{与 tableau 的耦合}
+大多数本体基本是 EL，只有少数公理超出。Steigmiller 与 Glimm 在 tableau 推理机内部做饱和，数据结构类似
+completion graph：每个概念一个节点，凡需要该概念作后继的地方都复用它 \cite{coupling}。饱和只部分处理
+表达力更强的构造子，然后标出\emph{关键节点}（critical），即可能漏掉结论的地方：未处理的析取、可能迫使
+合并的 at-most 限制、某些与 nominal 的交互，以及一切依赖这种节点的节点。其余节点上的结果是完备的。
+tableau 还能利用其余信息：一次性加入某概念的已知推论，复用饱和发现的冲突，读出父类。花费的工作量取决于
+本体中超出 EL 的部分有多少（pay as you go）。
+
+\subsection{实现陷阱}
+\begin{itemize}
+\item 按左边的概念索引公理，按组成部分索引负出现的概念，使新结论不用扫描就找到搭档 \cite{elk}。
+\item 每个结论只处理一次：维护待办队列和已闭合集合，新结论只与已闭合的结论做连接。
+\item 去掉“负出现”条件，规则会造出越来越大的概念，不会停。
+\item 有角色包含时，在 $\exists^+$ 的边条件里使用它们，而不是把每条链接复制给所有父角色 \cite{elk}。
+\item 结果是全部包含关系；层次结构还需要传递约简，而在有等价类时，想当然的算法是错的 \cite{elk}。
+\item 不可满足类被一切类包含，要单独处理。
+\item 语言检查必须精确。忽略一条公理，完备的过程就退化为下界。
+\end{itemize}
+
+\subsection{案例：Dali}
+Dali 没有饱和，也没有耦合；这是它已知的最大缺口。凡剪枝决定不了的候选包含关系，它都用一次 tableau 测试
+来判定。按 ORE 2015 竞赛规程，0.35.0 版解出 298 个 EL 本体中的 184 个，同一台机器上的 ELK 解出全部
+298 个。按规模看更清楚：逻辑公理超过 10 万条的 58 个 EL 本体，Dali 一个也没解出，HermiT 解出 33 个，
+ELK 解出 58 个。调优 tableau 预计补不上这个差距。
+
+计划中的设计保持“可靠性由检查保证”的原则：EL 规则在 Lean 中一次性证明可靠，于是每条推出的包含关系都
+带有推导；典范模型则交给现有的模型检查器，一次认证所有不成立的包含关系。两部分都还没有写。对超出 EL
+的本体，推出的包含关系仍然有效，可以作为 tableau 分类器的 told subsumer。
+
+\subsection{练习}
+\begin{exercise} 对 $A\sq\ex r{(B\n C)}$、$B\sq\ex sD$、$\ex sD\sq E$、$\ex r{(C\n E)}\sq F$ 做饱和。
+推出了 $A$ 的哪些父类？哪些概念负出现？ \end{exercise}
+\begin{exercise} 画出本讲例子的典范模型，逐条检查四条公理。它为什么否定了 $A\sq B$？ \end{exercise}
+\begin{exercise} 扩展不完备情形的例子：给出一个因跳过一条公理而被饱和错误报告的“不包含”。再给出被跳过
+公理应满足的一个条件，使这样的报告是安全的。 \end{exercise}
+\begin{exercise} 用待办队列和索引实现 $\n$ 与 $\exists$ 的规则。在由链 $A_i\sq\ex r{A_{i+1}}$ 组成的
+TBox 上与你的 tableau 证明器比较分类时间。 \end{exercise}
+
+\paragraph{阅读。}\cite{elk} 第 3--5 节；\cite{simancik2011alch}；\cite{coupling} 第 3 节；背景见
+\cite{baader2005el} 与 \cite{cb15}。

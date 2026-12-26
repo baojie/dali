@@ -1,0 +1,148 @@
+\section{Search}
+
+\subsection{The problem}
+Every disjunction in a label is a choice, and to answer ``unsatisfiable'' all choices must be closed.
+Plain backtracking tries them in a fixed nesting, whether or not they have anything to do with the
+clash.
+
+\begin{example}\label{ex:thrash}
+Let one node have $(C_1\U D_1),\ldots,(C_n\U D_n)$, $\ex r{(A\n B)}$ and $\all r{\neg A}$. The label is
+unsatisfiable, and the reason is the last two concepts. If the disjunctions are expanded first, plain
+backtracking finds the clash in the successor under each of the $2^n$ combinations
+\cite{horrocks-ch9}.
+\end{example}
+
+Three kinds of technique shrink the tree: choose the branches so that they do not overlap, derive what
+is forced before choosing, and learn from each clash what not to try again. A fourth chooses the
+order.
+
+\subsection{Semantic branching}
+\emph{Syntactic} branching on $C_1\U C_2$ adds $C_1$, and after failure $C_2$. The two branches
+overlap: nothing keeps $C_1$ from being added again in the second one. With $A\U B$ and $A\U C$ in a
+label and $A$ unsatisfiable (say through a large subproblem), $A$ may be refuted twice.
+\emph{Semantic} branching, taken from the DPLL procedure, splits instead into $D$ and $\neg D$
+\cite{horrocks-ch9,thp2007}: after adding $A$ fails, the second branch has $\neg A$, and both
+disjunctions are then forced.
+
+\paragraph{Why it is correct.} In every model, an element satisfies $D$ or $\neg D$; so the two
+branches lose no model. Equivalently, $C_1\U C_2$ is replaced by $C_1\U(\neg C_1\n C_2)$.
+
+\paragraph{When it does not help.} $\neg D$ may be a large concept whose expansion costs work or even
+creates new choices and successors \cite{horrocks-ch9,steigmiller-phd}. Reported experience differs with the
+input: the handbook chapter found it very effective on over-constrained random problems and of little
+use in classifying realistic knowledge bases \cite{horrocks-ch9}, while a later account says it seems
+to help on real ontologies and recommends restricting it in some cases \cite{steigmiller-phd}.
+
+\subsection{Boolean constraint propagation}
+Before choosing, simplify: if the negations of all disjuncts but one are in the label, add the
+remaining one; if the negations of all are there, report a clash \cite{horrocks-ch9,thp2007}. This is
+unit propagation, and it never enlarges the search tree \cite{horrocks-ch9}. With semantic branching
+it gets more to work on, since failed disjuncts appear negated. It costs something without indexes:
+each new concept must find the disjunctions it falsifies or satisfies.
+
+\paragraph{Trap.} ``The negation is in the label'' is a syntactic test. It only works if a concept and
+its negation have normal forms that can be recognized (lecture 6).
+
+\subsection{Backjumping}
+\emph{Dependency-directed backtracking} labels every concept and edge with the set of choice points it
+depends on \cite{horrocks-ch9,thp2007,steigmiller-phd}. Facts of the input get the empty set. A deterministic rule
+gives its conclusion the union of the sets of its premises; a choice at point $b$ adds $b$. A clash
+returns the union $S$ of the sets of the clashing facts. When the branch of point $b$ returns $S$ with
+$b\notin S$, the other branch is skipped and $S$ is passed further up. When both branches of $b$ have
+failed with sets $S_1$ and $S_2$, the point returns $(S_1\cup S_2)\setminus\{b\}$, together with the
+dependencies of the disjunction itself. In Example~\ref{ex:thrash} the clash depends on none of the
+$n$ points, and all of them are jumped over.
+
+\paragraph{Why it is correct.} If $b\notin S$, every step that led to the clash used only facts that
+are still present when another alternative of $b$ is taken. The same steps would lead to the same
+clash there, so the branch need not be searched.
+
+\paragraph{When it is wrong.} The argument needs the sets to be complete. A rule that forgets a
+premise makes the reasoner skip a branch that has a model and answer ``unsatisfiable''. Premises are
+easy to forget: the disjuncts' negations used by constraint propagation, the edge used by $\forall$,
+the decision that merged two nodes, the inequalities in a number clash \cite{thp2007,slg2012merging}. Extra
+dependencies are harmless for correctness and only weaken the pruning.
+
+\subsection{Learning from conflicts}
+Backjumping forgets what it found as soon as the search has passed the choice point. The same
+combination of concepts can then clash again elsewhere. Tracing a clash back through the facts that
+produced it gives a small set of concepts on one node that is unsatisfiable by itself; stored in a
+cache, it closes any later node whose label contains it \cite{slg2012merging,steigmiller-phd}. This plays the role of
+clause learning in SAT solvers. Under inverse roles and nominals the set is much harder to get right,
+because the facts involved may sit on several nodes \cite{slg2012merging}; lecture 9 returns to this.
+
+\subsection{Ordering heuristics}
+The order of choices does not affect the answer and may change the time by orders of magnitude
+\cite{thp2007}.
+\begin{itemize}
+\item \emph{MOMS} and Jeroslow--Wang pick the disjunct that occurs most often in small disjunctions,
+to get more propagation. In FaCT, MOMS often made things much worse: it ignores dependencies and broke
+the accidental oldest-first order on which backjumping was living \cite{horrocks-ch9}. Concepts also
+repeat across disjunctions far less than variables do in propositional problems \cite{horrocks-ch9}.
+\item \emph{Oldest first}: prefer disjunctions that depend on early choice points, so that jumps are
+long \cite{horrocks-ch9,thp2007}.
+\item Static order of disjuncts by size, quantifier depth or frequency, computed once at load time
+\cite{thp2007}.
+\item \emph{Learned penalties}: raise the penalty of a disjunct that took part in a clash and try
+cheap ones first \cite{thp2007}.
+\end{itemize}
+Which \emph{rule} goes first matters as much: generating rules after propagation, disjunctions last
+\cite{thp2007} (lecture 5). No order is best for all inputs; measure on several kinds.
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item A fact derived twice has two dependency sets; keep the one that allows longer jumps, and never
+let a later derivation enlarge it.
+\item The dependency sets, the learned entries and the choice stack must agree after a jump. Node
+numbers allocated in a skipped branch must not be assumed to exist.
+\item With satisfiability caching, a cache hit gives no dependencies; taking all dependencies of the
+label is safe and prunes less \cite{thp2007}.
+\item A heuristic tuned on one hard input can cost more on many easy ones.
+\end{itemize}
+
+\subsection{Case study: Dali}
+\paragraph{Semantic branching did not pay off.} It was tried twice and is off by default. The first
+time it halved the slowest tests of one DL'98 ontology and finished no new ontology. The second time,
+with backjumping in place, the random $\mathcal{SHIQ}$ group went from 2792 satisfiable, 200
+unsatisfiable and 8 unknown answers to 2790, 200 and 10, and took 160\,s instead of 0.8\,s; DL'98 was
+unchanged.
+
+\paragraph{Backjumping with replayed refutations.} Dependency sets live only in the unproved search.
+After a jump, Dali rebuilds the refutation from the same checked actions and replays it on the input,
+so a wrong label gives ``unknown'', not a wrong ``unsatisfiable''. A probe on one DL'98 concept went
+from 7130 rule proposals to 267, and DL'98 from 18 to 21 of 31 ontologies (the goal had been 28).
+
+\paragraph{Order, then learning.} Splitting first the disjunctions with a false side, and trying first
+the side that needs no successor, took one test from 14\,s to 0.03\,s. Later, splitting first the
+disjunctions used by recent conflicts cut the mean jump in the wine ontology from 800 to 160 branches
+without finishing it. What finished it was learning together with earlier detection of conflicts; every
+learned conflict has a refutation that is checked before the final proof may use it.
+
+The ablation study (CPU time relative to all switched on, on tasks solved; in parentheses the number
+solved if some are lost):
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule switched off & ORE (14) & DL'98 (31)\\ \midrule
+early clash between $\ex rC$ and $\all r{\neg C}$ & 1.00 & 2.74 (30)\\
+order of disjuncts & 1.00 & 2.04 (30)\\
+backjumping & 1.00 & 1.60 (25)\\
+conflict learning & 1.00 & 1.04\\
+disjunctions with a false side first & 1.00 & 0.95\\
+\bottomrule
+\end{tabular}
+\end{center}
+``No effect'' means on these inputs: learning was introduced for one ontology outside them, together
+with other changes, and was not measured alone then.
+
+\subsection{Exercises}
+\begin{exercise} Run Example~\ref{ex:thrash} with $n=2$ and write the dependency set of every fact.
+Which points does the search jump over? \end{exercise}
+\begin{exercise} Give a label on which syntactic branching solves an unsatisfiable subproblem twice
+and semantic branching solves it once. \end{exercise}
+\begin{exercise} Construct an input on which a constraint propagation step that records no dependency
+for the negated disjuncts yields a wrong ``unsatisfiable''. \end{exercise}
+\begin{exercise} Add constraint propagation, then backjumping, to your prover. Report choice points on
+random inputs for each of the four combinations. \end{exercise}
+
+\paragraph{Reading.} \cite{horrocks-ch9}, optimizing satisfiability testing; \cite{thp2007}, sections
+4.2--4.4; \cite{slg2012merging} for precise unsatisfiability caching.

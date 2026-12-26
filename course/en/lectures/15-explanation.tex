@@ -1,0 +1,112 @@
+\section{Explanation}
+
+\subsection{The problem}
+A reasoner reports that $\mathit{Penguin}$ is unsatisfiable. The author of the ontology did not intend
+that, and the ontology has thousands of axioms. ``Why does this follow?'' is what an editor needs to
+answer before anything can be repaired. An older version of SNOMED CT entailed that an amputation of a
+finger is an amputation of a hand; finding the responsible axioms among some 300,000 by hand is
+hopeless \cite{explain}. Take these five axioms:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+(1) $\mathit{Penguin}\sq\mathit{Bird}$ & (2) $\mathit{Bird}\sq\mathit{Flies}$ &
+(3) $\mathit{Penguin}\sq\neg\mathit{Flies}$\\
+(4) $\mathit{Penguin}\sq\mathit{Swims}$ & (5) $\mathit{Penguin}\sq\mathit{Flies}$ &
+\end{tabular}
+\end{center}
+
+\subsection{Justifications}
+A \emph{justification} for $O\models\alpha$ is a minimal subset $J\subseteq O$ with $J\models\alpha$
+\cite{glimmkazakov,explain}; computing justifications is also called \emph{axiom pinpointing}. For
+$\mathit{Penguin}\sq\bot$ there are two: $J_1=\{1,2,3\}$ and $J_2=\{3,5\}$. There can be exponentially
+many in the size of the ontology \cite{glimmkazakov}.
+
+\paragraph{One justification.} Start with $J=O$ and, for every axiom $\beta$, drop it if
+$J\setminus\{\beta\}\models\alpha$. This takes one entailment test per axiom and is correct because
+entailment is monotonic: an axiom that could not be dropped earlier cannot be dropped later
+\cite{glimmkazakov}. The order decides which justification is found: going from (1) to (5) gives $J_2$,
+going from (5) to (1) gives $J_1$. Two ways to need fewer tests:
+\begin{itemize}
+\item \emph{Start small}: restrict to a subset that still entails $\alpha$, for example a locality
+module (lecture 14) for the names in $\alpha$ \cite{glimmkazakov,modularity}.
+\item \emph{Divide and conquer}: split the axioms in two halves; if one half entails $\alpha$, forget the
+other; if neither does, minimize each half while the other is held fixed \cite{explain}. A small
+justification in a large ontology is then found without testing every axiom separately.
+\end{itemize}
+These are \emph{black box} methods: they only call a reasoner. A \emph{glass box} method changes the
+reasoner to record which axioms each conclusion used; the black box approach can be competitive and
+works with any reasoner \cite{explain}.
+
+\subsection{All justifications: hitting sets}
+To repair the ontology one must remove an axiom from \emph{every} justification: a \emph{repair} is a
+hitting set of the justifications, and the minimal repairs here are $\{3\}$, $\{1,5\}$ and $\{2,5\}$.
+Reiter's \emph{hitting set tree} finds all justifications by search: compute one, $J$; for each
+$\beta\in J$ open a branch where $\beta$ is removed, and compute a new justification there; a branch
+ends when $\alpha$ is no longer entailed \cite{glimmkazakov}. In the example the root may be $\{3,5\}$.
+Removing 3 ends the branch (a repair). Removing 5 gives $\{1,2,3\}$, and removing any of its axioms
+ends those branches.
+
+\paragraph{Why it finds everything.} Let $J'$ be any justification. Follow a path that removes only
+axioms outside $J'$. Along it $\alpha$ is still entailed, so the path cannot end; and if the label at a
+node is a justification other than $J'$, it contains an axiom not in $J'$, so the path can be extended.
+The ontology is finite, hence some node on the path is labelled $J'$ \cite{glimmkazakov}.
+
+\paragraph{Improvements.} Reuse a justification found earlier if it avoids the removed axioms; cut
+branches whose removed set contains a known non-entailing one; visit the tree depth first to save
+memory \cite{glimmkazakov}. The tree can still be exponentially larger than the number of
+justifications. An alternative lets a SAT solver choose the next subset to try: each found
+justification and repair becomes a clause, so no subset is examined twice; when the formula becomes
+unsatisfiable, everything has been found \cite{glimmkazakov}.
+
+\subsection{Proofs}
+A justification says \emph{which} axioms, not \emph{how}. A \emph{proof} is a directed acyclic graph of
+small inference steps from the axioms to $\alpha$ \cite{explain}. Consequence-based procedures
+(lecture 13) give one for free if each conclusion remembers its premises; for $\{3,5\}$:
+$\mathit{Penguin}$ is in $\mathit{Flies}$ by (5), it is in $\neg\mathit{Flies}$ by (3), hence it is in
+$\bot$. There are usually many proofs. One can ask for the smallest one: for the EL calculus a proof of
+minimal tree size can be computed in polynomial time, while for minimal number of inference steps the
+decision problem is NP-complete \cite{explain}. The recorded inferences also serve to
+enumerate justifications without calling the reasoner again, with a SAT solver or by resolution
+\cite{glimmkazakov,kazakov2018resolution}. Storing all inferences can cost as much memory as the
+consequences themselves; tracing only those needed for a given goal avoids this \cite{glimmkazakov}.
+
+A tableau is less helpful here: a positive entailment means that the search for a countermodel failed,
+in all branches. The failed search can be written down as a refutation, but it follows the calculus,
+with negated goals and case splits, not the way a person argues.
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item Justify against the axioms the user wrote. Preprocessing splits, merges and absorbs them; keep the
+map back.
+\item A test that times out is not ``not entailed''. Keeping the axiom preserves $J\models\alpha$ but not
+minimality, and the report must say so.
+\item Unsatisfiable classes propagate: explain the \emph{root} ones first, those whose unsatisfiability
+does not depend on another unsatisfiable class.
+\item A long axiom in a justification may matter only in part; axiom level is coarse.
+\item Entailments that are tautologies have the empty justification.
+\end{itemize}
+
+\subsection{Case study: Dali}
+Dali has no explanation service: it computes neither justifications nor proofs for users. It does have
+proof objects. An ``unsatisfiable'' answer is a \emph{refutation}, a tree of actions that close, extend
+or split a completion graph, each replayed through a function proved sound; every concept added to a
+node carries the reason for the rule used (a conjunct, an absorbed axiom, an edge and a universal
+restriction). Backjumping rebuilds such a tree and checks it again; the dependency labels that guide the
+jump are used by the search only and are not trusted.
+
+This is not yet an explanation. The tree refers to the absorbed TBox, not to the original axioms, it
+contains the steps the search happened to take, and nothing minimizes it. A black box justification
+would fit the certifying design well: the answer for $J$ would be a refutation, and minimality would be
+witnessed by one checked countermodel for each $J\setminus\{\beta\}$. That is a design remark; it is not
+implemented.
+
+\subsection{Exercises}
+\begin{exercise} Run the deletion algorithm on the five axioms in the order 3, 1, 2, 4, 5. What is the
+result? Why can axiom 3 never be dropped, in any order? \end{exercise}
+\begin{exercise} Draw the complete hitting set tree of the example with root label $\{1,2,3\}$ and read
+off all repairs. Which are minimal? \end{exercise}
+\begin{exercise} Give an ontology with $n$ pairs of axioms whose entailment has $2^n$ justifications.
+\end{exercise}
+\begin{exercise} Implement deletion and divide-and-conquer around your prover. Count entailment tests on
+a justification of size 3 in an ontology of 1,000 axioms. \end{exercise}
+
+\paragraph{Reading.} \cite{glimmkazakov}, section 4; \cite{explain}, sections 3 and 4.

@@ -1,0 +1,130 @@
+\section{Choosing strategies}
+
+\subsection{The problem}
+The course has collected many techniques, and most come with choices: which disjunct first, which rule
+first, whether to cache, split or saturate. No setting is best everywhere. FaCT++ lets the user order
+disjunctions by size, depth or frequency, ascending or descending, and its authors reported differences
+of more than three orders of magnitude and no known way to choose consistently \cite{thp2007}. Take two
+strategies and three inputs, times in seconds:
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule & input 1 & input 2 & input 3 & total\\ \midrule
+strategy A & 1 & 100 & 2 & 103\\
+strategy B & 100 & 1 & 3 & 104\\
+best of both per input & 1 & 1 & 2 & 4\\
+\bottomrule
+\end{tabular}
+\end{center}
+The last line is the \emph{virtual best solver}: what an oracle that always chose correctly would
+achieve. The gap between it and the best single strategy is what choosing can be worth. If the gap is
+small, do not build a selector.
+
+\subsection{Three ways to use several strategies}
+\paragraph{Fixed rules.} Choose from visible properties of the input: a fragment reasoner for an EL
+ontology, or for the EL module of an ontology (lecture 14) \cite{more}; saturation that hands over to
+the tableau where it is incomplete (lecture 13) \cite{coupling}. Such rules are cheap and
+understandable. Some are not heuristics at all but conditions of correctness, and those are not free to
+change.
+
+\paragraph{Portfolios.} Run several strategies and take the first answer. On $k$ cores the elapsed
+time is the virtual best among the $k$, at $k$ times the total work and memory. On one core one can give
+them time slices: with equal shares the answer arrives within $k$ times the virtual best. In the table
+that is at most 2, 2 and 4 seconds, far better than either strategy alone on its bad input. A
+\emph{sequential schedule} runs one strategy with a limit, then the next; it is simple and discards the
+work of the failed attempts.
+
+\paragraph{Prediction.} Compute \emph{features} of the ontology and learn which strategy to use.
+
+\subsection{Predicting performance}
+Kang and co-authors collected 91 metrics of an ontology (size and shape of the class hierarchy, kinds of
+axioms and constructors, counts of hard constructs) for 451 ontologies, and fitted random forest
+regressions of classification time for six reasoners. They report $R^2$ between 0.83 and 0.93 on held
+out test sets, on log-transformed times; ontologies that exceeded 20,000 seconds were excluded
+\cite{kang2014howlong}. They also used the models to find \emph{hotspots}, small sets of axioms whose
+removal makes reasoning much faster. Reading such results: an error on a logarithmic scale is a factor,
+not a few seconds; and the cases excluded for timing out are the ones a user most wants predicted.
+
+\subsection{Learned heuristics}
+Mehri, Haarslev and Chinaei learn the order of rule priorities in the to-do list of JFact
+\cite{mehri2018preprint}. There are seven candidate orders; for each, a support vector machine predicts
+from ontology features whether that order will be ``good'' (finishes under a threshold of about two
+minutes) on the input. On 40 ontologies from ORE 2014 the chosen order was on average about two orders
+of magnitude faster than the \emph{worst} order. Against the default configuration the picture is more
+modest: some inputs that time out by default are solved, while in a few cases the default is faster, by
+less than a factor of ten. Note also that ontologies on which the orders differed by less than two
+seconds, or all timed out, were removed from the data. The same group
+also studies learning to choose the ordering heuristics for disjunctions \cite{mlheuristics}.
+
+\subsection{What keeps it correct}
+A selector among sound and complete strategies cannot change an answer, only the time. This holds only if
+each member really is complete on each input it is given: an EL saturation selected for a non-EL
+ontology loses subsumptions (lecture 13). With a certifying reasoner the situation is better still: a
+learned or random heuristic may propose anything, because every proof and every model is checked; a bad
+model of the selector costs time, never a wrong answer.
+
+\subsection{Implementation traps}
+\begin{itemize}
+\item Compare with the default and with the virtual best, never only with the worst choice.
+\item Split training and test data by family of ontologies; versions of one ontology on both sides make
+prediction look easy.
+\item Count the cost of computing features; on small inputs it can exceed the reasoning.
+\item Keep timeouts and failures in the data, marked as such.
+\item Times near each other are noise (lecture 17); do not learn labels from them.
+\item A portfolio multiplies memory. A strategy that is killed for memory must not take the others
+with it.
+\item A selector ages: every new optimization changes which strategy wins. Retrain and re-measure.
+\end{itemize}
+
+\subsection{Case study: Dali}
+Dali has no portfolio, no prediction and no learned heuristic. It has a few fixed rules and one retry:
+if the finished completion graph gives no model, it searches once more with disjuncts in the plain
+order, a sequential schedule of two strategies. Pre-model reuse is switched on only for TBoxes with at
+least 16 nominals; this threshold is set by hand. Leaving out the ABox when there are no nominals is
+different: it is a condition under which a theorem holds.
+
+The ablation study shows why one configuration is not enough, and also why ``no effect'' is a statement
+about a set of inputs. Each optimization was switched off alone; the figures are CPU time relative to all
+on, with the number solved when some are lost.
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule switched off & ORE (14 tasks) & DL'98 (31) & OWL 2 passed (of 381)\\ \midrule
+none & 1.00 & 1.00 & 373\\
+pruning candidates with models & 10 (3) & 72 (21) & ---\\
+scan memory & 1.29 & 6.00 (28) & 369\\
+backjumping & 1.00 & 1.60 (25) & 368\\
+early $\exists/\forall$ clash & 1.00 & 2.74 (30) & 370\\
+anywhere blocking & 1.67 & 1.00 & 372\\
+conflict learning & 1.00 & 1.04 & 373\\
+\bottomrule
+\end{tabular}
+\end{center}
+Backjumping shows nothing on the ORE tasks and is essential on DL'98; anywhere blocking is the other way
+around. Conflict learning shows no effect on these workloads, yet it was introduced together with other
+changes to solve a particular test. Effects are not additive and mechanisms can cover for each other, so
+the table does not say which may be removed. Semantic branching was tried and left off: no new ontology
+finished. These are the data from which a selector for Dali would start; none has been built. Under the
+ORE 2015 protocol every ontology Dali solved was also solved by the reference reasoner, so adding Dali
+to a portfolio with ELK and HermiT would not solve more, on that corpus and version.
+
+\subsection{Exercises}
+\begin{exercise} For the table of the first section, compute the virtual best and the single best with
+a time limit of 10 seconds, counting inputs solved. Then design a sequential schedule within 10 seconds per input
+that solves all three. \end{exercise}
+\begin{exercise} Give $k$ strategies and inputs on which equal time slicing is exactly $k$ times slower
+than the virtual best. \end{exercise}
+\begin{exercise} Take two disjunct orders in your prover, run them on 50 generated TBoxes, and report
+the single best and virtual best. Then choose by one feature of your choice, fitted on 25 and evaluated
+on the other 25. \end{exercise}
+\begin{exercise} Which choices in your prover are heuristics and which are correctness conditions?
+\end{exercise}
+
+\subsection{Capstone project}
+Take the prover you have built through the course. (1) Choose a corpus with at least two kinds of input
+and fix time and memory limits. (2) Profile, and pick one technique from the catalogue that addresses
+what you see. (3) Before implementing, state why it keeps the prover sound and complete, or what checks
+the answer. (4) Measure with and without it, per input, and combined with one other technique. (5) Say
+on which inputs it does nothing or harm, and whether a rule or a portfolio is worth it. A negative
+result, properly measured, is a complete project.
+
+\paragraph{Reading.} \cite{thp2007}, the discussion of heuristics; \cite{kang2014howlong};
+\cite{mehri2018preprint}; \cite{mlheuristics}.

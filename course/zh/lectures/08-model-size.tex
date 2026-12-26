@@ -1,0 +1,119 @@
+\section{模型规模：阻塞与 hypertableau}
+
+\subsection{问题}
+第 7 讲处理分支的数量。另一个代价来源是单个分支的大小：每个 $\ex rC$ 都要新建节点，带着自己的标记、
+自己的析取和自己的后继。这叫 \emph{and-branching}，在析取项之间做选择叫 \emph{or-branching}
+\cite{msh2009}。
+
+\begin{example}
+取 $A_i\sq {\geq}2\,s.A_{i+1}$（$i<n$）、$A_n\sq A_1$，并让每个 $A_i$ 对 $j\le m$ 在 $B_j$ 和 $C_j$ 之间
+做选择。tableau 会构造一棵二叉树，每个节点有 $2^m$ 种选择组合。只允许祖先阻塞时，运气不好的一次运行
+可能要走到指数深度才出现重复标记，树的大小是双指数的；允许任意较早节点阻塞时，存在多项式大小的运行
+\cite{msh2009}。
+\end{example}
+
+\subsection{阻塞条件}
+被阻塞的节点不再扩展。模型中它由阻塞者（的副本）代替，所以条件必须保证：阻塞者身上成立的一切放到被阻塞
+节点的位置上也合适 \cite{msh2009,glimmkazakov}。
+\begin{center}
+\begin{tabular}{@{}llp{6.0cm}@{}}
+\toprule 条件 & 比较什么 & 适用于\\ \midrule
+子集 & $\Lab(y)\subseteq\Lab(w)$ & 没有逆角色\\
+相等 & $\Lab(y)=\Lab(w)$ & 有逆角色、无数量限制\\
+成对 & $y$、$w$、双方父节点和边 & 逆角色加数量限制\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{example}\label{ex:subset}
+设 $\T=\{A\sq\ex s{\all{s^-}X},\; X\sq\all{r^-}\bot\}$。概念 $A\n\ex rA$ 不可满足：$A$ 的元素有一个
+$s$-后继，迫使它自己属于 $X$；它的 $r$-后继属于 $A$，因而属于 $X$，于是不能有 $r$-前驱。在 tableau 中先对
+根 $x$ 做 $\exists s$ 扩展，$x$ 得到 $X$。然后创建 $r$-后继 $y$，标记为 $\{A,\ex s{\all{s^-}X}\}$。它是
+$\Lab(x)$ 的\emph{子集}，子集阻塞就停在 $y$ 处，回答“可满足”。用相等阻塞时 $y$ 会被扩展，得到 $X$，
+$\all{r^-}\bot$ 把 $\bot$ 加到 $x$ 上。
+\end{example}
+
+单看标记看不出一个节点还欠它的前驱什么。成对阻塞加上父节点和边也是同样的道理：阻塞者上的数量限制也会把
+前驱计算在内。更弱的\emph{精确}条件只比较真正可能与前驱相互作用的概念，阻塞得更早，检查也更贵
+\cite{thp2007,coreblocking,steigmiller-phd}。
+
+\subsection{anywhere blocking}
+\emph{祖先}阻塞从到根的路径上找阻塞者。\emph{anywhere} 阻塞则取某个固定严格序中更靠前的任意节点，该序
+要与祖先关系一致 \cite{msh2009}。
+\paragraph{为什么需要序。}否则两个节点可能互相阻塞，谁都得不到模型所需的后继 \cite{msh2009}。
+\paragraph{陷阱。}阻塞者可以是任何节点，所以任何地方的改动都可能使远处的一个阻塞失效。标记变化和节点
+合并之后，阻塞状态必须重新计算或小心维护。
+
+\subsection{core blocking}
+只比较每个标记的一个\emph{核心}（通常是创建该节点时的那个概念），大胆阻塞，事后检查
+\cite{coreblocking}。当没有规则可用时，逐一验证阻塞：如果把被阻塞节点展开成模型，会不会还有规则可用？
+无效的阻塞被打破，继续扩展。该演算仍然可靠、完备且终止，因为最坏情况下退化为普通阻塞
+\cite{coreblocking}。在作者的 HermiT 原型中，分类 DOLCE 用普通成对 anywhere 阻塞需要 1 小时 19 分，用
+某一种 core 变体只要 3.75 分钟；在几乎没有阻塞发生的 Wine 本体上，则没有实质差别
+\cite{coreblocking}。
+
+\subsection{个体复用}
+阻塞要等路径重复之后才能截断。\emph{个体复用}（individual reuse）让节点根本不被创建：为满足 $\ex rA$，
+先试一个代表 $A$ 的现有个体 \cite{individualreuse}。这是一次猜测。复用可能引入新节点本来可以避免的
+冲突，因此失败时要追溯到这次复用——依赖导向回溯正好做这件事——而且复用失败过的概念以后不再复用。
+“可满足”的答案不需要额外小心，模型就是模型；“不可满足”则要求标准扩展也被覆盖到
+\cite{individualreuse}。对 $\mathcal{ELOH}$，复用是确定性的，给出一个多项式过程 \cite{individualreuse}。
+
+\subsection{hypertableau}
+hypertableau 演算针对 or-branching，配合 anywhere 成对阻塞也针对 and-branching \cite{msh2009}。TBox 一次性
+翻译成 \emph{DL-clause}，即从一组原子的合取推出析取的蕴涵式：
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule 公理 & DL-clause\\ \midrule
+$\ex rA\sq A$ & $r(x,y)\land A(y)\to A(x)$\\
+$A\sq\ex rB$ & $A(x)\to(\exists r.B)(x)$\\
+$A\sq B\U C$ & $A(x)\to B(x)\lor C(x)$\\
+$\top\sq\all r{\neg C}\U\all sD$ & $r(x,y_1)\land C(y_1)\land s(x,y_2)\to D(y_2)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+唯一的主要规则只在子句体\emph{整个}匹配时触发，然后加入一个头部原子。吸收把公理中的一个条件变成触发项
+（第 6 讲）；子句体则是跨节点及其邻居的一组守卫的合取。第一行显示了区别：角色吸收得到
+$\ex r\top\sq A\U\all r{\neg A}$，仍是析取；子句却是确定性的，只在边另一端成立 $A$ 时沿边反向推出
+$A$。Horn 片段中的本体得到 Horn 子句，完全不需要回溯 \cite{msh2009}。
+
+\paragraph{代价。}翻译需要引入新名字的规范化；${\leq}n$ 变成长度为 $n$ 的平方量级的子句；匹配子句体是一个
+连接（join）运算；子集阻塞也不再可靠，因为子句里角色与其逆的区别消失了，不含逆角色的 TBox 也可能表现得
+像含有逆角色 \cite{msh2009}。基于子句的推理能去掉很多非确定性，但它本身并不让模型变小。
+
+\subsection{实现中的陷阱}
+\begin{itemize}
+\item 为某个片段选的阻塞条件用到了更大的片段上：得到错误答案。
+\item 由阻塞构造模型也是正确性的一部分：把被阻塞节点折叠进阻塞者，与复制阻塞者的边，得到的模型不同，
+失败方式也不同。
+\item 比较集合之前先做便宜的检查（标记的哈希）。
+\item 总是生成逆角色的随机测试，永远测不到无逆角色时用的那种阻塞。
+\end{itemize}
+
+\subsection{案例：Dali}
+Dali 使用相等阻塞，出现 ${\leq}n$ 后用成对阻塞；没有逆角色和角色链时用 anywhere 子集阻塞。它没有
+core blocking、个体复用和 hypertableau 演算。阻塞位于未经证明的搜索部分：“可满足”的答案是从带阻塞的图
+构造出的有限模型，并对照全部公理检查过，所以错误的阻塞只会得到“未知”。
+
+\begin{itemize}
+\item anywhere 子集阻塞（0.24）最初把阻塞者的所有边复制给被阻塞节点的副本。多出来的边触发了 domain
+公理，模型检查拒绝了这些模型。消融实验中，关掉 anywhere 阻塞在 ORE 任务上代价是 1.67 倍，在 DL'98 上
+没有影响。
+\item $\exists$ 规则原先要求填充项 $C$ 原样出现在邻居标记中。改为接受按命题规则 $C$ 已为真的邻居（例如
+对 $A\U B$ 接受 $A$）后，一个 39 条公理的核心从 1\,933 个节点降到 12 个。
+\item 一个让结果变差的改动：即使有 ${\leq}1$ 也先试相等阻塞，模型不通过再用成对阻塞。一个本体缩小了
+（某个测试从 547 个节点降到 184 个），但在一个 DL'98 本体上第一遍的模型通不过检查，搜索跑了两遍，
+指令数从 388 亿增到 540 亿。该改动没有发布。
+\end{itemize}
+
+\subsection{练习}
+\begin{exercise} 在例~\ref{ex:subset} 中先扩展 $\ex rA$ 再做 $\exists s$。此时子集阻塞是否仍然答错？被阻塞的节点
+在什么情况下会解除阻塞？\end{exercise}
+\begin{exercise} 给出在不加序的 anywhere 阻塞下会互相阻塞的两个节点，并说明模型中缺了哪个后继。
+\end{exercise}
+\begin{exercise} 把 $\ex r{B}\sq C\U D$ 和 $A\sq{\leq}1\,r.B$ 翻译成 DL-clause。哪些是 Horn 的？
+\end{exercise}
+\begin{exercise} 给你的证明器先加相等阻塞，再加 anywhere 阻塞，在含多个循环存在量词的 TBox 上数节点。
+每个“可满足”答案都在构造出的模型上检查。\end{exercise}
+
+\paragraph{阅读。}\cite{msh2009} 第 3、5 节；\cite{coreblocking}；\cite{individualreuse}。

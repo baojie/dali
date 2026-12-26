@@ -1,0 +1,89 @@
+\section{ABox 与查询回答}
+
+\subsection{问题}
+一个应用的 TBox 有几百到几千条公理，数据却可能有几百万条断言。两种服务最重要。\emph{实例检索}（instance
+retrieval）：所有满足 $\mathcal K\models C(a)$ 的个体 $a$。\emph{查询回答}：在 $\mathcal K$ 的\emph{每个}
+模型中都满足某个合取查询（如 $\exists y\,(\mathit{teaches}(x,y)\wedge\mathit{Course}(y))$）的所有元组，即
+\emph{确定答案}（certain answer）。这不是数据库求值：
+\begin{itemize}
+\item 有 $\mathit{Prof}\sq\ex{\mathit{teaches}}{\mathit{Course}}$ 和 $\mathit{Prof}(\mathit{ann})$ 时，
+数据里没有任何课程，$\mathit{ann}$ 仍是答案；
+\item 有 $P\sq A\U C$、$A\sq Q$、$C\sq Q$ 和 $P(\mathit{ann})$ 时，$\mathit{ann}$ 是 $Q$ 的实例，却既不是 $A$
+也不是 $C$ 的：这个答案需要分情况讨论。
+\end{itemize}
+tableau 一次在整个 ABox 上测试一个元组。有 $10^6$ 个个体时这行不通。
+
+\subsection{让 tableau 检索更便宜}
+一次一致性检查给出一个模型。在该模型中不属于 $C$ 的个体不是答案；\emph{确定性地}属于 $C$ 的是答案；只有其余
+的需要单独测试，即问 $\mathcal K\cup\{\neg C(a)\}$ 是否不一致 \cite{steigmiller-phd}。缓存的完成图使后续测试
+只需展开它触及的那部分 ABox \cite{konclude,steigmiller-phd}。
+
+\paragraph{概要与细化（summarization and refinement）。}SHER 把断言类相同的个体合成一个并保留它们的边，得到
+小得多的\emph{概要} ABox \cite{sher}。数据可以映射到概要上，因此若概要加上 $\neg C(s)$ 是一致的，$s$ 背后的
+个体都不是 $C$ 的实例。若不一致，冲突可能是真的，也可能是合并造成的：这时按照 justification 用到的边拆分
+$s$，\emph{细化}概要，直到它一致或答案得到证明。发表的方法覆盖 $\mathcal{SHIN}$，不含 nominal 和数据类型
+\cite{sher}。被合并的个体之间不能有“不同”断言。
+
+\subsection{查询重写：DL-Lite}
+如果本体语言足够弱，可以把 TBox 编译\emph{进查询}。在 DL-Lite 族中，包含式左边只能是名字、$\exists r$ 或
+$\exists r^-$，并且没有析取 \cite{dllite}。对 $\mathit{Prof}\sq\mathit{Teacher}$ 和
+$\exists\mathit{teaches}\sq\mathit{Teacher}$，查询 $\mathit{Teacher}(x)$ 变为
+\[\mathit{Teacher}(x)\ \vee\ \mathit{Prof}(x)\ \vee\ \exists y\,\mathit{teaches}(x,y),\]
+关系数据库在不改动的数据上就能求值。数据复杂度与 SQL 相同（$\mathsf{AC}^0$），OWL 2 QL 就是据此设计的
+profile \cite{dllite,obda}。再加上从本体词汇到数据库表的映射，就是\emph{基于本体的数据访问}（OBDA）。代价：
+最坏情况下重写结果可能指数大，实际系统的功夫花在删除冗余子查询和自连接上 \cite{obda}。DL-Lite 无法表达
+$\ex rA\sq A$：可达性不是一阶的。
+
+\subsection{物化：datalog}
+相反的选择是把 TBox 编译成规则并让\emph{数据}饱和。datalog 引擎反复应用
+$\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)$ 直到不再变化，之后查询就是普通查找。OWL 2 RL 是对应于这类
+规则的 profile \cite{pagoda}。它无法造出第一个例子中那门没有名字的课程，也不能分情况推理。对表达力更强的
+逻辑，KAON2 把 $\mathcal{SHIQ}$ 知识库归约为有相同基事实后承的\emph{析取} datalog，从而复用 magic sets 等
+数据库技术；实例检查在数据规模上仍是 coNP 完全的，Horn 片段则是 P 完全的 \cite{kaon2}。归约出的程序可能指数
+大 \cite{kaon2}。物化后的数据发生更新时需要增量维护（第 14 讲）。
+
+\subsection{下界与上界}
+PAGOdA 把两个世界结合起来 \cite{pagoda}。对 OWL 2 本体上的一个查询：
+\begin{enumerate}
+\item datalog 引擎从弱化的本体计算\emph{下界}（可靠，可能不完全），从加强的本体计算\emph{上界}（完全，可能
+不可靠），后者对析取和存在量词做过近似。
+\item 两者相等则结束。否则由 datalog 引擎抽取本体和数据中对\emph{间隙}（gap）元组足够的一小部分。
+\item 完整的推理机在这个子集上测试这些元组，之前先用概要方法去掉伪答案。
+\end{enumerate}
+在作者的实验中，8 个不属于任何 profile 的本体上的 4,000 多个查询，有 99\% 以上根本没有用到完整推理机
+\cite{pagoda}。这个模式是通用的：一个便宜的可靠方法加一个便宜的完全方法，只把差额留给昂贵的方法。
+
+\subsection{实现中的陷阱}
+\begin{itemize}
+\item OWL 没有唯一名假设（unique name assumption）；DL-Lite 系统常常做这个假设。要说清你用哪个。
+\item 先检查一致性：不一致的知识库蕴含一切答案。
+\item 弱化公理保持答案可靠；只有加强才保持完全。不要混淆。
+\item 有 nominal 时，分类中“把 ABox 放到一边”是错的：TBox 中有 $\top\sq\{a\}\U\{b\}$ 时，数据可以改变包含
+关系。
+\end{itemize}
+
+\subsection{案例：Dali}
+Dali \emph{没有}查询回答、没有实例检索服务，也没有概要、重写或物化。实例检查就是包含关系 $\{a\}\sq C$。ABox
+对它的影响体现在分类上。
+
+\paragraph{把 ABox 放到一边。}有几百条断言时，每个测试都要把它们全部展开。当 TBox 和定义中没有 nominal 和
+数据值域时，Dali 只做一次一致性检查，然后仅对 TBox 分类。有定理保证：$\mathcal K$ 的一个模型与 TBox 的一个
+模型的不交并是 $\mathcal K$ 的模型，所以 TBox 的每个反例都是 $\mathcal K$ 的反例。一个本体从 48\,s 降到
+15\,s，另一个从超时变成 1.2\,s。消融实验中关掉它，14 个 ORE 2015 任务的代价是 2.20 倍（解出 13 个）。更早的
+版本在运行时构造并集，让模型检查器验收：可靠，但比不拆分还慢。
+
+\paragraph{不能拆分时。}TBox 中有 nominal 时，测试现在从一致性检查的完成图出发；只有检查器接受的模型才被
+采用，冲突则意味着“从头再来”。断言 $\{a\}\sq C$ 只在 $a$ 的节点上检查。再加上把 $\ex r{\{o\}}$ 当作一条边
+处理，一个有 415 个个体的本体从 180\,s 超时变为 21\,s。
+
+\subsection{练习}
+\begin{exercise} 对 $\mathit{Prof}\sq\mathit{Teacher}$、$\mathit{Teacher}\sq\exists\mathit{teaches}$ 和
+$\mathit{lectures}\sq\mathit{teaches}$，重写查询 $\exists y\,\mathit{teaches}(x,y)$。\end{exercise}
+\begin{exercise} 为 $P$、$A$、$C$、$Q$ 的例子给出下界和上界 datalog 程序。查询 $A(x)$ 的间隙是什么？
+\end{exercise}
+\begin{exercise} 构造数据，使概要 ABox 与 $\neg C(s)$ 不一致，但 $s$ 背后没有任何个体是 $C$ 的实例。
+\end{exercise}
+\begin{exercise} 对 $\mathcal{ALCHIQ}$ 证明不交并引理，并给出有 nominal 时的反例。\end{exercise}
+
+\paragraph{阅读。}领域综述见 \cite{omqa}；重写见 \cite{dllite,obda}；\cite{kaon2}；\cite{pagoda}；
+\cite{sher}。

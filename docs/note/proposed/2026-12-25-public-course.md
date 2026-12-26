@@ -9,7 +9,8 @@ context: turning the project's records into a public course on reasoner optimiza
 
 Status: proposed
 
-Version: after v0.36.0; syllabus drafts in `course/`, the first lectures (4 and 6) written.
+Version: after v0.36.0; syllabus drafts in `course/`, all 18 lectures drafted with notes and slides. Still proposed: the
+acceptance criterion that every citation is checked against the paper is not met.
 
 ## Problem
 
