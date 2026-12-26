@@ -342,7 +342,7 @@ $ scripts/dali.py type examples/tour/08-chains.omn Gil 'hasUncle value Ivan'
   是  已证明：在本体的每一个模型里都成立
 ```
 
-这是从 OWL 1 到 OWL 2 DL 的一步：用路径构造出新关系。
+这就是 SROIQ 里的 R：用路径构造出新关系。
 
 *动手试试* — 反过来问：`type 文件 Ivan "hasUncle value Gil"`。
 

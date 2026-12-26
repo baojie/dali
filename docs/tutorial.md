@@ -342,7 +342,7 @@ $ scripts/dali.py type examples/tour/08-chains.omn Gil 'hasUncle value Ivan'
   YES  proved: it holds in every model of the ontology
 ```
 
-This is the step from OWL 1 to OWL 2 DL: new relations built from paths.
+This is the R in SROIQ: new relations built from paths.
 
 *Try it* — Ask the other way round: `type FILE Ivan "hasUncle value Gil"`.
 
