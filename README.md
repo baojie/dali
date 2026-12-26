@@ -128,8 +128,8 @@ Test data is downloaded by these scripts, not vendored. The suite scripts cap me
 
 ## Results
 
-Standard suites (no wrong answer; run at v0.47.0 from RDF/XML, the other OWL 2 syntaxes were last run at
-v0.27.0 or earlier):
+Standard suites (no wrong answer; run at v0.47.0; the OWL 2 tests also pass alike from Turtle, OWL/XML,
+Manchester and functional syntax):
 
 | Suite | Result |
 |---|---|
