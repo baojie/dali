@@ -1,0 +1,159 @@
+--- a/Dali/Classify.lean
++++ b/Dali/Classify.lean
+@@ -178,18 +178,44 @@
+ 
+ /-- `classify`, also returning every checked model behind its answers: each name found
+ satisfiable and each refuted pair has a witness node in one of them. -/
++/- EXPERIMENT ONLY: switches read from the environment. -/
++private unsafe def envNatImpl (name : String) (d : Nat) : Nat :=
++  match unsafeBaseIO (IO.getEnv name) with
++  | some s => s.toNat?.getD d
++  | none => d
++@[implemented_by envNatImpl] opaque envNat (name : String) (d : Nat) : Nat
++private unsafe def persistImpl {α : Type} (a : α) : α :=
++  if envNat "DALI_PERSIST" 0 == 1 then
++    unsafeBaseIO (do let _ ← Runtime.markPersistent a; pure a)
++  else a
++@[implemented_by persistImpl] def persist {α : Type} (a : α) : α := a
++
++@[noinline] private unsafe def nowImpl (_ : Nat) : Nat :=
++  unsafeBaseIO IO.monoNanosNow
++@[implemented_by nowImpl] opaque now (x : Nat) : Nat
++/-- Run `f` and return its value with start and end times (ns). -/
++@[noinline] private unsafe def timedImpl {α : Type} [Inhabited α] (f : Unit → α) : α × Nat × Nat :=
++  match unsafeIO (do
++    let t0 ← IO.monoNanosNow
++    let r ← IO.lazyPure f
++    let t1 ← IO.monoNanosNow
++    pure (r, t0, t1)) with
++  | .ok v => v
++  | .error _ => (f (), 0, 0)
++@[implemented_by timedImpl] def timed {α : Type} [Inhabited α] (f : Unit → α) : α × Nat × Nat := (f (), 0, 0)
++
+ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
+     (seed : Array (CModel K) := #[]) (usePre : Bool := false) : Hier × Array (CModel K) := Id.run do
+   let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray
+   let n := names.size
+-  let P := K.prep
++  let P := persist K.prep
+   let mut st : Stats := {}
+   -- Pre-model reuse (v0.38): a search from the pre-model first, which can only find models
+-  let pre := if usePre then K.premodel fuel P else none
++  let pre := persist (if usePre then K.premodel fuel P else none)
+   -- The TBox alone (v0.42): every model of K is one of its TBox, so a test unsatisfiable
+   -- without the assertions is unsatisfiable in K (`KB.unsat_of_gcis`). Its models prove nothing in K.
+   let KT : KB := { K with gcis := K.tboxPart }
+-  let PT := if usePre then some KT.prep else none
++  let PT := persist (if usePre then some KT.prep else none)
+   let tboxQ := fun (c : Concept) => match PT with
+     | some P' => match isSatI KT c fuel (P := P') with
+       | .unsat h => some (KVerdict.unsat (KB.unsat_of_gcis K.tboxPart_sub h) : KVerdict K c)
+@@ -201,41 +227,71 @@
+     | none => match pre.bind (isSatFrom K c fuel P ·) with
+       | some v => (v, 1)
+       | none => (isSatI K c fuel (P := P), 0)
++  let B := envNat "DALI_BATCH" 1
++  -- 0: unsat, 1: sat (with the checked model, if the check passes), 2: unknown
++  let one := fun (a : Nat) =>
++    let (v, hit) := satQ (nameConcept names[a]!)
++    match v with
++    | .unsat _ => ((0, none, hit) : Nat × Option (CModel K) × Nat)
++    | .sat g _ _ => (1, CModel.of? K g, hit)
++    | .unknown _ => (2, none, hit)
+   let mut unsat := Array.replicate n false
+   let mut unk : List String := []
+   -- candidate superclasses: none = not yet satisfiable-tested (or unsat / unknown)
+   let mut cand : Array CRow := Array.replicate n .untested
+   let mut models : Array (CModel K) := seed
+   let idx := nameIndex names
++  st := dbgTrace "@p1" fun _ => st
+   -- 1. satisfiability of every name, collecting checked models
+   let mut seen : Std.HashSet String := {}
+   let mut anyNode := false
+   for m in models do
+     anyNode := anyNode || 0 < m.g.n
+     for l in m.g.labels do for x in l do seen := seen.insert x
++  let mut pending : Std.HashMap Nat (Task ((Nat × Option (CModel K) × Nat) × Nat × Nat)) := {}
+   for a in [0:n] do
+-    let c := nameConcept names[a]!
+     let known := if names[a]! == "TOP" then anyNode else names[a]! != "BOTTOM" && seen.contains names[a]!
+     if known then
+       st := { st with satHits := st.satHits + 1 }
+       cand := cand.set! a .full
+       continue
+     st := { st with satTests := st.satTests + 1 }
+-    let (v, hit) := satQ c
++    if !pending.contains a then
++      pending := {}
++      let t0 := now a
++      let mut j := a
++      let mut ks : List Nat := []
++      while j < n && pending.size < B do
++        let nm := names[j]!
++        unless (if nm == "TOP" then anyNode else nm != "BOTTOM" && seen.contains nm) do
++          let k := j
++          pending := pending.insert k
++            (if B ≤ 1 then Task.pure (timed fun _ => one k) else Task.spawn fun _ => timed fun _ => one k)
++          ks := k :: ks
++        j := j + 1
++      let done := ks.reverse.map fun k => (k, pending[k]!.get)
++      let t1 := now (done.length + (done.map fun d => d.2.1.1).sum)
++      for (k, r) in done do
++        st := dbgTrace s!"@@T {a} {k} {r.2.1} {r.2.2}" fun _ => st
++      st := dbgTrace s!"@@B {a} {t0} {t1}" fun _ => st
++    st := dbgTrace s!"@@U {a}" fun _ => st
++    let ((tag, om, hit), _, _) := pending[a]!.get
+     if hit == 1 then st := { st with pre := st.pre + 1 }
+     if hit == 2 then st := { st with tbox := st.tbox + 1 }
+-    match v with
+-    | .unsat _ => unsat := unsat.set! a true
+-    | .sat g _ _ =>
+-      match CModel.of? K g with
++    match tag with
++    | 0 => unsat := unsat.set! a true
++    | 1 =>
++      match om with
+       | some m =>
+         cand := cand.set! a .full
+         models := models.push m
+         anyNode := anyNode || 0 < m.g.n
+         for l in m.g.labels do for x in l do seen := seen.insert x
+       | none => unk := names[a]! :: unk
+-    | .unknown _ => unk := names[a]! :: unk
++    | _ => unk := names[a]! :: unk
++  st := dbgTrace "@r" fun _ => st
+   for m in models do cand := refine names idx m cand
++  st := dbgTrace "@p2" fun _ => st
+   -- 2. subsumption tests for the remaining candidates
+   -- Enhanced traversal (v0.29): rows with few candidates (high in the hierarchy) first, and in a
+   -- row the most specific candidates first. Proving a ⊑ b adds b's known superclasses to a's: K ⊨
+@@ -290,6 +346,7 @@
+             cand := refine names idx m cand
+           | none => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
+         | .unknown _ => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
++  st := dbgTrace "@end" fun _ => st
+   st := { st with models := models.size, unknown := unk.length }
+   return ({ names, sub, unsat, unk := unk.reverse, stats := st }, models)
+ 
+--- a/OwlBench.lean
++++ b/OwlBench.lean
+@@ -145,7 +145,10 @@
+ /-- Classification of the named classes (v0.28): each line is proved by `isSubI`/`isSatI` inside
+ `classify`, which keeps only verdicts with proofs or checked models. -/
+ private def classifyNames (k : KB) (names : List String) (orig : Array String) : String := Id.run do
+-  let h := classify k.define names
++  let d := k.define
++  let d := persist d
++  let d := dbgTrace "@define" fun _ => d
++  let h := classify d names
+   let st := h.stats
+   let h := dbgTrace s!"stats: {st.satTests} sat tests, {st.satHits} cache hits, {st.subTests} subsumption tests, {st.told} told, {st.merged} merges, {st.models} models, {st.unknown} unknown, {st.pre} from the pre-model, {st.tbox} from the TBox" fun _ => h
+   if h.unsat[0]! then return "inconsistent\n"
+@@ -178,6 +181,7 @@
+   if let .ok (.arr ns) := j.getObjVal? "classify" then
+     let names ← ns.toList.mapM fun n => n.getStr?
+     let ((k, names), st) := (do return (← internKB k, ← names.mapM sh) : Intern _).run {}
++    let k := dbgTrace "@parse" fun _ => k
+     return classifyNames k names st.orig
+   let q ← j.getObjVal? "conclusions"
+   let gs ← if q == .null then pure [] else goals q
