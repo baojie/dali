@@ -27,6 +27,7 @@ counts after each):
 | 0.37.0 | `nomTwice` table looked up before it is changed, so it is not copied | DL 6817 15.9 s to 6.6 s, EL 3313 6.7 s to 3.6 s |
 | 0.39.0 | duplicates removed in one pass with a hash set (`dedupNatSet`, proved equal to `eraseDups`) | EL 13578 9.0 s to 5.7 s |
 | 0.43.0 | sparse candidate rows in `refine` | 90.5 s to 82.8 s |
+| 0.45.0 | axioms indexed by the name they need (`Dali/Index.lean`); relevant axioms and `fixDefs` without scanning the whole knowledge base | 85.2 s to 69.1 s; EL 8864 15.8 s to 7.3 s; DL 6817 6.0 s to 7.1 s (not the new code: see the profile notes, step 13) |
 
 Tried and not kept, with measurements in the profile notes: a hash set for the tableau clash test, pointer
 equality in `contains`, dedupe of `refine` by signature, candidate rows as bytes, parallel batches of
@@ -37,7 +38,7 @@ design change and were not started.
 
 Every release on the same 14 tasks (lower bounds where tasks timed out): 0.17 at least 1908 s (12 time out),
 0.20 at least 1274 s (7), 0.24 to 0.27 at least 1040 s (4), 0.28 668 s, 0.29 372 s, 0.30 239 s, 0.34 145 s,
-0.37 130 s, 0.38 92 s, 0.39 90 s, 0.42 93 s, 0.43 86 s. Every finished run gives the same answer in every
+0.37 130 s, 0.38 92 s, 0.39 90 s, 0.42 93 s, 0.43 86 s, 0.44 86 s, 0.45 70 s. Every finished run gives the same answer in every
 version. 0.42 is 4 percent slower than 0.39 here; its additions target nominals and large models. Versions
 before 0.17 do not have the datatypes of the task format and were not measured; for 0.17 to 0.27 the
 benchmark program of 0.28 was copied in, with two lines removed for 0.17 to 0.24 (see the speed document).
@@ -52,7 +53,7 @@ benchmark program of 0.28 was copied in, with two lines removed for 0.17 to 0.24
 
 ## Next
 
-The index of axioms by atom for `relevantSet` and `mayHoldS` (12 to 20 percent of EL 8864, EL 2129, EL 9612),
-which needs `check` to take a prepared knowledge base and a proof that the index matches. Notes:
+Done in 0.45.0 (the index of axioms, note [axioms indexed by name](../note/implemented/2026-12-26-axioms-indexed-by-name.md)).
+What is left in the profile after it is not yet looked at; start with a new `perf` of the 0.45 binary. Notes:
 [sparse rows](../note/implemented/2026-12-26-sparse-candidate-rows.md),
 [byte rows](../note/rejected/2026-12-26-byte-rows-for-refine.md).

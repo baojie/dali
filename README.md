@@ -6,7 +6,7 @@ or checked counter-models.**
 [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.44.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.45.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -173,13 +173,13 @@ gives the same answer in every version.
 
 ![user CPU per version](docs/img/2026-12-26-version-speedup.svg)
 
-| Version | 0.17 | 0.20 | 0.24 | 0.28 | 0.29 | 0.30 | 0.34 | 0.37 | 0.38 | 0.43 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Sum over 14 ontologies (s) | 1908+ | 1274+ | 1040+ | 668 | 372 | 239 | 145 | 130 | 92 | 86 |
-| Ontologies not finished in 150 s | 12 | 7 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Version | 0.17 | 0.20 | 0.24 | 0.28 | 0.29 | 0.30 | 0.34 | 0.37 | 0.38 | 0.43 | 0.45 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Sum over 14 ontologies (s) | 1908+ | 1274+ | 1040+ | 668 | 372 | 239 | 145 | 130 | 92 | 86 | 70 |
+| Ontologies not finished in 150 s | 12 | 7 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-A "+" marks a lower bound: unfinished runs are counted as 150 s. v0.43.0 is at least 22 times faster than
-v0.17.0 and 7.8 times faster than v0.28.0, the first version that sets the ABox aside. Versions before
+A "+" marks a lower bound: unfinished runs are counted as 150 s. v0.45.0 is at least 27 times faster than
+v0.17.0 and 9.5 times faster than v0.28.0, the first version that sets the ABox aside. Versions before
 0.17 do not have the datatypes the task format needs and are not measured. Method, every version and
 the experiments that did not help: [speed by version](docs/2026-12-26-version-speedup.md).
 
@@ -254,6 +254,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.42 | SROIQ(D) + keys | unsatisfiability from the TBox alone (monotonicity), label hash sets in the checker |
 | 0.43 | SROIQ(D) + keys | sparse candidate rows in classification |
 | 0.44 | SROIQ(D) + keys | checker: assertions evaluated through the adjacency rows |
+| 0.45 | SROIQ(D) + keys | axioms indexed by the name they need: relevant axioms and defined names without a scan of the whole knowledge base |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

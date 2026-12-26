@@ -76,7 +76,7 @@ The ordered plan is in [the roadmap](2026-12-24-roadmap.md):
 vendored). Kernel proofs that run the reasoner need several GB of memory; the suite scripts cap
 memory at 12 GiB.
 
-## 6. Update, 2026-12-26: speed of each version (v0.43.0)
+## 6. Update, 2026-12-26: speed of each version (v0.45.0)
 
 Open item 2 (speed) and item 4 (GPU) have moved since v0.26.0. The classifier was profiled on ORE 2015
 and optimized in 16 releases, and each release was measured under one standard: the same machine, the same
@@ -84,16 +84,16 @@ toolchain, the same 14 ontologies (8 EL, 6 DL), user CPU seconds, answers compar
 
 ![user CPU per version](img/2026-12-26-version-speedup.svg)
 
-| Version | 0.17 | 0.20 | 0.24 | 0.27 | 0.28 | 0.29 | 0.30 | 0.32.1 | 0.34 | 0.37 | 0.38 | 0.39 | 0.42 | 0.43 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Sum over 14 tasks (s) | 1908+ | 1274+ | 1040+ | 1045+ | 668 | 372 | 239 | 195 | 145 | 130 | 92 | 90 | 93 | 86 |
+| Version | 0.17 | 0.20 | 0.24 | 0.27 | 0.28 | 0.29 | 0.30 | 0.32.1 | 0.34 | 0.37 | 0.38 | 0.39 | 0.42 | 0.43 | 0.45 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Sum over 14 tasks (s) | 1908+ | 1274+ | 1040+ | 1045+ | 668 | 372 | 239 | 195 | 145 | 130 | 92 | 90 | 93 | 86 | 70 |
 
-- At least 22 times faster from v0.17.0 to v0.43.0 (at least 14.8 from v0.20.0) and 7.8 times from v0.28.0.
+- At least 27 times faster from v0.17.0 to v0.45.0 (at least 18 from v0.20.0) and 9.5 times from v0.28.0.
   Up to v0.27.0 four to twelve of the 14 tasks time out at 150 s (counted as 150 s, so those sums are lower bounds); from v0.28.0
   none does. Every finished run gives the same answer in every version.
 - Where the gain came from: the ABox set aside with a proof (0.28), classification traversal (0.29), integer ids for names and `refine` reading the
   labels (0.30, 0.31), a faster model checker (0.32 to 0.34, 0.36), the search's own tables and
-  duplicate removal (0.37, 0.39), pre-model reuse (0.38), sparse candidate rows (0.43). Every step is
+  duplicate removal (0.37, 0.39), pre-model reuse (0.38), sparse candidate rows (0.43), axioms indexed by the name they need (0.45). Every step is
   either inside the proved checker with a proof, or in the search where the checker still vouches for
   each answer.
 - Not kept, with the measurements: candidate rows as byte arrays, batch-parallel satisfiability tests

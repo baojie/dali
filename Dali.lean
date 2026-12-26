@@ -5,6 +5,7 @@ import Dali.TBox
 import Dali.Family
 import Dali.KB
 import Dali.Graph
+import Dali.Index
 import Dali.SH
 import Dali.Absorb
 import Dali.KRSS

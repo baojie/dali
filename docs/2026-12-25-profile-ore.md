@@ -381,3 +381,56 @@ and `dalitest` printing the same counts:
 | DL 9772 | 2.01 | 1.49 |
 | DL 13762 | 14.41 | 14.30 |
 | all 14 | 90.5 | 82.8 |
+
+## Step 13 (v0.45.0): axioms indexed by the name they need
+
+`perf` on the 0.43 binary showed `Graph.mayHoldS` at 15 percent of EL 2129 and the string hash behind it at
+4 more. The first guess was `relevantSet`, the checker's filter of relevant axioms. It was only part of it:
+the larger part was `fixDefs`, which repairs the labels of defined names after every candidate graph. For
+each of the thousands of definitions it called `mayHoldS`, and for every node it filtered the whole list of
+definitions again. Both ask "which axioms can this graph touch at all?", and the answer depends only on the
+names that label its nodes.
+
+`Dali/Index.lean` groups the axioms once, in `KB.prep`, by a name their left side needs (`guardOf`; none for
+disjunctions, restrictions, nominals). A check reads the groups of the names in the graph, and the small rest
+that needs no name. Inclusions whose left side is a single name are returned as they are; the others and the
+definitions are filtered with `mayHoldS` as before. The proof obligation is coverage only: `RelIdx.gciCover` and
+`defCover` say that every axiom a graph can make relevant is among the candidates, and `checkIdx_sound`
+derives `Graph.check K g = true` from `checkIdx K ix g = true`, because an axiom that `mayHold` excludes holds
+at every node (`holds_of_mayHold`). The checker `Graph.check` and `check_sound` are untouched. `fixDefsI`
+uses the same index outside the checker; the live definitions are sorted back into their original order, so
+the labels, and the graph, are exactly those of `fixDefs`.
+
+Measured, user CPU seconds, minimum of three runs, against a binary built from the parent commit, outputs
+identical on all 14 tasks, `dalitest` printing the same counts:
+
+| task | before | after |
+|---|---|---|
+| EL 8864 | 15.76 | 7.25 |
+| EL 2129 | 6.39 | 3.65 |
+| EL 9612 | 6.12 | 3.84 |
+| EL 1493 | 3.42 | 2.41 |
+| EL 4655 | 1.49 | 1.00 |
+| DL 9772 | 1.50 | 1.02 |
+| DL 15944 | 3.45 | 2.87 |
+| DL 6817 | 6.04 | 7.13 |
+| all 14 | 85.2 | 69.1 |
+
+Things that went wrong on the way, kept because each cost time:
+
+- The first version used the index only on the second-chance path of the search: the common path still called the
+  plain `verdict?`, found by reading the diff before the commit. Using it everywhere took the total from 13 to 19
+  percent, and then `Kin.lean` stopped building, because `decide` proofs run `isSubI` and the kernel cannot reduce
+  hash maps. The kernel keeps the plain `verdictI` and `ofI?`; `implemented_by` swaps in the indexed versions.
+- Measuring on a loaded machine: two runs gave -2 percent and -12 percent for the same code. Repeat three times,
+  take the minimum, and compare against the parent binary built in the same session.
+- Walking the labels of a graph and looking each up in the index is slower than scanning when the graph has more
+  names than the index has keys; `keyedCands` walks the smaller side. Filtering candidates again with `mayHoldS`
+  doubled the hash lookups for inclusions with a single name on the left, so those are returned unfiltered.
+- DL 6817 got 18 percent slower and it took five experiments to see why. The code paths were not the cause:
+  a build in which the new fields of `Prep` are built but never read was slower too, a build that only links the new file was not, and a build of the parent with one
+  unrelated field in `Prep`, an array of lists of the size of the index (6.05 s to 7.55 s). Live data of that
+  size in the prepared knowledge base makes `Graph.related` slower on this ontology, which has a large
+  ABox; the profile showed all the extra time in that one function, with the same number of tests and models.
+  Moving the new code to its own file, and building the tables without copying the hash map at each insert, changed
+  nothing. The effect is kept and recorded rather than explained.

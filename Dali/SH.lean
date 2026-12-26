@@ -1,5 +1,6 @@
 import Dali.Tableau
 import Dali.Graph
+import Dali.Index
 
 /-!
 # A tableau reasoner for SH (v0.2): general TBoxes, blocking, role hierarchies, transitive roles
@@ -350,6 +351,32 @@ def fixDefs (R : RBox) (defs : List (String × Concept)) : Nat → Graph → Gra
     let labels := (List.range g.n).map fun i =>
       (g.lab i).filter (!isDef ·) ++ (vals.filter fun p => p.2 i).map (·.1) |>.eraseDups
     if labels.toArray == g.labels then g else fixDefs R defs n { g with labels := labels.toArray }
+
+/-- The definitions of a knowledge base grouped by the name their right side needs (v0.44), with the
+position of each in the list, so that the live ones can be put back in their order -/
+structure DefIdx where
+  ix : Graph.AxIdx (Nat × (String × Concept))
+  names : Std.HashSet String
+
+def DefIdx.make (defs : List (String × Concept)) : DefIdx :=
+  { ix := Graph.AxIdx.build (fun p => Graph.guardOf p.2.2) ((List.range defs.length).zip defs)
+    names := Std.HashSet.ofList (defs.map (·.1)) }
+
+/-- `fixDefs` on a large graph, evaluating only the definitions whose right side may hold somewhere.
+Those are taken from the index and sorted into their original order, so the labels come out exactly
+as `fixDefs` gives them. Not part of the checker: the graph it returns is checked like any other. -/
+def fixDefsI (R : RBox) (defs : List (String × Concept)) (dix : DefIdx) : Nat → Graph → Graph
+  | 0, g => g
+  | n+1, g =>
+    if g.n * defs.length < 1000 then fixDefs R defs (n+1) g else
+    let rows := Graph.adjacency R g
+    let S := Graph.labelSet g
+    let live := (dix.ix.cands S).filter (fun p => Graph.mayHoldS S p.2.2)
+    let live := (live.toArray.qsort fun a b => a.1 < b.1).toList
+    let vals := live.map fun p => (p.2.1, (Graph.extensionB g rows p.2.2).get)
+    let labels := (List.range g.n).map fun i =>
+      (g.lab i).filter (!dix.names.contains ·) ++ (vals.filter fun p => p.2 i).map (·.1) |>.eraseDups
+    if labels.toArray == g.labels then g else fixDefsI R defs dix n { g with labels := labels.toArray }
 
 /-! ## Public interface -/
 

@@ -30,6 +30,23 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.45.0] - 2026-12-26
+
+### Changed
+- The checker's filter of relevant axioms and the repair of defined names no longer scan every axiom
+  of the knowledge base for every graph. `Dali/Index.lean` groups the axioms once, in `KB.prep`, by a name
+  their left side needs (`guardOf`: for A, A ⊓ B, ∃r.A the name A); a graph reads only the groups of the
+  names that label one of its nodes. `Graph.checkIdx` is `Graph.check` on the axioms found that way, and
+  `checkIdx_sound` proves that a true answer is a true answer of `Graph.check` (the index covers every axiom
+  a graph can make relevant, `RelIdx.gciCover` and `defCover`), so `check_sound` still vouches for the
+  models. `Graph.verdictI` and `CModel.ofI?` use it. `fixDefsI` repairs defined names with the definitions the
+  same index finds, in their original order, so the graphs are the same as before; it is outside the checker.
+  Axioms of the new theorems: `propext`, `Classical.choice`, `Quot.sound`. Over 14 ORE ontologies, user CPU
+  85.2 s to 69.1 s (EL 8864 15.8 s to 7.3 s, EL 2129 6.4 s to 3.7 s, EL 9612 6.1 s to 3.8 s); answers identical and `dalitest`
+  prints the same counts. DL 6817 is 18 percent slower (6.0 s to 7.1 s), an effect of any extra live data
+  in the prepared knowledge base: an unrelated field of the same size does the same. See
+  `docs/2026-12-25-profile-ore.md`.
+
 ## [0.44.0] - 2026-12-26
 
 ### Changed

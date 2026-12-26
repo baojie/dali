@@ -32,6 +32,14 @@ structure CModel (K : KB) where
 def CModel.of? (K : KB) (g : Graph) : Option (CModel K) :=
   if h : Graph.check K g = true then some ⟨g, h⟩ else none
 
+/-- `CModel.of?` with the axioms read through the index of the knowledge base (v0.45); as for
+`Graph.verdictI`, the kernel keeps the plain definition -/
+unsafe def CModel.ofIFast (K : KB) (ix : Graph.RelIdx K) (g : Graph) : Option (CModel K) :=
+  if h : Graph.checkIdx K ix g = true then some ⟨g, Graph.checkIdx_sound K ix g h⟩ else none
+
+@[implemented_by CModel.ofIFast]
+def CModel.ofI? (K : KB) (_ix : Graph.RelIdx K) (g : Graph) : Option (CModel K) := CModel.of? K g
+
 /-- A checked model with a node where c holds and d does not refutes K ⊨ c ⊑ d -/
 theorem CModel.refute {K : KB} (m : CModel K) {c d : Concept} {i : Nat} (hi : i < m.g.n)
     (hc : m.g.holds K.rbox c i = true) (hd : m.g.holds K.rbox d i = false) : ¬ K.Sub c d := by
@@ -227,7 +235,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
     match v with
     | .unsat _ => unsat := unsat.set! a true
     | .sat g _ _ =>
-      match CModel.of? K g with
+      match CModel.ofI? K P.rel g with
       | some m =>
         cand := cand.set! a .full
         models := models.push m
@@ -284,7 +292,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
         match v with
         | .yes _ => sub := sub.set! a (sub[a]!.zipWith (· || ·) sub[b]!)
         | .no g _ _ =>
-          match CModel.of? K g with
+          match CModel.ofI? K P.rel g with
           | some m =>
             models := models.push m
             cand := refine names idx m cand

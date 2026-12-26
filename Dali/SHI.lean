@@ -2466,17 +2466,39 @@ def Graph.verdict? (K : KB) (c : Concept) (g : Graph) : Option (KVerdict K c) :=
     else none
   else none
 
+/-- `Graph.verdict?` with the axioms read through the index of the knowledge base (v0.45): the compiled
+code takes the graph through `Graph.checkIdx`, which `Graph.checkIdx_sound` ties to `Graph.check`, so every
+`.sat` it returns is a model accepted by the checker. The kernel keeps the plain definition, which
+`decide` proofs can evaluate (it cannot reduce hash maps); the index is not part of what they run. -/
+unsafe def Graph.verdictIFast (K : KB) (ix : Graph.RelIdx K) (c : Concept) (g : Graph) : Option (KVerdict K c) :=
+  if hr : 0 < g.n then
+    if hc : (g.holds K.rbox c 0 && Graph.checkIdx K ix g) = true then
+      some (.sat g 0 (by
+        simp only [Bool.and_eq_true] at hc
+        exact ⟨_, Graph.check_sound K g (Graph.checkIdx_sound K ix g hc.2), ⟨0, hr⟩,
+          (Graph.holds_iff _ _ c ⟨0, hr⟩).1 hc.1⟩))
+    else none
+  else none
+
+@[implemented_by Graph.verdictIFast]
+def Graph.verdictI (K : KB) (_ix : Graph.RelIdx K) (c : Concept) (g : Graph) : Option (KVerdict K c) :=
+  g.verdict? K c
+
 /-- Everything that depends only on the knowledge base (v0.20). Callers with many questions about
 one knowledge base compute it once -/
 structure Prep (K : KB) where
   T : TB
   X : FCtx
   sound : ∀ {I : Interp}, K.Models I → T.Sound I
+  /-- The axioms indexed by the name they need (v0.44) -/
+  rel : Graph.RelIdx K
+  /-- The definitions grouped by the name their right side needs (v0.44) -/
+  dix : DefIdx
 
 def KB.prep (K : KB) (memo : Bool := true) : Prep K :=
   let T := K.absorb
-  if memo then { T := T.index, X := FCtx.make K T true, sound := fun h => TB.index_sound (KB.absorb_sound h) }
-  else { T, X := FCtx.make K T, sound := KB.absorb_sound }
+  if memo then { T := T.index, X := FCtx.make K T true, sound := fun h => TB.index_sound (KB.absorb_sound h), rel := Graph.RelIdx.make K, dix := DefIdx.make K.defs }
+  else { T, X := FCtx.make K T, sound := KB.absorb_sound, rel := Graph.RelIdx.make K, dix := DefIdx.make K.defs }
 
 /-- One search; `retry` answers if the search ends with a graph that gives no model -/
 def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool) (retry : Unit → KVerdict K c)
@@ -2487,17 +2509,17 @@ def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
     runLearn_sound hI (P.sound hI) (findStep K T X) {} _ _ _ _ h (CG.init_inv hI (P.sound hI) hc)
   | .sat t =>
-    let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1)
+    let fin (g0 : Graph) := fixDefsI K.rbox K.defs P.dix (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
     let m := K.blocking
-    match (fin (t.toGraph m)).verdict? K c with
+    match (fin (t.toGraph m)).verdictI K P.rel c with
     | some v => v
-    | none => match (fin (t.toGraphCopy K.rbox m)).verdict? K c with
+    | none => match (fin (t.toGraphCopy K.rbox m)).verdictI K P.rel c with
       | some v => v
       | none =>
         -- Large and slow to check, and useful only for the v0.14 role axioms
         let third := if K.rbox.disj.isEmpty && !t.facts.any (·.2.usesSelf) then none
-          else (fin (t.toGraphUnroll m)).verdict? K c
+          else (fin (t.toGraphUnroll m)).verdictI K P.rel c
         match third with
         | some v => v
         | none => retry ()
@@ -2543,12 +2565,12 @@ def isSatFrom (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (pre : CG) : Opti
   let g0 := { pre.shift with facts := ((0, nnf c) :: T.gci.map (0, ·)) ++ pre.shift.facts }
   match searchLearn K (findStep K T X) FState.note fuel {} g0 [] { T } with
   | (.sat t, _) =>
-    let fin (g0 : Graph) := fixDefs K.rbox K.defs (K.defs.length + 1)
+    let fin (g0 : Graph) := fixDefsI K.rbox K.defs P.dix (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
     let m := K.blocking
-    match (fin (t.toGraph m)).verdict? K c with
+    match (fin (t.toGraph m)).verdictI K P.rel c with
     | some v => some v
-    | none => (fin (t.toGraphCopy K.rbox m)).verdict? K c
+    | none => (fin (t.toGraphCopy K.rbox m)).verdictI K P.rel c
   | _ => none
 
 def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) (P : Prep K := K.prep memo) : KSubVerdict K c d :=
