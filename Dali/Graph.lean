@@ -355,6 +355,49 @@ theorem extensionB_eq (R : RBox) (g : Graph) (c : Concept) :
     simp_all only [extensionB, table_eq, nodes, holds]
     all_goals simp [adjacency_eq]
 
+/-- The nodes that appear in the row of i. A node related to i by any role is among them. -/
+def nbrIds (rows : Table Row) (i : Nat) : List Nat :=
+  (rows.get i).forward.map (·.1) ++ (rows.get i).backward.map (·.1)
+
+theorem related_mem (rows : Table Row) (i : Nat) (s : Role) (j : Nat)
+    (h : related rows i s j = true) : j ∈ nbrIds rows i := by
+  simp only [related, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+  simp only [nbrIds, List.mem_append, List.mem_map]
+  rcases h with ⟨e, he, hj, _⟩ | ⟨e, he, hj, _⟩
+  · exact Or.inl ⟨e, he, hj⟩
+  · exact Or.inr ⟨e, he, hj⟩
+
+/-- A test that can fail only at nodes related to i needs to look only at the row of i. -/
+theorem all_range_nbrs (rows : Table Row) (n i : Nat) (s : Role) (f : Nat → Bool)
+    (hf : ∀ j, f j = false → related rows i s j = true) :
+    (List.range n).all f = (nbrIds rows i).all fun j => decide (n ≤ j) || f j := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.all_eq_true, List.mem_range, Bool.or_eq_true, decide_eq_true_eq]
+  constructor
+  · intro h j _
+    by_cases hj : n ≤ j
+    · exact Or.inl hj
+    · exact Or.inr (h j (by omega))
+  · intro h j hj
+    cases hfj : f j
+    · exact absurd (h j (related_mem rows i s j (hf j hfj))) (by simp [hfj]; omega)
+    · rfl
+
+/-- Test f at the nodes below n: through the row of i when it is shorter than n, else at every node.
+Both give the same answer when f can fail only at nodes related to i. -/
+def allNear (rows : Table Row) (n i : Nat) (f : Nat → Bool) : Bool :=
+  if (rows.get i).forward.length + (rows.get i).backward.length < n then
+    (nbrIds rows i).all fun j => decide (n ≤ j) || f j
+  else (List.range n).all f
+
+theorem allNear_eq (rows : Table Row) (n i : Nat) (s : Role) (f : Nat → Bool)
+    (hf : ∀ j, f j = false → related rows i s j = true) :
+    allNear rows n i f = (List.range n).all f := by
+  unfold allNear
+  split
+  · exact (all_range_nbrs rows n i s f hf).symm
+  · rfl
+
 def indexedCheck (K : KB) (g : Graph) : Bool :=
   let rows := adjacency K.rbox g
   let adj := related rows
@@ -367,10 +410,10 @@ def indexedCheck (K : KB) (g : Graph) : Bool :=
     let v := ext p.1
     let w := ext p.2
     g.nodes.all fun i => !v.get i || w.get i) &&
-  (K.rbox.incl.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+  (K.rbox.incl.all fun p => g.nodes.all fun i => allNear rows g.n i fun j =>
     !adj i p.1 j || adj i p.2 j) &&
-  (K.rbox.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
-    !adj i t j || g.nodes.all fun k => !adj j t k || adj i t k) &&
+  (K.rbox.trans.all fun t => g.nodes.all fun i => allNear rows g.n i fun j =>
+    !adj i t j || allNear rows g.n j fun k => !adj j t k || adj i t k) &&
   (K.rbox.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
     adj i p.1 j == adj j p.2 i) && checkChains K.rbox g adj && checkDisj K.rbox g adj && checkNoms g && checkVals g
 
@@ -381,7 +424,35 @@ private theorem swapAll (l : List α) (r : List β) (f : α → β → Bool) :
   exact ⟨fun h y hy x hx => h x hx y hy, fun h x hx y hy => h y hy x hx⟩
 
 theorem indexedCheck_eq (K : KB) (g : Graph) : indexedCheck K g = referenceCheck K g := by
-  simp only [indexedCheck, referenceCheck, checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, extensionB_eq]
+  have hincl : (K.rbox.incl.all fun p => g.nodes.all fun i => allNear (adjacency K.rbox g) g.n i fun j =>
+      !related (adjacency K.rbox g) i p.1 j || related (adjacency K.rbox g) i p.2 j) =
+      (K.rbox.incl.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+        !related (adjacency K.rbox g) i p.1 j || related (adjacency K.rbox g) i p.2 j) := by
+    apply List.all_congr rfl
+    intro p
+    apply List.all_congr rfl
+    intro i
+    exact allNear_eq _ g.n i p.1 _ (by intro j h; simp at h; exact h.1)
+  have htrans : (K.rbox.trans.all fun t => g.nodes.all fun i => allNear (adjacency K.rbox g) g.n i fun j =>
+      !related (adjacency K.rbox g) i t j || allNear (adjacency K.rbox g) g.n j fun k =>
+        !related (adjacency K.rbox g) j t k || related (adjacency K.rbox g) i t k) =
+      (K.rbox.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
+        !related (adjacency K.rbox g) i t j || g.nodes.all fun k =>
+          !related (adjacency K.rbox g) j t k || related (adjacency K.rbox g) i t k) := by
+    apply List.all_congr rfl
+    intro t
+    apply List.all_congr rfl
+    intro i
+    rw [allNear_eq _ g.n i t _ (by intro j h; simp at h; simp [h])]
+    apply List.all_congr rfl
+    intro j
+    cases hij : related (adjacency K.rbox g) i t j
+    · simp
+    · simp only [Bool.not_true, Bool.false_or]
+      exact allNear_eq _ g.n j t _ (by intro k h; simp at h; simp [h])
+  simp only [indexedCheck]
+  rw [hincl, htrans]
+  simp only [referenceCheck, checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, extensionB_eq]
   rw [swapAll K.defs g.nodes, swapAll K.gcis g.nodes, adjacency_eq]
 
 /-- false only if c holds at no node: a name that no node has, and what needs one (v0.29) -/

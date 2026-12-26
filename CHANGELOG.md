@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.36.0] - 2026-12-25
+
+### Changed
+- The indexed model checker tests role inclusions and transitivity through the adjacency row of each
+  node (`allNear`) when the row is shorter than the graph, instead of trying every pair of nodes.
+  Otherwise it takes the former path, so graphs with few nodes and many edges (DL 13762) do not slow
+  down. `all_range_nbrs` and `allNear_eq` prove both paths equal to the former test, and
+  `indexedCheck_eq` is proved as before; `check_sound` is unchanged. Axioms: `propext`,
+  `Classical.choice`, `Quot.sound`. Answers are identical on 14 ORE ontologies and `dalitest` prints
+  the same counts. DL 6817: 23.5 s to 15.9 s (one run at a time); the other profiled ontologies are unchanged.
+  See `docs/2026-12-25-profile-ore.md`.
+
 ## [0.35.1] - 2026-12-25
 
 ### Fixed

@@ -228,3 +228,27 @@ The profile after step 5 (frame-pointer build, inclusive time) no longer has one
 | DL 6817 | `Graph.related` 41% in the role-inclusion, transitivity and inverse checks (all pairs of nodes), `lean_copy_expand_array` 27% in `FState.refresh` and `CG.nomTwice` (an array copied because it is shared) | iterate the rows instead of all pairs; make the array unique |
 
 A GPU would not help any of these yet: what is left is search and bookkeeping on lists and small graphs.
+
+## Step 6 (v0.36.0): role inclusions and transitivity walk the adjacency rows
+
+`Graph.related` was 41% of DL 6817, mostly in the checks of role inclusion and transitivity, which tried
+every pair of nodes. The new `allNear` tests only the nodes in the row of `i` (`nbrIds`), since a test of the form
+"not related, or ..." can fail only at nodes related to `i`. `all_range_nbrs` proves that, and `indexedCheck_eq`
+proves the checker equal to the reference as before. The inverse check is unchanged: it fails at a pair when
+either direction is related, and the second direction is not in the row of `i`.
+
+First attempt: always walk the row. DL 6817 improved (19.3 s to 15.4 s) but DL 13762, a graph with few nodes and
+many edges, went from 49.7 s to 62.8 s (two runs each), because a row there is longer than the graph. The
+decision between the two paths is now made per node: rows shorter than the graph use the row path. The test
+compares the lengths of the two lists and does not build `nbrIds`; the first version of the test built it and was
+still 10% slower on DL 13762 (55.4 s).
+
+Measured against a binary built from the committed parent (v0.35.1), user CPU, one run at a time:
+
+| Ontology | v0.35.1 | v0.36.0 |
+|---|---|---|
+| DL 6817 | 23.5 s | 15.9 s |
+| DL 13762 | 51.9 s | 52.1 s |
+
+All 14 ontologies give identical answers; with six runs in parallel the times of the others are within noise.
+`dalitest` prints the same counts. The array copied in `FState.refresh` (27% of DL 6817) is not done yet.
