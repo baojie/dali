@@ -54,7 +54,8 @@ for lang in en zh; do
         done
         echo '}'
     } > "$all/decks.tex"
-    (cd "$all" && tectonic slides-all.tex)
+    # xdvipdfmx has crashed once on this large merge; a second run succeeded
+    (cd "$all" && tectonic slides-all.tex) || (cd "$all" && tectonic slides-all.tex)
     mv "$all/slides-all.pdf" "$out/pdf/reasoner-optimization-slides-all-$lang.pdf"
 done
 if [ "${1:-}" = build ]; then ls "$out/pdf"; [ -z "${KEEP:-}" ] || cp "$out"/pdf/*.pdf "$KEEP/"; exit 0; fi
