@@ -557,6 +557,270 @@ theorem twoSucc_sat : Exists fun I : Interp =&gt; Exists fun y : I.D =&gt; twoSu
 方式，所以对带析取的概念，它是一整棵分情形的树（第 4
 讲）；我们微缩版里的单个冲突只是这样一棵树的一片 叶子。</p>
 </section>
+<section id="带证明的否定范式" class="level3">
+<h3>带证明的否定范式</h3>
+<p>第 4
+讲的表演算假定否定只出现在名字前面。把概念变成这种形式是个小程序，而证明它保持含义是很好的归纳练习。</p>
+<pre><code>def nnf : Bool -&gt; Concept -&gt; Concept
+  | false, .atom a  =&gt; .atom a
+  | true,  .atom a  =&gt; .not (.atom a)
+  | s,     .not c   =&gt; nnf (!s) c
+  | false, .and c d =&gt; .and (nnf false c) (nnf false d)
+  | true,  .and c d =&gt; .or (nnf true c) (nnf true d)
+  | false, .or c d  =&gt; .or (nnf false c) (nnf false d)
+  | true,  .or c d  =&gt; .and (nnf true c) (nnf true d)
+  | false, .ex c    =&gt; .ex (nnf false c)
+  | true,  .ex c    =&gt; .all (nnf true c)
+  | false, .all c   =&gt; .all (nnf false c)
+  | true,  .all c   =&gt; .ex (nnf true c)
+
+open Classical in
+theorem nnf_sem (I : Interp) (c : Concept) : forall (s : Bool) (x : I.D),
+    (nnf s c).sem I x &lt;-&gt; (if s then Not (c.sem I x) else c.sem I x) := by
+  induction c with
+  | atom a =&gt; intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem]
+  | not c ih =&gt; intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ih]
+  | and c d ihc ihd =&gt;
+    intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ihc, ihd]
+    exact Decidable.imp_iff_not_or.symm
+  | or c d ihc ihd =&gt; intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ihc, ihd]
+  | ex c ih =&gt;
+    intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ih]
+  | all c ih =&gt;
+    intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ih]</code></pre>
+<p><code>nnf</code> 的第一个参数是符号：<code>nnf false c</code> 是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的范式，<code>nnf true c</code> 是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>
+的范式。
+两者一起计算，就不需要第二个函数，递归也是结构性的：每次调用都作用于概念的一部分。<code>.not c</code>
+那一行翻转符号， 否定就在这里消失；在符号 <code>true</code>
+下，合取变析取，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+变
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>（德摩根律与对偶）。</p>
+<p>定理 <code>nnf_sem</code> 说：符号 <code>false</code> 时结果与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+同义，<code>true</code> 时与其否定同义。对 <code>c</code> 做归纳，两个
+符号同时证，因为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>¬</mo><annotation encoding="application/x-tex">\neg</annotation></semantics></math>
+的情形需要另一符号的归纳假设；所以 <code>s</code> 和 <code>x</code>
+留在被归纳的命题里
+（<code>forall (s : Bool) (x : I.D)</code>）。<code>cases s</code>
+分两种符号，<code>simp</code> 展开定义并用归纳假设。合取情形还需要
+一个经典事实（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>→</mo><mo>¬</mo><mi>q</mi></mrow><annotation encoding="application/x-tex">p\to\neg q</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>p</mi><mo>∨</mo><mo>¬</mo><mi>q</mi></mrow><annotation encoding="application/x-tex">\neg p\vee\neg q</annotation></semantics></math>），所以定理前写了
+<code>open Classical</code>。</p>
+</section>
+<section id="树形的证书" class="level3">
+<h3>树形的证书</h3>
+<p>上面的成对证书只处理一个节点。真正的表演算证明要拆合取与析取、移到后继，所以证书是这些步骤构成的树。</p>
+<pre><code>inductive Proof where
+  | clash (i j : Nat)                 -- an atom and its negation
+  | and (i : Nat) (p : Proof)         -- split the conjunction at i
+  | or (i : Nat) (p q : Proof)        -- both cases of the disjunction at i
+  | succ (i : Nat) (p : Proof)        -- go to the successor asked for at i
+
+/-- What every successor must satisfy -/
+def universals : List Concept -&gt; List Concept
+  | [] =&gt; []
+  | .all c :: rest =&gt; c :: universals rest
+  | _ :: rest =&gt; universals rest
+
+def checkProof : List Concept -&gt; Proof -&gt; Bool
+  | l, .clash i j =&gt; check l { pos := i, neg := j }
+  | l, .and i p =&gt;
+    match l[i]? with
+    | some (.and c d) =&gt; checkProof (c :: d :: l) p
+    | _ =&gt; false
+  | l, .or i p q =&gt;
+    match l[i]? with
+    | some (.or c d) =&gt; checkProof (c :: l) p &amp;&amp; checkProof (d :: l) q
+    | _ =&gt; false
+  | l, .succ i p =&gt;
+    match l[i]? with
+    | some (.ex c) =&gt; checkProof (c :: universals l) p
+    | _ =&gt; false</code></pre>
+<p><code>Proof</code>
+说明对一个<code>标记</code>（节点已知满足的概念列表）做什么。<code>clash i j</code>
+指向一个名字及其否定； <code>and i p</code> 取位置 <code>i</code>
+的合取，把两部分加入后继续；<code>or i p q</code>
+两种情形各需一个证明；<code>succ i p</code> 取一个存在限制
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists C</annotation></semantics></math>，到后继继续，后继标记是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+加上当前标记中全部值限制的体。<code>universals</code> 收集这些体。
+<code>checkProof</code>
+沿树走，每步检查该位置确实是步骤所声称的东西；下标或构造子不对就回答
+<code>false</code>。它从不搜索。</p>
+<p>可靠性需要关于后继的一个事实。</p>
+<pre><code>theorem universals_sem (I : Interp) (x y : I.D) (r : I.role x y) (l : List Concept)
+    (h : forall c, c ∈ l -&gt; c.sem I x) : forall c, c ∈ universals l -&gt; c.sem I y := by
+  induction l with
+  | nil =&gt; intro c hc; simp [universals] at hc
+  | cons a rest ih =&gt;
+    have hrest : forall c, c ∈ rest -&gt; c.sem I x :=
+      fun c hc =&gt; h c (List.mem_cons_of_mem _ hc)
+    have ha : a.sem I x := h a List.mem_cons_self
+    intro c hc
+    cases a &lt;;&gt; simp only [universals] at hc &lt;;&gt; try exact ih hrest c hc
+    cases hc with
+    | head =&gt; exact ha y r
+    | tail _ hc =&gt; exact ih hrest c hc</code></pre>
+<p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+的后继且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+满足 <code>l</code> 的每个概念，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+满足 <code>universals l</code> 的每个概念。证法是对
+列表归纳：<code>ha</code>、<code>hrest</code>
+命名关于表头和表尾的事实；<code>cases a</code> 问表头是哪个构造子，只有
+<code>.all</code> 时 <code>universals</code>
+会加入东西，它要么是新表头，要么在其余部分。<code>&lt;;&gt;</code>
+把后面的策略用于 <code>cases</code> 产生的 每个情形。</p>
+<p>主定理说：被接受的证明表明没有元素满足整个标记。</p>
+<pre><code>theorem checkProof_sound (I : Interp) (p : Proof) :
+    forall (l : List Concept) (x : I.D),
+    checkProof l p = true -&gt; Not (forall c, c ∈ l -&gt; c.sem I x) := by
+  induction p with
+  | clash i j =&gt; intro l x h; exact check_sound l _ h I x
+  | and i p ih =&gt;
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =&gt;
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      refine ih _ x h ?_
+      simp only [List.forall_mem_cons]
+      exact ⟨hcd.1, hcd.2, hall⟩
+    next =&gt; contradiction
+  | or i p q ihp ihq =&gt;
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =&gt;
+      rw [Bool.and_eq_true] at h
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      cases hcd with
+      | inl hc =&gt; exact ihp _ x h.1 (List.forall_mem_cons.2 ⟨hc, hall⟩)
+      | inr hd =&gt; exact ihq _ x h.2 (List.forall_mem_cons.2 ⟨hd, hall⟩)
+    next =&gt; contradiction
+  | succ i p ih =&gt;
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c hi =&gt;
+      have hex := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hex
+      obtain ⟨y, r, hc⟩ := hex
+      exact ih _ y h
+        (List.forall_mem_cons.2 ⟨hc, universals_sem I x y r l hall⟩)
+    next =&gt; contradiction</code></pre>
+<p>按情形读；归纳在证明树上，标记和元素是全称量化的，因为步骤会改变两者。<code>clash</code>
+情形就是先前的 <code>check_sound</code>。<code>and</code> 中
+<code>split at h</code> 打开检查器里的 <code>match</code>，给出两部分
+<code>c</code>、<code>d</code> 和 查找事实
+<code>hi</code>；元素满足合取，故满足两部分和原标记，归纳假设适用。<code>or</code>
+中元素满足两个析取支之一，相应的子
+证明反驳它——所以检查器要求两个都给。<code>succ</code>
+中存在限制给出满足其体的后继 <code>y</code>，由
+<code>universals_sem</code> 它也满足值限制，于是子证明反驳
+<code>y</code>。证明是怎么找到的，任何地方都不出现。</p>
+</section>
+<section id="产生证书的搜索" class="level3">
+<h3>产生证书的搜索</h3>
+<p>另一半是搜索：任何返回 <code>Proof</code> 的程序都行。</p>
+<pre><code>def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =&gt;
+    match (l[i]? : Option Concept) with
+    | some (.and c d) =&gt; if l.contains c &amp;&amp; l.contains d then none else some (i, c, d)
+    | _ =&gt; none
+
+def findOr (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =&gt;
+    match (l[i]? : Option Concept) with
+    | some (.or c d) =&gt; if l.contains c || l.contains d then none else some (i, c, d)
+    | _ =&gt; none
+
+def search : Nat -&gt; List Concept -&gt; Option Proof
+  | 0, _ =&gt; none
+  | fuel + 1, l =&gt;
+    match findClash l with
+    | some k =&gt; some (.clash k.pos k.neg)
+    | none =&gt;
+      match findAnd l with
+      | some (i, c, d) =&gt; (search fuel (c :: d :: l)).map (.and i)
+      | none =&gt;
+        match findOr l with
+        | some (i, c, d) =&gt; do
+          let p &lt;- search fuel (c :: l)
+          let q &lt;- search fuel (d :: l)
+          return .or i p q
+        | none =&gt;
+          (List.range l.length).findSome? fun i =&gt;
+            match (l[i]? : Option Concept) with
+            | some (.ex c) =&gt; (search fuel (c :: universals l)).map (.succ i)
+            | _ =&gt; none</code></pre>
+<p><code>findAnd</code>
+返回第一个两部分不全在标记中的合取；<code>findSome?</code>
+在函数第一次回答 <code>some</code> 的下标处 停下。<code>findOr</code>
+对两部分都不在的析取做同样的事。<code>search</code> 按第 4
+讲的顺序进行：有冲突就报冲突，否则处理合取， 否则处理析取（两个分支，用
+<code>do</code> 写，任一失败则整个结果为
+<code>none</code>），否则处理某个存在限制。第一个参数是
+<em>燃料</em>：每次调用消耗一单位，递归因而是结构性的；燃料耗尽得
+<code>none</code>，调用者只能读作“没找到证明”，而不是 “可满足”。</p>
+<p>下面是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∀</mo><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists .A\sqcap\forall .\neg A</annotation></semantics></math>
+的定理。</p>
+<pre><code>/-- ∃r.A ⊓ ∀r.¬A -/
+def bad : Concept := .and (.ex (.atom 0)) (.all (.not (.atom 0)))
+
+#eval (search 10 [bad]).isSome
+#eval match search 10 [bad] with
+  | some p =&gt; checkProof [bad] p
+  | none =&gt; false
+
+theorem bad_unsat (I : Interp) (x : I.D) : Not (bad.sem I x) := by
+  intro h
+  refine checkProof_sound I (.and 0 (.succ 0 (.clash 0 1))) [bad] x (by decide) ?_
+  simpa using h</code></pre>
+<p>两行 <code>#eval</code> 运行搜索并检查结果，都打印
+<code>true</code>。定理 <code>bad_unsat</code>
+给检查器一棵手写的证明树，
+即搜索找到的那棵：拆合取，走第一部分的后继，在位置 0 和 1
+冲突。<code>by decide</code> 让内核运行 <code>checkProof</code>；
+<code>simpa using h</code>
+把关于单个概念的假设变成关于标记的假设。<code>#print axioms bad_unsat</code>
+只列出
+<code>propext</code>、<code>Classical.choice</code>、<code>Quot.sound</code>。这就是四十行里的带证书推理机架构：搜索可以任意聪明，
+检查器小到能证明正确。</p>
+</section>
+<section id="读-dali-的定理" class="level3">
+<h3>读 Dali 的定理</h3>
+<p>Dali 中同样的形状以完整规模出现 <span class="citation"
+data-cites="certalg">(<a href="#ref-certalg"
+role="doc-biblioref">McConnell 等
+2011</a>)</span>。图引擎的主可靠性定理是</p>
+<pre><code>theorem run_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I)
+    (hT : T.Sound I) (find : CG → Act) :
+    ∀ n g, run K T find n g = .unsat → ¬ g.Inv I</code></pre>
+<p>读作：对知识库的每个模型
+<code>I</code>、每张可靠的包含表、以及<em>任意</em>规则查找器
+<code>find</code>，若 <code>run</code> 对图 <code>g</code> 回答
+<code>unsat</code>，则 <code>I</code> 不满足 <code>g</code>
+的不变式。任意函数 <code>find</code> 扮演不被信任的搜索：无论它
+怎样选规则，定理都成立。另一个答案则有</p>
+<pre><code>theorem check_sound (K : KB) (g : Graph) (h : check K g = true) :
+    K.Models (interp K.rbox g)</code></pre>
+<p>它说通过检查的图，读作解释就是一个模型。前者对燃料 <code>n</code>
+归纳，正如 <code>checkProof_sound</code> 对树归纳；后者展开
+<code>check</code> 执行的各项测试的合取，每种公理一项。</p>
+</section>
 <section id="需要信任什么" class="level3">
 <h3>需要信任什么</h3>
 <p>命令 <code>#print axioms check_sound</code>
@@ -626,12 +890,10 @@ tableau 过程连同可靠性定理，第 4 讲会读它。<code>Dali/Graph.lean
 <code>(mirror c).sem I x &lt;-&gt; c.sem I x</code>。哪些情况需要对所有元素成立的归纳假设？</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 4</strong>.
-<em>写一个否定范式函数，并证明它保持语义。提示：把
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-和
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>
-的范式放在一起算。</em></p>
+<p><strong>练习 4</strong>. <em>证明 <code>nnf</code>
+的结果中否定只出现在名字前。把该性质写成函数
+<code>isNNF : Concept -&gt; Bool</code> 并证明
+<code>isNNF (nnf s c) = true</code>。</em></p>
 </div>
 <div class="exercise">
 <p><strong>练习 5</strong>. <em>给出
@@ -641,27 +903,37 @@ tableau 过程连同可靠性定理，第 4 讲会读它。<code>Dali/Graph.lean
 <code>FinModel</code> 都不满足的概念。</em></p>
 </div>
 <div class="exercise">
-<p><strong>练习 6</strong>.
-<em>扩展证书，使它能在找冲突之前先拆开合取，并证明新检查器可靠。</em></p>
+<p><strong>练习 6</strong>. <em>给出一个不可满足但因燃料太少使
+<code>search</code> 返回 <code>none</code>
+的概念。它需要多少燃料？</em></p>
 </div>
 <div class="exercise">
 <p><strong>练习 7</strong>.
-<em>（较难）把证书定义为一棵对析取分叉、叶子是冲突的树，写出它的检查器并证明可靠。</em></p>
+<em>（较难。）加入一般包含公理：每个元素都满足的概念
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>𝒯</mi></msub><annotation encoding="application/x-tex">C_{\mathcal T}</annotation></semantics></math>。给
+<code>Proof</code> 增加一个把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>𝒯</mi></msub><annotation encoding="application/x-tex">C_{\mathcal T}</annotation></semantics></math>
+加入标记的步骤，在该假设下证明扩展后的检查器可靠，并把该步骤加入
+<code>search</code>。终止性会怎样？</em></p>
 </div>
 <section id="延伸阅读" class="level5">
 <h5>延伸阅读。</h5>
-<p>证明方面的标准入门是 <em>Theorem Proving in Lean 4</em> <span
-class="citation" data-cites="tpil">(<a href="#ref-tpil"
-role="doc-biblioref">Avigad 等, 不详</a>)</span>；编程方面是
-<em>Functional Programming in Lean</em>，<a href="https://lean-lang.org"
-class="uri">https://lean-lang.org</a> 上有链接。<em>The Hitchhiker’s
-Guide to Logical Verification</em> <span class="citation"
-data-cites="hitchhiker">(<a href="#ref-hitchhiker"
-role="doc-biblioref">Baanen 等 2023</a>)</span> 是一门用 Lean
-讲证明助手的大学课程，其中关于语义的几章与本讲 精神相近。certifying
-algorithm 的长篇综述见 <span class="citation" data-cites="certalg">(<a
+<ul>
+<li><p><span class="citation" data-cites="tpil">(<a href="#ref-tpil"
+role="doc-biblioref">Avigad 等, 不详</a>)</span>，<em>Theorem Proving in
+Lean 4</em>：证明方面的标准入门；读命题、策略和归纳几章。</p></li>
+<li><p><em>Functional Programming in Lean</em>，<a
+href="https://lean-lang.org" class="uri">https://lean-lang.org</a>
+上有链接：编程方面。</p></li>
+<li><p><span class="citation" data-cites="hitchhiker">(<a
+href="#ref-hitchhiker" role="doc-biblioref">Baanen 等
+2023</a>)</span>：用 Lean
+讲证明助手的大学课程；其中关于语义的几章与本讲精神相近。</p></li>
+<li><p><span class="citation" data-cites="certalg">(<a
 href="#ref-certalg" role="doc-biblioref">McConnell 等
-2011</a>)</span>。</p>
+2011</a>)</span>：certifying algorithm
+的长篇综述；读引言了解这一模式及其限度。</p></li>
+</ul>
 </section>
 </section>
 </section>

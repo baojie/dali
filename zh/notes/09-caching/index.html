@@ -129,11 +129,131 @@ Patel-Schneider 2007</a>; <a href="#ref-horrocks-ch9"
 role="doc-biblioref">I. Horrocks
 2003</a>)</span>。所以激进的缓存可能让搜索变大：省了一棵子树，丢了一次跳跃。</p>
 </section>
+<section id="带全部条件的过程" class="level4">
+<h4>带全部条件的过程</h4>
+<p>手册给出单个节点的方案，其形式显示每个条件在哪里起作用 <span
+class="citation" data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>。</p>
+<ol>
+<li><p>做完所有局部扩展（需要时回溯），直到只剩存在限制。若没有，节点可满足。</p></li>
+<li><p>取一个存在限制，建后继的初始标记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>：填充概念加上全称限制送下来的一切。</p></li>
+<li><p>若后继被阻塞，其状态来自阻塞条件，既不查也不存。</p></li>
+<li><p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
+在缓存中：“可满足”则处理下一个限制；“不可满足”则回溯，依赖集取<em>当前节点</em>上
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
+中各概念依赖集 之并。</p></li>
+<li><p>否则扩展。结果“不可满足”则存下。结果“可满足”，仅当下方没有节点被后继之上的节点阻塞时才存。</p></li>
+</ol>
+<p>两处细节容易做错。命中时的依赖集是手头这个节点的，不是建立条目那个节点的：同样的概念可能因不同原因到达。最后一步的
+条件说的是缓存子树<em>之外</em>的阻塞者；子树内部两节点之间的阻塞无害。</p>
+</section>
+<section id="记录假设而不是丢弃" class="level4">
+<h4>记录假设而不是丢弃</h4>
+<p>凡依赖外层阻塞者就拒绝缓存，会在含环 TBox
+上丢掉大部分条目，而它们正是需要缓存的。替代办法是第三种状态。</p>
+<pre><code>entry(L) = (status, assumes)          -- status: SAT, UNSAT, PENDING
+
+sat(L):
+  if entry(L) is SAT or UNSAT:   return it
+  if L is on the current path:   return (SAT, {L})          -- assumption
+  r, A := expand(L)              -- A: union of assumptions of the successors
+  A := A - {L}
+  if r = UNSAT:                  entry(L) := UNSAT;  drop entries assuming L
+  else if A is empty:            entry(L) := SAT;    discharge L in entries
+  else:                          entry(L) := (PENDING, A)
+  return r, A</code></pre>
+<p><em>解除</em>（discharge）指从假设集合里去掉
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>；集合变空的条目转为
+SAT。待定条目可以在当前路径内使用并带上它的假设，
+绝不能在路径之外使用。DLP 使用过这种“未知”状态 <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>。</p>
+<div class="example">
+<p><strong>例 2</strong>. <em>在例 <a href="#ex:cache"
+data-reference-type="ref" data-reference="ex:cache">3</a>
+上运行。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝗌</mi><mi>𝖺</mi><mi>𝗍</mi></mrow><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathsf{sat}(\{A\})</annotation></semantics></math>
+调用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝗌</mi><mi>𝖺</mi><mi>𝗍</mi></mrow><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">{</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathsf{sat}(\{B\})</annotation></semantics></math>，后者发现
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\}</annotation></semantics></math>
+在路径上，返回
+（SAT，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\{A\}\}</annotation></semantics></math>）：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{B\}</annotation></semantics></math>
+的条目待定于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\}</annotation></semantics></math>。随后
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝗌</mi><mi>𝖺</mi><mi>𝗍</mi></mrow><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">{</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathsf{sat}(\{D\})</annotation></semantics></math>
+不可满足，故
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\}</annotation></semantics></math>
+不可满足，假设 它的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{B\}</annotation></semantics></math>
+条目被删除。以后的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝗌</mi><mi>𝖺</mi><mi>𝗍</mi></mrow><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">{</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathsf{sat}(\{B\})</annotation></semantics></math>
+重新计算并正确地失败。</em></p>
+</div>
+</section>
+<section id="查子集" class="level4">
+<h4>查子集</h4>
+<p>集合字典树把每个集合按概念号递增存成一条路径，末端打标记。</p>
+<pre><code>hasSubsetOf(node, L, i):         -- is a stored set contained in sorted L[i..]?
+  if node is marked:   return true
+  for j = i .. |L|-1:
+      child := node.child[L[j]]
+      if child exists and hasSubsetOf(child, L, j+1):   return true
+  return false</code></pre>
+<p>查
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
+的超集则要允许在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>L</mi><annotation encoding="application/x-tex">L</annotation></semantics></math>
+的元素之间有额外元素，代价更高。手册评论说更丰富的缓存显著增加复杂度，当时尚不清楚多出的
+命中是否值得 <span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks
+2003</a>)</span>。</p>
+</section>
+<section id="缓存什么时候划算" class="level4">
+<h4>缓存什么时候划算</h4>
+<p>报告的经验不一，花力气之前值得知道 <span class="citation"
+data-cites="horrocks-ch9 hps1999">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>; <a href="#ref-hps1999"
+role="doc-biblioref">I. Horrocks 和 Patel-Schneider
+1999</a>)</span>。</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">输入</th>
+<th style="text-align: left;">可满足性缓存的效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">重复性的手工问题（Tableaux’98）</td>
+<td style="text-align: left;">决定性：指数增长消失</td>
+</tr>
+<tr>
+<td style="text-align: left;">现实的分类</td>
+<td style="text-align: left;">较不明显</td>
+</tr>
+<tr>
+<td style="text-align: left;">随机生成的公式</td>
+<td style="text-align: left;">几乎没有</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>在其中一些问题集上，DLP 带缓存时每个实例都在 0.1 s
+内解出，不带则呈指数增长，大实例超过 100 s 限时 <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks
+2003</a>)</span>。最坏情况下存储是指数的，缓存可能需要清空；DLP
+实验提示实践中这很少成问题 <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>。</p>
+</section>
 </section>
 <section id="陷阱一阻塞" class="level3">
 <h3>陷阱一：阻塞</h3>
 <div id="ex:cache" class="example">
-<p><strong>例 2</strong>. <em>设
+<p><strong>例 3</strong>. <em>设
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>D</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{A\sqsubseteq\exists r.B\sqcap\exists r.D,\; B\sqsubseteq\exists r.A,\; D\sqsubseteq\bot\}</annotation></semantics></math>，测试
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>。根
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
@@ -208,7 +328,7 @@ role="doc-biblioref">Steigmiller
 href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, 和
 Glimm 2012</a>)</span>。</p>
 <div class="example">
-<p><strong>例 3</strong>. <em>节点带
+<p><strong>例 4</strong>. <em>节点带
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>∀</mo><mi>s</mi><mi>.</mi><mo>¬</mo><mi>A</mi><mo stretchy="false" form="postfix">)</mo><mo>⊔</mo><msub><mi>D</mi><mn>2</mn></msub><mo>,</mo><mspace width="0.222em"></mspace><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mi>E</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{(D_1\sqcap\forall r.\forall s.\neg A)\sqcup D_2,\ \exists r.(\exists s.(A\sqcap B)\sqcap E)\}</annotation></semantics></math>。后继因
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>s</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists s.(A\sqcap B)</annotation></semantics></math>
 和
@@ -226,6 +346,61 @@ nominal 离开本节点， 可能根本造不出条目 <span class="citation"
 data-cites="slg2012merging">(<a href="#ref-slg2012merging"
 role="doc-biblioref">Steigmiller, Liebig, 和 Glimm
 2012</a>)</span>。</p>
+<section id="一次追踪示例" class="level4">
+<h4>一次追踪示例</h4>
+<p>论文的贯穿例子有一个个体
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>0</mn></msub><annotation encoding="application/x-tex">a_0</annotation></semantics></math>，断言为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap\exists r.(\exists r.(\forall r^-.B)))</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\forall r.\neg B</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>
+<span class="citation" data-cites="slg2012merging">(<a
+href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, 和
+Glimm 2012</a>)</span>。第一条造出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>，它从第二条得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>，又造出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>2</mn></msub><annotation encoding="application/x-tex">x_2</annotation></semantics></math>
+和再下一层后继，其限制
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\forall r^-.B</annotation></semantics></math>
+把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+送回上面。</p>
+<div class="center">
+<p><img src="/fig/l09-trace.svg" alt="image" /></p>
+</div>
+<p>冲突在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>
+上的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>。回溯追踪：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+来自下面的限制和到它的边，这些来自
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists r.(\exists r.(\forall r^-.B))</annotation></semantics></math>；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+来自
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>0</mn></msub><annotation encoding="application/x-tex">a_0</annotation></semantics></math>
+处的限制。用到的事实现在都是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>
+上的概念：集合
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo>¬</mo><mi>B</mi><mo>,</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\neg B,\exists r.(\exists r.(\forall r^-.B))\}</annotation></semantics></math>
+不可满足。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>0</mn></msub><annotation encoding="application/x-tex">a_0</annotation></semantics></math>
+处的析取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>
+不出现：缓存条目很小，依赖集不提
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+之间的选择，于是不重试它。标记缓存会存下
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>1</mn></msub><annotation encoding="application/x-tex">x_1</annotation></semantics></math>
+的整个标记，含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+和合取，永远匹配不上缺它们的节点。</p>
+<section id="存什么" class="level5">
+<h5>存什么。</h5>
+<p>只用确定性、非生成规则就能展开出来的条目，重新发现很便宜，只会拖慢查找；涉及析取或后继的条目值得
+保留 <span class="citation" data-cites="slg2012merging">(<a
+href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, 和
+Glimm 2012</a>)</span>。</p>
+</section>
+</section>
 </section>
 <section id="复用模型" class="level3">
 <h3>复用模型</h3>
@@ -309,7 +484,7 @@ role="doc-biblioref">I. Horrocks
 <p><img src="/fig/l09-merge.svg" alt="image" /></p>
 </div>
 <div class="example">
-<p><strong>例 4</strong>.
+<p><strong>例 5</strong>.
 <em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>=</mo><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msup><mi>C</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">C=A\sqcap\exists r.C&#39;</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi><mo>=</mo><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">\neg D=\neg B\sqcap\exists s.E</annotation></semantics></math>。文字集合
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\}</annotation></semantics></math>
 与
@@ -349,6 +524,176 @@ role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
 data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
 role="doc-biblioref">I. Horrocks 2003</a>)</span>。</p>
 </section>
+</section>
+</section>
+<section id="缓存扩展树" class="level3">
+<h3>缓存扩展树</h3>
+<p>手册把这些当作一个机制：为每个概念缓存无冲突树中能与别的东西相互作用的部分
+<span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks
+2003</a>)</span>。对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+是根的三元组：文字
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mi>c</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">L_c(C)</annotation></semantics></math>、值限制的角色
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mo>∀</mo></msub><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">L_\forall(C)</annotation></semantics></math>、出边的角色
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mo>∃</mo></msub><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">L_\exists(C)</annotation></semantics></math>。不可满足概念
+记
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mi>c</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">L_c(C)=\{\bot\}</annotation></semantics></math>。</p>
+<section id="用缓存判包含" class="level4">
+<h4>用缓存判包含</h4>
+<p>判定是否
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>：</p>
+<ol>
+<li><p>保证缓存中有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+的三元组，没有就运行测试。</p></li>
+<li><p>若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+标为不可满足，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>。</p></li>
+<li><p>合并
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+的三元组。若各自的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>L</mi><mo>∀</mo></msub><annotation encoding="application/x-tex">L_\forall</annotation></semantics></math>
+与对方的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>L</mi><mo>∃</mo></msub><annotation encoding="application/x-tex">L_\exists</annotation></semantics></math>
+不相交，且文字集合没有互补对，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>。</p></li>
+<li><p>否则对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
+运行测试。</p></li>
+</ol>
+<div class="example">
+<p><strong>例 6</strong>.
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi><mo>⊓</mo><mo>∃</mo><msub><mi>r</mi><mn>1</mn></msub><mi>.</mi><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><mo>∃</mo><msub><mi>r</mi><mn>2</mn></msub><mi>.</mi><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">A\equiv C\sqcap\exists r_1.C_1\sqcap\exists r_2.C_2</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>≡</mo><mo>¬</mo><mi>D</mi><mo>⊔</mo><mo>∀</mo><msub><mi>r</mi><mn>3</mn></msub><mi>.</mi><mo>¬</mo><msub><mi>C</mi><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">B\equiv\neg D\sqcup\forall r_3.\neg C_3</annotation></semantics></math>，故
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>≡</mo><mi>D</mi><mo>⊓</mo><mo>∃</mo><msub><mi>r</mi><mn>3</mn></msub><mi>.</mi><msub><mi>C</mi><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">\neg B\equiv D\sqcap\exists r_3.C_3</annotation></semantics></math>。三元组为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mi>∅</mi><mo>,</mo><mo stretchy="false" form="prefix">{</mo><msub><mi>r</mi><mn>1</mn></msub><mo>,</mo><msub><mi>r</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\{C\},\emptyset,\{r_1,r_2\})</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">{</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo><mo>,</mo><mi>∅</mi><mo>,</mo><mo stretchy="false" form="prefix">{</mo><msub><mi>r</mi><mn>3</mn></msub><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\{D\},\emptyset,\{r_3\})</annotation></semantics></math>。没有文字
+冲突，没有值限制能看到新边：两棵树在根处接合，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>。</em></p>
+</div>
+<div class="center">
+<p><img src="/fig/l09-join.svg" alt="image" /></p>
+</div>
+</section>
+<section id="在一次测试内部接树" class="level4">
+<h4>在一次测试内部接树</h4>
+<p>同样的三元组可以在叶节点扩展之前代为回答。标记为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mi>C</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>C</mi><mi>n</mi></msub><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{C_1,\ldots,C_n\}</annotation></semantics></math>
+且各成员都已缓存的节点：</p>
+<ul>
+<li><p>某个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>i</mi></msub><annotation encoding="application/x-tex">C_i</annotation></semantics></math>
+标为不可满足，则节点不可满足；</p></li>
+<li><p>若对所有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>&lt;</mo><mi>j</mi></mrow><annotation encoding="application/x-tex">i&lt;j</annotation></semantics></math>，一棵树的值限制不碰另一棵的边，且所有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>i</mi></msub><annotation encoding="application/x-tex">C_i</annotation></semantics></math>
+的文字合起来一致，则节点可满足；</p></li>
+<li><p>否则照常扩展。</p></li>
+</ul>
+<p>只查成对即可，因为各树唯一的交汇点是根。为使每个成员都有条目，要对预处理产生的所有语法上不同的概念缓存部分树，而不
+只是概念名 <span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks
+2003</a>)</span>。</p>
+<section id="有逆角色时" class="level5">
+<h5>有逆角色时</h5>
+<p>上述检查不再够：节点下方的树可能向节点的<em>前驱</em>推东西。若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>
+出现在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mo>∀</mo></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">L_\forall(C_i)</annotation></semantics></math>
+中，接合的树含限制
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">\forall r^-.E</annotation></semantics></math>，会给
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>，不能走捷径
+<span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">I. Horrocks
+2003</a>)</span>。</p>
+</section>
+</section>
+<section id="省什么花什么" class="level4">
+<h4>省什么，花什么</h4>
+<p>在 GALEN 上，缓存把 FaCT 执行的可满足性测试数从 122<span>,</span>695
+降到 23<span>,</span>492，节省的时间比这个比例显示的更多，因为一些最贵
+的测试原本带着小变化反复执行 <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks
+2003</a>)</span>。代价是只为填缓存而跑的测试（概念及其否定）、存储、以及失败的合并检查。
+它帮助分类和其他长串相似测试；对单个测试用处很小 <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>。</p>
+</section>
+<section id="用在分类的哪一段" class="level4">
+<h4>用在分类的哪一段</h4>
+<p>分类（第 11
+讲）用自顶向下和自底向上两次搜索安置概念。缓存合并在自顶向下搜索中特别有效：在包含新概念的层次节点上，要对
+每个子节点测试新概念，宽层次中几乎都是非包含。自底向上帮助较小，因为层次节点通常父节点很少；例外是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>，它可能有
+非常多父节点，缓存树又能打发掉其中大部分 <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>。</p>
+</section>
+<section id="可靠性证明全文" class="level4">
+<h4>可靠性证明全文</h4>
+<p>取公理已吸收或内部化的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+TBox，以及
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math>
+的两棵完全无冲突树
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>T</mi><mn>1</mn></msub><annotation encoding="application/x-tex">T_1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>T</mi><mn>2</mn></msub><annotation encoding="application/x-tex">T_2</annotation></semantics></math>，根为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>,</mo><msub><mi>x</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">x_1,x_2</annotation></semantics></math>。
+构造单根
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>∪</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)=\mathcal{L}(x_1)\cup\mathcal{L}(x_2)</annotation></semantics></math>，带两边全部子树。逐条检查规则。</p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+处冲突：被文字条件排除。根之下的冲突本应已在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>T</mi><mn>1</mn></msub><annotation encoding="application/x-tex">T_1</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>T</mi><mn>2</mn></msub><annotation encoding="application/x-tex">T_2</annotation></semantics></math>
+里。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+处合取与析取规则：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math>
+中每个概念来自某个根，那里规则已应用，结果在并集里。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+处展开与公理规则：同上，<em>除了</em>由两个名字合起来触发的公理。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+来自一边、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+来自另一边时的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqcap B\sqsubseteq\bot</annotation></semantics></math>
+必须被抓到：要么由合并测试，要么保证没有二元吸收够到这些文字。</p></li>
+<li><p>存在规则：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+处每个存在限制在自己的树里已有后继。</p></li>
+<li><p>全称规则：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>E</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>x</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\forall r.E\in\mathcal{L}(x_1)</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>2</mn></msub><annotation encoding="application/x-tex">x_2</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-边会要求那个后继带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>；被角色条件排除。</p></li>
+</ul>
+<p>所以
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
+完全且无冲突，其根满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">C_1\sqcap C_2</annotation></semantics></math>。第三种情形是实现常忘的：预处理中任何添加“查看节点上两个事实的规则”的
+手段，都必须反映到合并测试里 <span class="citation"
+data-cites="horrocks-ch9 binabsorption">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>; <a href="#ref-binabsorption"
+role="doc-biblioref">Hudek 和 Weddell 2006</a>)</span>。</p>
+</section>
+<section id="知识库改变时" class="level4">
+<h4>知识库改变时</h4>
+<p>编辑者改一条公理再问。哪些条目还有效？加公理保留每个不可满足条目（蕴涵是单调的），可能使任何可满足条目和模型失效。删
+公理相反：模型仍是模型，不可满足集合可能变得可满足，除非记下了每个条目用过哪些公理。这是本课对单调性的归纳；增量推理
+系统把它与模块（第 14 讲）结合，找出条目依赖的知识库部分。</p>
 </section>
 </section>
 <section id="一次分类运行的推演" class="level3">
@@ -437,6 +782,24 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 冲突的对才需要 tableau。</p>
 <p>实际的分类器还会结合 told 包含者和第 11
 讲的遍历，使大多数对根本不被考虑。</p>
+<section id="让合并更常成功" class="level4">
+<h4>让合并更常成功</h4>
+<p>基本测试很粗。追问什么真正相互作用，可得三种改进。</p>
+<ul>
+<li><p>比较填充概念而不只是角色：一边的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\forall r.\neg D</annotation></semantics></math>
+与另一边的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继，若后继已带
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
+就无害。手册指出这 放行更多接合，代价是存储和比较更多 <span
+class="citation" data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">I. Horrocks 2003</a>)</span>。</p></li>
+<li><p>把根标记分成确定性与非确定性部分。两个在每个模型中都成立的事实冲突，说明两概念不交；涉及选择的冲突只说明这一对
+模型接不上，别的一对也许可以。这一区分是本课的解释；各实现做法不同。</p></li>
+<li><p>做摘要前先展开定义，使摘要提到对方能反驳的原子名。</p></li>
+</ul>
+<p>所有变体的保证方向相同：成功证明非包含，失败什么也不证明。</p>
+</section>
 </section>
 <section id="把饱和结果当缓存" class="level3">
 <h3>把饱和结果当缓存</h3>
@@ -494,6 +857,92 @@ style="text-align: left;">标记决定答案（无逆角色、nominal）；无�
 </tbody>
 </table>
 </div>
+</section>
+<section id="经逆角色得出错误答案" class="level3">
+<h3>经逆角色得出错误答案</h3>
+<div id="ex:invcache" class="example">
+<p><strong>例 7</strong>. <em>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>P</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>Q</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{P\sqsubseteq\exists r.\forall r^-.B,\; Q\sqsubseteq\exists r.\forall r^-.B\sqcap\neg B\}</annotation></semantics></math>。测试
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+造出标记为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\forall r^-.B\}</annotation></semantics></math>
+的后继， 顺利展开：它把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+送给前驱，前驱接受。标记缓存记下“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\forall r^-.B\}</annotation></semantics></math>
+可满足”，这是真的。后来测试
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math>。其后继标记
+相同，缓存命中，后继不建，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+从未送回。推理机回答
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math>
+可满足。其实不然：后继会把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+放到属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+的元素上。</em></p>
+</div>
+<p>作为关于标记的陈述，条目是正确的。错在把“标记可满足”当作“标记在<em>这个前驱下</em>可满足”。有三种修法，雄心递增。</p>
+<ol>
+<li><p>当边角色的逆出现在标记的限制里时，不存也不查。</p></li>
+<li><p>条目里记下子树向上送什么，命中时加到前驱上。有非确定性时可能送的东西不止一种，缓存要存下或忘掉这些可能。</p></li>
+<li><p>用两边作键：后继标记、边、前驱标记。它像二元组阻塞那样可靠，命中少得多。</p></li>
+</ol>
+<p>一般情形需要很多机制；文献指出系统往往在有逆角色、或至少有 nominal
+时直接关掉缓存 <span class="citation"
+data-cites="slg2012merging thp2007">(<a href="#ref-slg2012merging"
+role="doc-biblioref">Steigmiller, Liebig, 和 Glimm 2012</a>; <a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
+Patel-Schneider 2007</a>)</span>。</p>
+</section>
+<section id="复用-abox-图一个例子" class="level3">
+<h3>复用 ABox 图：一个例子</h3>
+<p>设 ABox 有属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的个体
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>a</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>a</mi><mn>1000</mn></msub></mrow><annotation encoding="application/x-tex">a_1,\ldots,a_{1000}</annotation></semantics></math>，用
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+连成链，TBox 含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists s.C</annotation></semantics></math>。一致性测试建
+1000 个个体和 1000 个后继。接着做 1000
+次实例检查“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mi>i</mi></msub><annotation encoding="application/x-tex">a_i</annotation></semantics></math>
+是否属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>？”。不复用时，每次给
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mi>i</mi></msub><annotation encoding="application/x-tex">a_i</annotation></semantics></math>
+加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
+并重建全部 2000 个
+节点：两百万次节点扩展。复用时，每次从完成的图出发，在一个节点加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>，只应用被这一添加唤醒的规则（第
+5 讲）； 若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+与其余无关，每次检查是常数工作量。数字是本课自己的，且忽略复制或恢复图的代价——持久数据结构或撤销轨迹使它与
+改动量成正比。</p>
+<p>条件是旧图在新断言下仍是部分模型。确定性事实仍真。图中记录的选择现在可能错了，所以冲突要追踪：若它不依赖旧图中的任何
+选择，答案确定；否则重开那些选择，或从输入重做测试。</p>
+</section>
+<section id="设计缓存的清单" class="level3">
+<h3>设计缓存的清单</h3>
+<p>给推理机加缓存之前，书面回答五个问题。</p>
+<ol>
+<li><p><em>断言是什么？</em>把存下的条目写成关于知识库的逻辑陈述，带全部附加条件。</p></li>
+<li><p><em>键是什么？</em>断言依赖的一切。标记通常是带预计算散列的有序概念号数组。</p></li>
+<li><p><em>何时可用？</em>命中处的条件，可能强于键相等（没有回到此前驱的逆、不涉及
+nominal）。</p></li>
+<li><p><em>命中欠搜索什么？</em>回跳用的依赖集、要加到前驱的事实、要带上的假设。</p></li>
+<li><p><em>怎么测试？</em>关掉缓存的开关，以及照样展开节点并比较的模式。</p></li>
+</ol>
+<p>最后一条代价很小，能找出大多数缓存
+bug：在“命中时验证”模式下跑随机测试，用它替代的计算核对缓存答案。</p>
+</section>
+<section id="先做哪种缓存" class="level3">
+<h3>先做哪种缓存？</h3>
+<p>新推理机引入缓存的顺序可以按出错代价排。首先是用模型复用判非包含：对分类是纯收益，声称的模型可以直接检查。其次是来自
+冲突的不可满足集合：每条自带理由，错误条目可以靠重放发现。最后是标记的可满足性状态。它实现最简单也最容易做错，因为其
+正确性依赖条目没有记录的事实：输入所在的逻辑、存入时的阻塞情况、命中发生的位置。每一步之后在要紧的输入上测量：省掉的
+测试数、命中率、条目占用内存、查找耗时。命中率接近零的缓存只是 bug
+来源，可以删掉。这个顺序是本课的建议，不是文献中的 测量。</p>
+<p>区分两种生命期也有帮助。只活一个测试的条目可以假定该测试的状态，例如当前阻塞和分支，随测试一起丢弃。跨测试的条目必须
+只是关于知识库的陈述。把两类混在一张表里，是只在某些测试顺序下出现、因而难复现的错误答案的常见来源；一个有用的回归测试
+是以两种概念名顺序分类同一本体并比较层次。</p>
 </section>
 <section id="实现中的陷阱" class="level3">
 <h3>实现中的陷阱</h3>
@@ -564,7 +1013,7 @@ data-reference="ex:tree">1</a>，不用和使用可满足性缓存时，tableau
 <div class="exercise">
 <p><strong>练习 2</strong>. <em>修改例 <a href="#ex:cache"
 data-reference-type="ref"
-data-reference="ex:cache">2</a>，使错误条目在同一测试内被使用，并使被测概念的答案变错。</em></p>
+data-reference="ex:cache">3</a>，使错误条目在同一测试内被使用，并使被测概念的答案变错。</em></p>
 </div>
 <div class="exercise">
 <p><strong>练习 3</strong>. <em>给出两个不共享名字和角色、但因一般公理或
@@ -588,6 +1037,38 @@ nominal 而联合不可满足的概念的伪模型。合并测试或
 <div class="exercise">
 <p><strong>练习 7</strong>.
 <em>（较难）有角色层次和逆角色时，写出合并两个伪模型的相互作用条件并论证。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 8</strong>. <em>在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq\exists r.B,\; B\sqsubseteq\exists r.A\}</annotation></semantics></math>
+上运行待定条目过程，给出两个条目的最终状态。（提示：根去掉自身后
+没有假设了。）</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 9</strong>. <em>给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv\exists r.C</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>≡</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">B\equiv\exists r.D</annotation></semantics></math>
+的三元组，对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+走包含测试的四步。哪一步作出
+判断？为什么只按角色做语法合并没法做得更好？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 10</strong>. <em>在精确缓存追踪示例的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>0</mn></msub><annotation encoding="application/x-tex">a_0</annotation></semantics></math>
+处加
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">\forall r.E</annotation></semantics></math>。缓存条目变吗？（提示：冲突用到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+吗？）</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 11</strong>.
+<em>（较难）用例子说明有数量限制时只成对检查缓存树不够。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 12</strong>. <em>用五点清单检查第 8
+讲的阻塞签名缓存。哪一点排除 nominal？</em></p>
 </div>
 </section>
 <section id="延伸阅读" class="level3">
@@ -633,6 +1114,13 @@ href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/1997/phd
 Horrocks, Ian, 和 Peter F. Patel-Schneider. 1999. <span>《Optimizing
 Description Logic Subsumption》</span>. <em>Journal of Logic and
 Computation</em> 9 (3): 267–93.
+</div>
+<div id="ref-binabsorption" class="csl-entry" role="listitem">
+Hudek, Alexander K., 和 Grant Weddell. 2006. <span>《Binary Absorption
+in Tableaux-Based Reasoning for Description Logics》</span>. 收入
+<em>Description Logics Workshop (DL 2006)</em>. 卷 189. CEUR Workshop
+Proceedings. <a
+href="https://ceur-ws.org/Vol-189/submission_34.pdf">https://ceur-ws.org/Vol-189/submission_34.pdf</a>.
 </div>
 <div id="ref-msh2009" class="csl-entry" role="listitem">
 Motik, Boris, Rob Shearer, 和 Ian Horrocks. 2009. <span>《Hypertableau

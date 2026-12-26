@@ -645,6 +645,301 @@ ways a model could be built, so for concepts with disjunctions it is a
 whole tree of cases (lecture 4); the single clash of our miniature is
 one leaf of such a tree.</p>
 </section>
+<section id="negation-normal-form-proved" class="level3">
+<h3>Negation normal form, proved</h3>
+<p>The tableau of lecture 4 assumes that negation stands only in front
+of names. Transforming a concept into this form is a small program, and
+proving that it preserves the meaning is a good exercise in
+induction.</p>
+<pre><code>def nnf : Bool -&gt; Concept -&gt; Concept
+  | false, .atom a  =&gt; .atom a
+  | true,  .atom a  =&gt; .not (.atom a)
+  | s,     .not c   =&gt; nnf (!s) c
+  | false, .and c d =&gt; .and (nnf false c) (nnf false d)
+  | true,  .and c d =&gt; .or (nnf true c) (nnf true d)
+  | false, .or c d  =&gt; .or (nnf false c) (nnf false d)
+  | true,  .or c d  =&gt; .and (nnf true c) (nnf true d)
+  | false, .ex c    =&gt; .ex (nnf false c)
+  | true,  .ex c    =&gt; .all (nnf true c)
+  | false, .all c   =&gt; .all (nnf false c)
+  | true,  .all c   =&gt; .ex (nnf true c)
+
+open Classical in
+theorem nnf_sem (I : Interp) (c : Concept) : forall (s : Bool) (x : I.D),
+    (nnf s c).sem I x &lt;-&gt; (if s then Not (c.sem I x) else c.sem I x) := by
+  induction c with
+  | atom a =&gt; intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem]
+  | not c ih =&gt; intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ih]
+  | and c d ihc ihd =&gt;
+    intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ihc, ihd]
+    exact Decidable.imp_iff_not_or.symm
+  | or c d ihc ihd =&gt; intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ihc, ihd]
+  | ex c ih =&gt;
+    intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ih]
+  | all c ih =&gt;
+    intro s x; cases s &lt;;&gt; simp [nnf, Concept.sem, ih]</code></pre>
+<p><code>nnf</code> takes a sign as its first argument:
+<code>nnf false c</code> is the normal form of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+and <code>nnf true c</code> that of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>.
+Computing both at once avoids a second function and makes the recursion
+structural: each call is on a part of the concept. The line for
+<code>.not c</code> flips the sign, and that is where negations
+disappear; under the sign <code>true</code>, a conjunction becomes a
+disjunction and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+becomes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+(De Morgan and duality).</p>
+<p>The theorem <code>nnf_sem</code> says: under the sign
+<code>false</code> the result means what
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+means, and under <code>true</code> it means the negation. It is proved
+by induction on <code>c</code>, for both signs at once, since the case
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>¬</mo><annotation encoding="application/x-tex">\neg</annotation></semantics></math>
+needs the hypothesis for the other sign; therefore <code>s</code> and
+<code>x</code> stay inside the statement that is proved by induction
+(<code>forall (s : Bool) (x : I.D)</code>). The tactic
+<code>cases s</code> splits on the two signs, and <code>simp</code>
+unfolds the definitions and uses the induction hypotheses. In the
+conjunction case one more classical fact is needed,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mi>p</mi><mo>∧</mo><mi>q</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg(p\wedge q)</annotation></semantics></math>
+as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>→</mo><mo>¬</mo><mi>q</mi></mrow><annotation encoding="application/x-tex">p\to\neg q</annotation></semantics></math>
+versus
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>p</mi><mo>∨</mo><mo>¬</mo><mi>q</mi></mrow><annotation encoding="application/x-tex">\neg p\vee\neg q</annotation></semantics></math>,
+which is why the theorem is stated with <code>open Classical</code>.</p>
+</section>
+<section id="a-certificate-that-is-a-tree" class="level3">
+<h3>A certificate that is a tree</h3>
+<p>The pair certificate above handles one node. A real tableau proof
+splits conjunctions and disjunctions and moves to successors, so the
+certificate is a tree of these steps.</p>
+<pre><code>inductive Proof where
+  | clash (i j : Nat)                 -- an atom and its negation
+  | and (i : Nat) (p : Proof)         -- split the conjunction at i
+  | or (i : Nat) (p q : Proof)        -- both cases of the disjunction at i
+  | succ (i : Nat) (p : Proof)        -- go to the successor asked for at i
+
+/-- What every successor must satisfy -/
+def universals : List Concept -&gt; List Concept
+  | [] =&gt; []
+  | .all c :: rest =&gt; c :: universals rest
+  | _ :: rest =&gt; universals rest
+
+def checkProof : List Concept -&gt; Proof -&gt; Bool
+  | l, .clash i j =&gt; check l { pos := i, neg := j }
+  | l, .and i p =&gt;
+    match l[i]? with
+    | some (.and c d) =&gt; checkProof (c :: d :: l) p
+    | _ =&gt; false
+  | l, .or i p q =&gt;
+    match l[i]? with
+    | some (.or c d) =&gt; checkProof (c :: l) p &amp;&amp; checkProof (d :: l) q
+    | _ =&gt; false
+  | l, .succ i p =&gt;
+    match l[i]? with
+    | some (.ex c) =&gt; checkProof (c :: universals l) p
+    | _ =&gt; false</code></pre>
+<p>A <code>Proof</code> says what to do with a <code>label</code>, the
+list of concepts a node is known to satisfy. <code>clash i j</code>
+points at a name and its negation; <code>and i p</code> takes the
+conjunction at position <code>i</code> and continues with both parts
+added; <code>or i p q</code> needs a proof for each of the two cases;
+<code>succ i p</code> takes an existential
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists C</annotation></semantics></math>
+and continues at the successor, whose label is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+together with the bodies of all value restrictions of the current label.
+<code>universals</code> collects those bodies. <code>checkProof</code>
+follows the tree and checks at each step that the position holds what
+the step claims; a wrong index or a wrong constructor makes it answer
+<code>false</code>. It never searches.</p>
+<p>Soundness needs one fact about successors.</p>
+<pre><code>theorem universals_sem (I : Interp) (x y : I.D) (r : I.role x y) (l : List Concept)
+    (h : forall c, c ∈ l -&gt; c.sem I x) : forall c, c ∈ universals l -&gt; c.sem I y := by
+  induction l with
+  | nil =&gt; intro c hc; simp [universals] at hc
+  | cons a rest ih =&gt;
+    have hrest : forall c, c ∈ rest -&gt; c.sem I x :=
+      fun c hc =&gt; h c (List.mem_cons_of_mem _ hc)
+    have ha : a.sem I x := h a List.mem_cons_self
+    intro c hc
+    cases a &lt;;&gt; simp only [universals] at hc &lt;;&gt; try exact ih hrest c hc
+    cases hc with
+    | head =&gt; exact ha y r
+    | tail _ hc =&gt; exact ih hrest c hc</code></pre>
+<p>If
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+is a successor of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+satisfies every concept of <code>l</code>, then
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+satisfies every concept of <code>universals l</code>. The proof is
+induction over the list: <code>ha</code> and <code>hrest</code> name the
+facts about the head and the tail; <code>cases a</code> asks which
+constructor the head is, and only for <code>.all</code> does
+<code>universals</code> add something, which is then either the new head
+or in the rest. <code>&lt;;&gt;</code> applies the following tactic to
+every case produced by <code>cases</code>.</p>
+<p>The main theorem says that an accepted proof shows that no element
+satisfies the whole label.</p>
+<pre><code>theorem checkProof_sound (I : Interp) (p : Proof) :
+    forall (l : List Concept) (x : I.D),
+    checkProof l p = true -&gt; Not (forall c, c ∈ l -&gt; c.sem I x) := by
+  induction p with
+  | clash i j =&gt; intro l x h; exact check_sound l _ h I x
+  | and i p ih =&gt;
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =&gt;
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      refine ih _ x h ?_
+      simp only [List.forall_mem_cons]
+      exact ⟨hcd.1, hcd.2, hall⟩
+    next =&gt; contradiction
+  | or i p q ihp ihq =&gt;
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =&gt;
+      rw [Bool.and_eq_true] at h
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      cases hcd with
+      | inl hc =&gt; exact ihp _ x h.1 (List.forall_mem_cons.2 ⟨hc, hall⟩)
+      | inr hd =&gt; exact ihq _ x h.2 (List.forall_mem_cons.2 ⟨hd, hall⟩)
+    next =&gt; contradiction
+  | succ i p ih =&gt;
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c hi =&gt;
+      have hex := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hex
+      obtain ⟨y, r, hc⟩ := hex
+      exact ih _ y h
+        (List.forall_mem_cons.2 ⟨hc, universals_sem I x y r l hall⟩)
+    next =&gt; contradiction</code></pre>
+<p>Read it case by case; the induction is on the proof tree, and the
+label and the element are universally quantified, because the steps
+change both. The case <code>clash</code> repeats the old proof of
+<code>check_sound</code>. In <code>and</code>, <code>split at h</code>
+opens the <code>match</code> inside the checker, giving the two parts
+<code>c</code>, <code>d</code> and the lookup fact <code>hi</code>; the
+element satisfies the conjunction, so it satisfies both parts and the
+old label, and the induction hypothesis applies. In <code>or</code>, the
+element satisfies one of the two disjuncts, and the corresponding
+sub-proof refutes it: this is why the checker demands both. In
+<code>succ</code>, the existential gives a successor <code>y</code> that
+satisfies the body, and by <code>universals_sem</code> also the value
+restrictions, so the sub-proof refutes <code>y</code>. Nothing about how
+the proof was found appears anywhere.</p>
+</section>
+<section id="a-search-that-produces-certificates" class="level3">
+<h3>A search that produces certificates</h3>
+<p>The search is the other half: any program that returns a
+<code>Proof</code> will do.</p>
+<pre><code>def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =&gt;
+    match (l[i]? : Option Concept) with
+    | some (.and c d) =&gt; if l.contains c &amp;&amp; l.contains d then none else some (i, c, d)
+    | _ =&gt; none
+
+def findOr (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =&gt;
+    match (l[i]? : Option Concept) with
+    | some (.or c d) =&gt; if l.contains c || l.contains d then none else some (i, c, d)
+    | _ =&gt; none
+
+def search : Nat -&gt; List Concept -&gt; Option Proof
+  | 0, _ =&gt; none
+  | fuel + 1, l =&gt;
+    match findClash l with
+    | some k =&gt; some (.clash k.pos k.neg)
+    | none =&gt;
+      match findAnd l with
+      | some (i, c, d) =&gt; (search fuel (c :: d :: l)).map (.and i)
+      | none =&gt;
+        match findOr l with
+        | some (i, c, d) =&gt; do
+          let p &lt;- search fuel (c :: l)
+          let q &lt;- search fuel (d :: l)
+          return .or i p q
+        | none =&gt;
+          (List.range l.length).findSome? fun i =&gt;
+            match (l[i]? : Option Concept) with
+            | some (.ex c) =&gt; (search fuel (c :: universals l)).map (.succ i)
+            | _ =&gt; none</code></pre>
+<p><code>findAnd</code> returns the first conjunction whose parts are
+not both in the label; <code>findSome?</code> stops at the first index
+for which the function answers <code>some</code>. <code>findOr</code>
+does the same for a disjunction with neither part present.
+<code>search</code> then follows the order of lecture 4: a clash if
+there is one, else a conjunction, else a disjunction (with both
+branches, written with <code>do</code>, so that a failure of either
+makes the whole result <code>none</code>), else some existential. The
+first argument is <em>fuel</em>: every call uses one unit, so the
+recursion is structural, and running out of fuel gives
+<code>none</code>, which the caller must read as “no proof found”, not
+as “satisfiable”.</p>
+<p>Now the theorem for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∀</mo><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists .A\sqcap\forall .\neg A</annotation></semantics></math>.</p>
+<pre><code>/-- ∃r.A ⊓ ∀r.¬A -/
+def bad : Concept := .and (.ex (.atom 0)) (.all (.not (.atom 0)))
+
+#eval (search 10 [bad]).isSome
+#eval match search 10 [bad] with
+  | some p =&gt; checkProof [bad] p
+  | none =&gt; false
+
+theorem bad_unsat (I : Interp) (x : I.D) : Not (bad.sem I x) := by
+  intro h
+  refine checkProof_sound I (.and 0 (.succ 0 (.clash 0 1))) [bad] x (by decide) ?_
+  simpa using h</code></pre>
+<p>The two <code>#eval</code> lines run the search and check its result:
+both print <code>true</code>. The theorem <code>bad_unsat</code> gives
+the checker a proof tree written by hand, the one the search finds:
+split the conjunction, go to the successor of the first part, clash at
+positions 0 and 1. <code>by decide</code> lets the kernel run
+<code>checkProof</code>; <code>simpa using h</code> turns the assumption
+on the single concept into the assumption on the label.
+<code>#print axioms bad_unsat</code> shows only <code>propext</code>,
+<code>Classical.choice</code> and <code>Quot.sound</code>. This is, in
+forty lines, the architecture of a certifying reasoner: a search that
+may be as clever as it likes, and a checker small enough to prove
+correct.</p>
+</section>
+<section id="reading-dalis-theorems" class="level3">
+<h3>Reading Dali’s theorems</h3>
+<p>The same shape appears in Dali at full size <span class="citation"
+data-cites="certalg">(<a href="#ref-certalg"
+role="doc-biblioref">McConnell et al. 2011</a>)</span>. Its main
+soundness theorem for the graph engine is</p>
+<pre><code>theorem run_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I)
+    (hT : T.Sound I) (find : CG → Act) :
+    ∀ n g, run K T find n g = .unsat → ¬ g.Inv I</code></pre>
+<p>Read it as: for every model <code>I</code> of the knowledge base,
+every sound table of inclusions, and <em>every</em> rule finder
+<code>find</code>, if <code>run</code> answers <code>unsat</code> on a
+graph <code>g</code>, then <code>I</code> does not satisfy the invariant
+of <code>g</code>. The arbitrary function <code>find</code> plays the
+role of the untrusted search: the theorem holds however it picks rules.
+For the other answer,</p>
+<pre><code>theorem check_sound (K : KB) (g : Graph) (h : check K g = true) :
+    K.Models (interp K.rbox g)</code></pre>
+<p>says that a graph that passes the check is, read as an
+interpretation, a model. The proof of the first is by induction on the
+fuel <code>n</code>, just as <code>checkProof_sound</code> is by
+induction on the tree; the second unfolds the conjunction of tests that
+<code>check</code> performs, one for each kind of axiom.</p>
+</section>
 <section id="what-is-trusted" class="level3">
 <h3>What is trusted</h3>
 <p>The command <code>#print axioms check_sound</code> lists the axioms a
@@ -727,13 +1022,10 @@ stop compiling?</em></p>
 the induction hypothesis for every element?</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 4</strong>. <em>Write a negation normal form
-function and prove that it preserves the semantics. Hint: compute the
-normal form of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-and of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>
-together.</em></p>
+<p><strong>Exercise 4</strong>. <em>Prove that in the result of
+<code>nnf</code>, negation stands only in front of names. Write the
+property as a function <code>isNNF : Concept -&gt; Bool</code> and prove
+<code>isNNF (nnf s c) = true</code>.</em></p>
 </div>
 <div class="exercise">
 <p><strong>Exercise 5</strong>. <em>Give a <code>FinModel</code> for
@@ -743,30 +1035,41 @@ satisfiable concept of the miniature that no <code>FinModel</code> with
 one element satisfies.</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 6</strong>. <em>Extend the certificate so that it
-can split a conjunction before finding the clash, and prove the new
-checker sound.</em></p>
+<p><strong>Exercise 6</strong>. <em>Give a concept on which
+<code>search</code> returns <code>none</code> although it is
+unsatisfiable, because the fuel is too small. How much fuel does it
+need?</em></p>
 </div>
 <div class="exercise">
-<p><strong>Exercise 7</strong>. <em>(Harder.) Define certificates as a
-tree that splits disjunctions and ends in clashes, write its checker,
-and prove it sound.</em></p>
+<p><strong>Exercise 7</strong>. <em>(Harder.) Add a general inclusion
+axiom: a concept
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>𝒯</mi></msub><annotation encoding="application/x-tex">C_{\mathcal T}</annotation></semantics></math>
+that every element satisfies. Extend <code>Proof</code> with a step that
+adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>𝒯</mi></msub><annotation encoding="application/x-tex">C_{\mathcal T}</annotation></semantics></math>
+to the label, prove the extended checker sound under that assumption,
+and add the step to <code>search</code>. What happens to
+termination?</em></p>
 </div>
 <section id="further-reading." class="level5">
 <h5>Further reading.</h5>
-<p><em>Theorem Proving in Lean 4</em> <span class="citation"
-data-cites="tpil">(<a href="#ref-tpil" role="doc-biblioref">Avigad et
-al., n.d.</a>)</span> is the standard introduction to proofs;
-<em>Functional Programming in Lean</em>, linked from <a
-href="https://lean-lang.org" class="uri">https://lean-lang.org</a>, to
-programming. <em>The Hitchhiker’s Guide to Logical Verification</em>
-<span class="citation" data-cites="hitchhiker">(<a
+<ul>
+<li><p><span class="citation" data-cites="tpil">(<a href="#ref-tpil"
+role="doc-biblioref">Avigad et al., n.d.</a>)</span>, <em>Theorem
+Proving in Lean 4</em>: the standard introduction to proofs; read the
+chapters on propositions, tactics and induction.</p></li>
+<li><p><em>Functional Programming in Lean</em>, linked from <a
+href="https://lean-lang.org" class="uri">https://lean-lang.org</a>: the
+programming side.</p></li>
+<li><p><span class="citation" data-cites="hitchhiker">(<a
 href="#ref-hitchhiker" role="doc-biblioref">Baanen et al.
-2023</a>)</span> is a university course on proof assistants using Lean,
-with chapters on semantics that are close in spirit to this lecture.
-<span class="citation" data-cites="certalg">(<a href="#ref-certalg"
-role="doc-biblioref">McConnell et al. 2011</a>)</span> is a long survey
-of certifying algorithms.</p>
+2023</a>)</span>: a university course on proof assistants using Lean;
+its chapters on semantics are close in spirit to this lecture.</p></li>
+<li><p><span class="citation" data-cites="certalg">(<a
+href="#ref-certalg" role="doc-biblioref">McConnell et al.
+2011</a>)</span>: a long survey of certifying algorithms; read the
+introduction for the pattern and its limits.</p></li>
+</ul>
 </section>
 </section>
 </section>

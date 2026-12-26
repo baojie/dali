@@ -8,7 +8,7 @@
 </head>
 <body class=deck>
 <nav><span><a href="/">← Course</a></span><span><button type="button" id="play" title="f">Present</button><a href="/notes/04-tableau/">Notes</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-04-tableau-en.pdf">PDF</a><a href="/zh/slides/04-tableau/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
-<section class="slide on"><h1>Lecture 4: Tableau calculi</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/50</span></section><section id="learning-goals" class="slide">
+<section class="slide on"><h1>Lecture 4: Tableau calculi</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/75</span></section><section id="learning-goals" class="slide">
 <h2>Learning goals</h2>
 <p>After this lecture you should be able to</p>
 <ul>
@@ -22,21 +22,66 @@ search tree apart;</p></li>
 <li><p>handle inverse roles and number restrictions;</p></li>
 <li><p>say where a naive implementation spends its time.</p></li>
 </ul>
-<span class="num">2/50</span></section>
+<span class="num">2/75</span></section>
 <section id="outline" class="slide">
 <h2>Outline</h2>
 <ol>
 <li><p>History: from structural comparison to model
 construction</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>:
-rules, examples, procedure</p></li>
-<li><p>Soundness, completeness, termination, complexity</p></li>
-<li><p>General TBoxes and blocking</p></li>
-<li><p>Inverse roles</p></li>
-<li><p>Number restrictions</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+completely: rules, runs, procedure, correctness</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+with TBoxes, blocking, and ABoxes</p></li>
+<li><p>Extensions, one at a time:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒮</mi><annotation encoding="application/x-tex">\mathcal{S}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℋ</mi><annotation encoding="application/x-tex">\mathcal{H}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math></p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℱ</mi><mi>/</mi><mi>𝒩</mi><mi>/</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{F}/\mathcal{N}/\mathcal{Q}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math></p></li>
+<li><p>All rules on one page</p></li>
 <li><p>Costs, and the Dali case study</p></li>
 </ol>
-<span class="num">3/50</span></section>
+<span class="num">3/75</span></section>
+<section id="the-language-of-this-lecture-mathcalalc" class="slide">
+<h2>The language of this lecture:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math></h2>
+<ul>
+<li><p>Concepts:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcup D</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>.</p></li>
+<li><p>TBox: inclusions
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+between any concepts. ABox: assertions
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C(a)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,b)</annotation></semantics></math>.</p></li>
+<li><p>Calculus, proofs, pseudocode and runs are for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+(a general TBox keeps it
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>).</p></li>
+<li><p>Extensions are marked:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒮</mi><annotation encoding="application/x-tex">\mathcal{S}</annotation></semantics></math>
+transitivity,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℋ</mi><annotation encoding="application/x-tex">\mathcal{H}</annotation></semantics></math>
+hierarchy,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>
+inverses,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℱ</mi><mo>,</mo><mi>𝒩</mi><mo>,</mo><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{F},\mathcal{N},\mathcal{Q}</annotation></semantics></math>
+counting,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math>
+nominals,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math>
+(up to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>).</p></li>
+</ul>
+<span class="num">4/75</span></section>
 <section id="before-tableaux-structural-subsumption" class="slide">
 <h2>Before tableaux: structural subsumption</h2>
 <ul>
@@ -49,7 +94,36 @@ expressive ones, consequences were silently missed.</p></li>
 class="smallcaps">kl-one</span> turned out to be undecidable
 (Schmidt-Schauß 1989).</p></li>
 </ul>
-<span class="num">4/50</span></section>
+<span class="num">5/75</span></section>
+<section id="a-structural-algorithm" class="slide">
+<h2>A structural algorithm</h2>
+<p>Normal form for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mrow><mi>ℱ</mi><mi>ℒ</mi></mrow><mn>0</mn></msub><annotation encoding="application/x-tex">\mathcal{FL}_0</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mn>1</mn></msub><mo>⊓</mo><mi>…</mi><mo>⊓</mo><msub><mi>A</mi><mi>m</mi></msub><mo>⊓</mo><mo>∀</mo><msub><mi>r</mi><mn>1</mn></msub><mi>.</mi><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><mi>…</mi><mo>⊓</mo><mo>∀</mo><msub><mi>r</mi><mi>n</mi></msub><mi>.</mi><msub><mi>C</mi><mi>n</mi></msub></mrow><annotation encoding="application/x-tex">A_1\sqcap\dots\sqcap A_m\sqcap\forall r_1.C_1\sqcap\dots\sqcap\forall r_n.C_n</annotation></semantics></math>.</p>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+exactly if every name of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>,
+and every
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi><mi>.</mi><msup><mi>D</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">\forall s.D&#39;</annotation></semantics></math>
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+has a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi><mi>.</mi><msup><mi>C</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">\forall s.C&#39;</annotation></semantics></math>
+in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>C</mi><mo>′</mo></msup><mo>⊑</mo><msup><mi>D</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">C&#39;\sqsubseteq D&#39;</annotation></semantics></math>.</p>
+<p>Polynomial, extends to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>,
+negated names and number restrictions; incomplete with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊔</mi><annotation encoding="application/x-tex">\sqcup</annotation></semantics></math>,
+full
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>¬</mo><annotation encoding="application/x-tex">\neg</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>.</p>
+<span class="num">6/75</span></section>
 <section id="models-instead-of-structure" class="slide">
 <h2>Models instead of structure</h2>
 <ul>
@@ -70,7 +144,7 @@ showed practical behavior could be acceptable.</p></li>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>,
 hypertableau (HermiT).</p></li>
 </ul>
-<span class="num">5/50</span></section>
+<span class="num">7/75</span></section>
 <section id="one-test-serves-all" class="slide">
 <h2>One test serves all</h2>
 <ul>
@@ -88,7 +162,7 @@ with some element in
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>?</p></li>
 <li><p>The tableau idea: try to <em>build</em> one.</p></li>
 </ul>
-<span class="num">6/50</span></section>
+<span class="num">8/75</span></section>
 <section id="negation-normal-form" class="slide">
 <h2>Negation normal form</h2>
 <table>
@@ -126,20 +200,16 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo stretchy="false" form="prefix">(</mo><mi>C</mi><mo>⊔</mo><mi>D</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg(C\sqcup D)</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcap\neg D</annotation></semantics></math></td>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo>≥</mo><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg{\geq}(n{+}1)\,r.C</annotation></semantics></math></td>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
 </tr>
 <tr>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\neg\top</annotation></semantics></math></td>
 <td
 style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math></td>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg{\leq}n\,r.C</annotation></semantics></math></td>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}(n{+}1)\,r.C</annotation></semantics></math></td>
+<td style="text-align: left;"></td>
+<td style="text-align: left;"></td>
 </tr>
 </tbody>
 </table>
@@ -147,7 +217,7 @@ style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/M
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap B)\sqsubseteq\exists r.A</annotation></semantics></math>,
 decide
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap B)\sqcap\forall r.\neg A</annotation></semantics></math>.</p>
-<span class="num">7/50</span></section>
+<span class="num">9/75</span></section>
 <section id="completion-graphs" class="slide">
 <h2>Completion graphs</h2>
 <ul>
@@ -180,7 +250,7 @@ in one label. <strong>Complete</strong>: no rule applies.</p></li>
 <li><p>Satisfiable iff some choices give a complete clash-free
 graph.</p></li>
 </ul>
-<span class="num">8/50</span></section>
+<span class="num">10/75</span></section>
 <section id="rules-for-mathcalalc" class="slide">
 <h2>Rules for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math></h2>
@@ -239,7 +309,7 @@ to
 <p>Conditions stop a rule from firing again on its own output. Only
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊔</mi><annotation encoding="application/x-tex">\sqcup</annotation></semantics></math>
 involves a choice.</p>
-<span class="num">9/50</span></section>
+<span class="num">11/75</span></section>
 <section id="example-unsatisfiable" class="slide">
 <h2>Example: unsatisfiable</h2>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>¬</mo><mi>A</mi><mo>⊔</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\exists r.A \sqcap\forall r.(\neg A\sqcup B) \sqcap\forall r.\neg B</annotation></semantics></math></p>
@@ -266,7 +336,7 @@ clashes with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>.</p></li>
 <li><p>No choice is left.</p></li>
 </ul>
-<span class="num">10/50</span></section>
+<span class="num">12/75</span></section>
 <section id="expansion-as-a-picture" class="slide">
 <h2>Expansion as a picture</h2>
 <div class="center">
@@ -274,7 +344,7 @@ clashes with
 </div>
 <p>The reason for “unsatisfiable” is the whole tree; a single clash
 could be the fault of a bad choice.</p>
-<span class="num">11/50</span></section>
+<span class="num">13/75</span></section>
 <section id="example-satisfiable" class="slide">
 <h2>Example: satisfiable</h2>
 <p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>=</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>¬</mo><mi>A</mi><mo>⊔</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C=\exists r.A\sqcap\exists r.B\sqcap\forall r.(\neg A\sqcup\neg B)</annotation></semantics></math></p>
@@ -298,7 +368,7 @@ the only choices; first choice at
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
 fails.</p></li>
 </ul>
-<span class="num">12/50</span></section>
+<span class="num">14/75</span></section>
 <section id="step-2-apply-forall" class="slide">
 <h2>Step 2: apply
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math></h2>
@@ -308,7 +378,7 @@ fails.</p></li>
 <p>Every
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
 receives the body of the value restriction.</p>
-<span class="num">13/50</span></section>
+<span class="num">15/75</span></section>
 <section id="step-3-search" class="slide">
 <h2>Step 3: search</h2>
 <div class="center">
@@ -316,7 +386,7 @@ receives the body of the value restriction.</p>
 </div>
 <p>This is the <em>search tree</em> (or-branching): its nodes are states
 of the whole graph. The completion graph is and-branching.</p>
-<span class="num">14/50</span></section>
+<span class="num">16/75</span></section>
 <section id="step-4-read-off-the-model" class="slide">
 <h2>Step 4: read off the model</h2>
 <div class="center">
@@ -324,7 +394,7 @@ of the whole graph. The completion graph is and-branching.</p>
 </div>
 <p>Nodes are elements, labels say which names hold, edges are the
 role.</p>
-<span class="num">15/50</span></section>
+<span class="num">17/75</span></section>
 <section id="a-clash-deeper-down" class="slide">
 <h2>A clash deeper down</h2>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>¬</mo><mi>A</mi><mo>⊔</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists r.(A\sqcap\exists r.B)\sqcap\forall r.(\neg A\sqcup\forall r.\neg B)</annotation></semantics></math></p>
@@ -337,7 +407,7 @@ shows only at
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>.
 Backtracking must also undo what reached
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>.</p>
-<span class="num">16/50</span></section>
+<span class="num">18/75</span></section>
 <section id="choices-that-do-not-matter" class="slide">
 <h2>Choices that do not matter</h2>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>B</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>B</mi><mn>2</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">(B_1\sqcup C_1)\sqcap(B_2\sqcup C_2)\sqcap\exists r.A\sqcap\forall r.\neg A</annotation></semantics></math></p>
@@ -349,7 +419,119 @@ Backtracking must also undo what reached
 disjunctions give
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>.
 Remedies: successors first, and backjumping (lecture 7).</p>
-<span class="num">17/50</span></section>
+<span class="num">19/75</span></section>
+<section id="mathcalalc-rules-and-or" class="slide">
+<h2><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+rules: and, or</h2>
+<p><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>-rule</strong>deterministic:
+yes; part of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C_1\sqcap C_2\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+not indirectly blocked, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mi>C</mi><mn>1</mn></msub><mo>,</mo><msub><mi>C</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">}</mo><mo>⊈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\{C_1,C_2\}\not\subseteq\mathcal{L}(x)</annotation></semantics></math><br />
+<strong>then</strong> add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math><br />
+An element of a conjunction is an element of both parts, so both are
+recorded.</p>
+<div class="center">
+<p><img src="/fig/l04-r-and.svg" alt="image" /></p>
+</div>
+<p><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊔</mi><annotation encoding="application/x-tex">\sqcup</annotation></semantics></math>-rule</strong>deterministic:
+no: which disjunct; part of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>2</mn></msub><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C_1\sqcup C_2\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+not indirectly blocked, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mi>C</mi><mn>1</mn></msub><mo>,</mo><msub><mi>C</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">}</mo><mo>∩</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>∅</mi></mrow><annotation encoding="application/x-tex">\{C_1,C_2\}\cap\mathcal{L}(x)=\emptyset</annotation></semantics></math><br />
+<strong>then</strong> add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math><br />
+The element must be in one of the two; the algorithm does not know
+which, so it tries one and keeps the other for backtracking.</p>
+<div class="center">
+<p><img src="/fig/l04-r-or.svg" alt="image" /></p>
+</div>
+<span class="num">20/75</span></section>
+<section id="mathcalalc-rules-exists-forall" class="slide">
+<h2><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+rules: exists, forall</h2>
+<p><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>-rule</strong>deterministic:
+yes (generating); part of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists r.C\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+not blocked, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+has no
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C\in\mathcal{L}(y)</annotation></semantics></math><br />
+<strong>then</strong> create a new node
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">⟨</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">⟩</mo><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>r</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(\langle x,y\rangle)=\{r\}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y)=\{C\}</annotation></semantics></math><br />
+The element needs a successor in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>;
+if there is none yet, make one.</p>
+<div class="center">
+<p><img src="/fig/l04-r-exists.svg" alt="image" /></p>
+</div>
+<p><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>-rule</strong>deterministic:
+yes; part of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\forall r.C\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+not indirectly blocked, and there is an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>∉</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C\notin\mathcal{L}(y)</annotation></semantics></math><br />
+<strong>then</strong> add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y)</annotation></semantics></math><br />
+All successors must be in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>,
+so tell each of them.</p>
+<div class="center">
+<p><img src="/fig/l04-r-forall.svg" alt="image" /></p>
+</div>
+<span class="num">21/75</span></section>
+<section id="mathcalalc-clash-complete-answer" class="slide">
+<h2><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>:
+clash, complete, answer</h2>
+<ul>
+<li><p>Clash:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+in a label, or both
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>.</p></li>
+<li><p>Complete: no rule applies.</p></li>
+<li><p>Satisfiable iff some choices give a complete clash-free
+graph.</p></li>
+<li><p>Only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊔</mi><annotation encoding="application/x-tex">\sqcup</annotation></semantics></math>
+offers a choice.</p></li>
+</ul>
+<span class="num">22/75</span></section>
 <section id="the-procedure" class="slide">
 <h2>The procedure</h2>
 <pre><code>expand(G):
@@ -361,27 +543,7 @@ Remedies: successors first, and backjumping (lecture 7).</p>
     if some &quot;exists&quot; at an unblocked x is open:
         add the successor; return expand(G)
     return the model read off G</code></pre>
-<span class="num">18/50</span></section>
-<section id="two-kinds-of-nondeterminism" class="slide">
-<h2>Two kinds of nondeterminism</h2>
-<ul>
-<li><p><em>Don’t care</em>: which rule comes next. Any order can be
-completed.</p></li>
-<li><p><em>Don’t know</em>: which disjunct. All must fail before
-“unsatisfiable”.</p></li>
-<li><p>Only the second needs to be saved and undone, by copying or with
-a trail.</p></li>
-<li><p>Semantic branching: try
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>,
-then
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
-with
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>,
-so that
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
-is not tried twice.</p></li>
-</ul>
-<span class="num">19/50</span></section>
+<span class="num">23/75</span></section>
 <section id="soundness" class="slide">
 <h2>Soundness</h2>
 <p>Domain: the nodes.
@@ -412,7 +574,7 @@ every successor has
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>.</p></li>
 </ul>
 <p>Each case uses exactly that one rule does not apply.</p>
-<span class="num">20/50</span></section>
+<span class="num">24/75</span></section>
 <section id="completeness" class="slide">
 <h2>Completeness</h2>
 <p>Let
@@ -439,7 +601,7 @@ true at one element.</p></li>
 </ul>
 <p>So some run ends in a complete clash-free graph. Read backwards, this
 is how “unsatisfiable” is certified.</p>
-<span class="num">21/50</span></section>
+<span class="num">25/75</span></section>
 <section id="termination" class="slide">
 <h2>Termination</h2>
 <ul>
@@ -463,7 +625,7 @@ concepts per label.</p></li>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mi>n</mi></msup><annotation encoding="application/x-tex">n^n</annotation></semantics></math>
 nodes.</p></li>
 </ul>
-<span class="num">22/50</span></section>
+<span class="num">26/75</span></section>
 <section id="exponential-trees-are-unavoidable" class="slide">
 <h2>Exponential trees are unavoidable</h2>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>=</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">C_1=\exists r.A\sqcap\exists r.\neg A</annotation></semantics></math>,
@@ -474,7 +636,7 @@ nodes.</p>
 <div class="center">
 <p><img src="/fig/l04-tree.svg" alt="image" /></p>
 </div>
-<span class="num">23/50</span></section>
+<span class="num">27/75</span></section>
 <section id="the-trace-technique" class="slide">
 <h2>The trace technique</h2>
 <ul>
@@ -489,7 +651,7 @@ PSpace-complete.</p></li>
 <li><p>In practice time, not space, is the problem. The technique is
 lost with inverse roles.</p></li>
 </ul>
-<span class="num">24/50</span></section>
+<span class="num">28/75</span></section>
 <section id="the-tbox-rule" class="slide">
 <h2>The TBox rule</h2>
 <ul>
@@ -506,7 +668,7 @@ and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>:
 successors forever.</p></li>
 </ul>
-<span class="num">25/50</span></section>
+<span class="num">29/75</span></section>
 <section id="blocking" class="slide">
 <h2>Blocking</h2>
 <ul>
@@ -528,13 +690,13 @@ go to
 <li><p>Blocker: an ancestor, or <em>any earlier</em> node (anywhere
 blocking, smaller models).</p></li>
 </ul>
-<span class="num">26/50</span></section>
+<span class="num">30/75</span></section>
 <section id="blocking-as-a-picture" class="slide">
 <h2>Blocking as a picture</h2>
 <div class="center">
 <p><img src="/fig/tab-blocking.svg" alt="image" /></p>
 </div>
-<span class="num">27/50</span></section>
+<span class="num">31/75</span></section>
 <section id="why-inclusion-is-enough-for-mathcalalc" class="slide">
 <h2>Why inclusion is enough for
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math></h2>
@@ -557,7 +719,7 @@ to have <em>no more</em> than
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>.
 This fails once concepts talk about predecessors.</p></li>
 </ul>
-<span class="num">28/50</span></section>
+<span class="num">32/75</span></section>
 <section id="termination-and-complexity-with-blocking" class="slide">
 <h2>Termination and complexity with blocking</h2>
 <ul>
@@ -573,7 +735,7 @@ unblocked nodes.</p></li>
 <li><p>The problem is ExpTime-complete: optimal procedures reuse results
 across branches (caching, lecture 9).</p></li>
 </ul>
-<span class="num">29/50</span></section>
+<span class="num">33/75</span></section>
 <section id="example-a-tbox-with-a-cycle" class="slide">
 <h2>Example: a TBox with a cycle</h2>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{A\sqsubseteq\exists r.B,\ B\sqsubseteq\exists r.A,\ A\sqsubseteq\neg B\}</annotation></semantics></math>,
@@ -587,9 +749,177 @@ test
 repeats
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>0</mn></msub><annotation encoding="application/x-tex">x_0</annotation></semantics></math>:
 blocked; the model is a cycle of two elements.</p>
-<span class="num">30/50</span></section>
-<section id="neighbors-not-only-successors" class="slide">
-<h2>Neighbors, not only successors</h2>
+<span class="num">34/75</span></section>
+<section id="mathcalalc-rules-tbox-and-unfolding" class="slide">
+<h2><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+rules: TBox and unfolding</h2>
+<p><strong>TBox rule</strong>deterministic: yes (adds a disjunction);
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+with a general TBox<br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi><mo>∈</mo><mi>𝒯</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D\in\mathcal{T}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+not indirectly blocked, and the NNF of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcup D</annotation></semantics></math>
+is not in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math><br />
+<strong>then</strong> add it to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math><br />
+Every element must satisfy every inclusion: either it is not in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>,
+or it is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>.</p>
+<div class="center">
+<p><img src="/fig/l04-r-tbox.svg" alt="image" /></p>
+</div>
+<p><strong>lazy unfolding</strong>deterministic: yes;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+with a general TBox<br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\in\mathcal{L}(x)</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+an atom that has a definition
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>
+(or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math>),
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>∉</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">C\notin\mathcal{L}(x)</annotation></semantics></math><br />
+<strong>then</strong> add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math>;
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math>
+also add the NNF of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>
+when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg A\in\mathcal{L}(x)</annotation></semantics></math><br />
+A definition is looked up only at nodes that actually have the name, and
+no disjunction is created.</p>
+<div class="center">
+<p><img src="/fig/l04-r-unfold.svg" alt="image" /></p>
+</div>
+<span class="num">35/75</span></section>
+<section id="mathcalalc-with-an-abox" class="slide">
+<h2><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+with an ABox</h2>
+<ul>
+<li><p>Start from the data: a node per individual, an edge per role
+assertion.</p></li>
+<li><p>Same rules; new
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>-nodes
+hang as trees below named nodes.</p></li>
+<li><p>Named nodes are never blocked; unique names change nothing in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>.</p></li>
+<li><p>Precompletion: rules on named individuals first, then one concept
+test each.</p></li>
+</ul>
+<span class="num">36/75</span></section>
+<section id="beyond-mathcalalc-one-extension-at-a-time" class="slide">
+<h2>Beyond
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>:
+one extension at a time</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+is complete: four rules, a TBox rule, subset blocking.</p></li>
+<li><p>Now add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒮</mi><annotation encoding="application/x-tex">\mathcal{S}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℋ</mi><annotation encoding="application/x-tex">\mathcal{H}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℱ</mi><mi>/</mi><mi>𝒩</mi><mi>/</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{F}/\mathcal{N}/\mathcal{Q}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math>,
+in this order.</p></li>
+<li><p>For each: what is added, and what breaks without it.</p></li>
+</ul>
+<span class="num">37/75</span></section>
+<section id="ext.-mathcals-what-changes" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒮</mi><annotation encoding="application/x-tex">\mathcal{S}</annotation></semantics></math>:
+what changes</h2>
+<ul>
+<li><p>Adds: transitive roles
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math>
+and the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mo>+</mo></msub><annotation encoding="application/x-tex">\forall_+</annotation></semantics></math>-rule.</p></li>
+<li><p>Without it:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>t</mi><mi>.</mi><mo>¬</mo><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>t</mi><mi>.</mi><mo>∃</mo><mi>t</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\forall t.\neg A\sqcap\exists t.\exists t.A</annotation></semantics></math>
+is wrongly satisfiable.</p></li>
+<li><p>Blocking is needed even without a TBox; subset blocking
+suffices.</p></li>
+</ul>
+<span class="num">38/75</span></section>
+<section id="ext.-mathcalh-what-changes" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℋ</mi><annotation encoding="application/x-tex">\mathcal{H}</annotation></semantics></math>:
+what changes</h2>
+<ul>
+<li><p>Adds:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>;
+an edge is an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+if some name on it is below
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>.</p></li>
+<li><p>Without it:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∀</mo><mi>s</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqcap\forall s.\neg A</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>
+is wrongly satisfiable.</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mo>+</mo></msub><annotation encoding="application/x-tex">\forall_+</annotation></semantics></math>
+now allows a transitive
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math>
+below
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>.</p></li>
+</ul>
+<span class="num">39/75</span></section>
+<section id="ext.-mathcals-mathcalh-the-forall_-rule" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒮</mi><annotation encoding="application/x-tex">\mathcal{S}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℋ</mi><annotation encoding="application/x-tex">\mathcal{H}</annotation></semantics></math>:
+the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mo>+</mo></msub><annotation encoding="application/x-tex">\forall_+</annotation></semantics></math>-rule</h2>
+<p><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mo>+</mo></msub><annotation encoding="application/x-tex">\forall_+</annotation></semantics></math>-rule</strong>deterministic:
+yes; extension
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒮</mi><annotation encoding="application/x-tex">\mathcal{S}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℋ</mi><annotation encoding="application/x-tex">\mathcal{H}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\forall s.C\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math>
+is transitive with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><msup><mo>⊑</mo><mo>*</mo></msup><mi>s</mi></mrow><annotation encoding="application/x-tex">t\sqsubseteq^* s</annotation></semantics></math>,
+and there is a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math>-successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>t</mi><mi>.</mi><mi>C</mi><mo>∉</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\forall t.C\notin\mathcal{L}(y)</annotation></semantics></math><br />
+<strong>then</strong> add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>t</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall t.C</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y)</annotation></semantics></math><br />
+A transitive path leads on; the restriction travels along it.</p>
+<div class="center">
+<p><img src="/fig/l04-r-forallplus.svg" alt="image" /></p>
+</div>
+<span class="num">40/75</span></section>
+<section id="ext.-mathcali-what-changes" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>:
+what changes</h2>
+<ul>
+<li><p>Adds:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>;
+every semantic rule speaks of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-<em>neighbors</em>.</p></li>
+<li><p>Without it: clashes through the predecessor are missed.</p></li>
+<li><p>Subset blocking is wrong; labels must be equal.</p></li>
+</ul>
+<span class="num">41/75</span></section>
+<section id="ext.-mathcali-neighbors-not-only-successors"
+class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>:
+Neighbors, not only successors</h2>
 <ul>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><msup><mi>r</mi><mi>ℐ</mi></msup></mrow><annotation encoding="application/x-tex">(x,y)\in r^\mathcal{I}</annotation></semantics></math>
 iff
@@ -602,9 +932,11 @@ must add concepts to predecessors too;
 is satisfied by the parent if possible.</p></li>
 <li><p>So a node can change after its successors exist.</p></li>
 </ul>
-<span class="num">31/50</span></section>
-<section id="information-travels-up" class="slide">
-<h2>Information travels up</h2>
+<span class="num">42/75</span></section>
+<section id="ext.-mathcali-information-travels-up" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>:
+Information travels up</h2>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\exists r.(\forall r^-.B)\sqcap\neg B</annotation></semantics></math>
 is unsatisfiable.</p>
 <div class="center">
@@ -612,9 +944,47 @@ is unsatisfiable.</p>
 </div>
 <p>A procedure that never returns to a finished node misses the
 clash.</p>
-<span class="num">32/50</span></section>
-<section id="subset-blocking-is-wrong-now" class="slide">
-<h2>Subset blocking is wrong now</h2>
+<span class="num">43/75</span></section>
+<section id="ext.-mathcali-the-rules-on-neighbors" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>:
+the rules on neighbors</h2>
+<p><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+with inverse roles</strong>deterministic: yes; extension
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\forall r^-.C\in\mathcal{L}(y)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+is an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>-neighbor
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>,
+that is,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+is an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math><br />
+<strong>then</strong> add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math>:
+the same
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>-rule,
+read with neighbors<br />
+An edge can be walked in both directions, so restrictions apply to the
+predecessor too.</p>
+<div class="center">
+<p><img src="/fig/l04-r-inverse.svg" alt="image" /></p>
+</div>
+<span class="num">44/75</span></section>
+<section id="ext.-mathcali-subset-blocking-is-wrong-now" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>:
+Subset blocking is wrong now</h2>
 <p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>⊤</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{\top\sqsubseteq\exists r.A\}</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>=</mo><mi>A</mi><mo>⊓</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C=A\sqcap\forall r^-.\bot</annotation></semantics></math></p>
 <div class="center">
@@ -625,9 +995,12 @@ clash.</p>
 would give
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>0</mn></msub><annotation encoding="application/x-tex">x_0</annotation></semantics></math>
 a predecessor. Equality blocking is correct here.</p>
-<span class="num">33/50</span></section>
-<section id="equality-and-dynamic-blocking" class="slide">
-<h2>Equality and dynamic blocking</h2>
+<span class="num">45/75</span></section>
+<section id="ext.-mathcali-equality-and-dynamic-blocking"
+class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>:
+Equality and dynamic blocking</h2>
 <ul>
 <li><p>The model puts a copy of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>
@@ -646,94 +1019,179 @@ parent never received.</p></li>
 <li><p>Labels can grow from below: a block must be re-checked and may be
 withdrawn.</p></li>
 </ul>
-<span class="num">34/50</span></section>
-<section id="new-rules" class="slide">
-<h2>New rules</h2>
-<table>
-<thead>
-<tr>
-<th style="text-align: left;">rule</th>
-<th style="text-align: left;">action</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geq</annotation></semantics></math></td>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}n\,r.C</annotation></semantics></math>:
-create
+<span class="num">46/75</span></section>
+<section id="ext.-mathcalfmathcalnmathcalq-what-changes" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℱ</mi><mo>,</mo><mi>𝒩</mi><mo>,</mo><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{F},\mathcal{N},\mathcal{Q}</annotation></semantics></math>:
+what changes</h2>
+<ul>
+<li><p>Adds:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}n\,r.C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math>;
+rules
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geqslant</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leqslant</annotation></semantics></math>,
+choose; merging and pruning.</p></li>
+<li><p>Without it:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">{\leq}1\,r.\top\sqcap\exists r.A\sqcap\exists r.\neg A</annotation></semantics></math>
+is wrongly satisfiable.</p></li>
+<li><p>With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>,
+blocking must be pairwise.</p></li>
+</ul>
+<span class="num">47/75</span></section>
+<section id="ext.-mathcaln-mathcalq-rule-at-least" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒩</mi><annotation encoding="application/x-tex">\mathcal{N}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math>:
+Rule: at least</h2>
+<p><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geqslant</annotation></semantics></math>-rule</strong>deterministic:
+yes (generating); extension
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒩</mi><annotation encoding="application/x-tex">\mathcal{N}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\geq}n\,r.C\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+not blocked, and there are no
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-successors with
+safe
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbors
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+that are pairwise marked unequal<br />
+<strong>then</strong> create
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>y</mi><mi>n</mi></msub></mrow><annotation encoding="application/x-tex">y_1,\dots,y_n</annotation></semantics></math>
+with edge label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>r</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{r\}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y_i)=\{C\}</annotation></semantics></math>,
+and set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mi>i</mi></msub><mo>≠</mo><msub><mi>y</mi><mi>j</mi></msub></mrow><annotation encoding="application/x-tex">y_i\neq y_j</annotation></semantics></math><br />
+Make
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+witnesses and forbid them to be merged into one another.</p>
+<div class="center">
+<p><img src="/fig/l04-r-atleast.svg" alt="image" /></p>
+</div>
+<span class="num">48/75</span></section>
+<section id="ext.-mathcaln-mathcalq-rule-at-most" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒩</mi><annotation encoding="application/x-tex">\mathcal{N}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math>:
+Rule: at most</h2>
+<p><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leqslant</annotation></semantics></math>-rule
+(merge)</strong>deterministic: no: which pair; extension
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℱ</mi><annotation encoding="application/x-tex">\mathcal{F}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒩</mi><annotation encoding="application/x-tex">\mathcal{N}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+not indirectly blocked,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+has more than
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbors
+with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>,
-pairwise <em>distinct</em></td>
-</tr>
-<tr>
-<td style="text-align: left;">choose</td>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math>:
-each
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbor
-gets
+and two of them,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>,</mo><mi>z</mi></mrow><annotation encoding="application/x-tex">y,z</annotation></semantics></math>,
+are not marked unequal<br />
+<strong>then</strong> if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+is a nominal node, merge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>;
+else if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+is a nominal node or an ancestor of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>,
+merge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>;
+else merge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math><br />
+Too many neighbors: two of the descriptions must be of the same element,
+so combine them.</p>
+<div class="center">
+<p><img src="/fig/l04-r-atmost.svg" alt="image" /></p>
+</div>
+<span class="num">49/75</span></section>
+<section id="ext.-mathcalq-rule-choose" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math>:
+Rule: choose</h2>
+<p><strong>choose-rule</strong>deterministic: no:
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
 or
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math></td>
-</tr>
-<tr>
-<td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leq</annotation></semantics></math></td>
-<td style="text-align: left;">more than
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
-neighbors with
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>:
-<em>merge</em> two non-distinct ones</td>
-</tr>
-</tbody>
-</table>
-<p>New clash:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n{+}1</annotation></semantics></math>
-pairwise distinct neighbors with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>;
+extension
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+not indirectly blocked, and an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+has neither
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
-under
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math>.
-Merging joins labels, moves edges, drops the subtree.</p>
-<span class="num">35/50</span></section>
-<section id="merging" class="slide">
-<h2>Merging</h2>
+nor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mo>¬</mo><mo accent="true">̇</mo></mover><mi>C</mi></mrow><annotation encoding="application/x-tex">\dot\neg C</annotation></semantics></math>
+(the NNF of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math>)<br />
+<strong>then</strong> add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mo>¬</mo><mo accent="true">̇</mo></mover><mi>C</mi></mrow><annotation encoding="application/x-tex">\dot\neg C</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y)</annotation></semantics></math><br />
+To count the neighbors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>,
+one has to know for each neighbor whether it is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>.</p>
 <div class="center">
-<p><img src="/fig/tab-merge.svg" alt="image" /></p>
+<p><img src="/fig/l04-r-choose.svg" alt="image" /></p>
 </div>
-<p>With
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg B</annotation></semantics></math>
-the merged node clashes.
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>A</mi><mi>⊓</mi><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">{\geq}2\,r.A\sqcap{\leq}1\,r.\top</annotation></semantics></math>
-clashes at once: distinct successors cannot be merged.</p>
-<span class="num">36/50</span></section>
-<section id="which-pair-to-merge" class="slide">
-<h2>Which pair to merge</h2>
-<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">{\leq}2\,r.\top\sqcap\exists r.A\sqcap\exists r.B\sqcap\exists r.\neg A</annotation></semantics></math></p>
+<span class="num">50/75</span></section>
+<section id="ext.-mathcalq-mathcalo-merging-and-pruning" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math>:
+Merging and pruning</h2>
 <div class="center">
-<p><img src="/fig/l04-pairs.svg" alt="image" /></p>
+<p><img src="/fig/l04-r-prune.svg" alt="image" /></p>
 </div>
-<p>A don’t-know choice:
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo stretchy="false" form="prefix">(</mo><mi>k</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">k(k-1)/2</annotation></semantics></math>
-pairs; large numbers are hopeless without arithmetic (lecture 10).</p>
-<span class="num">37/50</span></section>
-<section id="why-the-choose-rule" class="slide">
-<h2>Why the choose rule</h2>
-<div class="center">
-<p><img src="/fig/l04-choose.svg" alt="image" /></p>
-</div>
-<p>Without it: neither successor has
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>
-in its label, yet in the model read off both are in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>.
-Deciding forces a merge (clash) or
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
-on one of them.</p>
-<span class="num">38/50</span></section>
-<section id="a-logic-without-finite-models" class="slide">
-<h2>A logic without finite models</h2>
+<p>Redirect the edges to the survivor, add the label and inequalities,
+then remove the node with its blockable subtree.</p>
+<span class="num">51/75</span></section>
+<section id="ext.-mathcalq-rule-order-matters-for-termination"
+class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math>:
+rule order matters for termination</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(a,a)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">{\leq}1\,r.\top</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\forall r.\exists r.A</annotation></semantics></math>
+at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>.</p></li>
+<li><p>The new successor is merged into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>;
+redirecting its edges can repeat for ever.</p></li>
+<li><p>Stopped by pruning, or by giving generating rules the lowest
+priority.</p></li>
+<li><p>With inverses, precompletion is no longer final.</p></li>
+</ul>
+<span class="num">52/75</span></section>
+<section id="ext.-mathcalimathcalf-a-logic-without-finite-models"
+class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℱ</mi><annotation encoding="application/x-tex">\mathcal{F}</annotation></semantics></math>:
+A logic without finite models</h2>
 <ul>
 <li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∃</mo><mi>f</mi><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\exists f.\top</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><msup><mi>f</mi><mo>−</mo></msup><mi>.</mi><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq{\leq}1\,f^-.\top</annotation></semantics></math>,
@@ -762,9 +1220,11 @@ parent but gets
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>’s
 successors.</p></li>
 </ul>
-<span class="num">39/50</span></section>
-<section id="unravelling" class="slide">
-<h2>Unravelling</h2>
+<span class="num">53/75</span></section>
+<section id="ext.-mathcalimathcalf-unravelling" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℱ</mi><annotation encoding="application/x-tex">\mathcal{F}</annotation></semantics></math>:
+Unravelling</h2>
 <div class="center">
 <p><img src="/fig/l04-unravel.svg" alt="image" /></p>
 </div>
@@ -772,9 +1232,252 @@ successors.</p></li>
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>x</mi><mn>3</mn></msub><annotation encoding="application/x-tex">x_3</annotation></semantics></math>
 blocked. Middle: folding is wrong. Bottom: the infinite model. Dali
 accepts only finite models and answers “unknown”.</p>
-<span class="num">40/50</span></section>
-<section id="the-condition-depends-on-the-logic" class="slide">
-<h2>The condition depends on the logic</h2>
+<span class="num">54/75</span></section>
+<section id="ext.-mathcalo-what-changes" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math>:
+what changes</h2>
+<ul>
+<li><p>Adds: nominals
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{a\}</annotation></semantics></math>;
+rules o and NN; nominal nodes are never blocked.</p></li>
+<li><p>Without it: two successors named
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+are never compared.</p></li>
+<li><p>Models are no longer trees plus data; generating rules count safe
+neighbors only.</p></li>
+</ul>
+<span class="num">55/75</span></section>
+<section id="ext.-mathcalo-words-for-nominal-graphs" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math>:
+words for nominal graphs</h2>
+<dl>
+<dt><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor</dt>
+<dd>
+<p>an edge label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>′</mo></msup><annotation encoding="application/x-tex">r&#39;</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>r</mi><mo>′</mo></msup><msup><mo>⊑</mo><mo>*</mo></msup><mi>r</mi></mrow><annotation encoding="application/x-tex">r&#39;\sqsubseteq^* r</annotation></semantics></math>.</p>
+</dd>
+<dt><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbor</dt>
+<dd>
+<p>an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor,
+or a predecessor via
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>r</mi><mo>−</mo></msup><annotation encoding="application/x-tex">r^-</annotation></semantics></math>.</p>
+</dd>
+<dt>ancestor</dt>
+<dd>
+<p>transitive closure of predecessor.</p>
+</dd>
+<dt>nominal node</dt>
+<dd>
+<p>has a nominal; others are <em>blockable</em>.</p>
+</dd>
+<dt>safe neighbor</dt>
+<dd>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+blockable, or the neighbor not blocked.</p>
+</dd>
+</dl>
+<span class="num">56/75</span></section>
+<section id="ext.-mathcalo-blocking-with-nominals" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math>:
+blocking with nominals</h2>
+<ul>
+<li><p>Label blocked: ancestors
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>x</mi><mo>′</mo></msup><mo>,</mo><mi>y</mi><mo>,</mo><msup><mi>y</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">x&#39;,y,y&#39;</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)=\mathcal{L}(y)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>x</mi><mo>′</mo></msup><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>y</mi><mo>′</mo></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x&#39;)=\mathcal{L}(y&#39;)</annotation></semantics></math>
+and equal edge labels; path from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+blockable (<em>pairwise</em>).</p></li>
+<li><p>Blocked: label blocked, or blockable with a blocked predecessor
+(<em>indirectly</em>).</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>⊆</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)\subseteq\mathcal{L}(y)</annotation></semantics></math>
+suffices;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℐ</mi></mrow><annotation encoding="application/x-tex">\mathcal{SI}</annotation></semantics></math>:
+equality.</p></li>
+<li><p>Generating rules skip blocked nodes; others skip indirectly
+blocked ones.</p></li>
+</ul>
+<span class="num">57/75</span></section>
+<section id="ext.-mathcalo-rule-nominals" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math>:
+Rule: nominals</h2>
+<p><strong>o-rule (nominals)</strong>deterministic: yes (highest
+priority); extension
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math><br />
+<strong>if</strong> two nodes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>,</mo><mi>y</mi></mrow><annotation encoding="application/x-tex">x,y</annotation></semantics></math>
+have the same nominal
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>o</mi><annotation encoding="application/x-tex">o</annotation></semantics></math>
+in their labels and are not marked unequal<br />
+<strong>then</strong> merge one into the other (an initial node
+survives)<br />
+A nominal denotes exactly one element, so two nodes with it are one.</p>
+<div class="center">
+<p><img src="/fig/l04-r-o.svg" alt="image" /></p>
+</div>
+<span class="num">58/75</span></section>
+<section id="ext.-mathcalomathcalimathcalq-rule-nn" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math>+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math>:
+Rule: NN</h2>
+<p><strong>NN-rule</strong>deterministic: no: the number
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">m\leq n</annotation></semantics></math>;
+extension
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒪</mi><mo>+</mo><mi>ℐ</mi><mo>+</mo><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{O}+\mathcal{I}+\mathcal{Q}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+a nominal node with a blockable
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+containing
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+such that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+is a successor of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>,
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+does not yet have
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">m\leq n</annotation></semantics></math>
+pairwise unequal nominal
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbors
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>m</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">{\leq}m\,r.C\in\mathcal{L}(x)</annotation></semantics></math><br />
+<strong>then</strong> guess
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>≤</mo><mi>m</mi><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">1\leq m\leq n</annotation></semantics></math>,
+add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>m</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}m\,r.C</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math>,
+and create
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+new, pairwise unequal nominal nodes with new nominals as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successors
+of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+with label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math><br />
+A named element may have only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+such neighbors, but unnamed elements from a tree point to it; so name
+the neighbors.</p>
+<div class="center">
+<p><img src="/fig/l04-r-nn.svg" alt="image" /></p>
+</div>
+<span class="num">59/75</span></section>
+<section id="ext.-mathcalr-what-changes" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math>:
+what changes</h2>
+<ul>
+<li><p>Adds: role chains,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑆</mi><mi>𝑒</mi><mi>𝑙</mi><mi>𝑓</mi></mrow><annotation encoding="application/x-tex">\mathit{Self}</annotation></semantics></math>,
+reflexive, asymmetric, disjoint roles; Self–Ref and automaton
+rules.</p></li>
+<li><p>Without it: with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>∘</mo><mi>p</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\circ p\sqsubseteq s</annotation></semantics></math>,
+no edge is an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>-edge
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi><mi>.</mi><mo>⋅</mo></mrow><annotation encoding="application/x-tex">\forall s.\cdot</annotation></semantics></math>
+never fires.</p></li>
+<li><p>Three new clash conditions.</p></li>
+</ul>
+<span class="num">60/75</span></section>
+<section id="ext.-mathcalr-rule-self-and-reflexivity" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math>:
+Rule: Self and reflexivity</h2>
+<p><strong>Self–Ref-rule</strong>deterministic: yes; extension
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math><br />
+<strong>if</strong>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mrow><mi>𝑆</mi><mi>𝑒</mi><mi>𝑙</mi><mi>𝑓</mi></mrow><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists r.\mathit{Self}\in\mathcal{L}(x)</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">R</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{Ref}(r)</annotation></semantics></math>
+is asserted,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+not blocked, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>∉</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">⟨</mo><mi>x</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">⟩</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r\notin\mathcal{L}(\langle x,x\rangle)</annotation></semantics></math><br />
+<strong>then</strong> add a loop edge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">⟨</mo><mi>x</mi><mo>,</mo><mi>x</mi><mo stretchy="false" form="postfix">⟩</mo></mrow><annotation encoding="application/x-tex">\langle x,x\rangle</annotation></semantics></math>
+and put
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+in its label<br />
+The element is related to itself.</p>
+<div class="center">
+<p><img src="/fig/l04-r-self.svg" alt="image" /></p>
+</div>
+<span class="num">61/75</span></section>
+<section id="ext.-mathcalr-rules-role-chains" class="slide">
+<h2>Ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math>:
+Rules: role chains</h2>
+<p><strong>automaton rules
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mo>∀</mo><mn>1</mn></msub><mo>,</mo><msub><mo>∀</mo><mn>2</mn></msub><mo>,</mo><msub><mo>∀</mo><mn>3</mn></msub></mrow><annotation encoding="application/x-tex">\forall_1,\forall_2,\forall_3</annotation></semantics></math></strong>deterministic:
+yes; extension
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math><br />
+<strong>if</strong>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mn>1</mn></msub><annotation encoding="application/x-tex">\forall_1</annotation></semantics></math>)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\forall s.C\in\mathcal{L}(x)</annotation></semantics></math>;
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mn>2</mn></msub><annotation encoding="application/x-tex">\forall_2</annotation></semantics></math>)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>ℬ</mi><mo stretchy="false" form="prefix">(</mo><mi>p</mi><mo stretchy="false" form="postfix">)</mo><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\forall\mathcal{B}(p).C\in\mathcal{L}(x)</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mover><mo>→</mo><mi>r</mi></mover><mi>q</mi></mrow><annotation encoding="application/x-tex">p\xrightarrow{r}q</annotation></semantics></math>
+in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℬ</mi><annotation encoding="application/x-tex">\mathcal{B}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbor;
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mn>3</mn></msub><annotation encoding="application/x-tex">\forall_3</annotation></semantics></math>)
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>ℬ</mi><mo stretchy="false" form="prefix">(</mo><mi>p</mi><mo stretchy="false" form="postfix">)</mo><mi>.</mi><mi>C</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\forall\mathcal{B}(p).C\in\mathcal{L}(x)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+is accepting<br />
+<strong>then</strong>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mn>1</mn></msub><annotation encoding="application/x-tex">\forall_1</annotation></semantics></math>)
+add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msub><mi>ℬ</mi><mi>s</mi></msub><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall\mathcal{B}_s.C</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>,
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℬ</mi><mi>s</mi></msub><annotation encoding="application/x-tex">\mathcal{B}_s</annotation></semantics></math>
+the automaton of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>;
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mn>2</mn></msub><annotation encoding="application/x-tex">\forall_2</annotation></semantics></math>)
+add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>ℬ</mi><mo stretchy="false" form="prefix">(</mo><mi>q</mi><mo stretchy="false" form="postfix">)</mo><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall\mathcal{B}(q).C</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>;
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mn>3</mn></msub><annotation encoding="application/x-tex">\forall_3</annotation></semantics></math>)
+add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math><br />
+The automaton accepts the words of roles that imply
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>;
+its state remembers how much of such a word the path has spelled.</p>
+<div class="center">
+<p><img src="/fig/l04-r-auto.svg" alt="image" /></p>
+</div>
+<span class="num">62/75</span></section>
+<section id="which-blocking-condition" class="slide">
+<h2>Which blocking condition</h2>
+<div class="center">
 <table>
 <thead>
 <tr>
@@ -786,52 +1489,262 @@ accepts only finite models and answers “unknown”.</p>
 <tbody>
 <tr>
 <td
-style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
-+ TBox</td>
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒮</mi><annotation encoding="application/x-tex">\mathcal{S}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi></mrow><annotation encoding="application/x-tex">\mathcal{SH}</annotation></semantics></math></td>
 <td style="text-align: left;">subset</td>
-<td style="text-align: left;">labels</td>
+<td style="text-align: left;">label within label</td>
 </tr>
 <tr>
-<td style="text-align: left;">+ inverses</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHI}</annotation></semantics></math></td>
 <td style="text-align: left;">equality</td>
-<td style="text-align: left;">labels</td>
+<td style="text-align: left;">equal labels</td>
 </tr>
 <tr>
-<td style="text-align: left;">+ number restrictions</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math></td>
 <td style="text-align: left;">pairwise</td>
-<td style="text-align: left;">node, parent, edge</td>
+<td style="text-align: left;">node, predecessor, edge</td>
 </tr>
 </tbody>
 </table>
-<p>Too weak a condition gives wrong answers; a stronger one gives bigger
-graphs.</p>
-<span class="num">41/50</span></section>
-<section id="transitivity-hierarchies-nominals" class="slide">
-<h2>Transitivity, hierarchies, nominals</h2>
+</div>
+<p>Too weak a condition makes a reasoner wrong.</p>
+<span class="num">63/75</span></section>
+<section id="every-clash-mathcalalc-1-and-2" class="slide">
+<h2>Every clash
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>:
+1 and 2)</h2>
+<ol>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊥</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\bot\in\mathcal{L}(x)</annotation></semantics></math>;</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>,</mo><mo>¬</mo><mi>A</mi><mo>∈</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A,\neg A\in\mathcal{L}(x)</annotation></semantics></math>;</p></li>
+<li><p>a loop by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mrow><mi>𝑆</mi><mi>𝑒</mi><mi>𝑙</mi><mi>𝑓</mi></mrow></mrow><annotation encoding="application/x-tex">\neg\exists r.\mathit{Self}</annotation></semantics></math>;</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">D</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">s</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo>,</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{Dis}(r,s)</annotation></semantics></math>
+and an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>-neighbor;</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">A</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">y</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{Asy}(r)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbors
+both ways;</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\leq}n\,r.C</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">n{+}1</annotation></semantics></math>
+unequal neighbors in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>;</p></li>
+<li><p>unequal nodes with one nominal.</p></li>
+</ol>
+<div class="center">
+<p><img src="/fig/l04-r-dis.svg" alt="image" /></p>
+</div>
+<span class="num">64/75</span></section>
+<section id="strategy" class="slide">
+<h2>Strategy</h2>
+<ol>
+<li><p>The o-rule first.</p></li>
+<li><p>Then merging at nominal nodes and NN, lower levels
+first.</p></li>
+<li><p>Then the rest.</p></li>
+</ol>
 <ul>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq s</annotation></semantics></math>:
-an
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
-also receives the
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\forall s</annotation></semantics></math>
-concepts.</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mo>∀</mo><mo>+</mo></msup><annotation encoding="application/x-tex">\forall^+</annotation></semantics></math>
-rule: transitive
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>⊑</mo><mi>t</mi><mo>⊑</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">r\sqsubseteq t\sqsubseteq s</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>s</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">\forall s.E</annotation></semantics></math>:
-the successor gets
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
-and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>t</mi><mi>.</mi><mi>E</mi></mrow><annotation encoding="application/x-tex">\forall t.E</annotation></semantics></math>.</p></li>
-<li><p>Nominals break the tree shape; equal nominals are merged and
-never blocked.</p></li>
-<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
-and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>:
-Horrocks and Sattler; role chains become automata.</p></li>
+<li><p>Which rule next: <em>don’t care</em>. Which disjunct, pair, or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>:
+<em>don’t know</em>, backtrack.</p></li>
+<li><p>In practice: deterministic rules first, generating rules
+late.</p></li>
 </ul>
-<span class="num">42/50</span></section>
+<span class="num">65/75</span></section>
+<section id="all-rules-on-one-page-1" class="slide">
+<h2>All rules on one page (1)</h2>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">rule</th>
+<th style="text-align: left;">applies when</th>
+<th style="text-align: left;">does</th>
+<th style="text-align: left;">part of / extension</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>
+(det.)</td>
+<td style="text-align: left;">conjunction, parts missing</td>
+<td style="text-align: left;">adds both</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊔</mi><annotation encoding="application/x-tex">\sqcup</annotation></semantics></math>
+(choice)</td>
+<td style="text-align: left;">disjunction, neither part present</td>
+<td style="text-align: left;">adds one</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+(det., gen.)</td>
+<td style="text-align: left;">no witness, not blocked</td>
+<td style="text-align: left;">new successor</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+(det.)</td>
+<td style="text-align: left;">neighbor lacks
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
+<td style="text-align: left;">adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+to it</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>;
+ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℐ</mi><annotation encoding="application/x-tex">\mathcal{I}</annotation></semantics></math>:
+neighbors</td>
+</tr>
+<tr>
+<td style="text-align: left;">TBox (det.)</td>
+<td style="text-align: left;">axiom not yet on node</td>
+<td style="text-align: left;">adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg C\sqcup D</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
++ TBox</td>
+</tr>
+<tr>
+<td style="text-align: left;">unfold (det.)</td>
+<td style="text-align: left;">name with definition</td>
+<td style="text-align: left;">adds definition</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
++ TBox</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mo>+</mo></msub><annotation encoding="application/x-tex">\forall_+</annotation></semantics></math>
+(det.)</td>
+<td style="text-align: left;">transitive sub-role</td>
+<td style="text-align: left;">adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>t</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall t.C</annotation></semantics></math></td>
+<td style="text-align: left;">ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒮</mi><annotation encoding="application/x-tex">\mathcal{S}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℋ</mi><annotation encoding="application/x-tex">\mathcal{H}</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<span class="num">66/75</span></section>
+<section id="all-rules-on-one-page-2" class="slide">
+<h2>All rules on one page (2)</h2>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">rule</th>
+<th style="text-align: left;">applies when</th>
+<th style="text-align: left;">does</th>
+<th style="text-align: left;">part of / extension</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mo>∀</mo><mrow><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn></mrow></msub><annotation encoding="application/x-tex">\forall_{1,2,3}</annotation></semantics></math>
+(det.)</td>
+<td style="text-align: left;">value restriction with chains</td>
+<td style="text-align: left;">runs automaton</td>
+<td style="text-align: left;">ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">Self–Ref (det.)</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑆</mi><mi>𝑒</mi><mi>𝑙</mi><mi>𝑓</mi></mrow><annotation encoding="application/x-tex">\mathit{Self}</annotation></semantics></math>
+or reflexive role</td>
+<td style="text-align: left;">adds loop</td>
+<td style="text-align: left;">ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℛ</mi><annotation encoding="application/x-tex">\mathcal{R}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≥</mo><annotation encoding="application/x-tex">\geqslant</annotation></semantics></math>
+(det., gen.)</td>
+<td style="text-align: left;">too few unequal neighbors</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+new nodes</td>
+<td style="text-align: left;">ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒩</mi><annotation encoding="application/x-tex">\mathcal{N}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≤</mo><annotation encoding="application/x-tex">\leqslant</annotation></semantics></math>
+(choice)</td>
+<td style="text-align: left;">more than
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+neighbors</td>
+<td style="text-align: left;">merges two</td>
+<td style="text-align: left;">ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ℱ</mi><annotation encoding="application/x-tex">\mathcal{F}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">choose (choice)</td>
+<td style="text-align: left;">neighbor undecided on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
+<td style="text-align: left;">adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mo>¬</mo><mo accent="true">̇</mo></mover><mi>C</mi></mrow><annotation encoding="application/x-tex">\dot\neg C</annotation></semantics></math></td>
+<td style="text-align: left;">ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒬</mi><annotation encoding="application/x-tex">\mathcal{Q}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">o (det., first)</td>
+<td style="text-align: left;">same nominal twice</td>
+<td style="text-align: left;">merges</td>
+<td style="text-align: left;">ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒪</mi><annotation encoding="application/x-tex">\mathcal{O}</annotation></semantics></math></td>
+</tr>
+<tr>
+<td style="text-align: left;">NN (choice)</td>
+<td style="text-align: left;">nominal with tree predecessor,
+counted</td>
+<td style="text-align: left;">new nominals</td>
+<td style="text-align: left;">ext.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{OIQ}</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<span class="num">67/75</span></section>
+<section id="other-ways-to-decide" class="slide">
+<h2>Other ways to decide</h2>
+<ul>
+<li><p>The simple tableau with general axioms is NExpTime; the problem
+is ExpTime (Donini and Massacci give an ExpTime tableau).</p></li>
+<li><p>Automata: test emptiness of a tree automaton accepting tree
+models; best bounds, not used in practice.</p></li>
+<li><p>Reuse a prover: translate to first-order logic, or build on a SAT
+solver.</p></li>
+<li><p>Reuse: little code, mature engine; hard to add description logic
+optimizations.</p></li>
+</ul>
+<span class="num">68/75</span></section>
 <section id="where-the-time-goes" class="slide">
 <h2>Where the time goes</h2>
 <ul>
@@ -846,7 +1759,7 @@ complex axioms mean
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>4</mn></msup><annotation encoding="application/x-tex">10^4</annotation></semantics></math>
 disjunctions at every node: absorption first.</p></li>
 </ul>
-<span class="num">43/50</span></section>
+<span class="num">69/75</span></section>
 <section id="case-study-dalis-small-tableau" class="slide">
 <h2>Case study: Dali’s small tableau</h2>
 <pre><code>def tab : Nat → List Concept → List Concept → Result
@@ -860,25 +1773,7 @@ disjunctions at every node: absorption first.</p></li>
   | n+1, [], done =&gt;
     if clash done then .unsat
     else combine done ((exsOf done).map fun (r, c) =&gt; (r, tab n (c :: allsOf r done) []))</code></pre>
-<span class="num">44/50</span></section>
-<section id="reading-it" class="slide">
-<h2>Reading it</h2>
-<ul>
-<li><p><code>todo</code>: unprocessed concepts of one node;
-<code>done</code>: literals and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>/<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>;
-<code>n</code>: fuel.</p></li>
-<li><p>Disjunction: the right branch is tried only if the left is
-unsatisfiable.</p></li>
-<li><p>Node complete: clash check, then one fresh node per
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>,
-with all matching
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>:
-the trace technique.</p></li>
-<li><p>Theorem <code>tab_sound</code>: “unsatisfiable” means no element
-anywhere satisfies the label.</p></li>
-</ul>
-<span class="num">45/50</span></section>
+<span class="num">70/75</span></section>
 <section id="dalis-graph-engine" class="slide">
 <h2>Dali’s graph engine</h2>
 <ul>
@@ -893,7 +1788,7 @@ checker.</p></li>
 <li><p>Merging is a branch “same element” (copy facts) or “distinct”:
 easy to prove.</p></li>
 </ul>
-<span class="num">46/50</span></section>
+<span class="num">71/75</span></section>
 <section id="a-blocking-bug" class="slide">
 <h2>A blocking bug</h2>
 <ul>
@@ -908,7 +1803,7 @@ roles.</p></li>
 <li><p>Ablation: without anywhere blocking, 1.67 times the CPU time on
 14 ORE 2015 tasks.</p></li>
 </ul>
-<span class="num">47/50</span></section>
+<span class="num">72/75</span></section>
 <section id="summary" class="slide">
 <h2>Summary</h2>
 <ul>
@@ -922,7 +1817,7 @@ grows.</p></li>
 <li><p>Infinite models are described by unravelling.</p></li>
 <li><p>The cost is or-branching and and-branching.</p></li>
 </ul>
-<span class="num">48/50</span></section>
+<span class="num">73/75</span></section>
 <section id="exercises" class="slide">
 <h2>Exercises</h2>
 <ol>
@@ -946,23 +1841,25 @@ used?</p></li>
 <li><p>Implement the rules with subset blocking; count nodes and choice
 points. Keep the program: later lectures optimize it.</p></li>
 </ol>
-<span class="num">49/50</span></section>
+<span class="num">74/75</span></section>
 <section id="further-reading" class="slide">
 <h2>Further reading</h2>
 <ul>
 <li><p>Glimm and Kazakov, Reasoning Web 2019, section 3: full
 proofs.</p></li>
 <li><p>Baader and Sattler, <em>An Overview of Tableau Algorithms for
-DLs</em>, 2001.</p></li>
+DLs</em>, 2001: history and variants.</p></li>
 <li><p>TU Dresden, <em>Foundations of Semantic Web Technologies</em>,
-tableau lectures.</p></li>
+tableau lectures: drawn runs.</p></li>
 <li><p>Horrocks, Sattler, Tobies 2000
 (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>);
 Horrocks, Sattler 2007
-(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>).</p></li>
-<li><p>Motik, Shearer, Horrocks 2009: hypertableau.</p></li>
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>):
+the calculi.</p></li>
+<li><p>Motik, Shearer, Horrocks 2009: hypertableau, less
+guessing.</p></li>
 </ul>
-<span class="num">50/50</span></section>
+<span class="num">75/75</span></section>
 <div class="pager"><a href="/slides/03-owl/">← 3. OWL</a><a href="/slides/05-architecture/">5. Architecture of a reasoner →</a></div>
 <script>
 const s=[...document.querySelectorAll('.slide')];let i=0;
