@@ -6,7 +6,7 @@ or checked counter-models.**
 [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.45.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.46.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -255,6 +255,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.43 | SROIQ(D) + keys | sparse candidate rows in classification |
 | 0.44 | SROIQ(D) + keys | checker: assertions evaluated through the adjacency rows |
 | 0.45 | SROIQ(D) + keys | axioms indexed by the name they need: relevant axioms and defined names without a scan of the whole knowledge base |
+| 0.46 | SROIQ(D) + keys | hash indexes for turning inclusions into definitions (`KB.define`) |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

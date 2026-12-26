@@ -30,6 +30,17 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.46.0] - 2026-12-26
+
+### Changed
+- `KB.define`, which turns pairs of inclusions into definitions before classification, no longer scans
+  all axioms once per candidate. The choice of definitions is a hash-indexed version outside the proofs
+  (`implemented_by`); the two filters are one function, proved equal to an indexed one (`split_eq_fast`,
+  `@[csimp]`). Its time falls from 3.04 s to 0.01 s on ore_ont_8864 and from 1.31 s to 0.01 s on
+  ore_ont_2129. Output is byte-equal on the 286 ORE 2015 ontologies of up to 10,000 axioms that both
+  versions classify within 180 s; small ontologies spend little time there, so the total barely changes.
+  Axioms of the theorems: `propext`, `Classical.choice`, `Quot.sound`.
+
 ## [0.45.0] - 2026-12-26
 
 ### Changed
