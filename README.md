@@ -16,7 +16,7 @@ and Python 3.10 or later. There are no other dependencies.
 
 ```
 git clone https://github.com/baojie/dali && cd dali
-scripts/tour.py               # guided tour in the terminal; --lang zh for Chinese
+scripts/tour.py               # guided tour in the terminal; asks for English or Chinese
 ```
 
 The first run builds the reasoner, which takes a few minutes. The tour has ten short lessons, from

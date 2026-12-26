@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A guided tour of Dali Reasoner in the terminal, in English or Chinese.
 
-    scripts/tour.py                 start at lesson 1 (language from $LANG)
-    scripts/tour.py --lang zh       Chinese
+    scripts/tour.py                 start at lesson 1; asks for the language, default from the locale
+    scripts/tour.py --lang zh       Chinese, without asking
     scripts/tour.py --lesson 6      start at lesson 6
     scripts/tour.py --list          list the lessons
     scripts/tour.py --no-pause      print everything without stopping
@@ -92,6 +92,23 @@ def pause(prompt, enabled):
         raise Skip
 
 
+def choose_lang(default):
+    """Ask which language to use; Enter takes the one inferred from the locale."""
+    number = {"en": "1", "zh": "2"}[default]
+    print("\n  Language / 语言:  1) English   2) 中文")
+    while True:
+        try:
+            reply = input(dali.paint("2", f"  [Enter = {number}] ")).strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            sys.exit(0)
+        if reply == "q":
+            sys.exit(0)
+        choice = {"": default, "1": "en", "en": "en", "2": "zh", "zh": "zh"}.get(reply)
+        if choice:
+            return choice
+
+
 def source(path):
     """The ontology without its header, lightly colored."""
     body = (dali.ROOT / path).read_text().split("\n\n", 1)[1].rstrip()
@@ -176,13 +193,14 @@ def markdown(lang):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--lang", choices=["en", "zh"], default=dali.default_lang())
+    parser.add_argument("--lang", choices=["en", "zh"])
     parser.add_argument("--lesson", type=int, default=1, choices=range(1, len(LESSONS) + 1), metavar="N")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--no-pause", action="store_true")
     parser.add_argument("--markdown", action="store_true")
     args = parser.parse_args()
-    lang, t = args.lang, UI[args.lang]
+    pausing = not args.no_pause and sys.stdin.isatty()
+    lang = args.lang or dali.default_lang()
     if args.list:
         for number, lesson in enumerate(LESSONS, 1):
             print(f"{number:3}. {lesson['title'][lang]}  [{lesson['logic']}]")
@@ -192,7 +210,9 @@ def main():
         dali.COLOR = False
         print(markdown(lang))
         return
-    pausing = not args.no_pause and sys.stdin.isatty()
+    if pausing and not args.lang:
+        lang = choose_lang(lang)
+    t = UI[lang]
     print("\n" + dali.paint("1;36", f"  ⚖  {t['welcome']}"))
     print(wrap(t["about"]))
     print(wrap(t["syntax"]))

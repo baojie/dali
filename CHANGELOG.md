@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [Unreleased]
+
+### Changed
+- `scripts/tour.py` asks for the language at the start when `--lang` is not given; the default is
+  the one inferred from the locale.
+
 ## [0.40.0] - 2026-12-25
 
 ### Added
