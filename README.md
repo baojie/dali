@@ -6,7 +6,7 @@ or checked counter-models.**
 [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.40.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.41.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -146,11 +146,11 @@ other syntaxes were last run at v0.27.0 or earlier):
 see [the errata](tests/known-errata.md). Proofs cover the KB as translated: the readers are unverified.
 Under load the two wine consistency checks can exceed 15 s.
 
-Real ontologies, ORE 2015 classification (v0.38.0, ontologies up to 10,000 axioms, 300 s each, 4 in parallel)
+Real ontologies, ORE 2015 classification (v0.41.0, ontologies up to 10,000 axioms, 300 s each, 3 in parallel)
 
 | Track | Reference | Same hierarchy | Different | Timeout | Unsupported | Partial |
 |---|---|---:|---:|---:|---:|---:|
-| EL (165) | ELK | 153 | 0 | 12 | 0 | 0 |
+| EL (165) | ELK | 154 | 0 | 11 | 0 | 0 |
 | DL (165) | HermiT | 127 | 0 | 33 | 4 | 1 |
 
 "Same hierarchy" means the same subsumptions (all pairs, not only direct ones) and unsatisfiable
@@ -162,7 +162,8 @@ model can violate: 150 and 112, and the ontologies both versions classify take 1
 timeouts are TBoxes with nominals, hard single tests in SRIF and SHOIN(D) ontologies, and large
 TBoxes with many tests. Unsupported: rdfs:Literal as a datatype (2), owl:topDataProperty, SWRL.
 v0.35.0 classifies 4 more DL ontologies (116). v0.38.0 (with v0.36.0) classifies 153 and 127: tests
-start from the model of the ABox when the TBox has nominals, and the checker tests an assertion at its node only.
+start from the model of the ABox when the TBox has nominals, and the checker tests an assertion at its node only. v0.41.0 reads DifferentIndividuals with
+many members as n log n axioms instead of n² pairs (EL 154).
 
 Under the ORE 2015 competition protocol (all 298 EL and 306 DL ontologies, 180 s, 10 GB), Dali
 v0.35.0 solves 184 EL and 89 DL ontologies with no different answer. On the same machine, HermiT
@@ -231,6 +232,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.25–0.27 | SROIQ(D) + keys | Turtle, N-Triples, OWL/XML and Manchester syntax; the rest of the OWL 2 datatype map; checked models with large numbers |
 | 0.28–0.39 | SROIQ(D) + keys | classification of real ontologies (ORE 2015): ABox set aside with a proof, traversal, faster model checker, pre-model reuse |
 | 0.40 | SROIQ(D) + keys | command line with counter-models, bilingual tutorial |
+| 0.41 | SROIQ(D) + keys | readers: DifferentIndividuals and AllDifferent with many members as binary digits on fresh names |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

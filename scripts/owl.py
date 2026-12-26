@@ -1,6 +1,7 @@
 """Map OWL RDF graphs to the normalized Lean input."""
 from collections import Counter, defaultdict
 from itertools import combinations
+import hashlib
 import json
 import datatypes
 from rdfxml import RDF, RDFS, OWL, TYPE, XSD, Literal, Unsupported
@@ -88,6 +89,23 @@ def used_data(data, axioms):
         raise Unsupported("top data property")
     text = str(axioms)
     return {r for r in data if repr(r) in text}
+
+
+def distinct(noms):
+    """Axioms that make the nominals pairwise different (DifferentIndividuals, AllDifferent).
+
+    For many members, n² pairs {a} ⊑ ¬{b} put n labels on every node of an individual. Instead,
+    member i gets the binary digits of i on fresh names (bit j: {a} ⊑ B_j or {a} ⊑ ¬B_j), n log n
+    axioms: two members with the same element would need a digit both ways. Any model of the
+    rest with different members becomes a model of these by reading B_j as the members whose
+    digit j is 1, so nothing about the other names is entailed or lost. The fresh names contain
+    spaces, so they cannot be IRIs and are not classified."""
+    if len(noms) < 16 or len({json.dumps(a) for a in noms}) < len(noms):
+        return [(a, ["neg", b]) for a, b in combinations(noms, 2)]
+    tag = hashlib.sha1(json.dumps(noms).encode()).hexdigest()[:12]
+    bits = (len(noms) - 1).bit_length()
+    return [(a, ["atom", f"distinct {tag} bit {j}"] if i >> j & 1 else ["neg", ["atom", f"distinct {tag} bit {j}"]])
+            for i, a in enumerate(noms) for j in range(bits)]
 
 
 def drop_trivial_top(axioms):
@@ -392,8 +410,8 @@ class Mapping:
                     if len(fields) != 1:
                         raise Unsupported("members of owl:AllDifferent")
                     members = self.items(self.one(s, fields.pop()))
-                    for a, b in combinations(members, 2):
-                        sub(self.nominal(a), ["neg", self.nominal(b)])
+                    for a, c in distinct([self.nominal(m) for m in members]):
+                        sub(a, c)
                 elif o in (OWL + "AllDisjointClasses", OWL + "AllDisjointProperties"):
                     members = self.items(self.one(s, OWL + "members"))
                     for a, b in combinations(members, 2):

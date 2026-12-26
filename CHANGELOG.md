@@ -25,6 +25,24 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.41.0] - 2026-12-25
+
+### Changed
+- Readers (`scripts/owl.py`, `scripts/functional.py`): `DifferentIndividuals` and `owl:AllDifferent` with
+  16 members or more, none repeated, are no longer n² pairs {a} ⊑ ¬{b}. Member i gets the binary digits
+  of i on fresh names (`distinct`): bit j as {a} ⊑ B_j or {a} ⊑ ¬B_j, n log n axioms. Two members with
+  the same element would need a digit both ways, and any model of the rest with different members
+  becomes a model by reading B_j as the members whose digit j is 1, so the answers about the other names
+  are the same. The fresh names have spaces; `scripts/ore.py` does not classify them.
+  `tests/test_distinct.py`.
+
+### Results
+- ore_ont_1481 (1,063 individuals): 267,925 premises to 9,140, a timeout at 600 s to 139 s, the same
+  hierarchy as ELK. ORE 2015 up to 10,000 axioms (300 s): EL 154 (v0.38.0: 153) and DL 127, no
+  different answer, none lost; measured with the v0.38.0 binary, since only the readers change. KRSS,
+  DIG, Liebig, WebOnt, modularity, misc and OWL 2 RDF/XML as before. See
+  `docs/summary/2026-12-25-distinct-binary-digits.md`.
+
 ## [0.40.0] - 2026-12-25
 
 ### Added

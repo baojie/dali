@@ -3,7 +3,7 @@ from itertools import combinations
 import re
 
 import datatypes
-from owl import EMPTY_DATA, TOP, BOT, builtins, drop_trivial_top, expand_keys, fold, used_data
+from owl import EMPTY_DATA, TOP, BOT, builtins, distinct, drop_trivial_top, expand_keys, fold, used_data
 from rdfxml import OWL, RDF, RDFS, XSD, Unsupported
 
 TOKEN = re.compile(r'\s+|#[^\n]*|<[^<>\s]*>|"(?:[^"\\]|\\.)*"(?:@[\w-]+|\^\^(?:<[^<>\s]*>|[^()<>"=\s]+))?|[()=]|[^()<>"=\s]+')
@@ -229,6 +229,9 @@ def translate(src, inverses, objects, data, keys=None, defs=None):
             case "ObjectPropertyAssertion" | "NegativeObjectPropertyAssertion", [r, a, b]:
                 target = ["ex", role(r), nom(b)]
                 sub(nom(a), target if op == "ObjectPropertyAssertion" else ["neg", target])
+            case "DifferentIndividuals", xs if len(xs) > 1:
+                for a, c in distinct([nom(x) for x in xs]):
+                    sub(a, c)
             case "EquivalentClasses" | "SameIndividual" | "DisjointClasses" | "DifferentIndividuals", xs if len(xs) > 1:
                 convert = concept if op.endswith("Classes") else nom
                 for a, b in combinations(map(convert, xs), 2):

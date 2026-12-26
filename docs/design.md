@@ -1544,3 +1544,19 @@ holds. `gciAtL` evaluates C there only, with ∃r.{b} as one edge test and ¬{b}
 The node of a nominal comes from a list in the kernel version (`assertsRef`) and from a hash map in
 compiled code (`assertsFast`); `@[csimp] assertsRef_eq_assertsFast` proves them equal, so the kernel
 never reaches `Std.HashMap`.
+
+## Different individuals as binary digits (v0.41.0)
+
+`DifferentIndividuals(a1 … an)` was read as n(n−1)/2 axioms {ai} ⊑ ¬{aj}. In ore_ont_1481 (1,063
+individuals) these were 266,085 of 267,925 premises, and every node of an individual carried more than a
+thousand negated nominals; without them the ontology classifies in 101 s, with them it timed out at 600 s.
+
+For 16 members or more the readers now give member i the binary digits of i on ⌈log₂ n⌉ fresh names:
+{ai} ⊑ Bj if digit j of i is 1 and {ai} ⊑ ¬Bj if it is 0. Two members denoting the same element would
+need a digit both ways, so they are different in every model. Conversely, a model of the rest in which
+the members are different becomes a model of the new axioms by reading Bj as the set of members whose
+digit j is 1. The result is a conservative extension, as for `drop_trivial_top`: every answer about the
+original names is the same. The fresh names contain spaces, so they cannot clash with an IRI, and the
+ORE runner leaves them out of the classified names. Groups with fewer than 16 members, or with a repeated
+member (which makes the KB inconsistent), keep the pairs. Nothing on the Lean side changes; the reasoner
+sees ordinary assertions.

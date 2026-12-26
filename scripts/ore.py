@@ -51,7 +51,7 @@ def task(path):
         names |= set(re.findall(r"Declaration\(\s*Class\(\s*<([^>]*)>\s*\)\s*\)", src))
     else:
         names |= {s for s, p, o in src if p == TYPE and o == OWL + "Class" and not owl.blank(s)}
-    names = sorted(names - {OWL + "Thing", OWL + "Nothing"})
+    names = sorted(n for n in names - {OWL + "Thing", OWL + "Nothing"} if " " not in n)  # fresh reader names have spaces
     if any(datatypes.OBJECT == y for x in kb for y in x[1:]):
         # Classes contain only objects; the reasoner must not count data values as instances
         kb = kb + [["sub", ["atom", a], datatypes.OBJECT] for a in names]
