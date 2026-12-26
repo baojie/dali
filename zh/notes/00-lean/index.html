@@ -10,34 +10,60 @@
 <nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/00-lean/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-00-lean-zh.pdf">PDF</a><a href="/notes/00-lean/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="lean-语言入门" class="level2">
 <h1>第 0 讲：Lean 语言入门</h1>
-<p>本课程的案例来自用 Lean 4 写的 Dali，本讲的内容足够读懂它们。Lean
-既是函数式编程语言，也是证明助手：
-可以用同一种语言写推理机，并陈述推理机什么地方是对的、由机器检查。下面的代码都用
-Lean 4.36 编译过， 只用核心库。</p>
-<section id="安装" class="level3">
-<h3>安装</h3>
+<p>本课程的案例来自 Dali——一个用 Lean 4 写的推理机，有些论证直接用 Lean
+代码陈述最清楚。本讲教到能
+<em>读懂</em>这些代码为止。假定你会用某种语言编程、了解一阶逻辑；不假定你接触过函数式编程或证明助手。</p>
+<p>Lean
+同时是两样东西。它是一门函数式编程语言：程序是一组函数定义，值一旦构造就不再修改，重复主要靠递归。
+它也是一个证明助手：用同一门语言陈述这些函数的性质，由计算机检查证明。对推理机来说，这意味着一个文件里
+可以同时放下概念的语法、它们的语义、算法，以及一条说明“算法给出的答案是对的”的定理。</p>
+<p>本讲分七步搭出一个微型版本：函数、表示概念的数据类型、概念的语义、证明、归纳，最后是一个带可靠性定理的
+证书检查器。每段代码只用到它之前的定义，可以依次贴进同一个文件运行。所有代码都用
+Lean 4.36 编译过，只用 核心库。</p>
+<section id="准备" class="level3">
+<h3>准备</h3>
 <p>安装工具链管理器 <code>elan</code>（<a href="https://lean-lang.org"
-class="uri">https://lean-lang.org</a>）。项目中的
-<code>lean-toolchain</code> 文件固定版本。<code>lean File.lean</code>
-检查单个文件，<code>lake build</code> 构建项目。编辑器会显示光标处的
-类型和证明目标。<code>-&gt;</code>、<code>forall</code>、<code>/\</code>
-也可以写成
+class="uri">https://lean-lang.org</a>）。项目在名为
+<code>lean-toolchain</code> 的文件里 记录所用的 Lean
+版本，<code>elan</code> 会自动取来该版本。<code>lean File.lean</code>
+检查单个文件； <code>lake build</code> 构建整个项目。在装了 Lean
+扩展的编辑器里，把光标停在名字上会显示它的类型，在证明内部
+会显示还有什么要证——Lean
+通常就是这样写、这样读的。<code>-&gt;</code>、<code>forall</code>、<code>/\</code>
+也可以 写成
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∧</mi><annotation encoding="application/x-tex">\land</annotation></semantics></math>
-等 Unicode 符号；这里用 ASCII 写法。</p>
+等 Unicode 符号；这里统一用 ASCII。</p>
 </section>
 <section id="值类型函数" class="level3">
 <h3>值、类型、函数</h3>
-<p>每个表达式都有类型。<code>def</code>
-给值或函数命名，<code>#eval</code> 运行它。</p>
+<p>Lean
+里每个表达式都有一个<em>类型</em>，写在冒号后面。<code>Nat</code>
+是自然数类型。关键字 <code>def</code> 给一个
+值或函数命名。下面第一行读作：<code>double</code> 是一个函数，接受类型为
+<code>Nat</code> 的参数 <code>n</code>，返回 <code>Nat</code>，定义为
+<code>n + n</code>。</p>
 <pre><code>def double (n : Nat) : Nat := n + n
 
 #eval double 21</code></pre>
+<p>调用函数就是把参数写在函数名后面：<code>double 21</code>，不需要括号。以
+<code>#</code> 开头的行是给 Lean 的
+命令，不属于程序本身：<code>#eval</code> 计算表达式并显示结果（这里是
+42），<code>#check double</code> 则显示 它的类型
+<code>Nat -&gt; Nat</code>。</p>
 </section>
 <section id="归纳类型与递归" class="level3">
 <h3>归纳类型与递归</h3>
-<p><code>inductive</code>
-类型列出构造值的所有方式。它上面的函数按情况书写。只有当 Lean 能看出递归
-终止时才接受它；这里每次递归调用的概念都更小。</p>
+<p>推理机处理的是概念，而概念是树：一个概念要么是概念名，要么由更小的概念构成。<code>inductive</code>（归纳）
+类型说的正是这件事。每个以 <code>|</code>
+开头的行是一个<em>构造子</em>，即构造值的一种方式，此外没有别的方式。
+为了让例子短小，这里只有一个角色，所以 <code>ex c</code> 表示
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>，<code>all c</code>
+表示
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>。</p>
+<p>这种类型上的函数按<em>分情形</em>来写，每个构造子一个情形。模式
+<code>.and c d</code> 匹配一个合取并给两个
+部分命名；开头的点表示这个构造子属于所期望的类型
+<code>Concept</code>；<code>_</code> 代表用不到的部分。</p>
 <pre><code>inductive Concept where
   | atom (name : Nat)
   | not (c : Concept)
@@ -55,12 +81,23 @@ def Concept.size : Concept -&gt; Nat
   | .all c   =&gt; c.size + 1
 
 #eval (Concept.and (.atom 0) (.not (.atom 0))).size</code></pre>
+<p><code>Concept.size</code>
+数一个概念里的构造子个数。它调用自身，但只用在参数的组成部分上，所以一定终止，
+Lean 会检查这一点：可能死循环的函数会被拒绝，除非显式标记
+<code>partial</code>。因为函数名是 <code>Concept.size</code>，对概念
+<code>c</code> 可以写 <code>c.size</code>。命令打印 4，对应
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg A</annotation></semantics></math>。</p>
 </section>
-<section id="把语义写成函数" class="level3">
-<h3>把语义写成函数</h3>
-<p><code>structure</code> 把数据打包。<code>Prop</code>
-是命题的类型。于是第 2 讲的语义就是一个普通的递归
-函数（这里只有一个角色）。</p>
+<section id="用函数表达语义" class="level3">
+<h3>用函数表达语义</h3>
+<p>接下来是第 2
+讲里概念的含义。一个解释有一个论域，规定哪些元素属于各个概念名、哪些元素对由角色相连。
+<code>structure</code>（结构）把这些组成部分打包成一个值：<code>I.D</code>
+是解释 <code>I</code> 的论域。</p>
+<p><code>Prop</code> 是<em>命题</em>的类型。所以
+<code>atom : Nat -&gt; D -&gt; Prop</code>
+接受一个名字和一个元素，给出命题
+“这个元素属于那个名字”。下面的函数对一个概念和一个元素给出命题“该元素属于该概念”。</p>
 <pre><code>structure Interp where
   D : Type
   atom : Nat -&gt; D -&gt; Prop
@@ -73,12 +110,27 @@ def Concept.sem (I : Interp) : Concept -&gt; I.D -&gt; Prop
   | .or c d,  x =&gt; c.sem I x \/ d.sem I x
   | .ex c,    x =&gt; Exists fun y =&gt; I.role x y /\ c.sem I y
   | .all c,   x =&gt; forall y, I.role x y -&gt; c.sem I y</code></pre>
+<p>把它和语义表逐行对照：合取变成“并且”（<code>/\</code>），析取变成“或者”（<code>‘</code><br />
+<code>/</code>），
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+变成“存在一个属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+的后继”，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\forall r.C</annotation></semantics></math>
+变成“每个后继都属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>”。注意这个函数不能运行出
+true 或 false：论域可能是无限的。它定义的是“我们要对什么负责”。</p>
 </section>
 <section id="命题即类型" class="level3">
 <h3>命题即类型</h3>
-<p>命题是一个类型，它的证明是该类型的一个值，所以检查证明就是类型检查。证明可以直接写成项，
-也可以在 <code>by</code>
-之后用<em>策略</em>（tactic）逐步构造。编辑器会显示每个策略之后剩下的假设和目标。</p>
+<p>Lean
+用和程序相同的机制表示证明。命题是类型，命题的证明是该类型的一个值；能构造出这样的值，命题就为
+真。于是检查证明就是类型检查，计算机能可靠地完成。</p>
+<p><code>theorem</code>
+是类型为命题的定义，最后一个冒号之前的参数是假设。证明有两种写法。<em>项</em>（term）式
+证明直接构造出那个值。<em>策略</em>（tactic）式证明写在关键字
+<code>by</code> 之后，是一串逐步变换目标的命令： <code>intro</code>
+把目标里的假设移进上下文，<code>cases</code>
+拆开一个证明，<code>exact</code> 用给定的项完成目标。</p>
 <pre><code>theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
   And.intro h.right h.left
 
@@ -91,11 +143,22 @@ theorem sem_and_comm (I : Interp) (x : I.D) (c d : Concept)
     (h : (Concept.and c d).sem I x) : (Concept.and d c).sem I x := by
   simp only [Concept.sem] at h
   exact And.intro h.right h.left</code></pre>
+<p>前两条定理用两种写法说同一件事：由“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>”得“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>q</mi><annotation encoding="application/x-tex">q</annotation></semantics></math>
+且
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>”。第三条是关于描述逻辑的第一个事实：属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap D</annotation></semantics></math>
+的元素也属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqcap C</annotation></semantics></math>。<code>simp only [Concept.sem] at h</code>
+把假设 <code>h</code> 里合取的语义换成它的 定义，之后交换两半即可。</p>
 </section>
-<section id="归纳法" class="level3">
-<h3>归纳法</h3>
-<p>结构归纳对每个构造子给出一种情况，每个更小的部分都有归纳假设。<code>simp</code>
-用定义和假设做改写， <code>omega</code> 证明线性算术。</p>
+<section id="归纳证明" class="level3">
+<h3>归纳证明</h3>
+<p>要证明关于<em>任意</em>概念的结论，就对它的结构做归纳：对原子直接证，对每个构造子在“各组成部分已成立”
+的假设下证。例子定义了一个把运算数次序颠倒的函数
+<code>mirror</code>，并证明它不改变大小。要证的目标是最后
+一个冒号之后的命题。</p>
 <pre><code>def mirror : Concept -&gt; Concept
   | .atom a  =&gt; .atom a
   | .not c   =&gt; .not (mirror c)
@@ -112,11 +175,20 @@ theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
   | or c d ihc ihd =&gt; simp [mirror, Concept.size, ihc, ihd]; omega
   | ex c ih =&gt; simp [mirror, Concept.size, ih]
   | all c ih =&gt; simp [mirror, Concept.size, ih]</code></pre>
+<p><code>induction c with</code>
+为每个构造子生成一个目标；<code>ih</code>（归纳假设）是关于组成部分的已知事实。
+两边计算结果相同的目标用 <code>rfl</code> 完成。<code>simp</code>
+用列出的定义和事实做改写，<code>omega</code> 解决 线性算术目标，这里是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>+</mo><mi>b</mi><mo>+</mo><mn>1</mn><mo>=</mo><mi>b</mi><mo>+</mo><mi>a</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">a+b+1 = b+a+1</annotation></semantics></math>。如果漏了一个情形，Lean
+会报错：证明不可能悄悄跳过某个构造子。</p>
 </section>
-<section id="certifying-模式" class="level3">
-<h3>certifying 模式</h3>
-<p>这是 Dali 思路的缩影。证书是普通数据；检查器是返回 <code>Bool</code>
-的函数；一条定理说明 <code>true</code> 意味着什么。</p>
+<section id="带证书的模式" class="level3">
+<h3>带证书的模式</h3>
+<p>这是 Dali
+背后思想的微缩版。判定一个概念不可满足可能需要庞大而巧妙的搜索，但检查一个给定的<em>理由</em>
+很容易。所以把两者分开。<em>证书</em>是陈述理由的纯数据——这里是一个概念列表中某原子和它的否定各自的位置。
+<em>检查器</em>是返回 <code>true</code> 或 <code>false</code>
+的函数。</p>
 <pre><code>/-- A claimed contradiction: the positions of a concept and of its negation -/
 structure Clash where
   pos : Nat
@@ -131,6 +203,10 @@ def check (label : List Concept) (k : Clash) : Bool :=
   match label[k.pos]?, label[k.neg]? with
   | some c, some d =&gt; isAtomPair c d
   | _, _ =&gt; false</code></pre>
+<p><code>label[k.pos]?</code> 按位置查找，存在则返回
+<code>some c</code>，否则返回 <code>none</code>，所以指到列表之外的
+证书直接被拒绝。检查器只是一段程序，它本身什么也不保证。保证是一条定理：<em>如果</em>检查返回
+<code>true</code>，<em>那么</em>任何解释中都没有元素同时属于标记里的全部概念。</p>
 <pre><code>theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
     (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
   unfold isAtomPair at h
@@ -151,6 +227,13 @@ theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true
     exact isAtomPair_sound I x c d h
       (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
   next =&gt; contradiction</code></pre>
+<p>证明顺着检查器的结构走：<code>split at h</code> 分别考虑
+<code>match</code> 的各个分支，只有能返回 <code>true</code>
+的那个分支需要论证，其余分支与 <code>h</code>
+矛盾。现在写不出这样的证明没关系；要紧的是能读懂
+<code>check_sound</code> 的<em>陈述</em>，因为你要相信的正是它。</p>
+<p>最后是搜索。它可以用带循环的普通命令式风格来写，并标记为
+<code>partial</code>。</p>
 <pre><code>/-- The search may be any program at all -/
 partial def findClash (label : List Concept) : Option Clash := Id.run do
   for i in List.range label.length do
