@@ -107,3 +107,15 @@ toolchain, the same 14 ontologies (8 EL, 6 DL), user CPU seconds, answers compar
 - Versions before 0.17 are not measured: they lack the datatypes of the task format, so the benchmark
   program does not compile against them.
 - Method and per-task table: [speed by version](2026-12-26-version-speedup.md).
+
+## 7. Update, 2026-12-26: v0.46.0, v0.47.0 and the course
+
+- v0.46.0 finds definitions with hash indexes (3.04 s to 0.01 s on one EL ontology).
+- v0.47.0 checks transitive and inverse roles over the neighbors of a node: ore_ont_960 goes from 4,150 s
+  to 1,214 s. ORE 2015 up to 10,000 axioms on a 128-core server: EL 158, DL 130 (v0.44.0 on the same
+  machine: 158 and 129), no different answer.
+- Parallel satisfiability tests with a persistent knowledge base, and EL saturation on GPU and CPU, were
+  measured as experiments; neither is released. See `summary/2026-12-26-parallel-scaling.md` and
+  `summary/2026-12-26-el-saturation-gpu.md`.
+- A public course, "Optimization Techniques for Ontology Reasoners", is at https://dali.baojie.dev, with
+  notes and slides in English and Chinese and a book edition of the notes (sources in `course/`).

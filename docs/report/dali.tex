@@ -21,7 +21,7 @@
 \title{Dali: A Certifying OWL~2~DL Reasoner in Lean~4\\
   \large Design and Optimization (draft)}
 \author{Jie Bao}
-\date{Draft of 25 December 2026, describing version 0.35.1}
+\date{Draft of 26 December 2026, describing version 0.47.0}
 
 \begin{document}
 \setlength{\emergencystretch}{2em}
@@ -34,7 +34,8 @@ sequence of steps replayed by a proved step function, and every satisfiability a
 model accepted by a proved model checker. This report describes the design that follows from that
 choice, and the optimizations built on it: absorption, definition recovery, incremental rule
 finding, backjumping, checked conflict learning, anywhere blocking, three model constructions,
-an indexed model checker, and certified classification. For each we state what had to be proved,
+an indexed model checker, certified classification, and the reuse and indexing steps of later
+versions. For each we state what had to be proved,
 which in most cases is nothing, and what was measured. We also report what did not work, and how
 far the reasoner is from the ORE~2015 competition entrants.
 \end{abstract}
@@ -369,7 +370,16 @@ again cost the square of the degree; removing that took one ontology from 87\,s 
 \item the labels of a graph are collected in a hash set once, instead of being scanned for every
 axiom (\lc{mayHoldS_eq}). The kernel cannot reduce hash sets, so the two forms are connected by
 \lc{@[csimp]}: kernel proofs evaluate the plain definition and compiled code the hashed one
-(\lc{relevantRef_eq_relevantSet}). One ontology went from 13.2\,s to 7.1\,s.
+(\lc{relevantRef_eq_relevantSet}). One ontology went from 13.2\,s to 7.1\,s;
+\item an assertion about a nominal is evaluated at its node through the adjacency row (version 0.44,
+\lc{holdsRow_eq});
+\item the axioms are grouped once by a name their left side needs, and the check of a graph reads only
+the groups of the names that label its nodes (version 0.45). \lc{checkIdx_sound} proves that a positive
+answer of the indexed check is a positive answer of the plain one;
+\item transitive roles are closed, and inverse roles checked, over the neighbors of a node instead of all
+triples or pairs of nodes; role closures are computed once per table and data values read from a table
+(version 0.47, \lc{adjacency_eq_fast}, \lc{valTable_eq_fast}). One ontology of the SWEET family went from
+4{,}150\,s to 1{,}214\,s with byte-equal output.
 \end{itemize}
 
 \section{Classification}\label{sec:classify}
@@ -403,6 +413,13 @@ to 1.2\,s. The first attempt avoided the proof by building the union of models a
 letting the checker accept it; it was sound but slower than not splitting at all. A proof costs
 nothing at run time.
 
+\paragraph{Starting from what is known.} When the ABox cannot be set aside and there are many nominals,
+a test starts from the graph of the consistency check (version 0.38); only a model accepted by the checker
+is used. Since every model of $K$ is a model of fewer axioms, a test that is unsatisfiable against the TBox
+alone is unsatisfiable in $K$ (\lc{KB.unsat_of_gcis}), so the TBox is tried first (version 0.42). A
+candidate row that has been refined once is kept sparse (version 0.43), and finding definitions uses hash
+indexes, the two filters proved equal to the plain ones (version 0.46).
+
 \needspace{12\baselineskip}
 \section{Summary of optimizations}\label{sec:summary}
 
@@ -432,6 +449,16 @@ Hashed label set in the checker & 0.32 &  & equivalence (\lc{csimp})\\
 Label set for satisfiable names & 0.33 &  & none\\
 One walk of each adjacency row & 0.34 &  & equivalence\\
 $\exists$ met by propositional truth; top-role tautologies dropped & 0.35 &  & none\\
+Role inclusions checked along adjacency rows & 0.36 &  & equivalence\\
+Pre-model reuse, assertions checked at their node & 0.38 &  & checker, as before\\
+Duplicate removal with a hash set & 0.39 &  & equivalence\\
+Many different individuals as binary digits (reader) & 0.41 &  & unverified reader\\
+Proofs from the TBox alone, label sets in the checker & 0.42 &  & monotonicity; equivalence\\
+Sparse candidate rows & 0.43 &  & none\\
+Assertions through adjacency rows & 0.44 &  & equivalence\\
+Axioms indexed by a needed name & 0.45 &  & indexed check sound\\
+Hash indexes for definition recovery & 0.46 &  & equivalence of the filters\\
+Role checks over neighbors, memoized closures, value table & 0.47 &  & equivalence\\
 \bottomrule
 \end{longtable}
 
@@ -449,7 +476,7 @@ benchmark went from 38.8 to 54 billion instructions, because its models fail the
 search runs twice. Choosing the blocking condition node by node made the ORE case four times
 slower.
 
-Smaller attempts that were dropped: a bit-mask prefilter for concept lookups and a hash index on
+Candidate rows kept as byte arrays gained nothing. Smaller attempts that were dropped: a bit-mask prefilter for concept lookups and a hash index on
 triggers, neither of which paid off in the form tried; always applying $\exists r.\{o\}$ first, which
 made one many-goal ontology seven times slower; and a single clash for large cardinalities, rejected
 on analysis because 500 successors already record about 125{,}000 inequalities.
@@ -534,8 +561,9 @@ Version & Added & Approved (350) & Extra (31) & DL'98 (31) & WebOnt (281)\\
 \subsection{ORE 2015 classification}
 
 Table~\ref{tab:ore} covers the ontologies of the ORE 2015~\cite{ore} classification tracks with at most
-10{,}000 axioms, with 300\,s per ontology and four in parallel. ``Same'' means the same set of
-all subsumptions and unsatisfiable classes as the reference reasoner.
+10{,}000 axioms, with 300\,s per ontology and three in parallel, for version 0.47.0 on a 128-core server
+at low load. ``Same'' means the same set of all subsumptions and unsatisfiable classes as the reference
+reasoner.
 
 \begin{table}[ht]
 \centering
@@ -543,16 +571,15 @@ all subsumptions and unsatisfiable classes as the reference reasoner.
 \toprule
 Track & Reference & Same & Different & Timeout & Unsupported & Partial\\
 \midrule
-EL (165) & ELK & 150 & 0 & 15 & 0 & 0\\
-DL (165) & HermiT & 116 & 0 & 44 & 4 & 1\\
+EL (165) & ELK & 158 & 0 & 7 & 0 & 0\\
+DL (165) & HermiT & 130 & 0 & 30 & 4 & 1\\
 \bottomrule
 \end{tabular}
-\caption{ORE 2015 subset, version 0.35.0.}\label{tab:ore}
+\caption{ORE 2015 subset, version 0.47.0.}\label{tab:ore}
 \end{table}
 
-The reference is another reasoner, not ground truth. The median time of a classified ontology is
-1.4\,s. Timeouts come from TBoxes with nominals, single hard tests in SRIF and SHOIN(D)
-ontologies, and large TBoxes with many tests.
+The reference is another reasoner, not ground truth. Version 0.35.0 solved 150 and 116 of the same sets
+(on other hardware, four in parallel). On the machine used here, version 0.44.0 solves 158 and 129.
 
 \subsection{The full ORE 2015 tracks}
 
@@ -604,7 +631,7 @@ over 100{,}000 & 58 & 0 & 33 & 58 & 75 & 0 & 41\\
 No ontology over 100{,}000 axioms finishes: classification runs one tableau test per candidate
 subsumption not already refuted, each test builds its views from the whole TBox, and every model
 is re-checked. Between 1{,}000 and 10{,}000 axioms the \texttt{pure\_dl} track is much harder for
-Dali than the DL subset of Table~\ref{tab:ore}.
+Dali than the DL subset of Table~\ref{tab:ore}. The full tracks were not repeated after version 0.35.0.
 
 \subsection{Effect of single optimizations}\label{sec:ablation}
 
@@ -679,9 +706,19 @@ A \texttt{perf} profile of 14 of the slower ORE tasks (version 0.28) showed that
 hardly visible: time went into checking and refining against finite graphs, string comparison,
 and allocation. The optimizations of versions 0.30--0.34 followed from successive profiles. Total
 user CPU time on the 14 tasks fell from 372\,s (version 0.29) to 144\,s (version 0.34), with
-identical answers. No single cost dominates now. What remains is the clash test over lists of
-concepts, the selection of relevant axioms at each check, role checks over all pairs of nodes, and
-an array copied because it is shared.
+identical answers. The same 14 tasks were later run with every release under one standard: the sum fell
+from 668\,s (version 0.28) to 239\,s (0.30), 130\,s (0.37), 92\,s (0.38), 86\,s (0.43) and 70\,s (0.45);
+versions before 0.28 do not finish all tasks. Releases 0.46 and 0.47 were measured on their own workloads
+and are not part of this series.
+
+\subsection{Parallelism and GPU: experiments}
+Neither is part of a release. Satisfiability tests run in batches on threads first cost 4 to 12 times the
+CPU time. With the shared knowledge base, tables and pre-model marked persistent, so that their reference
+counts are not updated, the satisfiability phase of the 14 tasks ran 3 times faster on 8 threads and 5
+times on 32, with identical output; the whole run gained 1.6 times, since more than half of it is
+sequential. A GPU was measured on EL saturation with prototypes outside Dali: at most about 4 times faster
+than the better of two CPU versions, which needed only seconds. The conclusion is to implement saturation
+on the CPU, not GPU code.
 
 \subsection{Testing strategy}\label{sec:testing}
 
@@ -695,7 +732,7 @@ change in them must be explained.
 
 The ORE results set the order of work. EL saturation comes first, since 58 large EL ontologies are
 now all unsolved; then cheaper classification of large TBoxes, with fewer tests and incremental
-views; then blocking with inverse roles and number restrictions, which builds large graphs.
+views (the SWEET family needs thousands of tests); then blocking with inverse roles and number restrictions, which builds large graphs.
 
 Completeness and termination are unproved. Large object cardinalities need an algebraic treatment
 along the lines of hybrid tableau and algebraic calculi~\cite{htm},

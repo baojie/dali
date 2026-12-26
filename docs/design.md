@@ -1580,6 +1580,12 @@ compiled code a `Std.HashSet` per node built once per check, and `@[csimp] index
 proves the two equal (`indexedCheckW_eq` holds for any membership test that agrees with
 `List.contains`). As in v0.32.1 and v0.38.0, kernel `decide` never reaches the hash sets.
 
+## Sparse candidate rows (v0.43.0)
+
+A row of candidate superclasses is not tested, all names, or the names still possible, as a list and a byte
+table (`CRow`). `refine` visits only the remaining entries of a row once refined; the entries cleared are
+the same as before. See `note/implemented/2026-12-26-sparse-candidate-rows.md`.
+
 ## Assertions through the adjacency rows (v0.44.0)
 
 v0.38.0 tests an assertion {a} ⊑ C only at the node of a, but evaluates C there with `holds`, whose ∃ and ∀
@@ -1589,6 +1595,18 @@ through the adjacency rows that the indexed check builds anyway: ∃r.C and ∀r
 and ∃r.{b} looks for the node of b in the row. `holdsRow_eq` proves `holdsRow g (adjacency R g) = holds R g`
 by the same induction as `extensionW_eq`; the compiled `assertsFast` uses it, and the kernel keeps
 `assertsRef` (`@[csimp]`).
+
+## Axioms indexed by name (v0.45.0)
+
+`Dali/Index.lean` groups the axioms once by a name their left side needs (`guardOf`); the check of a graph
+reads the groups of the names that label its nodes. `checkIdx_sound` turns a positive answer of the
+indexed check into one of `Graph.check`. See `note/implemented/2026-12-26-axioms-indexed-by-name.md`.
+
+## Hash indexes for definitions (v0.46.0)
+
+`KB.define` chooses definitions with a hash-indexed function outside the proofs (`implemented_by`); its two
+filters are one function proved equal to an indexed one (`split_eq_fast`). See
+`note/implemented/2026-12-26-hash-indexed-define.md`.
 
 ## Role checks over neighbors (v0.47.0)
 

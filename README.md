@@ -274,7 +274,7 @@ See `docs/design.md`.
 - owl:topDataProperty and facets on owl:real (no test of the W3C suite uses either).
 
 See [the roadmap](docs/2026-12-24-roadmap.md), the [work report](docs/2026-12-24-work-report.md)
-(at v0.26.0) and the [technical report](docs/report/dali.pdf).
+(v0.26.0, with later updates) and the [technical report](docs/report/dali.tex).
 
 ## Related work
 

@@ -20,7 +20,10 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - Course and README brought up to the current code: duplicate removal of 0.39, the parallel experiment,
   counter-models on the command line.
 
+- Course, technical report, work report and design notes brought up to 0.47.0.
+
 ### Added
+- A book edition of the lecture notes in both languages (`course/<lang>/book.tex`).
 - A public course in English and Chinese, "Optimization Techniques for Ontology Reasoners": 19 lectures
   with notes and slides in `course/`, a catalogue of 71 techniques with the Dali version that first has each,
   and the site https://dali.baojie.dev with HTML pages and PDFs (`scripts/course-site.py`,
