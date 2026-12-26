@@ -219,7 +219,7 @@ footer a{{color:inherit}}
 </div>
 <h2 id="acknowledgments">{bi_thanks}</h2>
 <p class="thanks">{bi_reviewers}</p>
-<footer><span>Jie Bao</span><span>{bi_lic} <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></footer>
+<footer><span>Jie Bao · Memect Ltd · Memium Labs</span><span>{bi_lic} <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></footer>
 </body>
 </html>
 """
