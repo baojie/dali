@@ -155,7 +155,8 @@ Real ontologies, ORE 2015 classification (v0.47.0, ontologies up to 10,000 axiom
 
 "Same hierarchy" means the same subsumptions (all pairs, not only direct ones) and unsatisfiable
 classes as the reference, with every subsumption proved and every non-subsumption refuted by a
-checked or proved model. v0.27.0 had 144 and 101. v0.28.0 set the ABox aside, with a proof that it
+checked or proved model (each decision is certified; no theorem covers assembling them into the
+hierarchy). v0.27.0 had 144 and 101. v0.28.0 set the ABox aside, with a proof that it
 may be (`Dali/Split.lean`): 147 and 110. v0.29.0 needs fewer tests and checks only the axioms a
 model can violate: 150 and 112, and the ontologies both versions classify take 1,059 s instead of
 3,015 s (EL) and 2,270 s instead of 3,157 s (DL). The median time of a classified ontology is 1.4 s; the

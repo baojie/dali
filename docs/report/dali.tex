@@ -17,6 +17,7 @@
 \newcommand{\lc}[1]{\texttt{\detokenize{#1}}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
 
 \title{Dali: A Certifying OWL~2~DL Reasoner in Lean~4\\
   \large Design and Optimization (draft)}
@@ -50,7 +51,7 @@ every optimization. Dali takes a different route, that of certifying algorithms~
 answer is accepted, and leaves the rest free.
 
 The consequences for engineering are the subject of this report. Section~\ref{sec:trust} defines
-the trust boundary. Sections~\ref{sec:pre}--\ref{sec:models} follow a query through preprocessing,
+the trust boundary and Section~\ref{sec:soundness} argues that it is enough. Sections~\ref{sec:pre}--\ref{sec:models} follow a query through preprocessing,
 search, conflict analysis and model construction. Section~\ref{sec:classify} covers
 classification. Sections~\ref{sec:summary} and~\ref{sec:eval} summarize the optimizations and the
 test results. We assume familiarity with description logics and tableau methods and do not
@@ -129,6 +130,170 @@ Every extension takes one of three forms.
 preserves the models of $K$.
 \item Anything else, meaning a \emph{strategy}: prove nothing.
 \end{enumerate}
+
+\section{The soundness argument}\label{sec:soundness}
+
+This section gives the mathematical argument behind the two certificates. Each statement names the Lean
+theorem that formalizes it; the proofs below are summaries of those formal proofs.
+
+\subsection{What is claimed}
+
+An interpretation $I$ has a domain $\Delta^I$, extensions of concept names, roles and nominals, and a
+partial map $\mathit{val}$ from elements to data values; the extension $C^I$ is defined as usual, with
+$\geq n\,r.C$ meaning that there is a list of $n$ distinct $r$-successors in $C^I$. $I$ is a
+\emph{model} of $K$ ($I\models K$) if it satisfies the definitions, the inclusions and the role box
+(inclusions, transitivity, inverses, chains, disjointness), every nominal denotes exactly one element,
+and different elements carry different data values (\lc{KB.Models}). $C$ is satisfiable in $K$ if
+$C^I\neq\emptyset$ for some model $I$, and $K\models C\sqsubseteq D$ if $C^I\subseteq D^I$ for every
+model. Since $K\models C\sqsubseteq D$ holds exactly when $C\sqcap\neg D$ is unsatisfiable
+(\lc{KB.sub_iff}), it is enough to justify two verdicts: \emph{unsatisfiable} and \emph{satisfiable}.
+
+\subsection{Unsatisfiable: an invariant of the completion graph}
+
+A completion graph $g$ consists of facts $(i,C)$, edges $(i,r,j)$ and inequalities $(i,j)$ over nodes
+$0,\ldots,n-1$. A map $\pi$ from nodes to $\Delta^I$ \emph{realizes} $g$ if $\pi i\in C^I$ for every fact,
+$(\pi i,\pi j)\in r^I$ for every edge and $\pi i\neq\pi j$ for every inequality. We write
+$\mathrm{Inv}_I(g)$ if the graph mentions only its own nodes and some $\pi$ realizes it.
+
+The preprocessed TBox $T$ (triggers, domain conditions, global concepts, learned conflicts) is
+\emph{sound} for $I$ if all its axioms hold in $I$ and no learned conflict can be realized in $I$.
+
+\begin{lemma}[roles]
+If $I\models K$, every role $s$ in the upward closure $\mathit{up}^+(r)$ satisfies $r^I\subseteq s^I$,
+every $s$ in $\mathit{up}^-(r)$ satisfies $r^I\subseteq (s^I)^{-1}$, and the inverses of transitive roles
+are transitive (\lc{upF_sound}, \lc{upB_sound}, \lc{transAll_sound}).
+\end{lemma}
+
+The closures start from $(\{r\},\emptyset)$ and each step adds only roles that follow from a role
+inclusion or a pair of inverses, so the property is preserved by induction on the number of steps.
+
+\begin{lemma}[one step, \lc{exec_sound}]
+Let $I\models K$, $T$ sound for $I$ and $\mathrm{Inv}_I(g)$. For every action $a$, \lc{exec} applied to
+$a$ does not report a clash; if it returns one graph $g'$, then $\mathrm{Inv}_I(g')$; if it returns two,
+then at least one of them satisfies $\mathrm{Inv}_I$.
+\end{lemma}
+
+\begin{proof}
+\lc{exec} tests the premises of $a$ on $g$ and answers \emph{bad} if they fail, so only the case of true
+premises matters. Fix $\pi$ realizing $g$.
+
+\emph{Adding a concept} $C$ to node $i$ requires a justification. In each of its forms (a conjunct; an
+absorbed trigger or domain condition; a value restriction along an edge, in either direction; its
+propagation along a transitive role) the premises imply $\pi i\in C^I$, by the semantics of the
+constructor, soundness of $T$ and the role lemma (\lc{why_sound}). The same $\pi$ realizes $g'$.
+
+\emph{Branching.} For $C\sqcup D$ one of the two disjuncts holds at $\pi i$; for the choice rule either
+$C$ or its negation normal form holds; for merging $a$ and $b$ either $\pi a=\pi b$, and then copying the
+facts, edges and inequalities of $b$ to $a$ keeps $\pi$ a realization (\lc{merge_inv}), or
+$\pi a\neq\pi b$, and the new inequality holds.
+
+\emph{Generating.} $\exists r.C$ at $i$ gives a successor $y$ of $\pi i$ in $C^I$; extend $\pi$ by mapping
+the new node to $y$. The global concepts of $T$ hold at $y$. For $\geq n\,r.C$ the $n$ distinct witnesses
+give $n$ new nodes and their pairwise inequalities (\lc{geNodes_inv}).
+
+\emph{Forced steps.} Two nodes with the same nominal denote the same element, and two nodes with the same
+data value denote the same element, so merging them is safe. An edge to a node with a nominal, a role
+chain found as a path of neighbors, and $\exists r.\mathsf{Self}$ each add an edge that holds in $I$.
+
+\emph{Clashes} cannot occur under $\pi$: $\bot$; $C$ and $\neg C$; $i\neq i$; more than $n$ pairwise
+distinct neighbors in $C$ next to $\leq n\,r.C$; $\geq m$ and $\leq n$ with $n<m$; a forbidden self-loop or
+two disjoint roles on one pair; data literals that no value satisfies; and $\geq n\,r.C$ where fewer than
+$n$ values satisfy all literals, because the $n$ witnesses would need $n$ different values (pigeonhole).
+For a learned conflict $G$ contained in $g$ through a map $\sigma$ of nodes, $\pi\circ\sigma$ would realize
+$G$, which soundness of $T$ excludes.
+\end{proof}
+
+\begin{theorem}[search, \lc{run_sound}]
+For every rule finder, if the search returns \emph{unsatisfiable} from $g$, then $\mathrm{Inv}_I(g)$ is
+false for all $I\models K$ with $T$ sound for $I$.
+\end{theorem}
+
+\begin{proof}
+Induction on the number of steps. A clash contradicts the lemma. After a deterministic step the
+induction hypothesis applies to $g'$. After a split the search returns \emph{unsatisfiable} only if both
+branches do, and one of them would satisfy $\mathrm{Inv}_I$.
+\end{proof}
+
+Backjumping and learning skip branches, so the default search is not trusted with them. It only
+\emph{proposes} a refutation tree made of the same actions, which is replayed from the initial graph
+(\lc{Refutation.check_sound}, by induction on the tree). A learned conflict is stored with its own tree
+and enters $T$ only if that tree replays on the small graph of the conflict; otherwise it is left empty.
+By induction over the stored conflicts, $T$ stays sound (\lc{TB.learnAll_sound}, \lc{runLearn_sound}).
+
+It remains to start correctly. $T$ is produced by absorption, which keeps the invariant ``no element of
+$I$ belongs to all of $S$'' for the set $S=\{C,\neg D\}$ of an inclusion through every move, whichever move
+the heuristic picks; hence $T$ is sound for every model of $K$ (\lc{KB.absorb_sound}). If $x\in C^I$, the
+initial graph, with $C$ at node $0$ and one node for each nominal, is realized by $x$ and the denotations
+of the nominals (\lc{CG.init_inv}). Together: \emph{unsatisfiable implies $C^I=\emptyset$ in every model
+of $K$.}
+
+\subsection{Satisfiable: checking a finite model}
+
+A finite graph $g$ (labels, edges, a node for each nominal, values of data nodes) defines an
+interpretation $I_g$ on its nodes: $A^{I_g}$ is the set of nodes labeled $A$, and $r^{I_g}$ contains
+$(i,j)$ if an edge between them implies $r$ by the role closures. The checker evaluates a concept at a
+node by recursion on the concept, and tests that: the two sides of each definition agree at every node;
+each inclusion holds at every node; role inclusions, transitivity, inverses, chains and disjointness hold
+on all nodes; every nominal denotes a node of $g$; and no two nodes have the same value.
+
+\begin{lemma}[\lc{holds_iff}]
+The computed truth value of $C$ at $i$ is \emph{true} exactly if $i\in C^{I_g}$.
+\end{lemma}
+
+\begin{theorem}[\lc{Graph.check_sound}]
+If $g$ passes the checker, then $I_g\models K$.
+\end{theorem}
+
+The lemma is by induction on $C$; over a finite domain each quantifier and each cardinality is a finite
+test. The theorem then reads the conditions above as the clauses of $I\models K$. Hence, if in addition
+$C$ holds at a node of $g$, $C$ is satisfiable in $K$, however $g$ was built: blocking, folding, copying,
+closing under transitive roles and recomputing defined names need no proof.
+
+The compiled checker takes shortcuts, each tied to the plain one by a theorem: indexed rows and sets
+(\lc{check_eq}, \lc{indexedCheck_eq}), and reading only the axioms that a graph can violate, where a
+positive answer implies a positive answer of the plain check (\lc{Graph.checkIdx_sound}).
+
+\subsection{Moving answers between knowledge bases}
+
+Three transformations change the knowledge base that is searched; each has its own theorem.
+\begin{itemize}
+\item Recovering definitions preserves the models: $I\models K'$ iff $I\models K$ (\lc{KB.define_models}).
+\item Fewer axioms have more models, so unsatisfiability against the TBox alone holds in $K$
+(\lc{KB.unsat_of_gcis}).
+\item If the TBox and definitions use no nominal and no data range and $K$ is consistent, the disjoint
+union of a model of $K$ and a model of the TBox is a model of $K$. So a counter-model of
+$C\sqsubseteq D$ found against the TBox refutes it in $K$, for concepts without nominals and data
+(\lc{KB.not_sub_of_split}, \lc{KB.sat_of_split}).
+\end{itemize}
+
+\subsection{From the lemmas to the answers}
+
+The result types of \lc{isSatI} and \lc{isSubI} require the evidence: \emph{yes} carries a proof of
+$K\models C\sqsubseteq D$, \emph{no} a proof of its negation, and the third answer is \emph{unknown}. The
+functions type-check only because the theorems above supply these proofs. \lc{#print axioms} on the
+theorems named in this section and on the two functions lists only \lc{propext}, \lc{Classical.choice}
+and \lc{Quot.sound}.
+
+\subsection{What the argument does not cover}
+
+\begin{itemize}
+\item \textbf{The classification table.} Each single answer used by the classifier is justified: told
+subsumptions and subsumption tests produce proofs, and a pair is ruled out by a checked model. The
+assembly of these answers into the hierarchy (adding the superclasses of a proved superclass, removing
+candidates by reading model labels, choosing the path without the ABox) is ordinary code with no
+theorem saying that the resulting table is correct. Each step is justified by transitivity or by the
+theorems above, and the tables are compared with reference reasoners in the tests, but this is weaker
+than for a single query.
+\item \textbf{Readers.} The proofs speak about the translated knowledge base.
+\item \textbf{Execution.} A compiled run trusts the Lean compiler and runtime, including that the
+functions substituted by \lc{implemented_by} are compiled as written.
+\item \textbf{Completeness and termination.} Nothing says that an answer will be found. Take the axioms
+$\top\sqsubseteq\exists f.\top$, $\top\sqsubseteq{\leq}1\,f^-.\top$ and
+$C\sqsubseteq\neg\exists f^-.\top$. The concept $C$ is satisfiable only in infinite models (the natural
+numbers with the successor relation), so no checked finite model can exist and Dali answers
+\emph{unknown}. It also answers \emph{unknown} for $\neg C$, which has a model with one element and a
+loop: here a finite model exists, and the model constructions do not find it.
+\end{itemize}
 
 \section{Preprocessing}\label{sec:pre}
 
@@ -384,8 +549,9 @@ triples or pairs of nodes; role closures are computed once per table and data va
 
 \section{Classification}\label{sec:classify}
 
-Every entry of a computed hierarchy is certified: $A\sqsubseteq B$ by a proof, $A\not\sqsubseteq B$
-by a checked model with a node in $A$ and not in $B$.
+Each decision behind a computed hierarchy is certified: $A\sqsubseteq B$ by a proof or by transitivity from
+proofs, $A\not\sqsubseteq B$ by a checked model with a node in $A$ and not in $B$. No theorem covers the
+assembly of these decisions into the table (Section~\ref{sec:soundness}).
 
 \paragraph{A pool of models.} Each model from a satisfiability test or a failed subsumption test
 prunes the candidate superclasses of all names at once, and can answer later satisfiability
