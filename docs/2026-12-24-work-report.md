@@ -84,13 +84,14 @@ toolchain, the same 14 ontologies (8 EL, 6 DL), user CPU seconds, answers compar
 
 ![user CPU per version](img/2026-12-26-version-speedup.svg)
 
-| Version | 0.28 | 0.29 | 0.30 | 0.32.1 | 0.34 | 0.37 | 0.38 | 0.39 | 0.42 | 0.43 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Sum over 14 tasks (s) | 668 | 372 | 239 | 195 | 145 | 130 | 92 | 90 | 93 | 86 |
+| Version | 0.20 | 0.24 | 0.27 | 0.28 | 0.29 | 0.30 | 0.32.1 | 0.34 | 0.37 | 0.38 | 0.39 | 0.42 | 0.43 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Sum over 14 tasks (s) | 1274+ | 1040+ | 1045+ | 668 | 372 | 239 | 195 | 145 | 130 | 92 | 90 | 93 | 86 |
 
-- 7.8 times faster from v0.28.0 to v0.43.0; no task timed out in any version (limit 150 s), and the
-  answers of all 14 versions are identical on all 14 tasks.
-- Where the gain came from: classification traversal (0.29), integer ids for names and `refine` reading the
+- At least 14.8 times faster from v0.20.0 to v0.43.0, and 7.8 times from v0.28.0. Up to v0.27.0 four to
+  seven of the 14 tasks time out at 150 s (counted as 150 s, so those sums are lower bounds); from v0.28.0
+  none does. Every finished run gives the same answer in every version.
+- Where the gain came from: the ABox set aside with a proof (0.28), classification traversal (0.29), integer ids for names and `refine` reading the
   labels (0.30, 0.31), a faster model checker (0.32 to 0.34, 0.36), the search's own tables and
   duplicate removal (0.37, 0.39), pre-model reuse (0.38), sparse candidate rows (0.43). Every step is
   either inside the proved checker with a proof, or in the search where the checker still vouches for
