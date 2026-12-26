@@ -332,3 +332,28 @@ Against v0.39.0 on the EL ontologies that are now the slowest:
 - The scan of node labels in the rules of the search (DL 13762, step 8) needs a set per node in `View`.
 
 All three are design changes with a bounded gain; the profile no longer has a cost above 20% that a local change can remove.
+
+## Step 11: candidate rows of `refine` as byte arrays (not kept)
+
+The literature survey (`docs/2026-12-25-gpu-literature.md`) ranked compact bit or byte tables second.
+`cand` in `classifyCore` was `Array (Option (Array Bool))`: one boxed word per entry, so a row of 13,861
+names takes 111 KB. The experiment made every row a `ByteArray` (one byte per entry, 8 times less memory)
+and left the loop in `refine` as it was.
+
+Measured on the 14 profiling tasks, user CPU seconds, against a binary built from the parent commit,
+outputs identical on all 14 tasks:
+
+| task | before | after |
+|---|---|---|
+| EL 9612 | 8.56 | 8.32 |
+| EL 15793 | 8.80 | 8.92 |
+| EL 8864 | 18.60 | 18.86 |
+| EL 2129 | 7.62 | 7.36 |
+| DL 13762 | 14.48 | 15.33 |
+| all 14 | 105.3 | 104.1 |
+
+The differences are noise. The row loop is not bound by memory traffic: it runs `n` iterations per hot name
+and per node, and the cost is the iteration count, not the width of the entries. A bit-row would need
+64-bit word access, which `ByteArray` does not offer in Lean 4.37, and `Array UInt64` is boxed again. The
+remaining way to cut `refine` is to make the rows sparse (visit only the entries still true), which touches
+every reader of `cand`. Not kept; the code is unchanged.
