@@ -6,7 +6,7 @@ or checked counter-models.**
 [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.46.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.47.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -146,12 +146,12 @@ other syntaxes were last run at v0.27.0 or earlier):
 see [the errata](tests/known-errata.md). Proofs cover the KB as translated: the readers are unverified.
 Under load the two wine consistency checks can exceed 15 s.
 
-Real ontologies, ORE 2015 classification (v0.44.0, ontologies up to 10,000 axioms, 300 s each, 3 in parallel)
+Real ontologies, ORE 2015 classification (v0.47.0, ontologies up to 10,000 axioms, 300 s each, 3 in parallel)
 
 | Track | Reference | Same hierarchy | Different | Timeout | Unsupported | Partial |
 |---|---|---:|---:|---:|---:|---:|
 | EL (165) | ELK | 158 | 0 | 7 | 0 | 0 |
-| DL (165) | HermiT | 127 | 0 | 33 | 4 | 1 |
+| DL (165) | HermiT | 130 | 0 | 30 | 4 | 1 |
 
 "Same hierarchy" means the same subsumptions (all pairs, not only direct ones) and unsatisfiable
 classes as the reference, with every subsumption proved and every non-subsumption refuted by a
@@ -166,6 +166,8 @@ start from the model of the ABox when the TBox has nominals, and the checker tes
 many members as n log n axioms instead of n² pairs (EL 154). v0.42.0 proves unsatisfiability from the TBox alone
 when it has nominals, and the checker looks up labels in hash sets: 156 and 128. v0.44.0 evaluates assertions
 through the adjacency rows: 158 EL; in DL ore_ont_10908 timed out under load (it takes 278 s alone, 286 s with v0.42.0).
+v0.47.0 checks transitive and inverse roles over the neighbors of a node only, measured on a 128-core
+server at low load, where v0.44.0 classifies 158 and 129: 158 and 130.
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
@@ -256,6 +258,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.44 | SROIQ(D) + keys | checker: assertions evaluated through the adjacency rows |
 | 0.45 | SROIQ(D) + keys | axioms indexed by the name they need: relevant axioms and defined names without a scan of the whole knowledge base |
 | 0.46 | SROIQ(D) + keys | hash indexes for turning inclusions into definitions (`KB.define`) |
+| 0.47 | SROIQ(D) + keys | transitive and inverse roles checked over neighbors; memoized role closures in the adjacency rows |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

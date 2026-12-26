@@ -253,6 +253,52 @@ def adjacency (R : RBox) (g : Graph) : Table Row :=
     let backward := (g.edges.filter fun e => e.2.2 == i).map fun e => (e.1, upB R e.2.1)
     ⟨forward, backward⟩
 
+/-- The role closures of the roles on edges, each computed once (v0.45) -/
+def upMemo (R : RBox) (g : Graph) : Std.HashMap Role (List Role × List Role) :=
+  g.edges.foldl (fun m e => if m.contains e.2.1 then m else m.insert e.2.1 (roleUp R e.2.1)) {}
+
+theorem upMemo_get (R : RBox) (g : Graph) (r : Role) :
+    ((upMemo R g)[r]?).getD (roleUp R r) = roleUp R r := by
+  have key : ∀ (l : List (Nat × Role × Nat)) (m : Std.HashMap Role (List Role × List Role)),
+      (∀ k v, m[k]? = some v → v = roleUp R k) →
+      ∀ k v, (l.foldl (fun m e => if m.contains e.2.1 then m else m.insert e.2.1 (roleUp R e.2.1)) m)[k]? = some v →
+        v = roleUp R k := by
+    intro l
+    induction l with
+    | nil => intro m hm; exact hm
+    | cons e l ih =>
+      intro m hm
+      apply ih
+      intro k v h
+      simp only at h
+      split at h
+      · exact hm k v h
+      · rw [Std.HashMap.getElem?_insert] at h
+        split at h
+        · rename_i hk
+          simp only [beq_iff_eq] at hk
+          subst hk
+          simp only [Option.some.injEq] at h
+          exact h.symm
+        · exact hm k v h
+  cases h : (upMemo R g)[r]? with
+  | none => rfl
+  | some v => exact key g.edges {} (by intro k v h; simp at h) r v h
+
+/-- `adjacency` with the closures from `upMemo` -/
+def adjacencyFast (R : RBox) (g : Graph) : Table Row :=
+  let m := upMemo R g
+  table g.n fun i =>
+    let forward := (g.edges.filter fun e => e.1 == i).map fun e =>
+      (e.2.2, (m[e.2.1]?.getD (roleUp R e.2.1)).1)
+    let backward := (g.edges.filter fun e => e.2.2 == i).map fun e =>
+      (e.1, (m[e.2.1]?.getD (roleUp R e.2.1)).2)
+    ⟨forward, backward⟩
+
+@[csimp] theorem adjacency_eq_fast : @adjacency = @adjacencyFast := by
+  funext R g
+  simp only [adjacency, adjacencyFast, upMemo_get, upF, upB]
+
 def related (rows : Table Row) (i : Nat) (s : Role) (j : Nat) : Bool :=
   let row := rows.get i
   row.forward.any (fun e => e.1 == j && e.2.contains s) ||
@@ -308,6 +354,31 @@ theorem allRow_eq (rows : Table Row) (n i : Nat) (s : Role) (p : Nat → Bool) :
     simp only [allRow, exRow, all_not_any, Bool.not_or]
   rw [h, exRow_eq, all_not_any]
 
+/-- The data value of each node -/
+def valTable (g : Graph) : Table (Option Value) := table g.n g.valOf
+
+/-- `valTable` from a hash map of the values, for the compiled code (v0.45) -/
+def valTableFast (g : Graph) : Table (Option Value) :=
+  let m : Std.HashMap Nat Value := g.vals.foldr (fun p m => m.insert p.1 p.2) {}
+  table g.n fun i => m[i]?
+
+theorem vals_foldr_get (l : List (Nat × Value)) (i : Nat) :
+    (l.foldr (fun p m => m.insert p.1 p.2) ({} : Std.HashMap Nat Value))[i]? = l.lookup i := by
+  induction l with
+  | nil => simp
+  | cons p l ih =>
+    obtain ⟨k, v⟩ := p
+    simp only [List.foldr_cons, Std.HashMap.getElem?_insert, ih]
+    by_cases h : k = i
+    · subst h; simp [List.lookup]
+    · have h' : (i == k) = false := by simp [Ne.symm h]
+      simp [List.lookup, h, h']
+
+@[csimp] theorem valTable_eq_fast : @valTable = @valTableFast := by
+  funext g
+  simp only [valTable, valTableFast, vals_foldr_get]
+  rfl
+
 /-- Compute the extension of each subconcept once for a whole graph. The labels of node i are
 `sets.get i`, read through `mem`: lists in the kernel, hash sets in compiled code (v0.42). -/
 def extensionW {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (g : Graph) (rows : Table Row) :
@@ -317,7 +388,9 @@ def extensionW {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (g :
   | .atom a => table g.n fun i => mem (sets.get i) a
   | .nom a => let k := g.nomOf a; table g.n fun i => i == k  -- the lookup once, not once per node
   | .self r => table g.n fun i => related rows i r i
-  | .data a => table g.n fun i => g.inRange a i
+  | .data a =>
+    let vt := valTable g
+    table g.n fun i => match vt.get i with | some v => a.mem v | none => false
   | .neg c =>
     let v := extensionW sets mem g rows c
     table g.n fun i => !v.get i
@@ -362,7 +435,7 @@ theorem extensionW_eq (R : RBox) (g : Graph) {σ : Type} (sets : Table σ) (mem 
     rw [allRow_eq, adjacency_eq]
   | _ =>
     funext i
-    simp_all only [extensionW, table_eq, holds]
+    simp_all only [extensionW, table_eq, holds, valTable, inRange]
     all_goals simp [adjacency_eq]
 
 theorem labLists_mem (g : Graph) : ∀ i a, (fun l a => List.contains l a) ((labLists g).get i) a = (g.lab i).contains a := by
@@ -415,6 +488,35 @@ theorem allNear_eq (rows : Table Row) (n i : Nat) (s : Role) (f : Nat → Bool)
   · exact (all_range_nbrs rows n i s f hf).symm
   · rfl
 
+/-- `allNear` when f can fail only at the nodes of the row of i (v0.45) -/
+theorem allNear_eq_mem (rows : Table Row) (n i : Nat) (f : Nat → Bool)
+    (hf : ∀ j, f j = false → j ∈ nbrIds rows i) :
+    allNear rows n i f = (List.range n).all f := by
+  unfold allNear
+  split
+  · apply Bool.eq_iff_iff.mpr
+    simp only [List.all_eq_true, List.mem_range, Bool.or_eq_true, decide_eq_true_eq]
+    constructor
+    · intro h j hj
+      cases hfj : f j
+      · exact absurd (h j (hf j hfj)) (by simp [hfj]; omega)
+      · rfl
+    · intro h j _
+      by_cases hj : n ≤ j
+      · exact Or.inl hj
+      · exact Or.inr (h j (by omega))
+  · rfl
+
+/-- An edge between i and j puts j in the row of i, whichever way it points -/
+theorem related_adj_mem (R : RBox) (g : Graph) (i j : Nat) (s : Role)
+    (h : related (adjacency R g) j s i = true) : j ∈ nbrIds (adjacency R g) i := by
+  simp only [related, adjacency, table_eq, Bool.or_eq_true, List.any_eq_true, List.mem_map,
+    List.mem_filter, Bool.and_eq_true, beq_iff_eq] at h
+  simp only [nbrIds, adjacency, table_eq, List.mem_append, List.mem_map, List.mem_filter, beq_iff_eq]
+  rcases h with ⟨_, ⟨e, ⟨he, h1⟩, rfl⟩, h2, _⟩ | ⟨_, ⟨e, ⟨he, h1⟩, rfl⟩, h2, _⟩
+  · exact Or.inr ⟨_, ⟨e, ⟨he, h2⟩, rfl⟩, h1⟩
+  · exact Or.inl ⟨_, ⟨e, ⟨he, h2⟩, rfl⟩, h1⟩
+
 def indexedCheckW {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (K : KB) (g : Graph) : Bool :=
   let rows := adjacency K.rbox g
   let adj := related rows
@@ -431,7 +533,7 @@ def indexedCheckW {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (
     !adj i p.1 j || adj i p.2 j) &&
   (K.rbox.trans.all fun t => g.nodes.all fun i => allNear rows g.n i fun j =>
     !adj i t j || allNear rows g.n j fun k => !adj j t k || adj i t k) &&
-  (K.rbox.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+  (K.rbox.inv.all fun p => g.nodes.all fun i => allNear rows g.n i fun j =>
     adj i p.1 j == adj j p.2 i) && checkChains K.rbox g adj && checkDisj K.rbox g adj && checkNoms g && checkVals g
 
 theorem swapAll (l : List α) (r : List β) (f : α → β → Bool) :
@@ -477,8 +579,22 @@ theorem indexedCheckW_eq {σ : Type} (sets : Table σ) (mem : σ → String → 
     · simp
     · simp only [Bool.not_true, Bool.false_or]
       exact allNear_eq _ g.n j t _ (by intro k h; simp at h; simp [h])
+  have hinv : (K.rbox.inv.all fun p => g.nodes.all fun i => allNear (adjacency K.rbox g) g.n i fun j =>
+      related (adjacency K.rbox g) i p.1 j == related (adjacency K.rbox g) j p.2 i) =
+      (K.rbox.inv.all fun p => g.nodes.all fun i => g.nodes.all fun j =>
+        related (adjacency K.rbox g) i p.1 j == related (adjacency K.rbox g) j p.2 i) := by
+    apply List.all_congr rfl
+    intro p
+    apply List.all_congr rfl
+    intro i
+    apply allNear_eq_mem
+    intro j h
+    cases h1 : related (adjacency K.rbox g) i p.1 j
+    · rw [h1] at h
+      exact related_adj_mem K.rbox g i j p.2 (by simpa using h)
+    · exact related_mem _ i p.1 j h1
   simp only [indexedCheckW]
-  rw [hincl, htrans]
+  rw [hincl, htrans, hinv]
   simp only [referenceCheck, checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, extensionW_eq K.rbox g sets mem hm]
   rw [swapAll K.defs g.nodes, swapAll K.gcis g.nodes, adjacency_eq]
 

@@ -312,6 +312,11 @@ def Graph.ends (R : RBox) (g : Graph) : List Role → Nat → List Nat
   | [], i => [i]
   | r :: rs, i => ((List.range g.n).filter (g.roleB R r i ·)).flatMap (Graph.ends R g rs) |>.eraseDups
 
+/-- Drop adjacent duplicates: on a sorted list, all duplicates -/
+def dedupSorted : List Nat → List Nat
+  | a :: b :: l => if a == b then dedupSorted (b :: l) else a :: dedupSorted (b :: l)
+  | l => l
+
 /-- Completing edges for transitive roles and role chains (v0.13): if t is transitive and i —t→ j —t→ k, add an edge i —t→ k -/
 def transStep (R : RBox) (g : Graph) : Graph :=
   let N := List.range g.n
@@ -320,9 +325,16 @@ def transStep (R : RBox) (g : Graph) : Graph :=
   let rel := fun i t j => match rows with
     | some rows => Graph.related rows i t j
     | none => g.roleB R t i j
-  let new := R.trans.flatMap fun t => N.flatMap fun i => N.flatMap fun j =>
+  -- On a large graph only neighbors can be related (v0.47): the rows list them. The lists are built
+  -- once per step, sorted and without duplicates (eraseDups is quadratic in the degree)
+  let nearT : Option (Array (List Nat)) := rows.map fun rows =>
+    Array.ofFn fun (i : Fin g.n) => dedupSorted (((Graph.nbrIds rows i).filter (· < g.n)).mergeSort)
+  let near := fun i => match nearT with
+    | some t => t.getD i []
+    | none => N
+  let new := R.trans.flatMap fun t => N.flatMap fun i => (near i).flatMap fun j =>
     if rel i t j then
-      N.filterMap fun k => if rel j t k && !rel i t k then some (i, t, k) else none
+      (near j).filterMap fun k => if rel j t k && !rel i t k then some (i, t, k) else none
     else []
   let new := new ++ R.chains.flatMap fun (rs, t) => N.flatMap fun i =>
     (g.ends R rs i).filterMap fun k => if g.roleB R t i k then none else some (i, t, k)

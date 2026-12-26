@@ -1589,3 +1589,19 @@ through the adjacency rows that the indexed check builds anyway: ∃r.C and ∀r
 and ∃r.{b} looks for the node of b in the row. `holdsRow_eq` proves `holdsRow g (adjacency R g) = holds R g`
 by the same induction as `extensionW_eq`; the compiled `assertsFast` uses it, and the kernel keeps
 `assertsRef` (`@[csimp]`).
+
+## Role checks over neighbors (v0.47.0)
+
+Once assertions went through the rows, a profile of ore_ont_960 taken after start-up showed `related` at
+55 %, called from two loops over all pairs or triples of nodes: `transStep`, which closes a graph under
+transitive roles before it is checked, and the checker's test of inverse roles. Both now visit only the
+nodes in the adjacency row of a node, which lists every node it is related to (`related_mem`). In the
+checker this is `allNear`, already used for role inclusions; `allNear_eq_mem` and `related_adj_mem` keep
+`indexedCheckW_eq`, so the kernel still sees the plain all-pairs test. `transStep` is search code and
+unproved: it builds each node's list of neighbors once per step, sorted and without duplicates.
+
+Two costs of building the rows then showed up and are now memoized in compiled code only: the closure of
+each role on an edge under role inclusions (`upMemo`, a hash map from role to closure; `@[csimp]
+adjacency_eq_fast`), and the value of each node for data atoms (`valTable`; `@[csimp] valTable_eq_fast`).
+ore_ont_960 alone fell from 4,150 s to 1,214 s with the same tests (the same server); it is still far from 300 s,
+and the number of tests is the next cost.

@@ -30,6 +30,26 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.47.0] - 2026-12-26
+
+### Changed
+- Role checks over neighbors. `transStep`, which closes a model under transitive roles before it is
+  checked, visited every triple of nodes; on graphs of 30 nodes or more it now visits only the nodes in
+  each node's adjacency row, built once per step, sorted and without duplicates. The checker's test of
+  inverse roles visits the row of each node (`allNear`, as for role inclusions); `allNear_eq_mem` and
+  `related_adj_mem` keep `indexedCheckW_eq`.
+- Adjacency rows take the closure of each role under role inclusions from a hash map built once per
+  table (`upMemo`, `@[csimp] adjacency_eq_fast`), and data atoms read node values from a table
+  (`valTable`, `@[csimp] valTable_eq_fast`). The kernel keeps the plain definitions.
+
+### Results
+- ore_ont_960 (SWEET) alone: the same 2,078 tests, 4,150 s with v0.44.0, 1,214 s with v0.47.0 (3.4 times faster), byte-equal output.
+- ORE 2015 up to 10,000 axioms, on a 128-core server at low load (300 s, 3 in parallel), v0.44.0 and
+  v0.47.0 on the same machine: EL 158 and 158, DL 129 and 130 (+16303). No different answer. On the
+  ontologies both classify, EL 738 s to 661 s, DL 1,092 s to 1,029 s; ore_ont_10742 178 s to 153 s.
+- Random-test counts and every conformance suite as before. Axioms of the theorems: `propext`,
+  `Classical.choice`, `Quot.sound`. See `docs/summary/2026-12-26-neighbor-only-role-checks.md`.
+
 ## [0.46.0] - 2026-12-26
 
 ### Changed
