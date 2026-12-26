@@ -19,7 +19,7 @@ row('Lexical normalization and simplification','词法规范化与化简','horro
 row('Lazy unfolding','惰性展开','baader1994',Y)
 row('Concept absorption','概念吸收','horrocks-ch9,thp2007',Y,'checked moves','每步经检查')
 row('Role (domain) absorption','角色（domain）吸收','thp2007',Y)
-row('Range absorption','值域（range）吸收','thp2007',N,'a range stays a general axiom','值域仍作一般公理处理')
+row('Range absorption','值域（range）吸收','thp2007',P,'as a domain item: a value restriction on nodes with such an edge','按 domain 项处理：有该边的节点上加值限制')
 row('Nominal absorption','nominal 吸收','thp2007',Y)
 row('Binary absorption','二元吸收','binabsorption',N)
 row('Partial absorption','部分吸收','steigmiller-phd,konclude',N)
@@ -115,7 +115,7 @@ own = [('Scan memory in the rule finder','规则查找的扫描记忆'),('Increm
 
 TAG = {
  'Lexical normalization and simplification':'0.1.0', 'Lazy unfolding':'0.2.0', 'Concept absorption':'0.6.0',
- 'Role (domain) absorption':'0.6.0', 'Nominal absorption':'0.5.0', 'Definition recovery (two inclusions as one definition)':'0.20.0',
+ 'Role (domain) absorption':'0.6.0', 'Range absorption':'0.6.0', 'Nominal absorption':'0.5.0', 'Definition recovery (two inclusions as one definition)':'0.20.0',
  'Elimination of transitivity and role chains':'0.13.0', 'Ancestor equality and pairwise blocking':'0.4.0', 'Anywhere blocking':'0.24.0',
  'NN rule for nominals with inverses and counting':'0.12.0', 'Boolean constraint propagation':'0.18.0', 'Backjumping':'0.9.0',
  'Disjunct ordering heuristics (frequency, size, depth)':'0.18.0', 'Activity or learning based ordering':'0.23.0',
