@@ -1,0 +1,131 @@
+\documentclass[11pt]{ctexart}
+\input{../common/preamble.tex}
+\newcommand{\lecture}[5]{\subsection{#1}
+\textbf{问题}：#2\par\textbf{技术}：#3\par\textbf{阅读}：#4\par\textbf{Dali 案例}：#5\par}
+
+\title{本体推理机优化技术\\\large 公开课大纲（草案）}
+\author{Jie Bao}
+\date{2026 年 12 月 25 日}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section{课程简介}
+描述逻辑教科书讲语义、演算和复杂度。本课程讲的是从“演算正确”到“推理机跑得完”之间的距离：
+有哪些工程问题，文献里有哪些优化技术来解决它们。面向懂命题逻辑和一阶逻辑、会编程的学生与工程师，
+不要求事先了解描述逻辑。
+
+\paragraph{学完之后}能把 OWL 本体读成描述逻辑公理，实现一个 tableau 推理机，找出时间花在哪里，
+从文献中选择优化，说清它凭什么保持正确，并测出它到底值多少。
+
+\paragraph{每项技术都按同一结构讲：}问题与能暴露问题的小例子；思路；可靠性与完备性条件；
+实现中的陷阱；实测效果；练习。
+
+\paragraph{贯穿案例}Dali（\url{https://github.com/baojie/dali}）是用 Lean~4 写的带证书的 OWL~2~DL
+推理机。它的改动记录、轮次总结和消融实验提供案例，包括没有成功的尝试。Dali 在大本体上并不快，
+课程也利用这一点：它在 ORE~2015 上的失败正是后面几讲的动机。
+
+\section{课程内容}
+章节顺序沿用综述中的分层：预处理、可满足性测试、分类 \cite{thp2007,horrocks-ch9}，
+再补充近年工作 \cite{steigmiller-phd}。
+
+\subsection*{第一部分\quad 基础}
+\lecture{本体与推理}{算什么、给谁用、为什么贵。}
+{推理任务及其相互归约；推理机与基准测试的现状。}
+{\cite{dlintro,glimmkazakov,ore2015}}{Dali 在 ORE 2015 上的位置。}
+\lecture{描述逻辑的语法与语义}{描述公理需要一种精确的语言。}
+{从 $\mathcal{ALC}$ 到 $\mathcal{SROIQ}(\mathcal{D})$；解释与模型；TBox、ABox、RBox；复杂度。}
+{\cite{dlintro}}{用 Lean 定义写出的语法和语义。}
+\lecture{OWL 1 与 OWL 2}{从 Web 语法到逻辑。}
+{OWL 1 的 Lite、DL、Full；OWL 2 DL 与 EL、QL、RL 三个子语言（profile）；五种语法；数据类型；键。}
+{\cite{owl1,owl2,dlintro}}{各种语法的读入器；归约到小内核；读入器里发现过的错误。}
+\lecture{Tableau 方法基础}{通过构造模型来判定可满足性。}
+{$\mathcal{ALC}$ 规则、一般 TBox、阻塞、逆角色、数量限制、nominal、角色链；可靠性、完备性、可终止性。}
+{\cite{dlintro,glimmkazakov}}{completion graph 与逐步检查的动作。}
+
+\subsection*{第二部分\quad 让一次可满足性测试变快}
+\lecture{推理机的架构}{教科书式的递归扛不住真实输入。}
+{completion graph、规则队列、状态的保存与恢复、索引、性能剖析。}
+{\cite{thp2007,konclude}}{扫描记忆、增量视图、预建查找表；Lean 代码的性能陷阱。}
+\lecture{预处理}{每条一般包含公理在每个节点上都是一次分支。}
+{规范化、惰性展开，概念、角色、nominal、二元与部分吸收（absorption），定义恢复，结构变换。}
+{\cite{baader1994,thp2007,steigmiller-phd,msh2009}}{消融实验：去掉吸收后慢 3.7--5.7 倍。}
+\lecture{搜索}{or-branching（析取分支）。}
+{语义分支、布尔约束传播、依赖导向回跳、排序启发式、规则调度、冲突学习。}
+{\cite{hps1999,horrocks-phd,thp2007}}{回放反驳证明的回跳；语义分支没有收益。}
+\lecture{模型规模：阻塞与 hypertableau}{and-branching 与重复结构。}
+{子集、相等与成对阻塞；anywhere blocking 与 core blocking；个体复用；hypertableau。}
+{\cite{msh2009,coreblocking}}{anywhere blocking；一次让 DL'98 变差的阻塞改动。}
+\lecture{缓存与复用}{同一个子问题被反复求解。}
+{可满足与不可满足缓存及其在逆角色下的陷阱、completion graph 缓存、伪模型合并、用饱和结果作缓存。}
+{\cite{horrocks-phd,steigmiller-phd,coupling}}{学到的冲突先回放验证再使用。}
+\lecture{数量、nominal 与数据}{计数会让模型爆炸。}
+{NN 规则、合并策略、代数方法、数据范围与具体域。}
+{\cite{steigmiller-phd,konclude}}{带证明的数据值计数；大基数至今未解决。}
+
+\subsection*{第三部分\quad 推理服务}
+\lecture{分类与实例化}{包含测试的数量是类数的平方。}
+{told subsumer、增强遍历、已知与可能父类、基于模型的剪枝、聚类。}
+{\cite{baader1994,glimm2012}}{消融实验：去掉模型剪枝后慢 10--72 倍。}
+\lecture{ABox 与查询回答}{数据远大于模式。}
+{实例检索、摘要化、查询重写、DL-Lite 与 OWL~QL、datalog 物化、上下界方法。}
+{\cite{dllite,omqa,obda,kaon2,pagoda}}{带证明地把 ABox 放到一边。}
+
+\subsection*{第四部分\quad 超出单一 tableau}
+\lecture{基于推论（consequence-based）的推理与饱和}{规模大、表达力温和的本体。}
+{EL 补全规则、ELK、超出 Horn 的推论演算、与 tableau 的耦合。}
+{\cite{elk,cb15,sroiqcb,coupling}}{缺失的一块：ORE 上超过 10 万条公理的 58 个 EL 本体全部失败。}
+\lecture{模块化、增量与并行}{少做、只做一次、多核一起做。}
+{基于 locality 的模块抽取、多推理机模块化组合、增量维护、并行分类与物化、GPU 能做和不能做什么。}
+{\cite{modularity,more,dred,largescale}}{一个尚未完成的 GPU 评估。}
+\lecture{解释}{这个结论为什么成立？}
+{justification、公理定位（pinpointing）、hitting set、证明。}
+{\cite{explain,glimmkazakov}}{作为证明对象的反驳树。}
+
+\subsection*{第五部分\quad 可信与度量}
+\lecture{正确性：测试与证书}{优化引入的 bug 看起来和正常答案一样。}
+{测试套件、差分与随机测试、certifying algorithm、经过验证的推理机。}
+{\cite{certalg,verifiedalc,vel,km}}{检查器划定的信任边界；测试用例预期答案本身的错误。}
+\lecture{基准测试与消融}{会误导人的数字。}
+{ORE 的评测方法、超时与内存、运行顺序与负载、消融实验、优化之间的相互作用。}
+{\cite{ore2015,dentler}}{消融实验；两次由测量引起的错误结论和一轮有偏的数据。}
+\lecture{策略选择}{没有哪一套配置处处最优。}
+{性能预测、portfolio、学习型启发式。课程大作业。}
+{\cite{mlheuristics,konclude}}{哪些优化测不出效果，以及在哪些输入上。}
+
+\section{入门综述}
+\begin{itemize}
+\item tableau 优化：\cite{thp2007}（第二、三部分的主干）、\cite{horrocks-ch9}、\cite{steigmiller-phd} 第 3 章。
+\item 基于推论的推理：\cite{cb15}；与 tableau 的衔接：\cite{glimmkazakov}。
+\item 查询回答：\cite{omqa,obda}。大规模推理：\cite{largescale}。解释：\cite{explain}。
+\end{itemize}
+我们没有找到 2010 年左右以后发表的 tableau 优化综述，也没有找到实例化、模块化、代数推理、portfolio
+和经过验证的推理机方面的综述（检索并不穷尽）。较新的文献大多只核对了书目信息，写相应章节前需要通读。
+
+\section{术语}
+尚未与“术语在线”核对。
+\begin{longtable}{ll}
+\toprule 英文 & 中文\\ \midrule
+description logic, ontology, reasoner & 描述逻辑、本体、推理机\\
+satisfiability, subsumption, classification & 可满足性、包含、分类\\
+realization, instance checking & 实例化（实现）、实例检测\\
+soundness, completeness, termination & 可靠性、完备性、可终止性\\
+blocking, clash & 阻塞、冲突\\
+absorption, backjumping & 吸收、回跳\\
+saturation, consequence-based reasoning & 饱和、基于推论的推理\\
+certificate & 证书\\
+\bottomrule
+\end{longtable}
+
+\section{许可}
+课程文字采用 CC BY 4.0 许可
+（\url{https://creativecommons.org/licenses/by/4.0/}）；课程与 Dali 中的代码采用 Apache-2.0。
+
+\section{待定事项}
+练习数量，以及大作业是用 Lean
+还是由学生自选语言实现一个小型推理机。
+
+\bibliographystyle{plain}
+\bibliography{../refs}
+\end{document}
