@@ -1,0 +1,221 @@
+import Dali.Graph
+import Std.Data.HashMap
+import Std.Data.HashSet
+
+/-!
+# EL saturation: one model for a whole EL knowledge base
+
+For a knowledge base built from ⊤, ⊥, names, ⊓, ∃, role inclusions, role chains and transitive
+roles, the consequence-based calculus of ELK computes, for every name A, the set S(A) of names that
+subsume it, and for every existential restriction the edges it forces. The graph with one node per
+satisfiable name, labeled S(A), is the canonical model: A ⊑ B holds exactly when B is in S(A). One
+such graph refutes every subsumption that does not hold.
+
+Nothing here is proved. The classifier takes the graph as one more candidate model and gives it to
+the checker (`Graph.check`), which accepts it only if it is a model; a mistake here costs speed,
+never a wrong answer.
+-/
+
+namespace Dali
+open Concept
+
+namespace EL
+
+/-- An EL concept: no negation, disjunction, universal or number restriction, nominal or data -/
+def isEL : Concept → Bool
+  | .top | .bot | .atom _ => true
+  | .and c d => isEL c && isEL d
+  | .ex _ c => isEL c
+  | _ => false
+
+/-- The inclusions of K, a definition read in both directions -/
+def inclusions (K : KB) : List (Concept × Concept) :=
+  (K.defs.flatMap fun p => [(.atom p.1, p.2), (p.2, .atom p.1)]) ++ K.gcis
+
+/-- Whether K is in the fragment -/
+def applies (K : KB) : Bool :=
+  K.rbox.inv.isEmpty && K.rbox.disj.isEmpty && K.rbox.chains.all (·.1.length == 2) &&
+  (K.defs.all fun p => isEL p.2) && K.gcis.all fun p => isEL p.1 && isEL p.2
+
+/-- The axioms in normal form, indexed by the name that triggers them. Names are numbers:
+0 is ⊤, 1 is ⊥; `atom` gives the original name of a number, `none` for an introduced one. -/
+structure Norm where
+  atom : Array (Option String) := #[none, none]
+  ids : Std.HashMap String Nat := {}
+  /-- the introduced names for complex concepts on a left side and on a right side -/
+  lhs : Std.HashMap String Nat := {}
+  rhs : Std.HashMap String Nat := {}
+  /-- A ⊑ B, indexed by A -/
+  sub : Array (List Nat) := #[[], []]
+  /-- A ⊓ B ⊑ C, indexed by A and by B, holding (other, C) -/
+  conj : Array (List (Nat × Nat)) := #[[], []]
+  /-- A ⊑ ∃r.B, indexed by A -/
+  exR : Array (List (Role × Nat)) := #[[], []]
+  /-- ∃r.A ⊑ B, indexed by A -/
+  exL : Array (Std.HashMap Role (List Nat)) := #[{}, {}]
+
+abbrev M := StateM Norm
+
+def fresh (a : Option String) : M Nat := modifyGet fun s =>
+  (s.atom.size, { s with atom := s.atom.push a, sub := s.sub.push [], conj := s.conj.push [],
+                         exR := s.exR.push [], exL := s.exL.push {} })
+
+def named (a : String) : M Nat := do
+  match (← get).ids[a]? with
+  | some x => return x
+  | none =>
+    let x ← fresh (some a)
+    modify fun s => { s with ids := s.ids.insert a x }
+    return x
+
+/-- A name that c is subsumed into: c ⊑ it -/
+def left : Concept → M Nat
+  | .top => pure 0
+  | .bot => pure 1
+  | .atom a => named a
+  | c@(.and d e) => do
+    let key := reprStr c
+    if let some x := (← get).lhs[key]? then return x
+    let a ← left d
+    let b ← left e
+    let x ← fresh none
+    modify fun s => { s with lhs := s.lhs.insert key x
+                             conj := (s.conj.modify a ((b, x) :: ·)).modify b ((a, x) :: ·) }
+    return x
+  | c@(.ex r d) => do
+    let key := reprStr c
+    if let some x := (← get).lhs[key]? then return x
+    let a ← left d
+    let x ← fresh none
+    modify fun s => { s with lhs := s.lhs.insert key x
+                             exL := s.exL.modify a fun m => m.insert r (x :: m.getD r []) }
+    return x
+  | _ => pure 0
+
+/-- Record a ⊑ c. A filler that is not a name gets an introduced one, subsumed by it. -/
+partial def right (a : Nat) : Concept → M Unit
+  | .top => pure ()
+  | .bot => modify fun s => { s with sub := s.sub.modify a (1 :: ·) }
+  | .atom b => do
+    let x ← named b
+    modify fun s => { s with sub := s.sub.modify a (x :: ·) }
+  | .and c d => do
+    right a c
+    right a d
+  | .ex r d => do
+    let b ← match d with
+      | .top => pure 0
+      | .bot => pure 1
+      | .atom b => named b
+      | _ => do
+        let key := reprStr d
+        match (← get).rhs[key]? with
+        | some x => pure x
+        | none =>
+          let x ← fresh none
+          modify fun s => { s with rhs := s.rhs.insert key x }
+          right x d
+          pure x
+    modify fun s => { s with exR := s.exR.modify a ((r, b) :: ·) }
+  | _ => pure ()
+
+def normalize (K : KB) : Norm :=
+  (inclusions K |>.forM fun p => do right (← left p.1) p.2).run {} |>.2
+
+/-- The closure under construction: S(x), the edges from and to x, and the facts to process -/
+structure State where
+  S : Array (Std.HashSet Nat)
+  succ : Array (Std.HashMap Role (Std.HashSet Nat))
+  pred : Array (Std.HashMap Role (Std.HashSet Nat))
+  subs : Array (Nat × Nat) := #[]
+  edges : Array (Nat × Role × Nat) := #[]
+
+def State.add (st : State) (x a : Nat) : State :=
+  if st.S[x]!.contains a then st else
+    { st with S := st.S.modify x (·.insert a), subs := st.subs.push (x, a) }
+
+def State.edge (st : State) (x : Nat) (r : Role) (y : Nat) : State :=
+  if (st.succ[x]!.getD r {}).contains y then st else
+    { st with succ := st.succ.modify x fun m => m.insert r ((m.getD r {}).insert y)
+              pred := st.pred.modify y fun m => m.insert r ((m.getD r {}).insert x)
+              edges := st.edges.push (x, r, y) }
+
+/-- The new subsumer a of x -/
+def onSub (N : Norm) (st : State) (x a : Nat) : State := Id.run do
+  let mut st := st
+  for b in N.sub[a]! do st := st.add x b
+  for (b, c) in N.conj[a]! do
+    if st.S[x]!.contains b then st := st.add x c
+  for (r, b) in N.exR[a]! do st := st.edge x r b
+  if !N.exL[a]!.isEmpty then
+    for (r, cs) in N.exL[a]! do
+      for y in st.pred[x]!.getD r {} do
+        for c in cs do st := st.add y c
+  if a == 1 then
+    for (_, ys) in st.pred[x]! do
+      for y in ys do st := st.add y 1
+  return st
+
+/-- The new edge x —r→ y. `up` lists the direct super-roles, `chains` the chains r₁ ∘ r₂ ⊑ t. -/
+def onEdge (N : Norm) (up : Std.HashMap Role (List Role)) (chains : List (List Role × Role))
+    (st : State) (x : Nat) (r : Role) (y : Nat) : State := Id.run do
+  let mut st := st
+  if st.S[y]!.contains 1 then st := st.add x 1
+  for a in st.S[y]! do
+    if let some cs := N.exL[a]![r]? then
+      for c in cs do st := st.add x c
+  for s in up.getD r [] do st := st.edge x s y
+  for (rs, t) in chains do
+    if let [r₁, r₂] := rs then
+      if r₁ == r then
+        for z in st.succ[y]!.getD r₂ {} do st := st.edge x t z
+      if r₂ == r then
+        for w in st.pred[x]!.getD r₁ {} do st := st.edge w t y
+  return st
+
+/-- Run the rules to the closure. `fuel` bounds the facts processed. -/
+def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000) : Option State := Id.run do
+  let n := N.atom.size
+  let up : Std.HashMap Role (List Role) :=
+    R.incl.foldl (fun m p => m.insert p.1 (p.2 :: m.getD p.1 [])) {}
+  let chains := R.chains ++ R.trans.map fun t => ([t, t], t)
+  let mut st : State :=
+    { S := Array.replicate n {}, succ := Array.replicate n {}, pred := Array.replicate n {} }
+  for x in [0:n] do st := (st.add x x).add x 0
+  let mut i := 0
+  let mut j := 0
+  for _ in [0:fuel] do
+    if h : i < st.subs.size then
+      let (x, a) := st.subs[i]
+      i := i + 1
+      st := onSub N st x a
+    else if h : j < st.edges.size then
+      let (x, r, y) := st.edges[j]
+      j := j + 1
+      st := onEdge N up chains st x r y
+    else return some st
+  return none
+
+/-- The canonical model: a node for ⊤ and for every satisfiable name, labeled with the names of
+the knowledge base among its subsumers. `none` outside the fragment or if ⊤ is unsatisfiable. -/
+def model? (K : KB) : Option Graph := Id.run do
+  if !applies K then return none
+  let N := normalize K
+  let some st := saturate N K.rbox | return none
+  if st.S[0]!.contains 1 then return none
+  let n := N.atom.size
+  let mut node : Array Nat := Array.replicate n 0
+  let mut labels : Array (List String) := #[]
+  for x in [0:n] do
+    -- 1 is ⊥ itself, so it and every unsatisfiable name are left out
+    if st.S[x]!.contains 1 then continue
+    node := node.set! x labels.size
+    labels := labels.push <| st.S[x]!.fold (init := []) fun l a =>
+      match N.atom[a]! with | some s => s :: l | none => l
+  let edges := st.edges.foldl (init := []) fun es (x, r, y) =>
+    if st.S[x]!.contains 1 || st.S[y]!.contains 1 then es else (node[x]!, r, node[y]!) :: es
+  return some { labels, edges }
+
+end EL
+
+end Dali

@@ -33,6 +33,25 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.49.0] - 2026-12-26
+
+### Added
+- One saturation model for EL knowledge bases (`Dali/EL.lean`, unproved). The classifier gives the
+  canonical model to the checker before the satisfiability tests; if it passes, it refutes every
+  subsumption that does not hold.
+- `Dali/Local.lean`: a proved check of a graph that looks at an inclusion only at the nodes that can
+  be in its left side (`checkLocal_sound`).
+
+### Changed
+- Checking large graphs: adjacency rows built in one pass, long rows hashed, role chains through
+  successor tables, each proved equal to the old definition.
+
+### Results
+- Against v0.48.0, ORE 2015 up to 10,000 axioms, 180 s: 290 finished by both with identical output,
+  7 more classified (all agree with ELK or HermiT), none lost; the common ones 1,715 s to 1,425 s. See
+  `docs/summary/2026-12-26-el-saturation.md`.
+- Axioms of the theorems: `propext`, `Classical.choice`, `Quot.sound`.
+
 ## [0.48.0] - 2026-12-26
 
 ### Added

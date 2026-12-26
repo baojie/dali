@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.48.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.49.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -168,7 +168,9 @@ through the adjacency rows: 158 EL; in DL ore_ont_10908 timed out under load (it
 v0.47.0 checks transitive and inverse roles over the neighbors of a node only, measured on a 128-core
 server at low load, where v0.44.0 classifies 158 and 129: 158 and 130. v0.48.0 tests several classes
 in one search when single tests are expensive, measured at run time: 158 and 138, run beside v0.47.0
-(158 and 130) on a loaded server.
+(158 and 130) on a loaded server. v0.49.0 adds one saturation model for EL knowledge bases: against
+v0.48.0 at 180 s it classifies 7 more (6 EL, 1 DL), loses none and gives the same output elsewhere
+(`docs/summary/2026-12-26-el-saturation.md`).
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
@@ -201,6 +203,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | `Dali/Tableau.lean`, `Dali/TBox.lean` | v0.1 ALC tableau, definitorial TBox unfolding |
 | `Dali/KB.lean` | knowledge bases: GCIs, role box (inclusions, transitivity, inverses), ABox as nominal GCIs |
 | `Dali/Graph.lean` | finite models and the proved model checker `Graph.check_sound` |
+| `Dali/EL.lean`, `Dali/Local.lean` | EL saturation model (unproved, checked); a proved check that looks only where an inclusion can fail |
 | `Dali/SH.lean` | v0.2 SH tableau (`tabK_sound`) |
 | `Dali/XML.lean`, `Dali/DIG.lean` | XML fragments and DIG reader/printer; explicit unsupported features |
 | `Dali/Entail.lean` | entailment proofs and checked counterexamples for class and role axioms |

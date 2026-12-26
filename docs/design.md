@@ -1644,3 +1644,16 @@ depends on timing, so statistics can differ between runs; the hierarchy cannot.
 
 Group graphs made a quadratic step visible in `transStep`: role chains looked up the ends of a path by
 scanning all edges for each node. Chains now go through the adjacency rows, like transitive roles.
+
+## One saturation model for EL knowledge bases (v0.49.0)
+
+A classifier that searches one model per name pays for every name, and on EL knowledge bases one model
+suffices: the canonical model, in which A ⊑ B holds only if it follows. `EL.model?` saturates the
+knowledge base (unproved) and returns that graph; `classifyCore` gives it to the checker before the
+satisfiability tests. If accepted it is a model like any other, so it removes candidates and shows names
+satisfiable; only subsumptions that hold are left to test.
+
+The graph has one node per name, so the check had to be local. `candNodes` computes from a left side the
+nodes that can be in it (through label and edge indexes), and `checkLocal` tests an inclusion there only;
+`checkLocal_sound` proves that this implies `Graph.check`. Adjacency rows are built in one pass, long rows
+hashed, and role chains followed through successor tables, each with a proved equivalence.

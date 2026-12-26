@@ -1,6 +1,8 @@
 import Dali.SHI
 import Dali.Told
 import Dali.Split
+import Dali.EL
+import Dali.Local
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -265,6 +267,11 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let mut cand : Array CRow := Array.replicate n .untested
   let mut models : Array (CModel K) := seed
   let idx := nameIndex names
+  -- EL saturation: for an EL knowledge base its canonical model answers every satisfiability
+  -- test and refutes every subsumption that does not hold. Only a candidate: the checker decides.
+  if let some g := EL.model? K then
+    if h : Graph.checkLocal K g = true then
+      models := models.push ⟨g, Graph.checkLocal_sound K g h⟩
   -- 1. satisfiability of every name, collecting checked models
   let mut seen : Std.HashSet String := {}
   let mut anyNode := false

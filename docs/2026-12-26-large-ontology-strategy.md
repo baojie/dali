@@ -71,4 +71,6 @@ explain the gap: it holds the SWEET modules that v0.48.0 classifies in 190 to 27
    has a reference for and Dali times out on (56 at v0.47.0; rerun with v0.48.0 under 180 s first), then on twenty above
    10,000 axioms; together with the sparse hierarchy (item 4), which is the hard limit above 100,000 axioms.
 3. EL saturation with certificates (item 1), then hybrid classification (item 2).
+   First step done (v0.49.0): a saturation model, checked by the model checker, refutes the
+   non-subsumptions of EL knowledge bases. Certificates for the subsumptions are still to do.
 4. Locality modules and incremental checking (item 3), as the measurement of step 2 decides.

@@ -87,7 +87,7 @@ row('Datalog materialization (OWL RL)','datalog 物化','omqa',N)
 row('Lower and upper bounds with a datalog engine','datalog 上下界','pagoda',N)
 
 sec('Beyond one tableau','超出单一 tableau')
-row('EL and consequence-based saturation','EL 与基于推论的饱和','elk,tenacucala2021sroiq',N,'prototypes outside Dali only','仅有 Dali 之外的原型')
+row('EL and consequence-based saturation','EL 与基于推论的饱和','elk,tenacucala2021sroiq',P,'a checked EL model refutes non-subsumptions; subsumptions are still tested','经检查的 EL 模型否决非包含；成立的包含仍逐个测试')
 row('Coupling tableau with saturation','tableau 与饱和耦合','coupling',N)
 row('Reduction to disjunctive datalog','归约到析取 datalog','kaon2',N)
 row('Module extraction and modular combination','模块抽取与组合','modularity,more',N)
@@ -126,7 +126,8 @@ TAG = {
  'Cheap state saving and restoring':'0.3.0', 'Indexed rule triggers and axioms':'0.7.0', 'Enhanced traversal (top and bottom search)':'0.29.0',
  'Told subsumers':'0.11.0', 'Classification in definition order':'0.29.0', 'Pseudo-model merging':'0.11.0', 'Model-based pruning, known and possible subsumers':'0.7.0',
  'Reading subsumers from node labels':'0.31.0', 'Setting the ABox aside in classification':'0.28.0',
- 'Checking answers: certificates and models':'0.1.0', 'Verified reasoner (soundness and completeness proved)':'0.1.0'}
+ 'Checking answers: certificates and models':'0.1.0', 'Verified reasoner (soundness and completeness proved)':'0.1.0',
+ 'EL and consequence-based saturation':'0.49.0'}
 OWNTAG = ['0.19.0','0.22.0','0.11.0','0.24.0','0.29.0','0.24.0','0.35.0','0.26.0','0.32.0','0.35.0','0.39.0',
           '0.41.0','0.38.0','0.38.0','0.30.0','0.36.0','0.47.0','0.48.0']
 assert len(own) == len(OWNTAG)
