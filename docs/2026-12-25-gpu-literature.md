@@ -98,3 +98,23 @@ I found no GPU proof checker. Dali's two certificates are cheap for a CPU: a mod
 Items 1 and 2 need no new trusted code and are measurable on the 14 profiled ontologies; they come first. Item 3 is the
 step that prepares a GPU, and is also a gain by itself. Items 4 and 5 stay on paper until a workload exists that is large enough to
 need them (a million-node model, or an EL ontology that ELK takes minutes on).
+
+## 8. First measurement: items 1 and 2
+
+Item 1, tried on the satisfiability phase of `classifyCore` (the tests of each name, in batches of 32 on `Task.spawn`;
+a name that the earlier ones of its batch make known is skipped, so the models found are the same as in a sequential
+run). Against v0.39.0, on a machine with 128 cores:
+
+| Ontology | wall, sequential | wall, batches | user CPU, sequential | user CPU, batches |
+|---|---|---|---|---|
+| EL 9612 | 7.9 s | 8.5 s | 7.7 s | 45.4 s |
+| EL 15793 | 8.4 s | 9.5 s | 8.1 s | 31.9 s |
+| EL 2129 | 6.8 s | 5.1 s | 6.8 s | 37.3 s |
+| EL 8864 | 17.1 s | 12.5 s | 16.9 s | 88.1 s |
+| DL 15944 | 4.4 s | 6.9 s | 4.4 s | 50.9 s |
+
+Not kept. The phase is a small part of most runs, and once the knowledge base is shared between threads its objects
+use atomic reference counts, which slows the sequential rest too; the user time of five to ten times the sequential run is
+a cost that a shared machine should not pay for a gain on two of five ontologies. A parallel version has to avoid the second effect (each worker
+with its own copy of the knowledge base, or tests run in separate processes) and to cover the subsumption phase,
+where most of the tests are; that is a larger change than a batch loop.
