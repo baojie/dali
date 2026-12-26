@@ -271,3 +271,26 @@ Measured against v0.36.0 (DL 6817) and the committed parent v0.35.1 (the rest), 
 
 The other ontologies are unchanged. Answers identical on all 14; `dalitest` prints the same counts. This is search
 code, outside the proved checker, so no theorem changes.
+
+## Step 8: DL 13762 again, two experiments without a gain (not kept)
+
+After v0.37.0 the flat profile of DL 13762 (49 s) shows `List.elem` on `Concept` (about 20% self, named `clash`
+or `clashBody` after whichever function the compiler specialized it in first), `instDecidableEqConcept_decEq`
+(23%) and `Graph.related` (19%). A call graph from a frame-pointer build puts `findAwake` at 66% and the
+`List.findSome?` under its second scan (the non-branching rules) at 50%. So the `elem` is not the
+`clash` of `Tableau.lean`, whose name it carries; it is the `L.contains e` of the rules, run over the
+label of a node, and mostly a miss (the whole label is walked).
+
+Two experiments, both against v0.37.0, both with the same answers and no change in time:
+
+| Experiment | DL 13762 |
+|---|---|
+| `Tableau.clash` with the negated names in a hash set (proved equal, `@[csimp]`) | 49.6 s → 49.9 s |
+| `L.contains` in the rules compared by pointer first, then by structure | 49.9 s → 49.7 s |
+
+Neither is in the repository. What would help is a set of the concepts of each node next to its label list, so
+that a miss costs one lookup. That set belongs in `View`, which `decide` proofs evaluate in the kernel, and the
+kernel does not reduce hash sets; it needs the same split as `relevantSet` (a plain version for the kernel and a
+set version through `@[csimp]`), for a structure that has many constructors in the proofs. The other
+candidate, an index of the axioms by the atom on their left, changes `check`, which many structures carry as a
+proof. Both are design changes rather than steps.
