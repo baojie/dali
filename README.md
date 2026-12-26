@@ -1,10 +1,51 @@
 # Dali Reasoner
 
-**A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
+**A description logic reasoner for OWL, written in Lean 4, whose yes and no answers come with proofs
+or checked counter-models.**
 
-> Status: pre-release, v0.39.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
-> OWL 2 syntaxes). Migrated from
-> an internal prototype; its history is kept.
+[Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
+[Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
+
+> Status: pre-release, v0.40.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
+
+## Quick start
+
+You need [elan](https://github.com/leanprover/elan) (it installs the Lean version in `lean-toolchain`)
+and Python 3.10 or later. There are no other dependencies.
+
+```
+git clone https://github.com/baojie/dali && cd dali
+scripts/tour.py               # guided tour in the terminal; --lang zh for Chinese
+```
+
+The first run builds the reasoner, which takes a few minutes. The tour has ten short lessons, from
+"Tom is a cat" through contradictions, open-world reasoning, transitive and inverse roles, counting,
+nominals, role chains and data values, to a question the reasoner cannot decide. The same text, with
+the answers, is in [docs/tutorial.md](docs/tutorial.md).
+
+## Ask your own questions
+
+Write an ontology in Manchester syntax (the files in [`examples/tour/`](examples/tour) are templates):
+
+```
+scripts/dali.py check    FILE                          # is it consistent?
+scripts/dali.py classify FILE                          # class hierarchy, unsatisfiable classes
+scripts/dali.py sat      FILE "Bird and not Flyer"     # can this class have a member?
+scripts/dali.py sub      FILE Penguin Animal           # is every Penguin an Animal?
+scripts/dali.py type     FILE Carol "hasAncestor some Noble"   # is Carol one?
+```
+
+```
+$ scripts/dali.py type examples/tour/01-hello.omn Tom Dog
+  NO  counter-model below: it satisfies every axiom, yet the statement fails at x0
+  ── model ────────────────────────────────────────
+  x0 (Tom)  Cat, Animal
+```
+
+`--lang zh` answers in Chinese and `--timeout` sets the limit in seconds (default 60). Questions about
+classes need Manchester, functional or OWL/XML syntax; `check` and `classify` also read RDF/XML and
+Turtle. Imports are not followed.
 
 ## Why "Dali"
 
@@ -15,7 +56,8 @@ can be checked.
 
 ## What makes it different
 
-Most OWL reasoners ask you to trust the implementation. Dali Reasoner does not:
+Most OWL reasoners ask you to trust the implementation. Dali Reasoner asks you to trust Lean's kernel,
+the statement of the theorems and the reader that translates your file:
 
 - **"Unsatisfiable" / "subsumption holds"** comes with a kernel-checked proof. The proof holds in
   *every* interpretation that satisfies the knowledge base.
@@ -26,6 +68,10 @@ The reasoner itself may still have bugs, but a wrong answer cannot carry such a 
 reasoner cannot decide within its budget, it says *unknown*; it does not guess. Termination and
 completeness are not proved, so in some cases the answer is *unknown*. Soundness, both of the
 proofs and of the counter-models, is guaranteed.
+
+From the command line the reasoner runs as compiled Lean: its types only allow a yes or no that carries
+a proof or a model accepted by the checker, and the kernel has checked those types and the checker, not
+each run. In a Lean file (`by decide`, below) the kernel checks the individual answer too.
 
 The reasoner uses only Lean core: no Mathlib, no `sorry`, no `native_decide`.
 `#print axioms` shows only Lean's three standard axioms.
@@ -45,35 +91,58 @@ theorem not_ancestor_parent : ¬ K.Sub (.ex hasAncestor noble) (.ex hasParent no
 
 `isSubK` is the SH engine; `isSubI` / `isSatI` is the completion-graph engine for SHOIQ.
 
-## Build and run
+## Use from Lean
 
-The reasoner requires Lean 4.36 (see `lean-toolchain`) with no additional Lean libraries.
-The Stage 1 and Stage 3 suite runners use Python 3.9 or later with the standard library.
+`isSubK` is the SH engine; `isSubI` and `isSatI` are the completion-graph engine for SHOIQ and above.
+
+## Tests and benchmarks
 
 ```
-lake build          # compile and check every proof (about a minute; the examples run the reasoner in the kernel)
-lake exe dali       # demo: 32 questions over five example ontologies, with proofs or counter-models
-lake exe dalijumptest # backjump and adversarial certificate checks
-lake exe dalitest   # randomized tests: 24,000 cases, differential and model-checked (about 30 s)
-scripts/fetch-dl98.sh && scripts/dl98.sh   # DL'98 TBox benchmark (data downloaded, not vendored)
-scripts/fetch-pellet-data.sh && scripts/stage1.sh  # Pellet krss-tests and dig-test
-scripts/stage3.sh   # Liebig and WebOnt, using the same Pellet download
-scripts/stage4.sh   # modularity and misc, using the same Pellet download
-scripts/fetch-owl2.sh && scripts/stage5.sh  # W3C OWL 2 tests (Direct Semantics, species DL)
+lake build          # compile and check every proof (the examples run the reasoner in the kernel)
+lake exe dali       # demo over the example ontologies written in Lean, with proofs or counter-models
+lake exe dalitest   # randomized tests, differential and model-checked (about 20 s)
+lake exe dalijumptest   # backjump and adversarial certificate checks
+lake exe dalinntest     # NN rule
+lake exe dalichaintest  # role chains
+lake exe daliroletest   # Self and role axioms
+lake exe dalidatatest   # data values
+lake exe dalidefinetest # definitions among inclusions
+lake exe dalireadtest   # KRSS and DIG readers
+lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s tests  # no downloads
+scripts/fetch-dl98.sh && scripts/dl98.sh               # DL'98 TBox benchmark
+scripts/fetch-pellet-data.sh && scripts/stage1.sh      # Pellet krss-tests and dig-test
+scripts/stage3.sh                                      # Liebig and WebOnt (same download)
+scripts/stage4.sh                                      # modularity and misc (same download)
+scripts/fetch-owl2.sh && scripts/stage5.sh             # W3C OWL 2 tests (Direct Semantics, DL)
 scripts/syntaxes.sh && python3 scripts/stage5.py --syntax ttl  # the same from Turtle (or owx, omn, ofn)
-scripts/fetch-rdf-tests.sh && python3 scripts/rdftests.py  # W3C Turtle and N-Triples tests
+scripts/fetch-rdf-tests.sh && python3 scripts/rdftests.py      # W3C Turtle and N-Triples tests
 scripts/fetch-ore2015.sh && python3 scripts/ore.py reference --track el/classification --reasoner elk \
   && python3 scripts/ore.py run --track el/classification --reference elk   # ORE 2015 (21 GB unpacked)
-lake exe dalinntest # NN rule regressions
-lake exe dalichaintest # role chains
-lake exe daliroletest # Self and role axioms
-lake exe dalidatatest # data values
-lake exe dalidefinetest # definitions among inclusions
-lake build daliowl && PYTHONPATH=scripts python3 -B -m unittest discover -s tests  # no data download needed
-# Suite scripts apply a 12 GiB memory cap.
 ```
 
-Real ontologies: ORE 2015 classification (v0.38.0, ontologies up to 10,000 axioms, 300 s each, 4 in parallel)
+Test data is downloaded by these scripts, not vendored. The suite scripts cap memory at 12 GiB.
+
+## Results
+
+Standard suites (no wrong answer; the RDF/XML runs were repeated at v0.38.0 with the same outcome, the
+other syntaxes were last run at v0.27.0 or earlier):
+
+| Suite | Result |
+|---|---|
+| W3C OWL 2, Approved (350 tasks, 15 s) | 350 pass, in RDF/XML and in the OWL API's Turtle, OWL/XML, Manchester and functional syntax |
+| W3C OWL 2, Extracredit (31) | 21 pass, 5 unknown, 4 timeout, and one test shown to be wrong |
+| W3C OWL 2, Proposed (9) and no status (21) | all pass |
+| WebOnt OWL 1 reasoning (281, 120 s) | 182 pass, 5 unknown, 1 timeout, 92 unsupported (82 of them OWL Full), 1 wrong test |
+| Liebig (31), Pellet KRSS (5) | all pass |
+| Pellet DIG (49) | 45 pass, 3 unknown, 1 unsupported |
+| DL'98 hierarchies (31, 300 s) | 29 exact, 2 differ only by documented errors in the expected trees |
+| Modularity (9) | 6 pass, 3 unsupported |
+
+"Wrong test" means that the expected answer is wrong and the reasoner shows it with a checked model;
+see [the errata](tests/known-errata.md). Proofs cover the KB as translated: the readers are unverified.
+Under load the two wine consistency checks can exceed 15 s.
+
+Real ontologies, ORE 2015 classification (v0.38.0, ontologies up to 10,000 axioms, 300 s each, 4 in parallel)
 
 | Track | Reference | Same hierarchy | Different | Timeout | Unsupported | Partial |
 |---|---|---:|---:|---:|---:|---:|
@@ -97,85 +166,6 @@ solves 272 and 248 and ELK 298 (published: HermiT 272 and 236, ELK 298, Konclude
 No ontology over 100,000 axioms finishes. Details: `docs/2026-12-25-performance-comparison.md`.
 The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md` (v0.28.0).
 
-Stage 5 results so far (v0.27.0, 15 seconds per test, from RDF/XML)
-
-| W3C OWL 2 status | Pass | Wrong | Unknown | Timeout | Unsupported |
-|---|---:|---:|---:|---:|---:|
-| Approved (350) | 350 | 0 | 0 | 0 | 0 |
-| Extracredit (31) | 21 | 0 | 5 | 4 | 0 |
-| Proposed (9) | 9 | 0 | 0 | 0 | 0 |
-| No status (21) | 21 | 0 | 0 | 0 | 0 |
-
-Rows are reasoning tasks; one test case can contribute several. Extracredit also has one erratum,
-description-logic-909. With all syntaxes run in parallel, the two wine consistency checks of
-Approved can exceed 15 s; run alone they pass. 71 tasks passed through both the RDF/XML and the
-functional-syntax reader. From the OWL API's Turtle, OWL/XML, Manchester and functional syntax the
-results are the same, with no wrong answer, except for tasks the OWL API fails to convert (see
-`docs/design.md`, v0.25.0).
-
-Stage 4 results (v0.26.0)
-
-| Suite | Validated | Wrong | Unknown | Timeout | Unsupported | Unscored |
-|---|---:|---:|---:|---:|---:|---:|
-| DL'98 (300 s per ontology) | 31 | 0 | 0 | 0 | 0 | 0 |
-| Modularity (60 s per worker call) | 6 | 0 | 0 | 0 | 3 | 0 |
-| Misc (60 s per worker call) | 6 | 0 | 0 | 1 | 21 | 47 |
-
-Of 31 DL'98 hierarchies, 29 match exactly. Two more match after checking the
-[documented equivalences](tests/known-errata.md) and comparing every row again.
-The runner retains raw results in `data/dl98/results/`. The target was 28.
-
-The modularity tests for miniTambis, koala, SWEET, Galen, wine and MechanicalEngineering passed. The 47
-unscored misc inputs (45 checked models and two checked inconsistencies) have no independent
-expected result. See `data/stage4-results/` for
-per-input reports after running `scripts/stage4.sh`.
-
-Stage 3 results (v0.27.0, 120 seconds per test)
-
-| Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
-|---|---:|---:|---:|---:|---:|
-| Liebig (31) | 31 | 0 | 0 | 0 | 0 |
-| WebOnt reasoning (281) | 182 | 0* | 5 | 1* | 92 |
-| WebOnt import entailments (3) | 1 | 0 | 0 | 0 | 2 |
-| Other WebOnt test types (22) | 0 | 0 | 0 | 0 | 22 |
-
-\* Two tests expect a wrong answer (see the [errata](tests/known-errata.md)). `description-logic/Manifest909`
-expects an inconsistency, and the reasoner gives a checked one-element model. `miscellaneous/Manifest010`
-expects an entailment that does not hold; the checked countermodel takes about 115 s, close to the
-limit, and is counted as the timeout in the table.
-
-The runner checks consistency and positive and negative entailment for OWL 1 DL without
-annotation entailments. A counterexample identifies one failed axiom and its witness in a checked model.
-Proofs cover the KB as translated. The RDF/XML reader and OWL mapping are unverified.
-Each supported input round-trips through the printer. Of the 92 unsupported WebOnt
-reasoning tests, 82 require OWL Full; the others involve annotation entailments, rdfs:Class
-and user-defined XSD datatypes. Seven tests with large cardinalities are still unknown (the expansion
-budget). The three Extracredit timeouts are the consistency checks of WebOnt description-logic 662 to 664;
-wine (miscellaneous 001 and 002) takes 13 to 17 seconds and can time out on a loaded machine.
-See [the design notes](docs/design.md) for the individual timeouts and limitations.
-
-Stage 2 results (v0.9.0, 300 seconds per ontology):
-
-| Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
-|---|---:|---:|---:|---:|---:|
-| DL'98 (including the documented ckb-gcis erratum) | 21 | 0 | 0 | 10 | 0 |
-
-All 18 baseline completions remain; `bike1`, `bike3`, and `platt` now finish. The 28-of-31
-performance target remains unmet. On bike1 C41, search falls from 7,130 to 267 rule proposals.
-All 24,000 random-test counts and the demo output are unchanged. Semantic branching and
-closed-refutation reuse were tested and remain disabled; neither adds a completion.
-
-Stage 1 results (v0.8.0, 300 seconds per test):
-
-| Suite | Pass | Wrong | Unknown | Timeout | Unsupported |
-|---|---:|---:|---:|---:|---:|
-| Pellet krss-tests (5 ontologies) | 5 | 0 | 0 | 0 | 0 |
-| Pellet dig-test (49 queries in 27 KBs) | 45 | 0 | 3 | 0 | 1 |
-
-The three unknowns are non-finite-model examples (`t5`, `t5f`, `t5x`). The namespace fixture
-`fact1-prefixed` is explicitly unsupported by the small XML reader. Every supported DIG
-fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
-
 ## Layout
 
 | File | Contents |
@@ -194,13 +184,19 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | `scripts/stage5.py`, `scripts/functional.py` | OWL 2 test runner, functional-syntax reader |
 | `scripts/datatypes.py` | literals, data ranges and the axioms that separate objects from data values |
 | `scripts/xsdregex.py`, `Dali/Regex.lean` | XSD regular expressions; matching and emptiness with proofs in Lean |
-| `scripts/stage3.py`, `OwlBench.lean` | OWL 1 manifest runner and Lean worker |
+| `scripts/stage3.py` | OWL 1 manifest runner |
 | `Dali/KRSS.lean`, `Dali/Classify.lean` | v0.7 KRSS reader; certified classification |
 | `Dali/Split.lean` | the ABox may be set aside in classification (`KB.not_sub_of_split`, disjoint union of models) |
 | `scripts/ore.py`, `scripts/Reference.java`, `scripts/fetch-ore2015.sh` | ORE 2015 classification runner, HermiT/ELK reference through the OWL API |
 | `Dali/Absorb.lean` | v0.6 absorption of GCIs (atoms, nominals, definitions, roles, domains); `KB.absorb_sound` |
 | `Dali/SHI.lean` | completion-graph engine for SHOIQ; soundness `run_sound` and `runJump_sound` for any rule finder |
 | `Dali/Family.lean`, `Ancestry.lean`, `Kin.lean`, `ABox.lean` | example ontologies and theorems |
+| `Dali/Define.lean`, `Dali/Told.lean` | definitions recovered from inclusions; told subsumers |
+| `OwlBench.lean` (`daliowl`) | the worker behind the command line and the suite runners |
+| `scripts/dali.py`, `scripts/tour.py`, `examples/tour/` | command line and the bilingual tutorial |
+| `course/`, `site/` | course sources (English and Chinese) and its home page |
+| `docs/report/` | technical report |
+| `docs/note/`, `docs/summary/` | design notes per change; summaries of optimization rounds and experiments |
 | `Main.lean`, `Test.lean`, `JumpTest.lean`, `NNTest.lean`, `ChainTest.lean`, `RoleTest.lean`, `DataTest.lean`, `Bench.lean` | demo, randomized tests, backjump/certificate, NN, role chain, role axiom and data regressions, DL'98 benchmark |
 | `docs/design.md` | design notes for every version, test results, limitations |
 
@@ -225,28 +221,12 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.15 | SROIQ(D) | numbers, strings, booleans and floats; data ranges, facets and data property axioms |
 | 0.16 | SROIQ(D) + keys | keys for named individuals, translated to concept inclusions |
 | 0.17 | SROIQ(D) + keys | dates with times, XML literals, finite string patterns; the rest of the OWL 2 test syntax |
-| 0.18 | SROIQ(D) + keys | optimization: order of disjunctions and of their sides, second search order |
-| 0.19 | SROIQ(D) + keys | optimization: the rule finder remembers nodes without applicable rules |
-| 0.20 | SROIQ(D) + keys | optimization: definitions among inclusions, tables shared by all questions about a KB |
-| 0.21 | SROIQ(D) + keys | optimization: indexed TBox in the proof checker, table of different individuals |
-| 0.22 | SROIQ(D) + keys | optimization: graph view updated step by step, proofs rebuilt once |
-| 0.23 | SROIQ(D) + keys | optimization: disjunctions of recent conflicts first |
-| 0.24 | SROIQ(D) + keys | optimization: checked learning from conflicts, blocking by any node without inverse roles |
-| 0.25 | SROIQ(D) + keys | Turtle, N-Triples, OWL/XML and Manchester syntax |
-| 0.26 | SROIQ(D) + keys | the rest of the OWL 2 datatype map: string types, patterns, lengths, language ranges, binary data, URIs, datatype definitions; counting data values with proofs |
-| 0.27 | SROIQ(D) + keys | checked models for KBs with large numbers, data successors up to 4,097; WebOnt 909 shown to be a test error |
-| 0.28 | SROIQ(D) + keys | ORE 2015 classification benchmark; optimization: the ABox set aside in classification, with a proof |
-| 0.29 | SROIQ(D) + keys | optimization: classification traversal with inherited superclasses; the model checker skips axioms no node can violate and visits neighbors only |
-| 0.30 | SROIQ(D) + keys | optimization, profile-driven: short shared names in the front end; the nominal lookup of the indexed checker once per concept, not once per node |
-| 0.31 | SROIQ(D) + keys | optimization: candidate refinement reads the labels of a node instead of testing every name |
-| 0.32 | SROIQ(D) + keys | optimization: the model checker collects the labels of a graph once to find the axioms no node can violate |
-| 0.33 | SROIQ(D) + keys | optimization: classification tests a set of labels, not every model, to know a name satisfiable |
-| 0.34 | SROIQ(D) + keys | optimization: the indexed checker evaluates ∃ and ∀ by walking each adjacency row once |
-| 0.35 | SROIQ(D) + keys | optimization: ∃r.C is met by a neighbor where C is true by its label (a disjunct is enough); the readers drop r ⊑ owl:topObjectProperty |
-| 0.36 | SROIQ(D) + keys | optimization: the indexed checker tests role inclusions and transitivity through the adjacency rows when a row is shorter than the graph |
-| 0.37 | SROIQ(D) + keys | optimization: the check for a nominal at two nodes no longer copies its table at every fact |
-| 0.38 | SROIQ(D) + keys | optimization: pre-model reuse for TBoxes with nominals; ∃r.{o} as an edge to the node of o; assertions checked at their node |
-| 0.39 | SROIQ(D) + keys | optimization: the search removes duplicates from neighbor lists in one pass with a set |
+| 0.18–0.24 | SROIQ(D) + keys | search and checker optimizations: ordering, incremental graph view, checked conflict learning, anywhere blocking |
+| 0.25–0.27 | SROIQ(D) + keys | Turtle, N-Triples, OWL/XML and Manchester syntax; the rest of the OWL 2 datatype map; checked models with large numbers |
+| 0.28–0.39 | SROIQ(D) + keys | classification of real ontologies (ORE 2015): ABox set aside with a proof, traversal, faster model checker, pre-model reuse |
+| 0.40 | SROIQ(D) + keys | command line with counter-models, bilingual tutorial |
+
+Details per version: [CHANGELOG.md](CHANGELOG.md).
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.
@@ -254,14 +234,13 @@ See `docs/design.md`.
 
 ## Roadmap
 
-- OWL 2 DL: owl:topDataProperty and facets on owl:real (no test of the W3C suite uses either).
-- Large cardinalities, speed, optimizations from other reasoners and a GPU assessment: see
-  [the roadmap](docs/2026-12-24-roadmap.md).
-- A summary of the work so far: [work report](docs/2026-12-24-work-report.md).
-- Optimizations from established reasoners such as Pellet, FaCT++ and HermiT: finer dependency tracking,
-  semantic branching and reuse of closed refutations.
-- Standard test suites: the W3C OWL 2 conformance tests and the rest of the Pellet test data.
-- OWL 2 front end: reading ontologies in the standard syntaxes.
+- Speed on real ontologies: EL saturation for large TBoxes, cheaper classification, blocking with
+  inverses and number restrictions.
+- Large cardinalities (five WebOnt tests): an algebraic treatment of number restrictions.
+- owl:topDataProperty and facets on owl:real (no test of the W3C suite uses either).
+
+See [the roadmap](docs/2026-12-24-roadmap.md), the [work report](docs/2026-12-24-work-report.md)
+(at v0.26.0) and the [technical report](docs/report/dali.pdf).
 
 ## Related work
 

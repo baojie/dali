@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.40.0] - 2026-12-25
+
+### Added
+- `scripts/dali.py`: ask about an ontology file from the command line (`check`, `classify`, `sat`,
+  `sub`, `type`), in English or Chinese, with the counter-model or example model printed.
+- `scripts/tour.py`: a guided tour of ten lessons with the ontologies in `examples/tour/`, in English
+  and Chinese; `--markdown` writes `docs/tutorial.md` and `docs/tutorial.zh.md`. `tests/test_tour.py`
+  checks every answer the tour announces.
+- `daliowl` prints the checked model on a second line when its input has `"show": true`. Display only.
+
+### Changed
+- README: quick start and command line first; outdated roadmap and per-stage result tables replaced.
+
 ## [0.39.0] - 2026-12-25
 
 ### Changed

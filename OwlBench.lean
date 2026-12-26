@@ -162,6 +162,16 @@ private def classifyNames (k : KB) (names : List String) (orig : Array String) :
   for u in h.unk do out := out ++ "unknown\t" ++ name u ++ "\n"
   return out
 
+/-- The model behind a "satisfiable" or "not entailed" answer, printed on a second line when the
+input has `"show": true`. It has already passed `Graph.check`; this is display only. -/
+private def modelJson (g : Graph) (root : Nat) : String :=
+  let nodes := (List.range g.n).map fun i => Json.mkObj [
+    ("names", toJson ((g.noms.filter (·.2 == i)).map (·.1))),
+    ("labels", toJson (g.lab i)),
+    ("value", match g.valOf i with | some v => toJson (DAtom.value v).toStr | none => .null)]
+  let edges := g.edges.reverse.map fun (i, r, j) => Json.arr #[toJson i, toJson r, toJson j]
+  (Json.mkObj [("root", toJson root), ("nodes", toJson nodes), ("edges", toJson edges)]).compress
+
 private def solve (src : String) : Except String String := do
   let j ← Json.parse src
   let k ← premises (← j.getObjVal? "premises")
@@ -171,6 +181,8 @@ private def solve (src : String) : Except String String := do
     return classifyNames k names st.orig
   let q ← j.getObjVal? "conclusions"
   let gs ← if q == .null then pure [] else goals q
+  let shown := (j.getObjValAs? Bool "show").toOption == some true
+  let withModel := fun (g : Graph) (root : Nat) => if shown then "\n" ++ modelJson g root else ""
   let boundedGoals := gs.all fun
     | .sub c d => withinBudget c && withinBudget d
     | _ => true
@@ -180,19 +192,19 @@ private def solve (src : String) : Except String String := do
       -- A model is checked like any other; numbers above 16 were not expanded, not assumed
       match isSatI k .top (geMax := 16) with
       | .unsat _ => return "false\tproof"
-      | .sat .. => return "true\tmodel"
+      | .sat g root _ => return "true\tmodel" ++ withModel g root
       | .unknown _ => pure ()
     return "unknown\tnone\tcardinality exceeds expansion budget (255)"
   let run := fun (k : KB) =>
     if q == .null then
       match isSatI k .top with
-      | .sat .. => "true\tmodel"
+      | .sat g root _ => "true\tmodel" ++ withModel g root
       | .unsat .. => "false\tproof"
       | .unknown why => "unknown\tnone\t" ++ why
     else
       match Entail.check k defaultFuel gs with
       | .yes .. => "true\tproof"
-      | .no .. => "false\tcountermodel"
+      | .no m => "false\tcountermodel" ++ withModel m.graph m.root
       | .unknown why => "unknown\tnone\t" ++ why
   -- `k.define` has the same models (`KB.define_models`), but its search can end in another graph
   let first := run k.define
