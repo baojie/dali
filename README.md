@@ -3,7 +3,7 @@
 **A description logic reasoner for OWL, written in Lean 4, whose yes and no answers come with proofs
 or checked counter-models.**
 
-[Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
+[中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
 > Status: pre-release, v0.47.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
@@ -57,10 +57,8 @@ techniques from the literature and the Dali version that first has each one. The
 
 ## Why "Dali"
 
-*Dàlǐ* is the Court of Judicial Review (*Dàlǐ Sì*) of imperial China, the highest
-court of appeal: it examined the evidence and handed down the final ruling. The syllable *lǐ*
-also means *reason*. A reasoner should do the same thing: weigh the axioms and give a verdict that
-can be checked.
+Dali stands for **D**escription **A**gent for **L**ogical **I**nference: the "description" is that of
+description logics, and the agent is a reasoner that gives an answer only when it can show why. (The [Chinese README](README.zh.md) reads the name another way.)
 
 ## What makes it different
 
