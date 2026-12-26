@@ -20,7 +20,6 @@ TECHNIQUES = 62
 PARTS = [
     ("Foundations", "基础", [
         (0, "lean", "A short introduction to Lean", "Lean 语言入门"),
-        (0, "lean", "A short introduction to Lean", "Lean 语言入门"),
         (1, "ontologies", "Ontologies and reasoning", "本体与推理"),
         (2, "dl", "Description logics: syntax and semantics", "描述逻辑的语法与语义"),
         (3, "owl", "OWL 1 and OWL 2", "OWL 1 与 OWL 2"),
@@ -69,9 +68,12 @@ def pdf(kind, lang):
 def lecture(n, slug, en, zh):
     num = f"{n:02d}"
     if n in RELEASED:
+        root = bi("/", "/zh/")
         links = (
-            f'<a class="pill" href="{pdf(f"slides-{num}-{slug}", LANG)}">{bi("Slides", "课件")}</a>'
-            f'<a class="pill ghost" href="{pdf(f"notes-{num}-{slug}", LANG)}">{bi("Notes", "讲义")}</a>'
+            f'<a class="pill" href="{root}slides/{num}-{slug}/">{bi("Slides", "课件")}</a>'
+            f'<a class="pill" href="{root}notes/{num}-{slug}/">{bi("Notes", "讲义")}</a>'
+            f'<span class="pdf">PDF: <a href="{pdf(f"slides-{num}-{slug}", LANG)}">{bi("slides", "课件")}</a> · '
+            f'<a href="{pdf(f"notes-{num}-{slug}", LANG)}">{bi("notes", "讲义")}</a></span>'
         )
         cls = ""
     else:
@@ -79,7 +81,7 @@ def lecture(n, slug, en, zh):
         cls = ' class="pending"'
     return (
         f'<li{cls}><span class="n">{num}</span>'
-        f'<span class="t">{bi(e(en), e(zh))}</span>'
+        f'<span class="t"><a href="{bi("/", "/zh/")}notes/{num}-{slug}/">{bi(e(en), e(zh))}</a></span>'
         f'<span class="l">{links}</span></li>'
     )
 
@@ -162,6 +164,10 @@ h2{{font:600 1.35rem/1.3 var(--serif);margin:2.6rem 0 1rem}}
 .l{{display:flex;gap:.35rem;white-space:nowrap}}
 .pill{{font-size:.8rem;line-height:1.5;padding:0 .6rem;border-radius:999px;background:var(--accbg);text-decoration:none;font-weight:600}}
 .pill.ghost{{background:none;border:1px solid var(--line);color:var(--mut);font-weight:400}}
+.t a{{color:inherit;text-decoration:none}}
+.t a:hover{{color:var(--acc);text-decoration:underline}}
+.pdf{{font-size:.75rem;color:var(--mut);align-self:center;margin-left:.3rem}}
+.pdf a{{color:var(--mut)}}
 .soon{{font-size:.78rem;color:var(--mut)}}
 .src{{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:.7rem}}
 .src a{{display:block;padding:.9rem 1rem;border:1px solid var(--line);border-radius:.5rem;background:var(--card);color:var(--fg);text-decoration:none}}
@@ -171,7 +177,7 @@ h2{{font:600 1.35rem/1.3 var(--serif);margin:2.6rem 0 1rem}}
 footer{{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);font-size:.85rem;color:var(--mut);display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem}}
 footer a{{color:inherit}}
 :focus-visible{{outline:2px solid var(--acc);outline-offset:2px}}
-@media (max-width:34rem){{.part li{{grid-template-columns:2rem 1fr}}.l{{grid-column:2}}.part li.pending{{grid-template-columns:2rem 1fr auto}}.pending .l{{grid-column:auto}}}}
+@media (max-width:34rem){{.part li{{grid-template-columns:2rem 1fr}}.l{{grid-column:2;flex-wrap:wrap}}.part li.pending{{grid-template-columns:2rem 1fr auto}}.pending .l{{grid-column:auto}}}}
 @media print{{.top,.cta,.map{{display:none}}}}
 </style>
 </head>
@@ -190,14 +196,21 @@ footer a{{color:inherit}}
 <li><b>{total}</b>{bi_lect}</li><li><b>{nparts}</b>{bi_parts}</li><li><b>{tech}</b>{bi_tech}</li><li><b>2</b>{bi_langs}</li>
 </ul>
 <div class="cta">
-<a class="btn primary" href="{notes}">{bi_notes} <small>PDF · {bi_all}</small></a>
-<a class="btn" href="{syl}">{bi_syl} <small>PDF</small></a>
+<a class="btn primary" href="{root}notes/00-lean/">{bi_read}</a>
+<a class="btn" href="{root}syllabus/">{bi_syl}</a>
+<a class="btn" href="{root}catalogue/">{bi_cat}</a>
+<a class="btn" href="{notes}">{bi_notes} <small>PDF · {bi_all}</small></a>
 <a class="btn" href="https://github.com/baojie/dali">GitHub <small>baojie/dali</small></a>
 </div>
 </header>
 <h2>{bi_lectures}</h2>
 <ol class="map">{nav}</ol>
 {parts}
+<h2 id="appendices">{bi_appendices}</h2>
+<div class="src">
+<a href="{root}catalogue/"><b>{bi_cat}</b>{bi_cat_text}</a>
+<a href="{root}references/"><b>{bi_refs}</b>{bi_refs_text}</a>
+</div>
 <h2>{bi_sources}</h2>
 <div class="src">
 <a href="https://github.com/baojie/dali/tree/main/course"><b>course/</b>{bi_src1}</a>
@@ -224,7 +237,16 @@ def snips():
                    "propositional and first-order logic and can program.",
                    "从「演算正确」到「推理机跑得完」之间，有哪些工程问题，文献里有哪些优化技术。"
                    "面向懂命题逻辑和一阶逻辑、会编程的学生与工程师。"),
-        "bi_notes": bi("Lecture notes", "下载讲义"),
+        "root": bi("/", "/zh/"),
+        "bi_appendices": bi("Appendices", "附录"),
+        "bi_cat_text": bi(f"{TECHNIQUES} optimization techniques from the literature, each with the Dali version that has it",
+                          f"文献中的 {TECHNIQUES} 项优化技术，逐项标出实现它的 Dali 版本"),
+        "bi_refs": bi("References", "参考文献"),
+        "bi_refs_text": bi("The papers, theses, books and specifications behind the course",
+                           "课程依据的论文、学位论文、书和规范"),
+        "bi_read": bi("Read online", "在线阅读"),
+        "bi_cat": bi("Technique catalogue", "优化技术清单"),
+        "bi_notes": bi("All notes", "下载全部讲义"),
         "bi_all": bi(f"all {total}", f"全 {total} 讲"),
         "bi_syl": bi("Syllabus", "课程大纲"),
         "bi_lect": bi("lectures", "讲"),

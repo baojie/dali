@@ -56,3 +56,16 @@ effects and exercises; every citation is checked against the paper; the PDFs hav
 ## Sources
 
 [Survey round](../../summary/2026-12-25-course-survey.md); `course/`.
+
+## Browsable pages and appendices
+
+The home page offered PDFs only. `scripts/course-web.py` now converts the LaTeX sources with pandoc into
+HTML pages in both languages: notes and slides of every lecture (slides as cards with a full-screen
+presentation mode), the syllabus, and two appendices linked from the home page, the technique catalogue and
+the full reference list. Math is MathML, so no external library is loaded. The pages are generated at
+publication and are not committed; PDFs stay as downloads.
+
+The catalogue has a new column with the first version tag of Dali that has each technique, in full or in
+part, empty when Dali does not have it. There is no tag for 0.1.0, so techniques from that version show
+`v0.2.0`. The tags were taken from the changelog and the history of the sources, not checked by running old
+versions.

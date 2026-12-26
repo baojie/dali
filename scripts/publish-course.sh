@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the course (both editions), upload the PDFs to the GitHub release "course",
-# and publish site/ to the gh-pages branch, which serves https://dali.baojie.dev.
+# and publish site/ with the HTML version of the course to the gh-pages branch, which serves https://dali.baojie.dev.
 # The release is never marked "latest", so it does not displace code releases.
 #   scripts/publish-course.sh          build, upload, publish the site
 #   scripts/publish-course.sh build    build only
@@ -43,8 +43,11 @@ fi
 
 # The site branch holds only the site, one commit per publication.
 cd "$top"
+mkdir "$out/www"
+cp -R site/. "$out/www"
+python3 scripts/course-web.py "$out/www"
 export GIT_INDEX_FILE="$out/index"
-git --work-tree=site add -A -f .
+git --work-tree="$out/www" add -A -f .
 tree=$(git write-tree)
 unset GIT_INDEX_FILE
 if git fetch -q github gh-pages 2>/dev/null; then
