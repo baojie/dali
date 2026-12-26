@@ -216,6 +216,8 @@ footer a{{color:inherit}}
 <a href="https://github.com/baojie/dali/tree/main/course"><b>course/</b>{bi_src1}</a>
 <a href="https://github.com/baojie/dali"><b>Dali</b>{bi_src2}</a>
 </div>
+<h2 id="acknowledgments">{bi_thanks}</h2>
+<p class="thanks">{bi_reviewers}</p>
 <footer><span>Jie Bao</span><span>{bi_lic} <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span></footer>
 </body>
 </html>
@@ -238,6 +240,8 @@ def snips():
                    "从「演算正确」到「推理机跑得完」之间，有哪些工程问题，文献里有哪些优化技术。"
                    "面向懂命题逻辑和一阶逻辑、会编程的学生与工程师。"),
         "root": bi("/", "/zh/"),
+        "bi_thanks": bi("Acknowledgments to reviewers", "审阅致谢"),
+        "bi_reviewers": bi("Guilin Qi, Southeast University", "漆桂林（东南大学）"),
         "bi_appendices": bi("Appendices", "附录"),
         "bi_cat_text": bi(f"{TECHNIQUES} optimization techniques from the literature, each with the Dali version that has it",
                           f"文献中的 {TECHNIQUES} 项优化技术，逐项标出实现它的 Dali 版本"),
