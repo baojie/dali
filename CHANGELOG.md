@@ -22,9 +22,10 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
 ### Added
 - A public course in English and Chinese, "Optimization Techniques for Ontology Reasoners": 19 lectures
-  with notes and slides in `course/`, a catalogue of 67 techniques with the Dali version that first has each,
+  with notes and slides in `course/`, a catalogue of 71 techniques with the Dali version that first has each,
   and the site https://dali.baojie.dev with HTML pages and PDFs (`scripts/course-site.py`,
   `course-web.py`, `course-catalogue.py`, `publish-course.sh`).
+- All slide decks of an edition in one PDF with a cover and a list of lectures (`course/<lang>/slides-all.tex`).
 - Tag `v0.1.0` on the original 0.1.0 commit.
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.

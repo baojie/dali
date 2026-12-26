@@ -15,7 +15,7 @@ REL = "https://github.com/baojie/dali/releases/download/course/reasoner-optimiza
 
 # Lectures whose notes and slides are in the release
 RELEASED = set(range(0, 19))
-TECHNIQUES = 67
+TECHNIQUES = 71
 
 PARTS = [
     ("Foundations", "基础", [
@@ -106,7 +106,7 @@ def page():
         en_on=bi(' aria-current="page"', ""), zh_on=bi("", ' aria-current="page"'),
         nav="".join(nav), parts="".join(body), total=total,
         nparts=len(PARTS), tech=TECHNIQUES,
-        syl=pdf("syllabus", LANG), notes=pdf("notes", LANG),
+        syl=pdf("syllabus", LANG), notes=pdf("notes", LANG), slidesall=pdf("slides-all", LANG),
     )
 
 
@@ -200,6 +200,7 @@ footer a{{color:inherit}}
 <a class="btn" href="{root}syllabus/">{bi_syl}</a>
 <a class="btn" href="{root}catalogue/">{bi_cat}</a>
 <a class="btn" href="{notes}">{bi_notes} <small>PDF · {bi_all}</small></a>
+<a class="btn" href="{slidesall}">{bi_slidesall} <small>PDF · {bi_all}</small></a>
 <a class="btn" href="https://github.com/baojie/dali">GitHub <small>baojie/dali</small></a>
 </div>
 </header>
@@ -240,6 +241,7 @@ def snips():
                    "从「演算正确」到「推理机跑得完」之间，有哪些工程问题，文献里有哪些优化技术。"
                    "面向懂命题逻辑和一阶逻辑、会编程的学生与工程师。"),
         "root": bi("/", "/zh/"),
+        "bi_slidesall": bi("All slides", "全部课件"),
         "bi_thanks": bi("Acknowledgments to reviewers", "审阅致谢"),
         "bi_reviewers": bi("Guilin Qi, Southeast University", "漆桂林（东南大学）"),
         "bi_appendices": bi("Appendices", "附录"),

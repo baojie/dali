@@ -102,7 +102,7 @@ Every lecture was raised to at least 14 pages of notes and 55 slides: notes 265 
 Chinese), 1132 slide pages per edition. Owner requests taken in: plain-language model theory in lecture 2,
 all tableau expansion rules in lecture 4 (ALC complete first, then one extension at a time), reading lists
 as bullets. The Description Logic Handbook was read in full for gaps: 73 items, five new catalogue rows
-(67 techniques now).
+(71 techniques now, with the rows checked again against the code of 0.41).
 
 ## References
 All entries of `course/refs.bib` were checked online for title, authors, year, venue and pages (Crossref,

@@ -15,10 +15,11 @@ def sec(en, zh): S.append((en, zh, []))
 def row(en, zh, ref, st, noteen='', notezh=''): S[-1][2].append((en, zh, ref, st, noteen, notezh))
 
 sec('Preprocessing','预处理')
-row('Lexical normalization and simplification','词法规范化与化简','horrocks-ch9,thp2007',P,'NNF; no canonical ordering','NNF；无规范排序')
+row('Lexical normalization and simplification','词法规范化与化简','horrocks-ch9,thp2007',P,'NNF; trivial parts and repeated axioms dropped; no canonical ordering','NNF；丢弃平凡部分与重复公理；无规范排序')
 row('Lazy unfolding','惰性展开','baader1994',Y)
 row('Concept absorption','概念吸收','horrocks-ch9,thp2007',Y,'checked moves','每步经检查')
 row('Role (domain) absorption','角色（domain）吸收','thp2007',Y)
+row('Range absorption','值域（range）吸收','thp2007',N,'a range stays a general axiom','值域仍作一般公理处理')
 row('Nominal absorption','nominal 吸收','thp2007',Y)
 row('Binary absorption','二元吸收','binabsorption',N)
 row('Partial absorption','部分吸收','steigmiller-phd,konclude',N)
@@ -66,6 +67,8 @@ row('Indexed rule triggers and axioms','规则触发与公理索引','horrocks-c
 sec('Classification and realization','分类与实例化')
 row('Enhanced traversal (top and bottom search)','增强遍历','baader1994',P,'ordering with inherited superclasses','顺序加父类继承')
 row('Told subsumers','told subsumer','baader1994,thp2007',Y)
+row('Classification in definition order','按定义顺序分类','horrocks-ch9,baader1994',P,'higher rows of the hierarchy first','层次中靠上的行优先')
+row('No bottom search for primitive names in an unfoldable KB','可展开知识库中原子名不做自底向上搜索','horrocks-ch9',N)
 row('Told disjoints','told disjoint','thp2007',N)
 row('Pseudo-model merging','伪模型合并','horrocks-phd,thp2007',P,'overlay of two checked models','叠合两个已检查模型')
 row('Model-based pruning, known and possible subsumers','模型剪枝与已知/可能父类','glimm2012',Y)
@@ -76,6 +79,7 @@ row('Property classification','属性分类','glimm2012',N)
 
 sec('ABoxes and query answering','ABox 与查询回答')
 row('Setting the ABox aside in classification','分类时搁置 ABox','',Y,'justified by a theorem','有定理保证')
+row('Precompletion (rules on individuals first, then test each alone)','precompletion（先在个体上应用规则，再逐个测试）','baadernutt2003',N)
 row('Individual pseudo-models for instance retrieval','个体伪模型用于实例检索','steigmiller-phd',N)
 row('ABox summarization and refinement','ABox 摘要与细化','sher',N)
 row('Query rewriting (DL-Lite, OWL QL)','查询重写','dllite,obda',N)
@@ -90,7 +94,7 @@ row('Module extraction and modular combination','模块抽取与组合','modular
 row('Incremental reasoning','增量推理','dred',N)
 row('Parallel branches and tests inside the reasoner','推理机内部并行','konclude,largescale',D,'batched satisfiability tests: no clear gain','分批可满足性测试：无明显收益')
 row('GPU acceleration','GPU 加速','largescale',N)
-row('Justifications and proofs for users','面向用户的解释与证明','explain',N,'certificates exist, no explanation service','有证书，无解释服务')
+row('Justifications and proofs for users','面向用户的解释与证明','explain',N,'certificates and counter-models, no justifications','有证书与反模型，无 justification')
 
 sec('Choosing strategies and correctness','策略选择与正确性')
 row('Heuristic selection per ontology, portfolios, learning','按本体选启发式、portfolio、学习','mlheuristics',N,'one retry with plain order','仅换原始顺序重试一次')
@@ -102,7 +106,12 @@ own = [('Scan memory in the rule finder','规则查找的扫描记忆'),('Increm
  ('Skipping axioms no node can violate','跳过不可能被违反的公理'),('Early clash between an existential and a universal','存在与全称之间的提前冲突'),
  ('Existential met by a propositionally true filler','邻居命题上满足即视为满足存在限制'),('Data value counting by pigeonhole','数据值的鸽笼计数'),
  ('Label hash set in compiled code only','仅编译代码中使用标记哈希集'),('Dropping top-role tautologies','丢弃顶角色恒真公理'),
- ('Removing duplicates in one pass with a hash set','用哈希集一次遍历去重')]
+ ('Removing duplicates in one pass with a hash set','用哈希集一次遍历去重'),
+ ('Large DifferentIndividuals sets as binary digits on fresh names','大规模 DifferentIndividuals 改用新名字上的二进制位编码'),
+ ('An edge to an existing individual instead of a new successor merged into it','直接连边到已有个体，不建后继再合并'),
+ ('An assertion about an individual checked at its node only','个体断言只在它自己的节点上检查'),
+ ('One shared short object per name, so names compare by pointer','每个名字一个共享的短对象，按指针比较'),
+ ('Role inclusions and transitivity checked along adjacency rows','沿邻接行检查角色包含与传递性')]
 
 TAG = {
  'Lexical normalization and simplification':'0.1.0', 'Lazy unfolding':'0.2.0', 'Concept absorption':'0.6.0',
@@ -110,13 +119,14 @@ TAG = {
  'Elimination of transitivity and role chains':'0.13.0', 'Ancestor equality and pairwise blocking':'0.4.0', 'Anywhere blocking':'0.24.0',
  'NN rule for nominals with inverses and counting':'0.12.0', 'Boolean constraint propagation':'0.18.0', 'Backjumping':'0.9.0',
  'Disjunct ordering heuristics (frequency, size, depth)':'0.18.0', 'Activity or learning based ordering':'0.23.0',
- 'Conflict (no-good) learning':'0.24.0', 'Rule scheduling with a ToDo list':'0.19.0', 'Satisfiability status caching':'0.31.0',
+ 'Conflict (no-good) learning':'0.24.0', 'Rule scheduling with a ToDo list':'0.19.0', 'Satisfiability status caching':'0.11.0',
  'Unsatisfiability caching with dependencies':'0.24.0', 'Completion graph caching and reuse':'0.38.0',
- 'Cheap state saving and restoring':'0.3.0', 'Indexed rule triggers and axioms':'0.20.0', 'Enhanced traversal (top and bottom search)':'0.29.0',
- 'Told subsumers':'0.11.0', 'Pseudo-model merging':'0.11.0', 'Model-based pruning, known and possible subsumers':'0.7.0',
+ 'Cheap state saving and restoring':'0.3.0', 'Indexed rule triggers and axioms':'0.7.0', 'Enhanced traversal (top and bottom search)':'0.29.0',
+ 'Told subsumers':'0.11.0', 'Classification in definition order':'0.29.0', 'Pseudo-model merging':'0.11.0', 'Model-based pruning, known and possible subsumers':'0.7.0',
  'Reading subsumers from node labels':'0.31.0', 'Setting the ABox aside in classification':'0.28.0',
  'Checking answers: certificates and models':'0.1.0', 'Verified reasoner (soundness and completeness proved)':'0.1.0'}
-OWNTAG = ['0.19.0','0.22.0','0.11.0','0.24.0','0.29.0','0.24.0','0.35.0','0.26.0','0.32.0','0.35.0','0.39.0']
+OWNTAG = ['0.19.0','0.22.0','0.11.0','0.24.0','0.29.0','0.24.0','0.35.0','0.26.0','0.32.0','0.35.0','0.39.0',
+          '0.41.0','0.38.0','0.38.0','0.30.0','0.36.0']
 assert len(own) == len(OWNTAG)
 def tagtex(v): return '\\texttt{v%s}' % v if v else ''
 

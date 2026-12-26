@@ -33,7 +33,31 @@ for lang in en zh; do
         mv "$out/one-lecture.pdf" "$out/pdf/reasoner-optimization-notes-$name-$lang.pdf"
     done
 done
-if [ "${1:-}" = build ]; then ls "$out/pdf"; exit 0; fi
+# All decks of an edition in one PDF with a cover.
+for lang in en zh; do
+    all="$out/all-$lang"
+    mkdir "$all"
+    cp "$lang/slides-all.tex" "$all/"
+    {
+        for src in "$lang"/slides/*.tex; do
+            name=$(basename "$src" .tex)
+            num=${name%%-*}
+            title=$(sed -n 's/^\\title{\(.*\)}$/\1/p' "$src")
+            printf '\\expandafter\\def\\csname title@%s\\endcsname{%s}\n' "$num" "$title"
+            cp "$out/pdf/reasoner-optimization-slides-$name-$lang.pdf" "$all/$name.pdf"
+        done
+        printf '\\newcommand{\\decktitle}[1]{\\csname title@#1\\endcsname}\n\\newcommand{\\decks}{%%\n'
+        for src in "$lang"/slides/*.tex; do
+            name=$(basename "$src" .tex)
+            num=${name%%-*}
+            printf '\\deck{%s}{\\decktitle{%s}}{%s.pdf}\n' "$num" "$num" "$name"
+        done
+        echo '}'
+    } > "$all/decks.tex"
+    (cd "$all" && tectonic slides-all.tex)
+    mv "$all/slides-all.pdf" "$out/pdf/reasoner-optimization-slides-all-$lang.pdf"
+done
+if [ "${1:-}" = build ]; then ls "$out/pdf"; [ -z "${KEEP:-}" ] || cp "$out"/pdf/*.pdf "$KEEP/"; exit 0; fi
 gh release view course -R "$repo" >/dev/null 2>&1 ||
     gh release create course -R "$repo" --latest=false \
         --title "Course: Optimization Techniques for Ontology Reasoners" \
