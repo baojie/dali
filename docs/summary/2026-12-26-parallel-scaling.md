@@ -21,7 +21,9 @@ the unpatched-scheduler binary `daliowl.par` as independent processes.
 
 **1. Most of the run is still sequential.** With one thread the 14 tasks take 87.6 s, of which `p1` is
 40.6 s. The other 54% bounds the whole run at 1.9 times, however many threads. It is mainly the
-subsumption phase (about 25 s, half of it dl-13762), `KB.define` (10 s) and parsing (4 s).
+subsumption phase (about 25 s, half of it dl-13762), the ABox consistency check (9 s, dl-6817 and
+el-3313) and `KB.define` (4 s, el-8864 and el-2129). (Corrected later the same day; an earlier version
+attributed the consistency check to `define`, and `define` to parsing.)
 
 **2. The batch barrier.** A batch ends when its slowest task ends, and `p1` was almost exactly the sum
 of the longest task of each batch. Task times are very uneven on el-13578: median 0.7 ms, longest
@@ -67,6 +69,6 @@ with batch maxima of 0.13 s.
 ## Next
 
 1. Use the window, not batches, when this is released.
-2. For the whole run: `KB.define` first, then the subsumption phase of the few ontologies where one test
+2. For the whole run: `KB.define` and the ABox consistency check, then the subsumption phase of the few ontologies where one test
    is long (dl-13762 runs 7 tests; parallel tests cannot help below the longest).
 3. Item 3 on a physical machine with hardware counters.

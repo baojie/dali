@@ -52,8 +52,10 @@ Sums over the 14 tasks:
 
 - Persistent, 4 to 32 threads; all six configurations gave the same output on all 14 tasks (equal MD5).
 - A first run of four configurations was thrown away: the patch had not compiled and the old binary ran.
-- Time outside the two phases: `KB.define` takes 6.1 s of 6.2 s on dl-6817 and 3.3 s of 3.5 s on
-  el-3313; parsing takes 3.1 s on el-8864.
+- Time outside the two phases: the consistency check of the ABox takes 5.9 s of 6.2 s on dl-6817 and
+  3.3 s of 3.5 s on el-3313; `KB.define` takes 3.1 s on el-8864 and 1.1 s on el-2129.
+  (Corrected later the same day: `phases.py` names a span after the marker that opens it, and the first
+  version of this file read `define=` and `parse=` as the step itself.)
 
 ## What it shows and does not
 
@@ -69,5 +71,5 @@ Sums over the 14 tasks:
 
 1. To release it: a `jobs` parameter instead of environment variables, `markPersistent` (`unsafe`)
    behind `implemented_by`, the full ORE regression and `#print axioms`.
-2. `KB.define` and the parser are sequential and now among the largest costs; profile `define` first.
+2. `KB.define` and the ABox consistency check are sequential and now among the largest costs.
 3. The subsumption phase: little to gain on these tasks.
