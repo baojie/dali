@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 5 讲：推理机的架构</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/05-architecture/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-05-architecture-zh.pdf">PDF</a><a href="/notes/05-architecture/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="推理机的架构" class="level2">
+<h1>第 5 讲：推理机的架构</h1>
+<p>第 4
+讲给出了演算：一组规则和一个停止条件。程序还要决定下一步应用哪条规则、怎样找到它、怎样撤销一次
+选择、图放在哪里。这些都不改变哪些概念可满足，却决定了什么能跑完。第 6–9
+讲减少搜索量；本讲讨论每一步 的代价。</p>
+<section id="为什么教科书式的递归不够" class="level3">
+<h3>为什么教科书式的递归不够</h3>
+<p>最短的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+证明器是一个作用在单个标记上的递归函数：分解合取，对析取分支，再为每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+带着
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+和相应的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">\forall r.</annotation></semantics></math>
+填充项递归调用一次。后继建好之后，它不再回看父节点。这对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+是正确的，因为信息只向下流动；有逆角色时就错了。</p>
+<div id="ex:inv" class="example">
+<p><strong>例 1</strong>.
+<em><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists r.\forall r^-.B</annotation></semantics></math>
+不可满足：后继要求每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-前驱都满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>，根正是这样一个前驱，却带着
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>。把后继当作独立子问题的递归会回答“可满足”。</em></p>
+</div>
+<p>有了逆角色、数量限制和
+nominal，一个节点上的规则会改变另一个节点，所以状态是整张 <em>completion
+graph</em>，每一步可以作用在图中任何地方 <span class="citation"
+data-cites="thp2007 horrocks-ch9">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider 2007</a>; <a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks
+2003</a>)</span>。</p>
+</section>
+<section id="数据结构要回答什么" class="level3">
+<h3>数据结构要回答什么</h3>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">操作</th>
+<th style="text-align: left;">谁在问</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+的标记里吗？</td>
+<td style="text-align: left;">每个规则条件和每次冲突检查</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-邻居有哪些？</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+和数量规则</td>
+</tr>
+<tr>
+<td style="text-align: left;">哪里还有规则可用？</td>
+<td style="text-align: left;">主循环</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+被阻塞了吗？</td>
+<td style="text-align: left;">每条生成规则</td>
+</tr>
+<tr>
+<td style="text-align: left;">把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+合并到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math></td>
+<td style="text-align: left;">数量限制和 nominal</td>
+</tr>
+<tr>
+<td style="text-align: left;">回到先前的状态</td>
+<td style="text-align: left;">每个被关闭的分支</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>一个合理的初始设计是：每个不同的概念只存一份，处处使用它的编号（第 6
+讲）；每个标记用常数时间判断成员
+的集合表示；边在两端、按两个方向保存；吸收后的公理按触发它的概念建索引。</p>
+</section>
+<section id="寻找下一条规则" class="level3">
+<h3>寻找下一条规则</h3>
+<p>朴素的主循环扫描所有节点及其标记中的概念，直到找到可用规则。一步通常只改动一个节点，于是有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个节点 时，扫描大部分是在重复上一次；建出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个节点要访问节点的次数是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
+量级。</p>
+<p><em>ToDo list</em> 反过来做 <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span>：每当一个概念加入某个标记，就把（节点,
+概念）放进队列，主循环 从队列取项处理。FaCT++
+用优先队列，每类规则一个优先级。它报告的在多数实际本体上最好的顺序是：析取最后，
+其次是生成规则，再是其他规则，nominal
+相关规则最高——后者的高优先级也是终止性所需要的 <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span>。把析取留到最后，意味着廉价的确定性推导能发现的冲突，会在任何选择之前发现。</p>
+<section id="为什么正确" class="level5">
+<h5>为什么正确。</h5>
+<p>下一条应用哪个可用规则是 <em>don’t care</em> 选择（第 4
+讲），除非演算本身规定了 优先级，例如
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHOIQ}</annotation></semantics></math>
+演算对 nominal 规则的规定 <span class="citation" data-cites="shoiq">(<a
+href="#ref-shoiq" role="doc-biblioref">Horrocks 和 Sattler
+2007</a>)</span>。必须保持的是记账的完整性：队列
+空时，<em>不能</em>还有任何规则可用。规则可能在该节点没有新增概念的情况下变得可用：</p>
+<ul>
+<li><p>一条新边让旧的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\forall r.D</annotation></semantics></math>
+可以应用；</p></li>
+<li><p>祖先上的变化使节点<em>解除阻塞</em>，它的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.D</annotation></semantics></math>
+要重新考虑；</p></li>
+<li><p>合并把概念、边和不等关系搬到另一个节点上。</p></li>
+</ul>
+<p>以上每种情况都要把条目放回队列。漏掉一项，就会把一张未完成的图当成模型报告。</p>
+</section>
+<section id="廉价的生成规则" class="level5">
+<h5>廉价的生成规则。</h5>
+<p>建边时立刻应用相应的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">\forall .</annotation></semantics></math>
+概念，而不是排队；一般认为多数 tableau 推理机都这样做 <span
+class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span>。</p>
+</section>
+</section>
+<section id="保存与恢复" class="level3">
+<h3>保存与恢复</h3>
+<p>做选择之前要记住状态。复制整张图最简单，通常也最差，因为一个分支只改动成百上千个节点中的少数几个
+<span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span>。</p>
+<ul>
+<li><p><em>trail。</em>记录每次改动，回溯时撤销，SAT
+求解器就这么做。</p></li>
+<li><p><em>惰性保存（lazy
+saving）。</em>每个节点记下最近一次保存时的选择层级，只在更新层级上第一次被改动
+前复制一份。回溯时只恢复改过的节点。FaCT++
+采用这种做法；它不做惰性恢复，原因之一是读远比写频繁 <span
+class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span>。</p></li>
+<li><p><em>持久化数据结构。</em>新版本与旧版本共享没改的部分，保存就是留一个指针，代价转移到更新上。</p></li>
+</ul>
+<p>无论选哪种，主循环读到的一切都属于要保存的状态：队列、阻塞标记、依赖集（第
+7 讲），以及建在图上的任何
+索引。回溯后仍留下的索引描述的是一张已经不存在的图。</p>
+</section>
+<section id="一个完整系统" class="level3">
+<h3>一个完整系统</h3>
+<p>Konclude 展示了现代推理机在核心过程之外还有什么 <span
+class="citation" data-cites="konclude">(<a href="#ref-konclude"
+role="doc-biblioref">Steigmiller, Liebig, 和 Glimm
+2014</a>)</span>：解析；装载与预处理；与 tableau 共享
+数据结构的饱和过程；按本体类型挑选分类器的分类管理器；可满足缓存、不可满足缓存和
+completion graph 缓存。它用多线程处理独立的测试，甚至处理同一 tableau
+的不同分支；这时一个分支成功后要丢弃兄弟分支，
+缓存也必须能在几乎不阻塞的情况下读取 <span class="citation"
+data-cites="konclude">(<a href="#ref-konclude"
+role="doc-biblioref">Steigmiller, Liebig, 和 Glimm
+2014</a>)</span>。并行推理见第 14 讲。</p>
+</section>
+<section id="性能剖析" class="level3">
+<h3>性能剖析</h3>
+<p>改数据结构之前先测量。与机器无关的有用计数是：规则应用次数、创建的节点数、选择点数和冲突数；一个本应
+只提速的改动，要比较改动前后的这些计数。如果它们变了，说明改动改变了搜索，这时的时间对数据结构本身
+说明不了什么。然后用采样剖析器看时间花在哪里，往往根本不在规则应用上，而在相等判断、内存分配和模型
+处理上。</p>
+</section>
+<section id="实现中的陷阱" class="level3">
+<h3>实现中的陷阱</h3>
+<ul>
+<li><p>在内层循环里按结构或文本比较概念或名字。</p></li>
+<li><p>“持久化”或写时复制的数组在更新时仍被别处引用：每次更新都整个复制。</p></li>
+<li><p>查找结构建在循环或闭包内部，于是每次使用都重建一遍。</p></li>
+<li><p>构建失败后，测的其实是旧的二进制。</p></li>
+</ul>
+</section>
+<section id="案例dali" class="level3">
+<h3>案例：Dali</h3>
+<p>Dali 的第一个引擎逐节点递归。例 <a href="#ex:inv"
+data-reference-type="ref" data-reference="ex:inv">1</a>
+中逆角色的情形迫使它改变：从 0.3 版起，状态是一张 completion
+graph，搜索每次向带检查的函数提出一个<em>动作</em>。主搜索没有 ToDo
+list，它按固定优先级
+扫描，并对每类扫描记住“什么也没找到”的节点；动作会清除它可能影响的节点上的标记，合并则清除全部。这些
+标记不需要证明：标错了只会导致模型通不过检查，或搜索变长。</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">改动</th>
+<th style="text-align: left;">观察到的效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">每次查询预建表（角色闭包、触发项）</td>
+<td style="text-align: left;">一个 DL’98 本体上每步耗时从 0.4 ms 降到
+0.05 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">扫描记忆</td>
+<td style="text-align: left;">一个本体从 238 s 到 33 s；31 个 DL’98 中
+30 个跑完（原为 25 个）</td>
+</tr>
+<tr>
+<td style="text-align: left;">视图增量更新、证明只重建一次</td>
+<td style="text-align: left;">DL’98 总时间 624 s 到 401
+s（两项合计）</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>第二项改动来自剖析结果：重复扫描中的概念比较占了三分之二的时间。第三项让两个难本体上每秒步数提高约
+3.5 倍，但当时超时的四个任务仍然超时：瓶颈是搜索，不是单步。（0.24
+版后来用冲突分析取代了证明重建，见 第 7 讲。）</p>
+<p>消融实验每次关掉一项技术，报告已解出任务上的 CPU 时间倍数（14 个 ORE
+2015 任务和 31 个 DL’98 层次， 括号内是有任务丢失时解出的个数）：</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关掉</th>
+<th style="text-align: right;">ORE</th>
+<th style="text-align: right;">DL’98</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">增量视图</td>
+<td style="text-align: right;">3.06</td>
+<td style="text-align: right;">2.96</td>
+</tr>
+<tr>
+<td style="text-align: left;">扫描记忆</td>
+<td style="text-align: right;">1.29</td>
+<td style="text-align: right;">6.00 (28)</td>
+</tr>
+<tr>
+<td style="text-align: left;">按查询预建的表</td>
+<td style="text-align: right;">2.04</td>
+<td style="text-align: right;">1.28 (30)</td>
+</tr>
+<tr>
+<td style="text-align: left;">TBox 索引</td>
+<td style="text-align: right;">1.16</td>
+<td style="text-align: right;">1.01</td>
+</tr>
+</tbody>
+</table>
+</div>
+<section id="一种语言特有的陷阱" class="level5">
+<h5>一种语言特有的陷阱。</h5>
+<p>Dali 用 Lean 4
+编写，只有在没有别处引用时，数组才原地更新。有个函数向表
+中插入后，又在同一表达式里读旧表，于是每次插入都复制整张表；改成先读后插，一个本体从
+15.9 s 降到
+6.6 s。第二个陷阱：有些定理在证明内核里运行推理机，而内核无法计算哈希集合。于是快速版本通过一条已证明
+的等式（<code>@[csimp]</code>）挂在朴素定义上：内核看到列表，编译出的程序用哈希集合。第三个：把
+64 位哈希
+当作无限精度自然数取模，曾使一个测试比它要替换的线性扫描还慢三倍。</p>
+</section>
+</section>
+<section id="练习" class="level3">
+<h3>练习</h3>
+<div class="exercise">
+<p><strong>练习 1</strong>. <em>在例 <a href="#ex:inv"
+data-reference-type="ref" data-reference="ex:inv">1</a>
+上分别运行递归证明器和 completion graph 过程。递归版本从来没有应用
+哪条规则？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 2</strong>. <em>对带逆角色和相等阻塞的 ToDo
+式证明器，列出所有必须补充队列条目的事件。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 3</strong>. <em>给第 4 讲的证明器先做成整图重扫，再改为
+ToDo list。在深度为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+的存在量词链上画出节点 访问次数随
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+的变化。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 4</strong>.
+<em>在节点很多的可满足输入和选择很多的不可满足输入上，比较整体复制、trail
+和持久化集合。 哪个计数能预测谁胜出？</em></p>
+</div>
+<section id="阅读" class="level5">
+<h5>阅读。</h5>
+<p><span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span> 第 4 节；<span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">Horrocks 2003</a>)</span>；<span class="citation"
+data-cites="konclude">(<a href="#ref-konclude"
+role="doc-biblioref">Steigmiller, Liebig, 和 Glimm 2014</a>)</span> 第
+2、3 节。</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">参考文献</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-horrocks-ch9" class="csl-entry" role="listitem">
+Horrocks, Ian. 2003. <span>《Implementation and Optimisation
+Techniques》</span>. 收入 <em>The Description Logic Handbook</em>.
+Cambridge University Press. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf</a>.
+</div>
+<div id="ref-shoiq" class="csl-entry" role="listitem">
+Horrocks, Ian, 和 Ulrike Sattler. 2007. <span>《A Tableau Decision
+Procedure for <span>SHOIQ</span>》</span>. <em>Journal of Automated
+Reasoning</em> 39 (3): 249–76. <a
+href="https://doi.org/10.1007/s10817-007-9079-9">https://doi.org/10.1007/s10817-007-9079-9</a>.
+</div>
+<div id="ref-konclude" class="csl-entry" role="listitem">
+Steigmiller, Andreas, Thorsten Liebig, 和 Birte Glimm. 2014.
+<span>《<span>Konclude</span>: System Description》</span>. <em>Journal
+of Web Semantics</em> 27–28: 78–85. <a
+href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf</a>.
+</div>
+<div id="ref-thp2007" class="csl-entry" role="listitem">
+Tsarkov, Dmitry, Ian Horrocks, 和 Peter F. Patel-Schneider. 2007.
+<span>《Optimizing Terminological Reasoning for Expressive Description
+Logics》</span>. <em>Journal of Automated Reasoning</em> 39 (3):
+277–316. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/zh/notes/04-tableau/">← 4. Tableau 方法基础</a><a href="/zh/notes/06-preprocessing/">6. 预处理 →</a></div>
+</body>
+</html>

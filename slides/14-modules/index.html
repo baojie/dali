@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 14: Modules, increments, parallelism</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body class=deck>
+<nav><span><a href="/">← Course</a></span><span><button type="button" id="play" title="f">Present</button><a href="/notes/14-modules/">Notes</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-14-modules-en.pdf">PDF</a><a href="/zh/slides/14-modules/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section class="slide on"><h1>Lecture 14: Modules, increments, parallelism</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="the-problem" class="slide">
+<h2>The problem</h2>
+<ul>
+<li><p>Do less: leave out what cannot matter</p></li>
+<li><p>Do it once: keep results across edits</p></li>
+<li><p>Do it on many cores</p></li>
+</ul>
+<span class="num">2/11</span></section>
+<section id="locality-based-modules" class="slide">
+<h2>Locality-based modules</h2>
+<ul>
+<li><p>Module: every model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+extends to a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>,
+keeping
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math></p></li>
+<li><p>Undecidable already for weak logics; use locality</p></li>
+<li><p>Replace outside names by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>:
+tautology means “local”</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-locality:
+a cheap syntactic test that guarantees this</p></li>
+<li><p>Fixpoint: the signature grows with each axiom taken</p></li>
+</ul>
+<span class="num">3/11</span></section>
+<section id="example-sigmamathitdog" class="slide">
+<h2>Example,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Σ</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\Sigma=\{\mathit{Dog}\}</annotation></semantics></math></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">axiom</th>
+<th style="text-align: left;">in module</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Dog}\sqsubseteq\mathit{Mammal}</annotation></semantics></math></td>
+<td style="text-align: left;">yes</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow><mo>⊑</mo><mrow><mi>𝐴</mi><mi>𝑛</mi><mi>𝑖</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Mammal}\sqsubseteq\mathit{Animal}</annotation></semantics></math></td>
+<td style="text-align: left;">yes</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐴</mi><mi>𝑛</mi><mi>𝑖</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑒</mi><mi>𝑎</mi><mi>𝑡</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐹</mi><mi>𝑜</mi><mi>𝑜</mi><mi>𝑑</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Animal}\sqsubseteq\exists \mathit{eats}.\mathit{Food}</annotation></semantics></math></td>
+<td style="text-align: left;">yes</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐶</mi><mi>𝑎</mi><mi>𝑡</mi></mrow><mo>⊑</mo><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Cat}\sqsubseteq\mathit{Mammal}</annotation></semantics></math></td>
+<td style="text-align: left;">no</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\exists \mathit{owns}.\mathit{Dog}\sqsubseteq\mathit{Owner}</annotation></semantics></math></td>
+<td style="text-align: left;">no</td>
+</tr>
+</tbody>
+</table>
+<p>For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><mi mathvariant="normal">Σ</mi></mrow><annotation encoding="application/x-tex">A\in\Sigma</annotation></semantics></math>
+and any
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">O\models A\sqsubseteq B</annotation></semantics></math>
+iff
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">M\models A\sqsubseteq B</annotation></semantics></math></p>
+<span class="num">4/11</span></section>
+<section id="more-two-reasoners-one-ontology" class="slide">
+<h2>MORe: two reasoners, one ontology</h2>
+<ul>
+<li><p>Find a large signature whose module is in EL</p></li>
+<li><p>EL reasoner for it; full reasoner for the rest; both
+unchanged</p></li>
+<li><p>NCI, 65 non-EL axioms: 84 s with HermiT, 29 s combined</p></li>
+<li><p>Many non-EL axioms: small gain</p></li>
+</ul>
+<span class="num">5/11</span></section>
+<section id="incremental-reasoning" class="slide">
+<h2>Incremental reasoning</h2>
+<ul>
+<li><p>Module untouched: subsumers unchanged</p></li>
+<li><p>Additions: continue the saturation</p></li>
+<li><p>Deletions: plain counting fails on recursive support</p></li>
+<li><p>DRed: overdelete, rederive, insert</p></li>
+<li><p>FBF: look for another proof first</p></li>
+</ul>
+<span class="num">6/11</span></section>
+<section id="parallelism" class="slide">
+<h2>Parallelism</h2>
+<ul>
+<li><p>ELK: one context per concept; only queues are shared. 3.8 times
+on SNOMED CT, 4 cores, 8 workers</p></li>
+<li><p>RDFox: one fact per thread task; up to 13.9 times on 16
+cores</p></li>
+<li><p>Tableau: parallel tests and branches; pruning prefers
+order</p></li>
+</ul>
+<span class="num">7/11</span></section>
+<section id="gpus" class="slide">
+<h2>GPUs</h2>
+<ul>
+<li><p>Good: dense, uniform work such as joins (up to 45 times in a
+datalog engine)</p></li>
+<li><p>Costs: copying and device memory</p></li>
+<li><p>Bad: tableau search with pointers and backtracking</p></li>
+</ul>
+<span class="num">8/11</span></section>
+<section id="implementation-traps" class="slide">
+<h2>Implementation traps</h2>
+<ul>
+<li><p>Index for module extraction</p></li>
+<li><p>Unknown constructor: non-local</p></li>
+<li><p>Test incremental results against a run from scratch</p></li>
+<li><p>Memory grows with workers</p></li>
+</ul>
+<span class="num">9/11</span></section>
+<section id="case-study-dali" class="slide">
+<h2>Case study: Dali</h2>
+<ul>
+<li><p>No modules, no increments, no internal parallelism</p></li>
+<li><p>Special case (no nominals, no data ranges): classify without the
+ABox, by a theorem</p></li>
+<li><p>Checking the union at run time first: 48 s became over 300
+s</p></li>
+<li><p>GPU assessment: proposed, not measured</p></li>
+</ul>
+<span class="num">10/11</span></section>
+<section id="exercise" class="slide">
+<h2>Exercise</h2>
+<ul>
+<li><p>Run the tests of a classification in parallel</p></li>
+<li><p>Count the extra tests; what is the net gain?</p></li>
+</ul>
+<span class="num">11/11</span></section>
+<div class="pager"><a href="/slides/13-saturation/">← 13. Consequence-based reasoning and saturation</a><a href="/slides/15-explanation/">15. Explanation →</a></div>
+<script>
+const s=[...document.querySelectorAll('.slide')];let i=0;
+const show=n=>{i=Math.max(0,Math.min(s.length-1,n));s.forEach((e,k)=>e.classList.toggle('on',k===i));
+if(!document.body.classList.contains('present'))s[i].scrollIntoView()};
+const present=on=>{document.body.classList.toggle('present',on);show(i);
+if(on)document.documentElement.requestFullscreen?.();else if(document.fullscreenElement)document.exitFullscreen()};
+document.getElementById('play').onclick=()=>present(true);
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(i+1)}
+else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(i-1)}
+else if(e.key==='Escape')present(false);else if(e.key==='f')present(true)});
+addEventListener('click',e=>{if(document.body.classList.contains('present')&&!e.target.closest('a'))show(i+(e.clientX<innerWidth/3?-1:1))});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('present'))present(false)});
+</script>
+</body>
+</html>

@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 6: Preprocessing</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/">← Course</a></span><span><a href="/slides/06-preprocessing/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-06-preprocessing-en.pdf">PDF</a><a href="/zh/notes/06-preprocessing/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="preprocessing" class="level2">
+<h1>Lecture 6: Preprocessing</h1>
+<section id="the-problem" class="level3">
+<h3>The problem</h3>
+<p>The TBox rule of lecture 4 adds one disjunction per axiom to every
+node. With 10 nodes and 10 general axioms there are 100 disjunctions,
+hence up to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mn>100</mn></msup><annotation encoding="application/x-tex">2^{100}</annotation></semantics></math>
+ways to expand them; the Galen medical ontology has over a thousand
+general axioms <span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>)</span>.
+Preprocessing rewrites the TBox, before any test, into a form in which
+most axioms act only where they can matter. It is done once and pays off
+in every test.</p>
+</section>
+<section id="normalization-and-simplification" class="level3">
+<h3>Normalization and simplification</h3>
+<p>Rewrite concepts so that equal meaning more often gives equal syntax:
+express
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊔</mi><annotation encoding="application/x-tex">\sqcup</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+through
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>¬</mo><annotation encoding="application/x-tex">\neg</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊓</mi><annotation encoding="application/x-tex">\sqcap</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+(or keep both and share negations), flatten and sort conjunctions, and
+apply identities such as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>⊤</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">C\sqcap\top\equiv C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mi>⊥</mi><mo>≡</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqcap\bot\equiv\bot</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mo>¬</mo><mi>C</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg\neg C\equiv C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>C</mi><mo>≡</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">C\sqcap\neg C\equiv\bot</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>≡</mo><mi>⊤</mi></mrow><annotation encoding="application/x-tex">\forall r.\top\equiv\top</annotation></semantics></math>
+<span class="citation" data-cites="horrocks-ch9 thp2007">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>; <a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>. Store each distinct concept once and
+refer to it by a number: equality tests become integer comparisons, and
+a clash between complex concepts is seen without expanding them.</p>
+<section id="trap." class="level5">
+<h5>Trap.</h5>
+<p>Eagerly converting everything to NNF hides clashes:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mo>¬</mo><mi>A</mi><mo>⊔</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(A\sqcap B)\sqcap(\neg A\sqcup\neg B)</annotation></semantics></math>
+is a concept and its negation, but no longer looks like it <span
+class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>. Some rules are cheap and always useful; others, such
+as rewriting
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap B</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+is known, are worth it only where simplicity matters, in general and
+absorbed axioms <span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>.</p>
+</section>
+</section>
+<section id="lazy-unfolding" class="level3">
+<h3>Lazy unfolding</h3>
+<p>Split the TBox into an <em>unfoldable</em> part
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>u</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_u</annotation></semantics></math>
+and a <em>general</em> part
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>g</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_g</annotation></semantics></math>.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>u</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_u</annotation></semantics></math>
+holds axioms
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math>
+with a concept name on the left, at most one definition per name, no
+name with both a definition and a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>⊑</mo><annotation encoding="application/x-tex">\sqsubseteq</annotation></semantics></math>
+axiom, and, in the classical form, no definitional cycles <span
+class="citation" data-cites="baader1994 thp2007">(<a
+href="#ref-baader1994" role="doc-biblioref">Baader et al. 1994</a>; <a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>. These fire only when the name
+appears:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">axiom</th>
+<th style="text-align: left;">when the label has</th>
+<th style="text-align: left;">add</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\neg C</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Keep the name in the label when adding its definition: a clash
+between names saves the whole expansion. A tableau with blocking can
+relax the last condition: cyclic inclusions such as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.A</annotation></semantics></math>
+may stay in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>u</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_u</annotation></semantics></math>,
+since blocking stops them <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">Horrocks 2003</a>)</span>. A cycle through a
+definition such as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">A\equiv\neg A</annotation></semantics></math>
+may not.</p>
+</section>
+<section id="absorption" class="level3">
+<h3>Absorption</h3>
+<p><em>Absorption</em> moves axioms from
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>g</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_g</annotation></semantics></math>
+into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>u</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_u</annotation></semantics></math>
+<span class="citation" data-cites="horrocks-ch9 thp2007">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>; <a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>. Read a general axiom
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+as a set
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>C</mi><mo>,</mo><mo>¬</mo><mi>D</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">S=\{C,\neg D\}</annotation></semantics></math>
+of concepts that no element satisfies all together, and rewrite:</p>
+<ol>
+<li><p><em>Flatten</em>: replace
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub><mo>∈</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">C_1\sqcap C_2\in S</annotation></semantics></math>
+by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math>.</p></li>
+<li><p><em>Concept absorption</em>: if a primitive name
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>,
+emit
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mo>⊓</mo><mo stretchy="false" form="prefix">(</mo><mi>S</mi><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg\mathop{\sqcap}(S\setminus\{A\})</annotation></semantics></math>.</p></li>
+<li><p><em>Unfold</em>: if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\neg A</annotation></semantics></math>
+is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\equiv E</annotation></semantics></math>,
+replace it by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">\neg E</annotation></semantics></math>
+and go on.</p></li>
+<li><p><em>Split</em>: if
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>2</mn></msub><mo>∈</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">C_1\sqcup C_2\in S</annotation></semantics></math>,
+treat
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math>
+separately.</p></li>
+<li><p>Otherwise keep
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>¬</mo><mo>⊓</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\neg\mathop{\sqcap}S</annotation></semantics></math>
+as a general axiom.</p></li>
+</ol>
+<div class="example">
+<p><strong>Example 1</strong>. <em>“A figure with three angles has three
+sides” is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>⊓</mo><mo>∃</mo><mi>a</mi><mi>.</mi><mi>T</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>T</mi></mrow><annotation encoding="application/x-tex">F\sqcap\exists a.T\sqsubseteq\exists s.T</annotation></semantics></math>,
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+for figure,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>T</mi><annotation encoding="application/x-tex">T</annotation></semantics></math>
+for the number three, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+for “has angles” and “has sides”. It gives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>F</mi><mo>,</mo><mo>∃</mo><mi>a</mi><mi>.</mi><mi>T</mi><mo>,</mo><mo>¬</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>T</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">S=\{F,\exists a.T,\neg\exists s.T\}</annotation></semantics></math>
+and, absorbed,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>⊑</mo><mo>∀</mo><mi>a</mi><mi>.</mi><mo>¬</mo><mi>T</mi><mo>⊔</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mi>T</mi></mrow><annotation encoding="application/x-tex">F\sqsubseteq\forall a.\neg T\sqcup\exists s.T</annotation></semantics></math>.
+Nodes without
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>F</mi><annotation encoding="application/x-tex">F</annotation></semantics></math>
+are no longer bothered (after <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">Horrocks 2003</a>)</span>).</em></p>
+</div>
+<section id="why-it-is-correct." class="level5">
+<h5>Why it is correct.</h5>
+<p>In the model built from a finished graph, a primitive
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+holds exactly at the nodes labelled
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>.
+So
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq D</annotation></semantics></math>
+is satisfied as soon as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+is added wherever
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+occurs.</p>
+</section>
+<section id="when-it-is-not." class="level5">
+<h5>When it is not.</h5>
+<p>The argument needs
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+to be primitive. Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝒯</mi><mi>u</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}_u=\{A\equiv\neg B\}</annotation></semantics></math>
+and absorb
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>
+into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+as well. Testing
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>,
+no rule mentions
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+so the answer is “satisfiable”. But every element outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+is empty:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+is unsatisfiable.</p>
+</section>
+<section id="variants." class="level5">
+<h5>Variants.</h5>
+<p><em>Role absorption</em>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.\top\sqsubseteq D</annotation></semantics></math>
+is a <em>domain</em> constraint; add
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+to a node when it gets an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-edge,
+with no disjunction. Axioms of the shapes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\forall r.C\sqcup D</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo stretchy="false" form="prefix">(</mo><mo>≤</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi><mo stretchy="false" form="postfix">)</mo><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq({\leq}n\,r.C)\sqcup D</annotation></semantics></math>
+can be turned into this form, with a disjunction on the right that then
+arises only at nodes with an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-edge,
+and range axioms
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\forall r.C</annotation></semantics></math>
+are applied along edges <span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>. <em>Nominal absorption</em>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><msub><mi>o</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>o</mi><mi>n</mi></msub><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\{o_1,\ldots,o_n\}\sqsubseteq D</annotation></semantics></math>
+adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+to the nominal nodes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>o</mi><mi>i</mi></msub><annotation encoding="application/x-tex">o_i</annotation></semantics></math>
+<span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>. <em>Binary absorption</em> waits for two names before
+firing,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqcap B\sqsubseteq C</annotation></semantics></math>
+<span class="citation" data-cites="binabsorption">(<a
+href="#ref-binabsorption" role="doc-biblioref">Hudek and Weddell
+2006</a>)</span>. <em>Hypertableau</em> rewrites the whole TBox into
+clauses whose bodies must match before anything happens; its authors
+show that it covers the absorption variants they know, negative
+absorption by renaming <span class="citation" data-cites="msh2009">(<a
+href="#ref-msh2009" role="doc-biblioref">Motik, Shearer, and Horrocks
+2009</a>)</span>, see lecture 8.</p>
+</section>
+<section id="choices." class="level5">
+<h5>Choices.</h5>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math>
+may contain several names, and the result depends on which one is taken
+and on which axioms are put into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>𝒯</mi><mi>u</mi></msub><annotation encoding="application/x-tex">\mathcal{T}_u</annotation></semantics></math>
+first. No notion of a best absorption is known <span class="citation"
+data-cites="thp2007 absorbtheory">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider 2007</a>; <a
+href="#ref-absorbtheory" role="doc-biblioref">Horrocks and Tobies
+2000</a>)</span>.</p>
+</section>
+</section>
+<section id="other-rewritings-of-the-tbox" class="level3">
+<h3>Other rewritings of the TBox</h3>
+<ul>
+<li><p><em>Synonym replacement</em>: for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\equiv B</annotation></semantics></math>
+keep one name; it removes false cycles <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>.</p></li>
+<li><p><em>Told cycle elimination</em>: names that are obviously
+subsumed by each other are equivalent; merge them <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>.</p></li>
+<li><p><em>Redundant subsumption elimination</em>: in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>,
+a top-level
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+inside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>
+<span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>.</p></li>
+<li><p><em>Definition recovery</em>:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq C</annotation></semantics></math>
+together with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq A</annotation></semantics></math>
+is a definition
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\equiv C</annotation></semantics></math>
+and can be unfolded in both directions.</p></li>
+</ul>
+</section>
+<section id="implementation-traps" class="level3">
+<h3>Implementation traps</h3>
+<ul>
+<li><p>Look triggers up through an index on the concept, never by
+scanning the axiom list.</p></li>
+<li><p>Do the work once per knowledge base, not once per satisfiability
+test.</p></li>
+<li><p>Every rewriting must preserve more than satisfiability if the
+same TBox is later used for classification: keep the original names, and
+say what model of the original TBox a model of the rewritten one
+gives.</p></li>
+<li><p>Order matters. Eliminate told cycles before absorbing, or the
+rewriting may not terminate <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>.</p></li>
+</ul>
+</section>
+<section id="case-study-dali" class="level3">
+<h3>Case study: Dali</h3>
+<p>Dali follows the order of moves of Pellet’s absorption. A heuristic
+proposes each move and a checked function performs it, so the result is
+proved entailed by the KB whatever the heuristic does; a “satisfiable”
+answer is still checked against the <em>original</em> axioms.</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">a small ABox example (kernel proof)</th>
+<th style="text-align: right;">time</th>
+<th style="text-align: right;">memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">TBox as stated, no absorption of complex
+left sides</td>
+<td style="text-align: right;">210 s</td>
+<td style="text-align: right;">7.4 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">TBox as stated, with absorption</td>
+<td style="text-align: right;">7.2 s</td>
+<td style="text-align: right;">0.75 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">TBox rewritten by hand</td>
+<td style="text-align: right;">6.8 s</td>
+<td style="text-align: right;">0.74 GB</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Two findings from the random tests. Absorbing
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+into a role <em>below</em> the inverse of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+is sound but loses
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-edges,
+and eight models failed the check: the role must be exactly the inverse.
+Splitting every disjunction made one case time out; a split is now kept
+only if both halves absorb.</p>
+<p>In the ablation study, switching absorption beyond atomic left sides
+off multiplies CPU time by 3.70 on 14 ORE 2015 tasks (13 still solved)
+and by 5.69 on the 31 DL’98 hierarchies (30 solved). Switching
+definition recovery off leaves 12 of the 14 ORE tasks solved and loses 7
+of 373 passed OWL 2 tests.</p>
+</section>
+<section id="exercises" class="level3">
+<h3>Exercises</h3>
+<div class="exercise">
+<p><strong>Exercise 1</strong>. <em>Absorb
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqcap\exists r.B\sqsubseteq C</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.B\sqsubseteq C</annotation></semantics></math>.
+Which needs role absorption?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>Give a TBox for which two absorption
+orders lead to very different search trees.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Show that synonym replacement
+preserves satisfiability, and describe how to recover a model of the
+original TBox.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Add lazy unfolding and concept
+absorption to your prover from lecture 4. Measure choice points before
+and after on a TBox with many axioms
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqcap B\sqsubseteq C</annotation></semantics></math>.</em></p>
+</div>
+<section id="reading." class="level5">
+<h5>Reading.</h5>
+<p><span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>, section 3; <span class="citation"
+data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">Horrocks 2003</a>)</span>, preprocessing
+optimisations; <span class="citation" data-cites="absorbtheory">(<a
+href="#ref-absorbtheory" role="doc-biblioref">Horrocks and Tobies
+2000</a>)</span> for when absorption is correct.</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-baader1994" class="csl-entry" role="listitem">
+Baader, Franz, Bernhard Hollunder, Bernhard Nebel, Hans-Jürgen
+Profitlich, and Enrico Franconi. 1994. <span>“An Empirical Analysis of
+Optimization Techniques for Terminological Representation Systems, or:
+Making <span>KRIS</span> Get a Move On.”</span> <em>Applied
+Intelligence</em> 4 (2): 109–32. <a
+href="https://doi.org/10.1007/bf00872105">https://doi.org/10.1007/bf00872105</a>.
+</div>
+<div id="ref-horrocks-ch9" class="csl-entry" role="listitem">
+Horrocks, Ian. 2003. <span>“Implementation and Optimisation
+Techniques.”</span> In <em>The Description Logic Handbook</em>.
+Cambridge University Press. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf</a>.
+</div>
+<div id="ref-absorbtheory" class="csl-entry" role="listitem">
+Horrocks, Ian, and Stephan Tobies. 2000. <span>“Reasoning with Axioms:
+Theory and Practice.”</span> In <em>KR</em>, 285–96.
+</div>
+<div id="ref-binabsorption" class="csl-entry" role="listitem">
+Hudek, Alexander K., and Grant Weddell. 2006. <span>“Binary Absorption
+in Tableaux-Based Reasoning for Description Logics.”</span> In
+<em>Description Logics Workshop (DL 2006)</em>. Vol. 189. CEUR Workshop
+Proceedings. <a
+href="https://ceur-ws.org/Vol-189/submission_34.pdf">https://ceur-ws.org/Vol-189/submission_34.pdf</a>.
+</div>
+<div id="ref-msh2009" class="csl-entry" role="listitem">
+Motik, Boris, Rob Shearer, and Ian Horrocks. 2009. <span>“Hypertableau
+Reasoning for Description Logics.”</span> <em>Journal of Artificial
+Intelligence Research</em> 36: 165–228. <a
+href="https://arxiv.org/abs/1401.3485">https://arxiv.org/abs/1401.3485</a>.
+</div>
+<div id="ref-thp2007" class="csl-entry" role="listitem">
+Tsarkov, Dmitry, Ian Horrocks, and Peter F. Patel-Schneider. 2007.
+<span>“Optimizing Terminological Reasoning for Expressive Description
+Logics.”</span> <em>Journal of Automated Reasoning</em> 39 (3): 277–316.
+<a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/notes/05-architecture/">← 5. Architecture of a reasoner</a><a href="/notes/07-search/">7. Search →</a></div>
+</body>
+</html>

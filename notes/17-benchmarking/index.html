@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 17: Benchmarking and ablation</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/">← Course</a></span><span><a href="/slides/17-benchmarking/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-17-benchmarking-en.pdf">PDF</a><a href="/zh/notes/17-benchmarking/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="benchmarking-and-ablation" class="level2">
+<h1>Lecture 17: Benchmarking and ablation</h1>
+<section id="the-problem" class="level3">
+<h3>The problem</h3>
+<p>Two reasoners on four inputs, limit 180 s:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">input</th>
+<th style="text-align: right;">1</th>
+<th style="text-align: right;">2</th>
+<th style="text-align: right;">3</th>
+<th style="text-align: right;">4</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math></td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">timeout</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math></td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">100</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math>
+is five times faster” is true of the inputs both solve.
+“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>2</mn></msub><annotation encoding="application/x-tex">R_2</annotation></semantics></math>
+solves more” is true too. With the timeout charged at the limit the
+totals are 183 s and 115 s; charged at twice the limit, 363 s. Every
+summary number chooses what to forget. This lecture is about measuring
+so that the conclusion survives the choice.</p>
+</section>
+<section id="what-a-competition-fixes-ore-2015" class="level3">
+<h3>What a competition fixes: ORE 2015</h3>
+<p>The OWL Reasoner Evaluation is a good model of a protocol <span
+class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
+role="doc-biblioref">Parsia et al. 2017</a>)</span>:</p>
+<ul>
+<li><p>a corpus of 1,920 ontologies drawn from BioPortal, the Oxford
+Ontology Library and a web crawl, merged with their imports and
+serialized in one syntax; samples are <em>stratified by
+size</em>;</p></li>
+<li><p>separate tracks for consistency, classification and realization,
+in OWL 2 DL and EL;</p></li>
+<li><p>a limit per ontology (180 s live, of which 150 s for reasoning)
+and a fixed memory budget on identical machines;</p></li>
+<li><p>ranking by the number of problems solved, time only breaking
+ties.</p></li>
+</ul>
+<p>Its report is frank about the weak points <span class="citation"
+data-cites="ore2015">(<a href="#ref-ore2015" role="doc-biblioref">Parsia
+et al. 2017</a>)</span>:</p>
+<ul>
+<li><p><em>Correctness is decided by majority vote.</em> Deliberately
+incomplete reasoners vote; variants of one reasoner vote several times;
+a correct minority loses. On DL tracks there was real disagreement,
+partly because of incomplete datatype support.</p></li>
+<li><p><em>Time is not measured alike.</em> Some systems report loading
+as part of reasoning; the JVM start-up weighs on easy inputs.</p></li>
+<li><p><em>Finishing is not being right.</em> Of 264 DL realization
+problems, one reasoner solved 46 and returned wrong results on
+140.</p></li>
+</ul>
+<p>An earlier study of EL reasoners shows the other variables: interface
+used (OWL API or command line), whether loading and preprocessing are
+timed, heap needed, number of runs averaged <span class="citation"
+data-cites="dentler">(<a href="#ref-dentler"
+role="doc-biblioref">Dentler et al. 2011</a>)</span>. On SNOMED CT the
+classification times it reports range from 28 s to 6,794 s, without
+loading.</p>
+</section>
+<section id="measuring-one-change" class="level3">
+<h3>Measuring one change</h3>
+<ul>
+<li><p><strong>Baseline:</strong> build the committed parent, not a
+binary left over from an experiment.</p></li>
+<li><p><strong>Same work:</strong> compare the answers first. A faster
+wrong or “unknown” is not a speed-up. Count tests, rule applications or
+choice points; they do not depend on the machine.</p></li>
+<li><p><strong>Noise:</strong> measure the same binary twice. Wall time
+on a shared machine can vary by tens of percent; CPU time less;
+instruction counts much less.</p></li>
+<li><p><strong>Order:</strong> interleave or shuffle the variants and
+repeat. Running all of one variant first lets a change in machine load
+look like a change in the code.</p></li>
+<li><p><strong>Limits:</strong> time and memory, enforced from outside
+the process. A memory kill is a result, and the script must survive
+it.</p></li>
+<li><p><strong>Hardware:</strong> to compare with published numbers, run
+a published system on your machine too.</p></li>
+</ul>
+</section>
+<section id="ablation" class="level3">
+<h3>Ablation</h3>
+<p>An <em>ablation study</em> switches one optimization off, keeps the
+others, and measures the loss. It answers “what does this contribute
+<em>now</em>?”, not “what would it contribute alone?”.</p>
+<ul>
+<li><p>Effects do not add up. Two techniques that avoid the same work
+can each show no loss, and the reasoner fail without both.</p></li>
+<li><p>Report the number of inputs solved next to the ratio. A ratio
+over the common inputs hides the ones that were lost, which are the ones
+that needed the technique.</p></li>
+<li><p>“No effect” holds for the workload. A technique added for one
+hard ontology will show nothing on a suite without it.</p></li>
+<li><p>Switches must not change the answers; check that in every
+run.</p></li>
+</ul>
+<p>To find interactions, switch off plausible covering pairs together
+before removing anything.</p>
+</section>
+<section id="implementation-traps" class="level3">
+<h3>Implementation traps</h3>
+<ul>
+<li><p>Averaging ratios arithmetically: a factor of 2 and a factor of
+0.5 average to 1.25. Use the ratio of totals or a geometric mean, and
+say which.</p></li>
+<li><p>Tuning on the benchmark you report. Keep a part of the corpus you
+do not look at.</p></li>
+<li><p>Benchmark corpora have licenses; fetch them with a script instead
+of copying them into the repository, and record a checksum.</p></li>
+<li><p>Delta debugging a slow input with a threshold near the noise
+level keeps the wrong axioms.</p></li>
+</ul>
+</section>
+<section id="case-study-dali" class="level3">
+<h3>Case study: Dali</h3>
+<section id="two-wrong-conclusions." class="level5">
+<h5>Two wrong conclusions.</h5>
+<p>One release was measured on a binary built before a fix, so it
+reported 7.1 s for what was 13.2 s, and the next change then looked like
+a slowdown and was recorded as a negative result. On a loaded machine
+one binary varied by 70% in wall time, and a delta-debugging run with an
+8 s threshold produced a “slow” core that ran in 2.85 s when idle. The
+rules since: compare with the committed parent; on shared machines read
+only large gaps in CPU time and use instruction counts for small ones;
+set thresholds well above the noise.</p>
+</section>
+<section id="a-biased-first-run." class="level5">
+<h5>A biased first run.</h5>
+<p>The first ablation round ran the ORE variants in order, with the
+baselines on a quieter machine; many ratios came out 10 to 20% too high.
+The second round shuffled the ORE runs and repeated them three
+times.</p>
+</section>
+<section id="the-ablation." class="level5">
+<h5>The ablation.</h5>
+<p>Model pruning (10 times, 3 of 14 ORE tasks solved), absorption, the
+indexed model checker, the incremental view, the scan memory, the rule
+finder’s tables and the ABox split matter most. Eight mechanisms showed
+no measurable effect on these workloads, among them conflict learning,
+which had been introduced together with other changes to solve one
+ontology and was never separated then. No variant gave a wrong OWL 2
+answer. DL’98 ratios within 7% of 1 are noise, and that workload was run
+in round 1 only.</p>
+</section>
+<section id="against-published-results." class="level5">
+<h5>Against published results.</h5>
+<p>Dali 0.35.0 under the ORE 2015 protocol (180 s, 10 GB), with HermiT
+and ELK on the same machine:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">classification, solved</th>
+<th style="text-align: right;">Dali</th>
+<th style="text-align: right;">HermiT here</th>
+<th style="text-align: right;">HermiT published</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">EL (298)</td>
+<td style="text-align: right;">184</td>
+<td style="text-align: right;">272</td>
+<td style="text-align: right;">272</td>
+</tr>
+<tr>
+<td style="text-align: left;">DL (306)</td>
+<td style="text-align: right;">89</td>
+<td style="text-align: right;">248</td>
+<td style="text-align: right;">236</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The HermiT columns calibrate the hardware. “Solved” means the same
+hierarchy as a reference reasoner, not merely termination, and Dali ran
+three ontologies in parallel, which the comparison states. Dali is not
+competitive: it solves no ontology with more than 100,000 axioms.</p>
+</section>
+</section>
+<section id="exercises" class="level3">
+<h3>Exercises</h3>
+<div class="exercise">
+<p><strong>Exercise 1</strong>. <em>For the table at the start, compute
+the ratio of totals, the geometric mean of the ratios and the number
+solved, with limits 60 s and 600 s, assuming that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mn>1</mn></msub><annotation encoding="application/x-tex">R_1</annotation></semantics></math>
+needs more than 600 s on input 4. Which statements change?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>Design two optimizations that each
+show no loss in ablation although removing both is fatal.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Run one binary 20 times on your
+machine, idle and loaded. Report the spread of wall time, CPU time and,
+if available, instructions.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Write a runner that enforces time
+and memory limits, records errors, can resume after being killed, and
+compares answers with a reference.</em></p>
+</div>
+<section id="reading." class="level5">
+<h5>Reading.</h5>
+<p><span class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
+role="doc-biblioref">Parsia et al. 2017</a>)</span>; <span
+class="citation" data-cites="dentler">(<a href="#ref-dentler"
+role="doc-biblioref">Dentler et al. 2011</a>)</span>.</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-dentler" class="csl-entry" role="listitem">
+Dentler, Kathrin, Ronald Cornet, Annette ten Teije, and Nicolette de
+Keizer. 2011. <span>“Comparison of Reasoners for Large Ontologies in the
+<span>OWL</span> 2 <span>EL</span> Profile.”</span> <em>Semantic
+Web</em> 2 (2): 71–87.
+</div>
+<div id="ref-ore2015" class="csl-entry" role="listitem">
+Parsia, Bijan, Nicolas Matentzoglu, Rafael S. Gonçalves, Birte Glimm,
+and Andreas Steigmiller. 2017. <span>“The <span>OWL</span> Reasoner
+Evaluation (<span>ORE</span>) 2015 Competition Report.”</span>
+<em>Journal of Automated Reasoning</em> 59 (4): 455–82. <a
+href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/">https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/notes/16-correctness/">← 16. Correctness: testing and certificates</a><a href="/notes/18-strategy/">18. Choosing strategies →</a></div>
+</body>
+</html>

@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 18 讲：策略选择</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/18-strategy/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-18-strategy-zh.pdf">PDF</a><a href="/notes/18-strategy/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="策略选择" class="level2">
+<h1>第 18 讲：策略选择</h1>
+<section id="问题" class="level3">
+<h3>问题</h3>
+<p>本课程收集了许多技术，大多带着选择：先试哪个析取支，先用哪条规则，要不要缓存、分裂、饱和。没有哪一套
+设置处处最优。FaCT++
+让用户按大小、深度或频率对析取式排序，升序降序均可；其作者报告过超过三个数量级的
+差异，并且不知道有什么办法能稳定地选对 <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span>。看两个策略、三个输入，时间以秒计：</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">输入 1</th>
+<th style="text-align: right;">输入 2</th>
+<th style="text-align: right;">输入 3</th>
+<th style="text-align: right;">合计</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">策略 A</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">103</td>
+</tr>
+<tr>
+<td style="text-align: left;">策略 B</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">104</td>
+</tr>
+<tr>
+<td style="text-align: left;">每个输入取两者最好</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">4</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>最后一行是<em>虚拟最优求解器</em>（virtual best
+solver）：一个总能选对的神谕能做到的成绩。它与最好的单一
+策略之间的差距，就是“选择”可能的价值。差距小，就不要造选择器。</p>
+</section>
+<section id="使用多个策略的三种方式" class="level3">
+<h3>使用多个策略的三种方式</h3>
+<section id="固定规则" class="level5">
+<h5>固定规则。</h5>
+<p>按输入的可见性质选择：EL 本体，或本体的 EL 模块（第 14
+讲），交给片段推理机 <span class="citation" data-cites="more">(<a
+href="#ref-more" role="doc-biblioref">Armas Romero, Cuenca Grau, 和
+Horrocks 2012</a>)</span>；饱和在不完备之处交给 tableau（第 13 讲）<span
+class="citation" data-cites="coupling">(<a href="#ref-coupling"
+role="doc-biblioref">Steigmiller 和 Glimm
+2015</a>)</span>。这类规则便宜、好懂。有些根本不是
+启发式，而是正确性条件，那些不能随意改。</p>
+</section>
+<section id="portfolio" class="level5">
+<h5>Portfolio。</h5>
+<p>运行多个策略，取最先出来的答案。在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+个核上，经过时间是这
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+个中的虚拟最优， 代价是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+倍的总工作量和内存。单核上可以给它们分时间片：等额分配时，答案在虚拟最优的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+倍之内到达。 上表中分别最多为 2、2、4
+秒，远好于任一单一策略在其坏输入上的表现。<em>顺序调度</em>是让一个策略带时限
+运行，再换下一个；简单，但丢掉失败尝试的工作。</p>
+</section>
+<section id="预测" class="level5">
+<h5>预测。</h5>
+<p>计算本体的<em>特征</em>，学习该用哪个策略。</p>
+</section>
+</section>
+<section id="预测性能" class="level3">
+<h3>预测性能</h3>
+<p>Kang 等人为 451 个本体收集了 91
+个本体度量（类层次的规模与形状、公理与构造子的种类、难处理构造的计数），
+为六个推理机拟合分类时间的随机森林回归。他们报告在留出的测试集上
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>R</mi><mn>2</mn></msup><annotation encoding="application/x-tex">R^2</annotation></semantics></math>
+在 0.83 到 0.93 之间（对时间取 对数后）；超过 20,000 秒的本体被排除
+<span class="citation" data-cites="kang2014howlong">(<a
+href="#ref-kang2014howlong" role="doc-biblioref">Kang 等
+2014</a>)</span>。他们还用模型寻找<em>热点</em>（hotspot），即
+删掉后推理快很多的一小组公理。读这类结果时注意：对数尺度上的误差是倍数，不是几秒；而因超时被排除的，
+正是用户最想预测的那些。</p>
+</section>
+<section id="学习型启发式" class="level3">
+<h3>学习型启发式</h3>
+<p>Mehri、Haarslev 与 Chinaei 学习 JFact 的 to-do list
+中规则优先级的顺序 <span class="citation"
+data-cites="mehri2018preprint">(<a href="#ref-mehri2018preprint"
+role="doc-biblioref">Mehri, Haarslev, 和 Chinaei
+2018</a>)</span>。候选顺序有
+七个；对每个顺序，一个支持向量机根据本体特征预测它在该输入上是否“好”（在约两分钟的阈值内完成）。在取自
+ORE 2014 的 40
+个本体上，选出的顺序平均比<em>最差</em>顺序快约两个数量级。与默认配置相比则温和得多：一些
+默认配置超时的输入被解出，而少数情况下默认配置更快，不超过十倍。还要注意，各顺序之间相差不到两秒的本体
+以及全部超时的本体都从数据中去掉了。同一组作者的期刊论文还处理由析取引起的
+选择，报告比不带学习的自家推理机快至多两个数量级 <span class="citation"
+data-cites="mlheuristics">(<a href="#ref-mlheuristics"
+role="doc-biblioref">Mehri, Haarslev, 和 Chinaei
+2021</a>)</span>；这篇我们只读了摘要。</p>
+</section>
+<section id="什么保证正确" class="level3">
+<h3>什么保证正确</h3>
+<p>在可靠且完备的策略之间做选择，不会改变答案，只改变时间。前提是每个成员对交给它的输入确实完备：为非
+EL 本体选了 EL 饱和，会丢失包含关系（第 13
+讲）。对带证书的推理机，情况更好：学习出的或随机的启发式可以
+任意建议，因为每个证明和每个模型都要检查；选择器的坏预测只耗时间，绝不产生错误答案。</p>
+</section>
+<section id="实现陷阱" class="level3">
+<h3>实现陷阱</h3>
+<ul>
+<li><p>与默认配置和虚拟最优比较，不要只与最差选择比。</p></li>
+<li><p>按本体族划分训练与测试数据；同一本体的不同版本分在两边，会让预测显得很容易。</p></li>
+<li><p>计入计算特征的代价；在小输入上它可能超过推理本身。</p></li>
+<li><p>超时和失败要留在数据里并标明。</p></li>
+<li><p>彼此接近的时间是噪声（第 17 讲），不要从中学标签。</p></li>
+<li><p>portfolio
+使内存成倍增加。因内存被杀掉的策略不能连累其他策略。</p></li>
+<li><p>选择器会过时：每个新优化都改变谁胜出。要重新训练、重新测量。</p></li>
+</ul>
+</section>
+<section id="案例dali" class="level3">
+<h3>案例：Dali</h3>
+<p>Dali 没有
+portfolio，没有性能预测，也没有学习型启发式。它有几条固定规则和一次重试：若完成的
+completion graph
+给不出模型，就按析取支的原始顺序再搜索一次——相当于两个策略的顺序调度。pre-model
+复用只在 ABox 不能 放到一边且 TBox 至少有 16 个 nominal
+时开启，这个阈值是手工定的。TBox 和定义中没有 nominal 和数据值域时 不带
+ABox 则是另一回事：那是一个定理成立的条件。</p>
+<p>消融研究说明了为什么一套配置不够，也说明“没有效果”是关于一组输入的陈述。每次只关掉一个优化；数字是相对
+全部开启的 CPU 时间，有丢失时括号内为解出数。</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关掉</th>
+<th style="text-align: right;">ORE（14 个任务）</th>
+<th style="text-align: right;">DL’98（31）</th>
+<th style="text-align: right;">OWL 2 通过数（共 381）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">无</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">373</td>
+</tr>
+<tr>
+<td style="text-align: left;">用模型剪掉候选</td>
+<td style="text-align: right;">10 (3)</td>
+<td style="text-align: right;">72 (21)</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;">扫描记忆</td>
+<td style="text-align: right;">1.29</td>
+<td style="text-align: right;">6.00 (28)</td>
+<td style="text-align: right;">369</td>
+</tr>
+<tr>
+<td style="text-align: left;">回跳</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.60 (25)</td>
+<td style="text-align: right;">368</td>
+</tr>
+<tr>
+<td style="text-align: left;">提前发现
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>/</mi><mo>∀</mo></mrow><annotation encoding="application/x-tex">\exists/\forall</annotation></semantics></math>
+冲突</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">2.74 (30)</td>
+<td style="text-align: right;">370</td>
+</tr>
+<tr>
+<td style="text-align: left;">anywhere blocking</td>
+<td style="text-align: right;">1.67</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">372</td>
+</tr>
+<tr>
+<td style="text-align: left;">冲突学习</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.04</td>
+<td style="text-align: right;">373</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>回跳在 ORE 任务上看不出作用，在 DL’98 上不可缺；anywhere blocking
+正好相反。冲突学习在这些负载上没有
+可见效果，但它当初是与其他改动一起、为解决某个特定测试而引入的。效果不可相加，机制之间会互相掩盖，所以
+这张表并不说明哪个可以删掉。语义分支试过后关掉了：没有新的本体因此完成。这些数据是为
+Dali 造选择器的 起点；目前还没有造。第 17 讲的 ORE 对照回答不了 Dali
+能否给含 ELK 和 HermiT 的 portfolio
+增加什么：只有参照推理机也分类成功的本体才算解出。</p>
+</section>
+<section id="练习" class="level3">
+<h3>练习</h3>
+<div class="exercise">
+<p><strong>练习 1</strong>. <em>对第一节的表，时限 10
+秒，按解出数计算虚拟最优与单一最优。再设计一个每个输入总时长 10 秒以内、
+解出全部三个输入的顺序调度。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 2</strong>. <em>给出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+个策略和若干输入，使等额分时恰好比虚拟最优慢
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+倍。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 3</strong>. <em>在你的证明器中取两种析取支顺序，在 50
+个生成的 TBox 上运行，报告单一最优与虚拟最优。
+再按你选的一个特征做选择：用 25 个拟合，在另外 25 个上评估。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 4</strong>.
+<em>你的证明器里哪些选择是启发式，哪些是正确性条件？</em></p>
+</div>
+</section>
+<section id="课程大作业" class="level3">
+<h3>课程大作业</h3>
+<p>拿你在整个课程中写的证明器。(1)
+选一个包含至少两类输入的语料，固定时间和内存限制。(2) 做性能剖析，从
+技术清单中挑一项针对你所见问题的技术。(3)
+实现之前先说明它为什么保持可靠和完备，或者由什么检查答案。 (4)
+逐个输入测量开与关的差别，并测它与另一项技术的组合。(5)
+说明它在哪些输入上无效或有害，规则或 portfolio
+是否值得。测量得当的负结果就是一个完整的作业。</p>
+<section id="阅读" class="level5">
+<h5>阅读。</h5>
+<p><span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span> 中关于启发式的讨论；<span class="citation"
+data-cites="kang2014howlong">(<a href="#ref-kang2014howlong"
+role="doc-biblioref">Kang 等 2014</a>)</span>；<span class="citation"
+data-cites="mehri2018preprint">(<a href="#ref-mehri2018preprint"
+role="doc-biblioref">Mehri, Haarslev, 和 Chinaei 2018</a>)</span>；
+<span class="citation" data-cites="mlheuristics">(<a
+href="#ref-mlheuristics" role="doc-biblioref">Mehri, Haarslev, 和
+Chinaei 2021</a>)</span>。</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">参考文献</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-more" class="csl-entry" role="listitem">
+Armas Romero, Ana, Bernardo Cuenca Grau, 和 Ian Horrocks. 2012.
+<span>《<span>MORe</span>: Modular Combination of <span>OWL</span>
+Reasoners for Ontology Classification》</span>. 收入 <em>ISWC</em>,
+1–16. <a
+href="https://doi.org/10.1007/978-3-642-35176-1_1">https://doi.org/10.1007/978-3-642-35176-1_1</a>.
+</div>
+<div id="ref-kang2014howlong" class="csl-entry" role="listitem">
+Kang, Yong-Bin, Jeff Z. Pan, Shonali Krishnaswamy, Wudhichart
+Sawangphol, 和 Yuan-Fang Li. 2014. <span>《How Long Will It Take?
+Accurate Prediction of Ontology Reasoning Performance》</span>. 收入
+<em>AAAI</em>, 80–86. <a
+href="https://doi.org/10.1609/aaai.v28i1.8716">https://doi.org/10.1609/aaai.v28i1.8716</a>.
+</div>
+<div id="ref-mehri2018preprint" class="csl-entry" role="listitem">
+Mehri, Razieh, Volker Haarslev, 和 Hamidreza Chinaei. 2018.
+<span>《Optimizing Heuristics for Tableau-based <span>OWL</span>
+Reasoners》</span>. arXiv:1810.06617.
+</div>
+<div id="ref-mlheuristics" class="csl-entry" role="listitem">
+———. 2021. <span>《A Machine Learning Approach for Optimizing Heuristic
+Decision-Making in <span>Web Ontology Language</span>
+Reasoners》</span>. <em>Computational Intelligence</em> 37 (1): 273–314.
+<a
+href="https://doi.org/10.1111/coin.12404">https://doi.org/10.1111/coin.12404</a>.
+</div>
+<div id="ref-coupling" class="csl-entry" role="listitem">
+Steigmiller, Andreas, 和 Birte Glimm. 2015. <span>《Pay-As-You-Go
+Description Logic Reasoning by Coupling Tableau and Saturation
+Procedures》</span>. <em>Journal of Artificial Intelligence
+Research</em> 54: 535–92. <a
+href="https://doi.org/10.1613/jair.4897">https://doi.org/10.1613/jair.4897</a>.
+</div>
+<div id="ref-thp2007" class="csl-entry" role="listitem">
+Tsarkov, Dmitry, Ian Horrocks, 和 Peter F. Patel-Schneider. 2007.
+<span>《Optimizing Terminological Reasoning for Expressive Description
+Logics》</span>. <em>Journal of Automated Reasoning</em> 39 (3):
+277–316. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/zh/notes/17-benchmarking/">← 17. 基准测试与消融</a><span></span></div>
+</body>
+</html>

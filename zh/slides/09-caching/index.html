@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 9 讲：缓存与复用</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body class=deck>
+<nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/09-caching/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-09-caching-zh.pdf">PDF</a><a href="/slides/09-caching/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section class="slide on"><h1>第 9 讲：缓存与复用</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="同一个子问题反复出现" class="slide">
+<h2>同一个子问题反复出现</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>⊓</mo><mo>∃</mo><mi>s</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq\exists r.A_{i+1}\sqcap\exists s.A_{i+1}</annotation></semantics></math></p>
+<ul>
+<li><p>约
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+个节点，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+种标记</p></li>
+<li><p>分类的各测试之间也重复</p></li>
+<li><p>缓存答案；复用模型</p></li>
+</ul>
+<span class="num">2/11</span></section>
+<section id="状态缓存" class="slide">
+<h2>状态缓存</h2>
+<ul>
+<li><p>无逆角色、数量限制和 nominal：标记是独立问题</p></li>
+<li><p>不可满足的超集：不可满足</p></li>
+<li><p>可满足的子集：可满足</p></li>
+<li><p>命中时没有依赖信息</p></li>
+</ul>
+<span class="num">3/11</span></section>
+<section id="陷阱阻塞" class="slide">
+<h2>陷阱：阻塞</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B\sqcap\exists r.D</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq\exists r.A</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq\bot</annotation></semantics></math></p>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+后继靠对根的阻塞而完成</p></li>
+<li><p>缓存：“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+可满足”</p></li>
+<li><p>随后
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+后继冲突：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+都不可满足</p></li>
+</ul>
+<span class="num">4/11</span></section>
+<section id="陷阱逆角色与-nominal" class="slide">
+<h2>陷阱：逆角色与 nominal</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\forall r^-.B</annotation></semantics></math>
+单独无害，在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+之下致命</p></li>
+<li><p>缓存成对标记或回传信息；nominal 更难</p></li>
+<li><p>精确缓存：导致冲突的小集合</p></li>
+</ul>
+<span class="num">5/11</span></section>
+<section id="复用模型" class="slide">
+<h2>复用模型</h2>
+<ul>
+<li><p>无 nominal：模型的不交并是模型</p></li>
+<li><p>先前节点在后续测试中阻塞（HermiT）</p></li>
+<li><p>从一致性测试的图出发（Konclude）</p></li>
+<li><p>确定性部分安全；选择部分要小心</p></li>
+</ul>
+<span class="num">6/11</span></section>
+<section id="伪模型合并" class="slide">
+<h2>伪模型合并</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
+模型的摘要</p></li>
+<li><p>无相互作用：不测试即得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq D</annotation></semantics></math></p></li>
+<li><p>“不能合并”不说明任何事</p></li>
+<li><p>只在没有 nominal 时可靠</p></li>
+</ul>
+<span class="num">7/11</span></section>
+<section id="饱和作缓存" class="slide">
+<h2>饱和作缓存</h2>
+<ul>
+<li><p>确定性后承加进标记</p></li>
+<li><p>已知冲突；更少后继；父类</p></li>
+<li><p>可能不完备的节点被标记</p></li>
+</ul>
+<span class="num">8/11</span></section>
+<section id="案例dali" class="slide">
+<h2>案例：Dali</h2>
+<ul>
+<li><p>没有标记缓存、阻塞缓存、饱和</p></li>
+<li><p>学到的冲突回放后才使用</p></li>
+<li><p>关掉模型剪枝：10 倍（ORE，3/14）、72 倍（DL’98，21/31）</p></li>
+<li><p>运行时拼接模型：48 s 变 300 s 以上；改用证明</p></li>
+</ul>
+<span class="num">9/11</span></section>
+<section id="从一致性检查出发" class="slide">
+<h2>从一致性检查出发</h2>
+<ul>
+<li><p>0.38 版；只用检查过的模型</p></li>
+<li><p>冲突不证明什么：重做</p></li>
+<li><p>108/143 个测试；与另两项改动一起，超时 180 s 到 21 s</p></li>
+</ul>
+<span class="num">10/11</span></section>
+<section id="练习" class="slide">
+<h2>练习</h2>
+<ul>
+<li><p>在证明器里做朴素缓存</p></li>
+<li><p>找出答案不一致的输入</p></li>
+</ul>
+<span class="num">11/11</span></section>
+<div class="pager"><a href="/zh/slides/08-model-size/">← 8. 模型规模：阻塞与 hypertableau</a><a href="/zh/slides/10-counting/">10. 数量、nominal 与数据 →</a></div>
+<script>
+const s=[...document.querySelectorAll('.slide')];let i=0;
+const show=n=>{i=Math.max(0,Math.min(s.length-1,n));s.forEach((e,k)=>e.classList.toggle('on',k===i));
+if(!document.body.classList.contains('present'))s[i].scrollIntoView()};
+const present=on=>{document.body.classList.toggle('present',on);show(i);
+if(on)document.documentElement.requestFullscreen?.();else if(document.fullscreenElement)document.exitFullscreen()};
+document.getElementById('play').onclick=()=>present(true);
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(i+1)}
+else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(i-1)}
+else if(e.key==='Escape')present(false);else if(e.key==='f')present(true)});
+addEventListener('click',e=>{if(document.body.classList.contains('present')&&!e.target.closest('a'))show(i+(e.clientX<innerWidth/3?-1:1))});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('present'))present(false)});
+</script>
+</body>
+</html>

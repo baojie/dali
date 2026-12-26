@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 12: ABoxes and query answering</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/">← Course</a></span><span><a href="/slides/12-abox/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-12-abox-en.pdf">PDF</a><a href="/zh/notes/12-abox/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="aboxes-and-query-answering" class="level2">
+<h1>Lecture 12: ABoxes and query answering</h1>
+<section id="the-problem" class="level3">
+<h3>The problem</h3>
+<p>The TBox of an application has hundreds or thousands of axioms; its
+data may have millions of assertions. Two services matter. <em>Instance
+retrieval</em>: all individuals
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>⊨</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal K\models
+C(a)</annotation></semantics></math>. <em>Query answering</em>: all
+tuples that satisfy a conjunctive query, say
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists y\,
+(\mathit{teaches}(x,y)\wedge \mathit{Course}(y))</annotation></semantics></math>,
+in <em>every</em> model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+(the <em>certain answers</em>). This is not database evaluation:</p>
+<ul>
+<li><p>with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐶</mi><mi>𝑜</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑠</mi><mi>𝑒</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\exists \mathit{teaches}.\mathit{Course}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Prof}(\mathit{ann})</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>
+is an answer although no course is in the data;</p></li>
+<li><p>with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">P\sqsubseteq A\sqcup C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq Q</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>Q</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq Q</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(\mathit{ann})</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝑎</mi><mi>𝑛</mi><mi>𝑛</mi></mrow><annotation encoding="application/x-tex">\mathit{ann}</annotation></semantics></math>
+is an instance of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math>,
+though of neither
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+nor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>:
+the answer needs a case analysis.</p></li>
+</ul>
+<p>A tableau tests one tuple at a time, on the whole ABox. With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>6</mn></msup><annotation encoding="application/x-tex">10^6</annotation></semantics></math>
+individuals that is not an option.</p>
+</section>
+<section id="making-tableau-retrieval-cheaper" class="level3">
+<h3>Making tableau retrieval cheaper</h3>
+<p>One consistency check yields a model. An individual not in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+in that model is not an answer; one that is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+<em>deterministically</em> is; only the rest need their own test, which
+asks whether
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒦</mi><mo>∪</mo><mo stretchy="false" form="prefix">{</mo><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal K\cup\{\neg C(a)\}</annotation></semantics></math>
+is inconsistent <span class="citation" data-cites="steigmiller-phd">(<a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>. Cached completion graphs let a later test expand only
+the part of the ABox it touches <span class="citation"
+data-cites="konclude steigmiller-phd">(<a href="#ref-konclude"
+role="doc-biblioref">Steigmiller, Liebig, and Glimm 2014</a>; <a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>.</p>
+<section id="summarization-and-refinement." class="level5">
+<h5>Summarization and refinement.</h5>
+<p>SHER merges individuals with the same asserted classes into one and
+keeps their edges, giving a much smaller <em>summary</em> ABox <span
+class="citation" data-cites="sher">(<a href="#ref-sher"
+role="doc-biblioref">Dolby et al. 2007</a>)</span>. Every model of the
+summary gives a model of the data (interpret each individual as the one
+that stands for it), so if the summary with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg C(s)</annotation></semantics></math>
+is consistent, no individual behind
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+is an instance of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>.
+If it is inconsistent, the clash may be real or may come from the
+merging: the summary is then <em>refined</em> by splitting
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+according to the edges used in the justifications, until it is
+consistent or the answers are proved. The method as published covers
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒩</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIN}</annotation></semantics></math>,
+without nominals and datatypes <span class="citation"
+data-cites="sher">(<a href="#ref-sher" role="doc-biblioref">Dolby et al.
+2007</a>)</span>. The merged individuals must not be asserted
+different.</p>
+</section>
+</section>
+<section id="query-rewriting-dl-lite" class="level3">
+<h3>Query rewriting: DL-Lite</h3>
+<p>If the ontology language is weak enough, the TBox can be compiled
+<em>into the query</em>. In the core of the DL-Lite family, the left
+side of an inclusion is a name,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">\exists r</annotation></semantics></math>
+or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><msup><mi>r</mi><mo>−</mo></msup></mrow><annotation encoding="application/x-tex">\exists r^-</annotation></semantics></math>,
+and there is no disjunction <span class="citation"
+data-cites="dllite">(<a href="#ref-dllite"
+role="doc-biblioref">Calvanese et al. 2007</a>)</span>. For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\exists\mathit{teaches}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>,
+the query
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)</annotation></semantics></math>
+becomes
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.222em"></mspace><mo>∨</mo><mspace width="0.222em"></mspace><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.222em"></mspace><mo>∨</mo><mspace width="0.222em"></mspace><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)\ \vee\ \mathit{Prof}(x)\ \vee\ \exists y\,\mathit{teaches}(x,y),</annotation></semantics></math>
+which a relational database evaluates on the unchanged data. The data
+complexity is that of SQL
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>𝖠</mi><mi>𝖢</mi></mrow><mn>0</mn></msup><annotation encoding="application/x-tex">\mathsf{AC}^0</annotation></semantics></math>),
+and OWL 2 QL is the profile built on this <span class="citation"
+data-cites="dllite obda">(<a href="#ref-dllite"
+role="doc-biblioref">Calvanese et al. 2007</a>; <a href="#ref-obda"
+role="doc-biblioref">Xiao et al. 2018</a>)</span>. With mappings from
+the ontology vocabulary to database tables this is <em>ontology-based
+data access</em>. The price: rewritings can be exponentially large in
+the worst case, and practical systems spend their effort on removing
+redundant subqueries and self-joins <span class="citation"
+data-cites="obda">(<a href="#ref-obda" role="doc-biblioref">Xiao et al.
+2018</a>)</span>. DL-Lite cannot say
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqsubseteq A</annotation></semantics></math>:
+reachability is not first-order.</p>
+</section>
+<section id="materialization-datalog" class="level3">
+<h3>Materialization: datalog</h3>
+<p>The opposite choice is to compile the TBox into rules and saturate
+the <em>data</em>. A datalog engine applies
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>←</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathit{Teacher}(x)\leftarrow\mathit{teaches}(x,y)</annotation></semantics></math>
+until nothing changes; queries are then plain lookups. OWL 2 RL is the
+profile that corresponds to such rules <span class="citation"
+data-cites="pagoda">(<a href="#ref-pagoda" role="doc-biblioref">Zhou et
+al. 2015</a>)</span>. It cannot create the unnamed course of the first
+example, or reason by cases. For more expressive logics, KAON2 reduces a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SHIQ}</annotation></semantics></math>
+knowledge base to <em>disjunctive</em> datalog with the same ground
+consequences, and so reuses database techniques such as magic sets;
+instance checking stays coNP-complete in the size of the data,
+P-complete for the Horn fragment <span class="citation"
+data-cites="kaon2">(<a href="#ref-kaon2" role="doc-biblioref">Hustadt,
+Motik, and Sattler 2007</a>)</span>. The reduced program can be
+exponentially large <span class="citation" data-cites="kaon2">(<a
+href="#ref-kaon2" role="doc-biblioref">Hustadt, Motik, and Sattler
+2007</a>)</span>. Updates to materialized data need incremental
+maintenance (lecture 14).</p>
+</section>
+<section id="lower-and-upper-bounds" class="level3">
+<h3>Lower and upper bounds</h3>
+<p>PAGOdA combines the two worlds <span class="citation"
+data-cites="pagoda">(<a href="#ref-pagoda" role="doc-biblioref">Zhou et
+al. 2015</a>)</span>. For a query over an OWL 2 ontology:</p>
+<ol>
+<li><p>A datalog engine computes a <em>lower bound</em> (sound, maybe
+incomplete) from a weakened version of the ontology, and an <em>upper
+bound</em> (complete, maybe unsound) from a strengthened one, in which
+disjunctions and existentials are over-approximated.</p></li>
+<li><p>If they are equal, done. Otherwise the datalog engine extracts a
+small subset of ontology and data sufficient for the <em>gap</em>
+tuples.</p></li>
+<li><p>A full reasoner tests those tuples on the subset, after
+summarization has removed spurious ones.</p></li>
+</ol>
+<p>In the authors’ tests, more than 99% of over 4,000 queries on 8
+ontologies outside the profiles never reached the full reasoner <span
+class="citation" data-cites="pagoda">(<a href="#ref-pagoda"
+role="doc-biblioref">Zhou et al. 2015</a>)</span>. The pattern is
+general: a cheap sound method and a cheap complete method leave only the
+difference to the expensive one.</p>
+</section>
+<section id="implementation-traps" class="level3">
+<h3>Implementation traps</h3>
+<ul>
+<li><p>OWL has no unique name assumption; DL-Lite systems often make it.
+State which one you use.</p></li>
+<li><p>Check consistency first: an inconsistent knowledge base entails
+every answer.</p></li>
+<li><p>Weakening axioms keeps answers sound; only strengthening keeps
+them complete. Do not confuse the two.</p></li>
+<li><p>“Set the ABox aside” for classification is wrong with nominals:
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊔</mo><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\{a\}\sqcup\{b\}</annotation></semantics></math>
+in the TBox, the data can change the subsumptions.</p></li>
+</ul>
+</section>
+<section id="case-study-dali" class="level3">
+<h3>Case study: Dali</h3>
+<p>Dali has <em>no</em> query answering, no instance retrieval service,
+no summarization, rewriting or materialization. An instance check is a
+subsumption
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>.
+The ABox matters to it in classification.</p>
+<section id="setting-the-abox-aside." class="level5">
+<h5>Setting the ABox aside.</h5>
+<p>With hundreds of assertions, each test expanded all of them. When the
+TBox and definitions have no nominal and no data range, Dali checks
+consistency once and then classifies against the TBox alone. A theorem
+justifies it: the disjoint union of a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>
+and a model of the TBox is a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>,
+so every counterexample of the TBox is one of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>𝒦</mi><annotation encoding="application/x-tex">\mathcal K</annotation></semantics></math>.
+One ontology went from 48 s to 15 s, another from a timeout to 1.2 s. In
+the ablation study, switching this off costs a factor of 2.20 on 14 ORE
+2015 tasks (13 solved). An earlier version built the union at run time
+and let the model checker accept it: sound, but slower than not
+splitting at all.</p>
+</section>
+<section id="when-the-split-does-not-apply." class="level5">
+<h5>When the split does not apply.</h5>
+<p>When the ABox cannot be set aside and the TBox has at least 16
+nominals, a test now starts from the graph of the consistency check;
+only a model the checker accepts is used, and otherwise the test runs
+again from scratch. An assertion
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>
+is checked at the node of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+only. Together with pre-model reuse, treating
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\exists r.\{o\}</annotation></semantics></math>
+as an edge and faster tests of such assertions, this took one ontology
+with 415 individuals from a timeout at 180 s to 21 s.</p>
+</section>
+</section>
+<section id="exercises" class="level3">
+<h3>Exercises</h3>
+<div class="exercise">
+<p><strong>Exercise 1</strong>. <em>Rewrite the query
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>y</mi><mspace width="0.167em"></mspace><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exists y\,\mathit{teaches}(x,y)</annotation></semantics></math>
+with respect to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑃</mi><mi>𝑟</mi><mi>𝑜</mi><mi>𝑓</mi></mrow><mo>⊑</mo><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Prof}\sqsubseteq\mathit{Teacher}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑇</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑟</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Teacher}\sqsubseteq\exists\mathit{teaches}</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑙</mi><mi>𝑒</mi><mi>𝑐</mi><mi>𝑡</mi><mi>𝑢</mi><mi>𝑟</mi><mi>𝑒</mi><mi>𝑠</mi></mrow><mo>⊑</mo><mrow><mi>𝑡</mi><mi>𝑒</mi><mi>𝑎</mi><mi>𝑐</mi><mi>ℎ</mi><mi>𝑒</mi><mi>𝑠</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{lectures}\sqsubseteq\mathit{teaches}</annotation></semantics></math>.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>Give datalog lower and upper bound
+programs for the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math>
+example. What is the gap for the query
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)</annotation></semantics></math>?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Find data where the summary ABox is
+inconsistent with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\neg C(s)</annotation></semantics></math>
+but no individual behind
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>
+is an instance of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Prove the disjoint union lemma for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>ℋ</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCHIQ}</annotation></semantics></math>,
+and give the counterexample with nominals.</em></p>
+</div>
+<section id="reading." class="level5">
+<h5>Reading.</h5>
+<p><span class="citation" data-cites="omqa">(<a href="#ref-omqa"
+role="doc-biblioref">Bienvenu and Ortiz 2015</a>)</span> for the field;
+<span class="citation" data-cites="dllite obda">(<a href="#ref-dllite"
+role="doc-biblioref">Calvanese et al. 2007</a>; <a href="#ref-obda"
+role="doc-biblioref">Xiao et al. 2018</a>)</span> for rewriting; <span
+class="citation" data-cites="kaon2">(<a href="#ref-kaon2"
+role="doc-biblioref">Hustadt, Motik, and Sattler 2007</a>)</span>; <span
+class="citation" data-cites="pagoda">(<a href="#ref-pagoda"
+role="doc-biblioref">Zhou et al. 2015</a>)</span>; <span
+class="citation" data-cites="sher">(<a href="#ref-sher"
+role="doc-biblioref">Dolby et al. 2007</a>)</span>.</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-omqa" class="csl-entry" role="listitem">
+Bienvenu, Meghyn, and Magdalena Ortiz. 2015. <span>“Ontology-Mediated
+Query Answering with Data-Tractable Description Logics.”</span> In
+<em>Reasoning Web</em>, 218–307. LNCS 9203. <a
+href="https://doi.org/10.1007/978-3-319-21768-0_9">https://doi.org/10.1007/978-3-319-21768-0_9</a>.
+</div>
+<div id="ref-dllite" class="csl-entry" role="listitem">
+Calvanese, Diego, Giuseppe De Giacomo, Domenico Lembo, Maurizio
+Lenzerini, and Riccardo Rosati. 2007. <span>“Tractable Reasoning and
+Efficient Query Answering in Description Logics: The
+<span>DL-Lite</span> Family.”</span> <em>Journal of Automated
+Reasoning</em> 39 (3): 385–429.
+</div>
+<div id="ref-sher" class="csl-entry" role="listitem">
+Dolby, Julian, Achille Fokoue, Aditya Kalyanpur, Aaron Kershenbaum,
+Edith Schonberg, Kavitha Srinivas, and Li Ma. 2007. <span>“Scalable
+Semantic Retrieval Through Summarization and Refinement.”</span> In
+<em>AAAI</em>, 299–304. <a
+href="https://cdn.aaai.org/AAAI/2007/AAAI07-046.pdf">https://cdn.aaai.org/AAAI/2007/AAAI07-046.pdf</a>.
+</div>
+<div id="ref-kaon2" class="csl-entry" role="listitem">
+Hustadt, Ullrich, Boris Motik, and Ulrike Sattler. 2007.
+<span>“Reasoning in Description Logics by a Reduction to Disjunctive
+Datalog.”</span> <em>Journal of Automated Reasoning</em> 39 (3): 351–84.
+</div>
+<div id="ref-steigmiller-phd" class="csl-entry" role="listitem">
+Steigmiller, Andreas. 2016. <span>“Optimisation of Tableau-Based
+Reasoning Systems for Expressive Description Logics.”</span> PhD thesis,
+Universit<span>ä</span>t Ulm. <a
+href="https://doi.org/10.18725/OPARU-4003">https://doi.org/10.18725/OPARU-4003</a>.
+</div>
+<div id="ref-konclude" class="csl-entry" role="listitem">
+Steigmiller, Andreas, Thorsten Liebig, and Birte Glimm. 2014.
+<span>“<span>Konclude</span>: System Description.”</span> <em>Journal of
+Web Semantics</em> 27–28: 78–85. <a
+href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf</a>.
+</div>
+<div id="ref-obda" class="csl-entry" role="listitem">
+Xiao, Guohui, Diego Calvanese, Roman Kontchakov, Domenico Lembo,
+Antonella Poggi, Riccardo Rosati, and Michael Zakharyaschev. 2018.
+<span>“Ontology-Based Data Access: A Survey.”</span> In <em>IJCAI</em>,
+5511–19. <a
+href="https://www.ijcai.org/proceedings/2018/777">https://www.ijcai.org/proceedings/2018/777</a>.
+</div>
+<div id="ref-pagoda" class="csl-entry" role="listitem">
+Zhou, Yujiao, Bernardo Cuenca Grau, Yavor Nenov, Mark Kaminski, and Ian
+Horrocks. 2015. <span>“<span>PAGOdA</span>: Pay-as-You-Go Ontology Query
+Answering Using a Datalog Reasoner.”</span> <em>Journal of Artificial
+Intelligence Research</em> 54: 309–67. <a
+href="https://doi.org/10.1613/jair.4757">https://doi.org/10.1613/jair.4757</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/notes/11-classification/">← 11. Classification and realization</a><a href="/notes/13-saturation/">13. Consequence-based reasoning and saturation →</a></div>
+</body>
+</html>

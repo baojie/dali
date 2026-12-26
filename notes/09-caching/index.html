@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 9: Caching and reuse</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/">← Course</a></span><span><a href="/slides/09-caching/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-09-caching-en.pdf">PDF</a><a href="/zh/notes/09-caching/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="caching-and-reuse" class="level2">
+<h1>Lecture 9: Caching and reuse</h1>
+<section id="the-problem" class="level3">
+<h3>The problem</h3>
+<div id="ex:tree" class="example">
+<p><strong>Example 1</strong>. <em>Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>⊓</mo><mo>∃</mo><mi>s</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq\exists r.A_{i+1}\sqcap\exists s.A_{i+1}</annotation></semantics></math>
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>&lt;</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">i&lt;n</annotation></semantics></math>.
+A test of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mn>1</mn></msub><annotation encoding="application/x-tex">A_1</annotation></semantics></math>
+builds a binary tree with about
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+nodes, but only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+different labels. Ancestor blocking does not help: no label repeats on
+any path. (Anywhere blocking, lecture 8, would help within this one
+test.)</em></p>
+</div>
+<p>The same subproblem also returns between tests: classification asks
+thousands of questions about one TBox (lecture 11). Caching stores the
+answer to a subproblem; reuse stores part of a model. Both are simple
+when a node can be judged by its label alone, and the difficulty is that
+it usually cannot.</p>
+</section>
+<section id="caching-satisfiability-status" class="level3">
+<h3>Caching satisfiability status</h3>
+<p>Without inverse roles, number restrictions and nominals, and if
+generating rules are applied last, a new successor has received
+everything from its predecessor, so its initial label is an independent
+problem <span class="citation" data-cites="horrocks-ch9 thp2007">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>; <a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>. Keep a table from labels to
+“satisfiable” or “unsatisfiable” and consult it before expanding. An
+unsatisfiable set makes every superset unsatisfiable, a satisfiable set
+makes every subset satisfiable; using this needs an index over sets
+<span class="citation" data-cites="horrocks-ch9 thp2007">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>; <a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>)</span>. A cache hit on “unsatisfiable” gives
+no dependency information; backjumping can still use the union of the
+dependencies of the label, which prunes less <span class="citation"
+data-cites="thp2007 horrocks-ch9">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider 2007</a>; <a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks
+2003</a>)</span>.</p>
+</section>
+<section id="pitfall-1-blocking" class="level3">
+<h3>Pitfall 1: blocking</h3>
+<div id="ex:cache" class="example">
+<p><strong>Example 2</strong>. <em>Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>D</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>B</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>D</mi><mo>⊑</mo><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{A\sqsubseteq\exists r.B\sqcap\exists r.D,\; B\sqsubseteq\exists r.A,\; D\sqsubseteq\bot\}</annotation></semantics></math>
+and test
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>.
+The root
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+gets an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>;
+its successor has the label of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+and is blocked.
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+is finished and clash free, and a naive cache records
+“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+satisfiable”. Then the second successor of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+clashes:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+is unsatisfiable. But then so is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>,
+which demands an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>.
+The cache is wrong, and a later test of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+answers “satisfiable”.</em></p>
+</div>
+<p>The result for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+rested on the assumption that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+is satisfiable <span class="citation"
+data-cites="thp2007 horrocks-ch9">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider 2007</a>; <a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>)</span>.
+Either do not cache what depends on a block to an ancestor, or record
+the assumption and keep the status “unknown” until it is settled <span
+class="citation" data-cites="horrocks-ch9">(<a href="#ref-horrocks-ch9"
+role="doc-biblioref">Horrocks 2003</a>)</span>.</p>
+</section>
+<section id="pitfall-2-inverse-roles-and-nominals" class="level3">
+<h3>Pitfall 2: inverse roles and nominals</h3>
+<p>With inverse roles a successor adds concepts to its predecessor: the
+label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{\forall r^-.B\}</annotation></semantics></math>
+is satisfiable alone and fatal under a root with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>.
+With nominals, any node can affect any other <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>. Sound caching with inverse roles has to remember what
+a subtree sends upwards, or to cache pairs of labels; with nominals it
+is harder still <span class="citation"
+data-cites="slg2012merging steigmiller-phd">(<a
+href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, and
+Glimm 2012</a>; <a href="#ref-steigmiller-phd"
+role="doc-biblioref">Steigmiller 2016</a>)</span>.</p>
+<section id="precise-unsatisfiability-caching." class="level5">
+<h5>Precise unsatisfiability caching.</h5>
+<p>Trace the dependencies of a clash back until all the involved facts
+are concepts on one node; that usually small set, not the whole label,
+is the entry. It hits more often and gives exact dependencies for
+backjumping <span class="citation" data-cites="slg2012merging">(<a
+href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, and
+Glimm 2012</a>)</span>. Dependencies that leave the node, through
+inverse roles or nominals, can make no entry possible <span
+class="citation" data-cites="slg2012merging">(<a
+href="#ref-slg2012merging" role="doc-biblioref">Steigmiller, Liebig, and
+Glimm 2012</a>)</span>.</p>
+</section>
+</section>
+<section id="reusing-models" class="level3">
+<h3>Reusing models</h3>
+<section id="blocking-caches." class="level5">
+<h5>Blocking caches.</h5>
+<p>If the TBox has no nominals, the disjoint union of two models is a
+model. So the unblocked nodes of earlier finished tests can serve as
+blockers in later ones <span class="citation" data-cites="msh2009">(<a
+href="#ref-msh2009" role="doc-biblioref">Motik, Shearer, and Horrocks
+2009</a>)</span>. HermiT’s authors report that on GALEN one test builds
+a large part of the model and all later tests reuse it <span
+class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, and Horrocks 2009</a>)</span>. It
+is anywhere blocking across tests; only the labels that blocking
+compares need to be kept.</p>
+</section>
+<section id="completion-graph-reuse." class="level5">
+<h5>Completion graph reuse.</h5>
+<p>With individuals, every test would expand the whole ABox again. Keep
+the graph of the initial consistency test and start from it. Its
+deterministic part can be reused as it is. Parts that depended on
+choices may have to be undone when the new assertion clashes with them;
+Konclude checks, node by node, conditions under which the cached
+expansion still applies <span class="citation"
+data-cites="steigmiller-phd konclude">(<a href="#ref-steigmiller-phd"
+role="doc-biblioref">Steigmiller 2016</a>; <a href="#ref-konclude"
+role="doc-biblioref">Steigmiller, Liebig, and Glimm
+2014</a>)</span>.</p>
+</section>
+</section>
+<section id="pseudo-model-merging" class="level3">
+<h3>Pseudo-model merging</h3>
+<p>To refute
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>
+we need a model of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊓</mo><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqcap\neg D</annotation></semantics></math>.
+Keep for each concept a summary of a model of it: the names in the root
+label and the roles its quantifiers and number restrictions use. If the
+summaries of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+and of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
+cannot interact (no complementary names, no
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+on one side meeting a
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+on the other; number restrictions need a similar check), the two models
+can be joined at the root and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq D</annotation></semantics></math>
+without any test <span class="citation"
+data-cites="thp2007 horrocks-ch9">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider 2007</a>; <a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>)</span>.
+Without nominals the test is sound, but it is incomplete: “cannot merge”
+says nothing. With nominals the models can interact away from the root,
+and FaCT++ then gives up if more than one of them uses nominals <span
+class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>.</p>
+</section>
+<section id="saturation-results-as-a-cache" class="level3">
+<h3>Saturation results as a cache</h3>
+<p>A consequence-based procedure (lecture 13) computes, without search,
+consequences of every named concept. Konclude runs it first on data
+structures shared with the tableau and uses it as a cache: derived
+concepts are added to tableau labels as deterministic consequences,
+known clashes are reported at once, successors of some nodes need not be
+expanded, and subsumers are read off <span class="citation"
+data-cites="coupling">(<a href="#ref-coupling"
+role="doc-biblioref">Steigmiller and Glimm 2015</a>)</span>. Where the
+saturation might be incomplete, or depends on nominals, the node is
+marked and the tableau does the work <span class="citation"
+data-cites="coupling">(<a href="#ref-coupling"
+role="doc-biblioref">Steigmiller and Glimm 2015</a>)</span>.</p>
+</section>
+<section id="implementation-traps" class="level3">
+<h3>Implementation traps</h3>
+<ul>
+<li><p>The key must contain everything the answer depends on: the label,
+and with more expressive logics the edge, the predecessor’s label or
+assumptions about blockers.</p></li>
+<li><p>Entries from a branch that was later abandoned must be valid
+without that branch.</p></li>
+<li><p>A cache can cost more than it saves in memory and lookup time
+<span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>)</span>;
+measure hit rates.</p></li>
+<li><p>A reused model is a claim like any other. If a cheap check
+exists, run it.</p></li>
+</ul>
+</section>
+<section id="case-study-dali" class="level3">
+<h3>Case study: Dali</h3>
+<p>Dali has no table of satisfiable or unsatisfiable node labels, no
+blocking cache across tests and no saturation. What it reuses, it
+checks.</p>
+<section id="unsatisfiable-sets." class="level5">
+<h5>Unsatisfiable sets.</h5>
+<p>Learned conflicts (lecture 7) are small graphs that close any later
+graph containing them. Each keeps its refutation, which is replayed
+before a final proof may use it.</p>
+</section>
+<section id="models." class="level5">
+<h5>Models.</h5>
+<p>Classification keeps the checked models of earlier tests: a name that
+labels some node is satisfiable, and a node with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+and without
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+refutes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>.
+Using models to prune candidate subsumers is the largest item of the
+ablation study: without it CPU time is 10 times higher on ORE (3 of 14
+tasks finish) and 72 times on DL’98 (21 of 31). On small inputs Dali may
+also overlay two models and accept the result only if the checker does;
+switching this off changed nothing measurable.</p>
+</section>
+<section id="a-certificate-that-cost-too-much." class="level5">
+<h5>A certificate that cost too much.</h5>
+<p>To classify without the ABox, a first attempt joined the ABox model
+with each TBox counter-model and checked the union. It was sound and
+took one ontology from 48 s to over 300 s. It was replaced by a theorem
+proved once that the union is always a model when the TBox has no
+nominals.</p>
+</section>
+<section id="starting-from-the-consistency-check." class="level5">
+<h5>Starting from the consistency check.</h5>
+<p>Version 0.38 starts tests from the final graph of the consistency
+check when the ABox cannot be set aside and the knowledge base has at
+least 16 nominals. Only a model that passes the checker is used; a clash
+proves nothing, because the graph contains choices, and the test is
+repeated from scratch. On one ORE ontology 108 of 143 tests were
+answered this way. The ontology went from a timeout at 180 s to 21 s,
+but only together with two other changes: an edge to an existing nominal
+instead of a merge, and faster checking of assertions.</p>
+</section>
+</section>
+<section id="exercises" class="level3">
+<h3>Exercises</h3>
+<div class="exercise">
+<p><strong>Exercise 1</strong>. <em>How many nodes does the tableau
+build for Example <a href="#ex:tree" data-reference-type="ref"
+data-reference="ex:tree">1</a> without and with satisfiability
+caching?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>Change Example <a href="#ex:cache"
+data-reference-type="ref" data-reference="ex:cache">2</a> so that the
+wrong entry is used within the same test and turns the answer for the
+tested concept wrong.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Give two pseudo-models that share no
+names or roles but whose concepts are jointly unsatisfiable because of a
+general axiom or a nominal. How must the merge test, or the
+preprocessing that feeds it, deal with your example?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Add satisfiability caching to your
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+prover. First cache naively and find a random input on which it
+disagrees with the version without a cache.</em></p>
+</div>
+<section id="reading." class="level5">
+<h5>Reading.</h5>
+<p><span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>)</span>,
+caching satisfiability status; <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>, sections 4.7 and 5.3; <span class="citation"
+data-cites="slg2012merging">(<a href="#ref-slg2012merging"
+role="doc-biblioref">Steigmiller, Liebig, and Glimm 2012</a>)</span>;
+<span class="citation" data-cites="coupling">(<a href="#ref-coupling"
+role="doc-biblioref">Steigmiller and Glimm 2015</a>)</span>; <span
+class="citation" data-cites="steigmiller-phd">(<a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>, chapter 7.</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-horrocks-ch9" class="csl-entry" role="listitem">
+Horrocks, Ian. 2003. <span>“Implementation and Optimisation
+Techniques.”</span> In <em>The Description Logic Handbook</em>.
+Cambridge University Press. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf</a>.
+</div>
+<div id="ref-msh2009" class="csl-entry" role="listitem">
+Motik, Boris, Rob Shearer, and Ian Horrocks. 2009. <span>“Hypertableau
+Reasoning for Description Logics.”</span> <em>Journal of Artificial
+Intelligence Research</em> 36: 165–228. <a
+href="https://arxiv.org/abs/1401.3485">https://arxiv.org/abs/1401.3485</a>.
+</div>
+<div id="ref-steigmiller-phd" class="csl-entry" role="listitem">
+Steigmiller, Andreas. 2016. <span>“Optimisation of Tableau-Based
+Reasoning Systems for Expressive Description Logics.”</span> PhD thesis,
+Universit<span>ä</span>t Ulm. <a
+href="https://doi.org/10.18725/OPARU-4003">https://doi.org/10.18725/OPARU-4003</a>.
+</div>
+<div id="ref-coupling" class="csl-entry" role="listitem">
+Steigmiller, Andreas, and Birte Glimm. 2015. <span>“Pay-as-You-Go
+Description Logic Reasoning by Coupling Tableau and Saturation
+Procedures.”</span> <em>Journal of Artificial Intelligence Research</em>
+54: 535–92. <a
+href="https://doi.org/10.1613/jair.4897">https://doi.org/10.1613/jair.4897</a>.
+</div>
+<div id="ref-slg2012merging" class="csl-entry" role="listitem">
+Steigmiller, Andreas, Thorsten Liebig, and Birte Glimm. 2012.
+<span>“Extended Caching, Backjumping and Merging for Expressive
+Description Logics.”</span> In <em>IJCAR</em>, 514–29. LNCS 7364.
+</div>
+<div id="ref-konclude" class="csl-entry" role="listitem">
+———. 2014. <span>“<span>Konclude</span>: System Description.”</span>
+<em>Journal of Web Semantics</em> 27–28: 78–85. <a
+href="https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf">https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2014/StLG14a.pdf</a>.
+</div>
+<div id="ref-thp2007" class="csl-entry" role="listitem">
+Tsarkov, Dmitry, Ian Horrocks, and Peter F. Patel-Schneider. 2007.
+<span>“Optimizing Terminological Reasoning for Expressive Description
+Logics.”</span> <em>Journal of Automated Reasoning</em> 39 (3): 277–316.
+<a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/notes/08-model-size/">← 8. Model size: blocking and hypertableau</a><a href="/notes/10-counting/">10. Numbers, nominals and data →</a></div>
+</body>
+</html>

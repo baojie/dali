@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 8 讲：模型规模：阻塞与 hypertableau</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/08-model-size/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-08-model-size-zh.pdf">PDF</a><a href="/notes/08-model-size/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="模型规模阻塞与-hypertableau" class="level2">
+<h1>第 8 讲：模型规模：阻塞与 hypertableau</h1>
+<section id="问题" class="level3">
+<h3>问题</h3>
+<p>第 7 讲处理分支的数量。另一个代价来源是单个分支的大小：每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+都要新建节点，带着自己的标记、 自己的析取和自己的后继。这叫
+<em>and-branching</em>，在析取项之间做选择叫 <em>or-branching</em> <span
+class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, 和 Horrocks 2009</a>)</span>。</p>
+<div class="example">
+<p><strong>例 1</strong>. <em>取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>≥</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>s</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq{\geq}2\,s.A_{i+1}</annotation></semantics></math>（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>&lt;</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">i&lt;n</annotation></semantics></math>）、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>n</mi></msub><mo>⊑</mo><msub><mi>A</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">A_n\sqsubseteq A_1</annotation></semantics></math>，并让每个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mi>i</mi></msub><annotation encoding="application/x-tex">A_i</annotation></semantics></math>
+对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi><mo>≤</mo><mi>m</mi></mrow><annotation encoding="application/x-tex">j\le m</annotation></semantics></math>
+在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>B</mi><mi>j</mi></msub><annotation encoding="application/x-tex">B_j</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>j</mi></msub><annotation encoding="application/x-tex">C_j</annotation></semantics></math>
+之间 做选择。tableau 会构造一棵二叉树，每个节点有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>m</mi></msup><annotation encoding="application/x-tex">2^m</annotation></semantics></math>
+种选择组合。只允许祖先阻塞时，运气不好的一次运行
+可能要走到指数深度才出现重复标记，树的大小是双指数的；允许任意较早节点阻塞时，存在多项式大小的运行
+<span class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, 和 Horrocks
+2009</a>)</span>。</em></p>
+</div>
+</section>
+<section id="阻塞条件" class="level3">
+<h3>阻塞条件</h3>
+<p>被阻塞的节点不再扩展。模型中它由阻塞者（的副本）代替，所以条件必须保证：阻塞者身上成立的一切放到被阻塞
+节点的位置上也合适 <span class="citation"
+data-cites="msh2009 glimmkazakov">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, 和 Horrocks 2009</a>; <a
+href="#ref-glimmkazakov" role="doc-biblioref">Glimm 和 Kazakov
+2019</a>)</span>。</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">条件</th>
+<th style="text-align: left;">比较什么</th>
+<th style="text-align: left;">适用于</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">子集</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>⊆</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>w</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y)\subseteq\mathcal{L}(w)</annotation></semantics></math></td>
+<td style="text-align: left;">没有逆角色</td>
+</tr>
+<tr>
+<td style="text-align: left;">相等</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>w</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y)=\mathcal{L}(w)</annotation></semantics></math></td>
+<td style="text-align: left;">有逆角色、无数量限制</td>
+</tr>
+<tr>
+<td style="text-align: left;">成对</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>、双方父节点和边</td>
+<td style="text-align: left;">逆角色加数量限制</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="ex:subset" class="example">
+<p><strong>例 2</strong>. <em>设
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mo>∀</mo><msup><mi>s</mi><mo>−</mo></msup><mi>.</mi><mi>X</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>X</mi><mo>⊑</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{A\sqsubseteq\exists s.\forall s^-.X,\; X\sqsubseteq\forall r^-.\bot\}</annotation></semantics></math>。概念
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqcap\exists r.A</annotation></semantics></math>
+不可满足：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的元素有一个
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>-后继，迫使它自己属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>；它的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>，因而属于
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>，于是不能有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-前驱。在
+tableau 中先对 根
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+做
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\exists s</annotation></semantics></math>
+扩展，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>。然后创建
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-后继
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>，标记为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mo>∀</mo><msup><mi>s</mi><mo>−</mo></msup><mi>.</mi><mi>X</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A,\exists s.\forall s^-.X\}</annotation></semantics></math>。它是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math>
+的<em>子集</em>，子集阻塞就停在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+处，回答“可满足”。用相等阻塞时
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+会被扩展，得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>，
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\forall r^-.\bot</annotation></semantics></math>
+把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+加到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+上。</em></p>
+</div>
+<p>单看标记看不出一个节点还欠它的前驱什么。成对阻塞加上父节点和边也是同样的道理：阻塞者上的数量限制也会把
+前驱计算在内。更弱的<em>精确</em>条件只比较真正可能与前驱相互作用的概念，阻塞得更早，检查也更贵
+<span class="citation"
+data-cites="thp2007 coreblocking steigmiller-phd">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
+Patel-Schneider 2007</a>; <a href="#ref-coreblocking"
+role="doc-biblioref">Glimm, Horrocks, 和 Motik 2010</a>; <a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>。</p>
+</section>
+<section id="anywhere-blocking" class="level3">
+<h3>anywhere blocking</h3>
+<p><em>祖先</em>阻塞从到根的路径上找阻塞者。<em>anywhere</em>
+阻塞则取某个固定严格序中更靠前的任意节点，该序 要与祖先关系一致 <span
+class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, 和 Horrocks 2009</a>)</span>。</p>
+<section id="为什么需要序" class="level5">
+<h5>为什么需要序。</h5>
+<p>否则两个节点可能互相阻塞，谁都得不到模型所需的后继 <span
+class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, 和 Horrocks 2009</a>)</span>。</p>
+</section>
+<section id="陷阱" class="level5">
+<h5>陷阱。</h5>
+<p>阻塞者可以是任何节点，所以任何地方的改动都可能使远处的一个阻塞失效。标记变化和节点
+合并之后，阻塞状态必须重新计算或小心维护。</p>
+</section>
+</section>
+<section id="core-blocking" class="level3">
+<h3>core blocking</h3>
+<p>只比较每个标记的一个<em>核心</em>（通常是创建该节点时的那个概念），大胆阻塞，事后检查
+<span class="citation" data-cites="coreblocking">(<a
+href="#ref-coreblocking" role="doc-biblioref">Glimm, Horrocks, 和 Motik
+2010</a>)</span>。当没有规则可用时，逐一验证阻塞：如果把被阻塞节点展开成模型，会不会还有规则可用？
+无效的阻塞被打破，继续扩展。该演算仍然可靠、完备且终止，因为最坏情况下退化为普通阻塞
+<span class="citation" data-cites="coreblocking">(<a
+href="#ref-coreblocking" role="doc-biblioref">Glimm, Horrocks, 和 Motik
+2010</a>)</span>。在作者的 HermiT 原型中，分类 DOLCE 用普通成对 anywhere
+阻塞需要 1 小时 19 分，用 某一种 core 变体只要 3.75
+分钟；在几乎没有阻塞发生的 Wine 本体上，则没有实质差别 <span
+class="citation" data-cites="coreblocking">(<a href="#ref-coreblocking"
+role="doc-biblioref">Glimm, Horrocks, 和 Motik 2010</a>)</span>。</p>
+</section>
+<section id="个体复用" class="level3">
+<h3>个体复用</h3>
+<p>阻塞要等路径重复之后才能截断。<em>个体复用</em>（individual
+reuse）让节点根本不被创建：为满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>，
+先试一个代表
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的现有个体 <span class="citation" data-cites="individualreuse">(<a
+href="#ref-individualreuse" role="doc-biblioref">Motik 和 Horrocks
+2008</a>)</span>。这是一次猜测。复用可能引入新节点本来可以避免的
+冲突，因此失败时要追溯到这次复用——依赖导向回溯正好做这件事——而且复用失败过的概念以后不再复用。
+“可满足”的答案不需要额外小心，模型就是模型；“不可满足”则要求标准扩展也被覆盖到
+<span class="citation" data-cites="individualreuse">(<a
+href="#ref-individualreuse" role="doc-biblioref">Motik 和 Horrocks
+2008</a>)</span>。对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi><mi>𝒪</mi><mi>ℋ</mi></mrow><annotation encoding="application/x-tex">\mathcal{ELOH}</annotation></semantics></math>，复用是确定性的，给出一个多项式过程
+<span class="citation" data-cites="individualreuse">(<a
+href="#ref-individualreuse" role="doc-biblioref">Motik 和 Horrocks
+2008</a>)</span>。</p>
+</section>
+<section id="hypertableau" class="level3">
+<h3>hypertableau</h3>
+<p>hypertableau 演算针对 or-branching，配合 anywhere 成对阻塞也针对
+and-branching <span class="citation" data-cites="msh2009">(<a
+href="#ref-msh2009" role="doc-biblioref">Motik, Shearer, 和 Horrocks
+2009</a>)</span>。TBox 一次性 翻译成
+<em>DL-clause</em>，即从一组原子的合取推出析取的蕴涵式：</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">公理</th>
+<th style="text-align: left;">DL-clause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqsubseteq A</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(x,y)\land A(y)\to A(x)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mo stretchy="false" form="prefix">(</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)\to(\exists r.B)(x)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcup C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mi>B</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)\to B(x)\lor C(x)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>C</mi><mo>⊔</mo><mo>∀</mo><mi>s</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\forall r.\neg C\sqcup\forall s.D</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><msub><mi>y</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><msub><mi>y</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mi>D</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(x,y_1)\land C(y_1)\land s(x,y_2)\to D(y_2)</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>唯一的主要规则只在子句体<em>整个</em>匹配时触发，然后加入一个头部原子。吸收把公理中的一个条件变成触发项
+（第 6
+讲）；子句体则是跨节点及其邻居的一组守卫的合取。第一行显示了区别：角色吸收得到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.\top\sqsubseteq A\sqcup\forall r.\neg A</annotation></semantics></math>，仍是析取；子句却是确定性的，只在边另一端成立
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+时沿边反向推出
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>。Horn
+片段中的本体得到 Horn 子句，完全不需要回溯 <span class="citation"
+data-cites="msh2009">(<a href="#ref-msh2009" role="doc-biblioref">Motik,
+Shearer, 和 Horrocks 2009</a>)</span>。</p>
+<section id="代价" class="level5">
+<h5>代价。</h5>
+<p>翻译需要引入新名字的规范化；<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">{\leq}n</annotation></semantics></math>
+变成长度为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+的平方量级的子句；匹配子句体是一个
+连接（join）运算；子集阻塞也不再可靠，因为子句里角色与其逆的区别消失了，不含逆角色的
+TBox 也可能表现得 像含有逆角色 <span class="citation"
+data-cites="msh2009">(<a href="#ref-msh2009" role="doc-biblioref">Motik,
+Shearer, 和 Horrocks
+2009</a>)</span>。基于子句的推理能去掉很多非确定性，但它本身并不让模型变小。</p>
+</section>
+</section>
+<section id="实现中的陷阱" class="level3">
+<h3>实现中的陷阱</h3>
+<ul>
+<li><p>为某个片段选的阻塞条件用到了更大的片段上：得到错误答案。</p></li>
+<li><p>由阻塞构造模型也是正确性的一部分：把被阻塞节点折叠进阻塞者，与复制阻塞者的边，得到的模型不同，
+失败方式也不同。</p></li>
+<li><p>比较集合之前先做便宜的检查（标记的哈希）。</p></li>
+<li><p>总是生成逆角色的随机测试，永远测不到无逆角色时用的那种阻塞。</p></li>
+</ul>
+</section>
+<section id="案例dali" class="level3">
+<h3>案例：Dali</h3>
+<p>没有逆角色和角色链时，Dali 使用 anywhere
+子集阻塞；否则使用祖先相等阻塞，出现
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">{\leq}n</annotation></semantics></math>
+后加强为成对 阻塞。它没有 core blocking、个体复用和 hypertableau
+演算。阻塞位于未经证明的搜索部分：“可满足”的答案是从带阻塞的图
+构造出的有限模型，并对照全部公理检查过，所以错误的阻塞只会得到“未知”。</p>
+<ul>
+<li><p>anywhere
+子集阻塞（0.24）最初把阻塞者的所有边复制给被阻塞节点的副本。多出来的边触发了
+domain 公理，模型检查拒绝了这些模型。消融实验中，关掉 anywhere 阻塞在
+ORE 任务上代价是 1.67 倍，在 DL’98 上 没有影响。</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+规则原先要求填充项
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+原样出现在邻居标记中。改为接受按命题规则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+已为真的邻居（例如 对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcup B</annotation></semantics></math>
+接受
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>）后，一个
+39 条公理的核心从 1 933 个节点降到 12 个。</p></li>
+<li><p>一个让结果变差的改动：即使有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">{\leq}1</annotation></semantics></math>
+也先试相等阻塞，模型不通过再用成对阻塞。一个本体缩小了 （某个测试从 547
+个节点降到 184 个），但在一个 DL’98
+本体上第一遍的模型通不过检查，搜索跑了两遍， 指令数从 388 亿增到 540
+亿。该改动没有发布。</p></li>
+</ul>
+</section>
+<section id="练习" class="level3">
+<h3>练习</h3>
+<div class="exercise">
+<p><strong>练习 1</strong>. <em>在例 <a href="#ex:subset"
+data-reference-type="ref" data-reference="ex:subset">2</a> 中先扩展
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>
+再做
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\exists s</annotation></semantics></math>。此时子集阻塞是否仍然答错？被阻塞的节点
+在什么情况下会解除阻塞？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 2</strong>. <em>给出在不加序的 anywhere
+阻塞下会互相阻塞的两个节点，并说明模型中缺了哪个后继。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 3</strong>. <em>把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊑</mo><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.B\sqsubseteq C\sqcup D</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq{\leq}1\,r.B</annotation></semantics></math>
+翻译成 DL-clause。哪些是 Horn 的？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 4</strong>. <em>给你的证明器先加相等阻塞，再加 anywhere
+阻塞，在含多个循环存在量词的 TBox 上数节点。
+每个“可满足”答案都在构造出的模型上检查。</em></p>
+</div>
+<section id="阅读" class="level5">
+<h5>阅读。</h5>
+<p><span class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, 和 Horrocks 2009</a>)</span> 第
+3、5 节；<span class="citation" data-cites="coreblocking">(<a
+href="#ref-coreblocking" role="doc-biblioref">Glimm, Horrocks, 和 Motik
+2010</a>)</span>；<span class="citation"
+data-cites="individualreuse">(<a href="#ref-individualreuse"
+role="doc-biblioref">Motik 和 Horrocks 2008</a>)</span>。</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">参考文献</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-coreblocking" class="csl-entry" role="listitem">
+Glimm, Birte, Ian Horrocks, 和 Boris Motik. 2010. <span>《Optimized
+Description Logic Reasoning via Core Blocking》</span>. 收入
+<em>IJCAR</em>, 457–71. LNCS 6173. <a
+href="https://doi.org/10.1007/978-3-642-14203-1_39">https://doi.org/10.1007/978-3-642-14203-1_39</a>.
+</div>
+<div id="ref-glimmkazakov" class="csl-entry" role="listitem">
+Glimm, Birte, 和 Yevgeny Kazakov. 2019. <span>《Classical Algorithms for
+Reasoning and Explanation in Description Logics》</span>. 收入
+<em>Reasoning Web</em>, 1–64. <a
+href="https://doi.org/10.1007/978-3-030-31423-1_1">https://doi.org/10.1007/978-3-030-31423-1_1</a>.
+</div>
+<div id="ref-individualreuse" class="csl-entry" role="listitem">
+Motik, Boris, 和 Ian Horrocks. 2008. <span>《Individual Reuse in
+Description Logic Reasoning》</span>. 收入 <em>IJCAR</em>, 242–58. LNCS
+5195. <a
+href="https://doi.org/10.1007/978-3-540-71070-7_20">https://doi.org/10.1007/978-3-540-71070-7_20</a>.
+</div>
+<div id="ref-msh2009" class="csl-entry" role="listitem">
+Motik, Boris, Rob Shearer, 和 Ian Horrocks. 2009. <span>《Hypertableau
+Reasoning for Description Logics》</span>. <em>Journal of Artificial
+Intelligence Research</em> 36: 165–228. <a
+href="https://arxiv.org/abs/1401.3485">https://arxiv.org/abs/1401.3485</a>.
+</div>
+<div id="ref-steigmiller-phd" class="csl-entry" role="listitem">
+Steigmiller, Andreas. 2016. <span>《Optimisation of Tableau-Based
+Reasoning Systems for Expressive Description Logics》</span>. Phdthesis,
+Universit<span>ä</span>t Ulm. <a
+href="https://doi.org/10.18725/OPARU-4003">https://doi.org/10.18725/OPARU-4003</a>.
+</div>
+<div id="ref-thp2007" class="csl-entry" role="listitem">
+Tsarkov, Dmitry, Ian Horrocks, 和 Peter F. Patel-Schneider. 2007.
+<span>《Optimizing Terminological Reasoning for Expressive Description
+Logics》</span>. <em>Journal of Automated Reasoning</em> 39 (3):
+277–316. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/zh/notes/07-search/">← 7. 搜索</a><a href="/zh/notes/09-caching/">9. 缓存与复用 →</a></div>
+</body>
+</html>

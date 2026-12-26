@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 7 讲：搜索</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body class=deck>
+<nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/07-search/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-07-search-zh.pdf">PDF</a><a href="/slides/07-search/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section class="slide on"><h1>第 7 讲：搜索</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/12</span></section><section id="问题反复撞墙" class="slide">
+<h2>问题：反复撞墙</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>D</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>…</mi><mo>,</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mi>n</mi></msub><mo>⊔</mo><msub><mi>D</mi><mi>n</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">(</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mspace width="0.222em"></mspace><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">(C_1\sqcup D_1),\ldots,(C_n\sqcup D_n),\ \exists r.(A\sqcap B),\ \forall r.\neg A</annotation></semantics></math></p>
+<ul>
+<li><p>不可满足只因最后两个</p></li>
+<li><p>朴素回溯：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>n</mi></msup><annotation encoding="application/x-tex">2^n</annotation></semantics></math>
+次同样的冲突</p></li>
+</ul>
+<span class="num">2/12</span></section>
+<section id="语义分支" class="slide">
+<h2>语义分支</h2>
+<ul>
+<li><p>分成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>，而不是先
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>
+后
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math></p></li>
+<li><p>分支互不重叠</p></li>
+<li><p>代价：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\neg D</annotation></semantics></math>
+可能很大</p></li>
+<li><p>效果因输入而异</p></li>
+</ul>
+<span class="num">3/12</span></section>
+<section id="布尔约束传播" class="slide">
+<h2>布尔约束传播</h2>
+<ul>
+<li><p>只剩一个析取项可能：加入它</p></li>
+<li><p>全部被否定：冲突</p></li>
+<li><p>从不扩大搜索树</p></li>
+<li><p>需要范式和索引</p></li>
+</ul>
+<span class="num">4/12</span></section>
+<section id="回跳" class="slide">
+<h2>回跳</h2>
+<ul>
+<li><p>每个事实带着它依赖的选择点</p></li>
+<li><p>冲突返回并集
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math></p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>∉</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">b\notin S</annotation></semantics></math>：跳过
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+的另一分支</p></li>
+<li><p>两支都败：返回
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>S</mi><mn>1</mn></msub><mo>∪</mo><msub><mi>S</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>\</mo><mo stretchy="false" form="prefix">{</mo><mi>b</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">(S_1\cup S_2)\setminus\{b\}</annotation></semantics></math>
+加析取式的依赖</p></li>
+</ul>
+<span class="num">5/12</span></section>
+<section id="正确性与出错" class="slide">
+<h2>正确性与出错</h2>
+<ul>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>∉</mo><mi>S</mi></mrow><annotation encoding="application/x-tex">b\notin S</annotation></semantics></math>：另一分支里同样步骤得同样冲突</p></li>
+<li><p>漏记前提：错误的“不可满足”</p></li>
+<li><p>当心：传播、边、合并、不等关系</p></li>
+</ul>
+<span class="num">6/12</span></section>
+<section id="从冲突中学习" class="slide">
+<h2>从冲突中学习</h2>
+<ul>
+<li><p>回溯出一个小的不可满足集合</p></li>
+<li><p>缓存，关闭所有包含它的节点</p></li>
+<li><p>相当于子句学习</p></li>
+<li><p>有逆角色和 nominal 时很难</p></li>
+</ul>
+<span class="num">7/12</span></section>
+<section id="排序启发式" class="slide">
+<h2>排序启发式</h2>
+<ul>
+<li><p>MOMS：增加传播，但在 FaCT 中与回跳相冲</p></li>
+<li><p>依赖最老者优先</p></li>
+<li><p>按大小、深度、频率；学习型惩罚</p></li>
+<li><p>规则顺序：析取最后</p></li>
+</ul>
+<span class="num">8/12</span></section>
+<section id="实现中的陷阱" class="slide">
+<h2>实现中的陷阱</h2>
+<ul>
+<li><p>再次推导不能扩大依赖集</p></li>
+<li><p>跳转后状态要一致</p></li>
+<li><p>缓存命中不带依赖</p></li>
+<li><p>一个难输入不是基准</p></li>
+</ul>
+<span class="num">9/12</span></section>
+<section id="案例dali" class="slide">
+<h2>案例：Dali</h2>
+<ul>
+<li><p>语义分支：试过两次，关闭</p></li>
+<li><p>回跳：反驳证明经过检查；一个探针 7130 降到 267</p></li>
+<li><p>0.24 起：向回做冲突分析，不再用依赖集</p></li>
+<li><p>排序：一个测试 14 s 到 0.03 s</p></li>
+<li><p>学到的冲突回放后才使用</p></li>
+</ul>
+<span class="num">10/12</span></section>
+<section id="消融" class="slide">
+<h2>消融</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关掉</th>
+<th style="text-align: right;">ORE (14)</th>
+<th style="text-align: right;">DL’98 (31)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>/<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+提前冲突</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">2.74（解出 30）</td>
+</tr>
+<tr>
+<td style="text-align: left;">析取项排序</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">2.04（解出 30）</td>
+</tr>
+<tr>
+<td style="text-align: left;">回跳</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.60（解出 25）</td>
+</tr>
+<tr>
+<td style="text-align: left;">冲突学习</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.04</td>
+</tr>
+</tbody>
+</table>
+<span class="num">11/12</span></section>
+<section id="练习" class="slide">
+<h2>练习</h2>
+<ul>
+<li><p>给证明器加约束传播和回跳</p></li>
+<li><p>统计四种组合的选择点数</p></li>
+</ul>
+<span class="num">12/12</span></section>
+<div class="pager"><a href="/zh/slides/06-preprocessing/">← 6. 预处理</a><a href="/zh/slides/08-model-size/">8. 模型规模：阻塞与 hypertableau →</a></div>
+<script>
+const s=[...document.querySelectorAll('.slide')];let i=0;
+const show=n=>{i=Math.max(0,Math.min(s.length-1,n));s.forEach((e,k)=>e.classList.toggle('on',k===i));
+if(!document.body.classList.contains('present'))s[i].scrollIntoView()};
+const present=on=>{document.body.classList.toggle('present',on);show(i);
+if(on)document.documentElement.requestFullscreen?.();else if(document.fullscreenElement)document.exitFullscreen()};
+document.getElementById('play').onclick=()=>present(true);
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(i+1)}
+else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(i-1)}
+else if(e.key==='Escape')present(false);else if(e.key==='f')present(true)});
+addEventListener('click',e=>{if(document.body.classList.contains('present')&&!e.target.closest('a'))show(i+(e.clientX<innerWidth/3?-1:1))});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('present'))present(false)});
+</script>
+</body>
+</html>

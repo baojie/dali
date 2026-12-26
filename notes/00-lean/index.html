@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 0: A short introduction to Lean</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/">← Course</a></span><span><a href="/slides/00-lean/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-00-lean-en.pdf">PDF</a><a href="/zh/notes/00-lean/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="a-short-introduction-to-lean" class="level2">
+<h1>Lecture 0: A short introduction to Lean</h1>
+<p>The case studies of this course come from Dali, which is written in
+Lean 4. This lecture is enough to read them. Lean is at once a
+functional programming language and a proof assistant: the same language
+writes a reasoner and states, and has a machine check, what the reasoner
+gets right. All code below was compiled with Lean 4.36 and uses no
+library beyond the core.</p>
+<section id="setting-up" class="level3">
+<h3>Setting up</h3>
+<p>Install <code>elan</code>, the toolchain manager (<a
+href="https://lean-lang.org" class="uri">https://lean-lang.org</a>). A
+file named <code>lean-toolchain</code> fixes the version of a project.
+<code>lean File.lean</code> checks one file; <code>lake build</code>
+builds a project. Editors show types and goals at the cursor. Unicode
+symbols such as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∧</mi><annotation encoding="application/x-tex">\land</annotation></semantics></math>
+can be typed for <code>-&gt;</code>, <code>forall</code> and
+<code>/\</code>; we use ASCII here.</p>
+</section>
+<section id="values-types-functions" class="level3">
+<h3>Values, types, functions</h3>
+<p>Every expression has a type. <code>def</code> names a value or a
+function, and <code>#eval</code> runs it.</p>
+<pre><code>def double (n : Nat) : Nat := n + n
+
+#eval double 21</code></pre>
+</section>
+<section id="inductive-types-and-recursion" class="level3">
+<h3>Inductive types and recursion</h3>
+<p>An <code>inductive</code> type lists the ways to build a value.
+Functions on it are written by cases. Lean accepts a recursive function
+only if it can see that it terminates; here each call is on a smaller
+concept.</p>
+<pre><code>inductive Concept where
+  | atom (name : Nat)
+  | not (c : Concept)
+  | and (c d : Concept)
+  | or (c d : Concept)
+  | ex (c : Concept)
+  | all (c : Concept)
+
+def Concept.size : Concept -&gt; Nat
+  | .atom _  =&gt; 1
+  | .not c   =&gt; c.size + 1
+  | .and c d =&gt; c.size + d.size + 1
+  | .or c d  =&gt; c.size + d.size + 1
+  | .ex c    =&gt; c.size + 1
+  | .all c   =&gt; c.size + 1
+
+#eval (Concept.and (.atom 0) (.not (.atom 0))).size</code></pre>
+</section>
+<section id="semantics-as-a-function" class="level3">
+<h3>Semantics as a function</h3>
+<p>A <code>structure</code> bundles data. <code>Prop</code> is the type
+of statements. The semantics of lecture 2 is then an ordinary recursive
+function (here with a single role).</p>
+<pre><code>structure Interp where
+  D : Type
+  atom : Nat -&gt; D -&gt; Prop
+  role : D -&gt; D -&gt; Prop
+
+def Concept.sem (I : Interp) : Concept -&gt; I.D -&gt; Prop
+  | .atom a,  x =&gt; I.atom a x
+  | .not c,   x =&gt; Not (c.sem I x)
+  | .and c d, x =&gt; c.sem I x /\ d.sem I x
+  | .or c d,  x =&gt; c.sem I x \/ d.sem I x
+  | .ex c,    x =&gt; Exists fun y =&gt; I.role x y /\ c.sem I y
+  | .all c,   x =&gt; forall y, I.role x y -&gt; c.sem I y</code></pre>
+</section>
+<section id="propositions-as-types" class="level3">
+<h3>Propositions as types</h3>
+<p>A statement is a type and a proof of it is a value of that type, so
+checking a proof is type checking. A proof can be written as a term, or
+built with <em>tactics</em> after <code>by</code>. The editor shows the
+hypotheses and the goal that remain after each tactic.</p>
+<pre><code>theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
+  And.intro h.right h.left
+
+theorem and_swap&#39; (p q : Prop) : p /\ q -&gt; q /\ p := by
+  intro h
+  cases h with
+  | intro hp hq =&gt; exact And.intro hq hp
+
+theorem sem_and_comm (I : Interp) (x : I.D) (c d : Concept)
+    (h : (Concept.and c d).sem I x) : (Concept.and d c).sem I x := by
+  simp only [Concept.sem] at h
+  exact And.intro h.right h.left</code></pre>
+</section>
+<section id="induction" class="level3">
+<h3>Induction</h3>
+<p>Structural induction gives one case per constructor, with a
+hypothesis for each smaller part. <code>simp</code> rewrites with
+definitions and hypotheses; <code>omega</code> proves linear
+arithmetic.</p>
+<pre><code>def mirror : Concept -&gt; Concept
+  | .atom a  =&gt; .atom a
+  | .not c   =&gt; .not (mirror c)
+  | .and c d =&gt; .and (mirror d) (mirror c)
+  | .or c d  =&gt; .or (mirror d) (mirror c)
+  | .ex c    =&gt; .ex (mirror c)
+  | .all c   =&gt; .all (mirror c)
+
+theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
+  induction c with
+  | atom a =&gt; rfl
+  | not c ih =&gt; simp [mirror, Concept.size, ih]
+  | and c d ihc ihd =&gt; simp [mirror, Concept.size, ihc, ihd]; omega
+  | or c d ihc ihd =&gt; simp [mirror, Concept.size, ihc, ihd]; omega
+  | ex c ih =&gt; simp [mirror, Concept.size, ih]
+  | all c ih =&gt; simp [mirror, Concept.size, ih]</code></pre>
+</section>
+<section id="the-certifying-pattern" class="level3">
+<h3>The certifying pattern</h3>
+<p>This is the idea behind Dali, in miniature. A certificate is plain
+data; a checker is a function returning <code>Bool</code>; a theorem
+says what a <code>true</code> answer means.</p>
+<pre><code>/-- A claimed contradiction: the positions of a concept and of its negation -/
+structure Clash where
+  pos : Nat
+  neg : Nat
+
+/-- Structural equality of atoms, all the checker needs here -/
+def isAtomPair : Concept -&gt; Concept -&gt; Bool
+  | .atom a, .not (.atom b) =&gt; a == b
+  | _, _ =&gt; false
+
+def check (label : List Concept) (k : Clash) : Bool :=
+  match label[k.pos]?, label[k.neg]? with
+  | some c, some d =&gt; isAtomPair c d
+  | _, _ =&gt; false</code></pre>
+<pre><code>theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
+    (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
+  unfold isAtomPair at h
+  split at h
+  next a b =&gt;
+    simp only [Concept.sem] at hc hd
+    have hab : a = b := by simpa using h
+    exact hd (hab ▸ hc)
+  next =&gt; contradiction
+
+/-- If the check succeeds, no element satisfies the whole label -/
+theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true)
+    (I : Interp) (x : I.D) : Not (forall c, c ∈ label -&gt; c.sem I x) := by
+  intro hall
+  unfold check at h
+  split at h
+  next c d hc hd =&gt;
+    exact isAtomPair_sound I x c d h
+      (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
+  next =&gt; contradiction</code></pre>
+<pre><code>/-- The search may be any program at all -/
+partial def findClash (label : List Concept) : Option Clash := Id.run do
+  for i in List.range label.length do
+    for j in List.range label.length do
+      if check label { pos := i, neg := j } then
+        return some { pos := i, neg := j }
+  return none
+
+#eval (findClash [.atom 0, .ex (.atom 1), .not (.atom 0)]).map fun k =&gt; (k.pos, k.neg)
+
+#print axioms check_sound</code></pre>
+<p>The search that finds certificates needs no proof. It may be
+<code>partial</code>, use heuristics, or be wrong: whoever uses its
+answer calls <code>check</code> on it, and only the checker is
+trusted.</p>
+</section>
+<section id="what-is-trusted" class="level3">
+<h3>What is trusted</h3>
+<p><code>#print axioms check_sound</code> lists the axioms a theorem
+rests on; here the three standard ones, <code>propext</code>,
+<code>Classical.choice</code> and <code>Quot.sound</code>. A proof left
+open with <code>sorry</code> shows up there as <code>sorryAx</code>. One
+must still trust Lean’s kernel, and read the <em>statement</em> of a
+theorem: a correct proof of the wrong statement proves nothing
+useful.</p>
+</section>
+<section id="traps-when-writing-a-reasoner-in-lean" class="level3">
+<h3>Traps when writing a reasoner in Lean</h3>
+<ul>
+<li><p>Arrays are updated in place only while there is a single
+reference to them; keeping an old reference turns each update into a
+copy. Dali once copied a table at every fact and was quadratic.</p></li>
+<li><p>Proof by evaluation in the kernel (<code>decide</code>) is far
+slower than compiled code and can need many gigabytes.</p></li>
+<li><p>A function marked <code>partial</code> cannot be reasoned about:
+keep it on the untrusted side.</p></li>
+</ul>
+</section>
+<section id="where-to-look-in-dali" class="level3">
+<h3>Where to look in Dali</h3>
+<p><code>Dali/Syntax.lean</code> and <code>Dali/Semantics.lean</code>
+are the full versions of the first definitions above; the soundness
+theorems of lecture 16 are the full version of
+<code>check_sound</code>.</p>
+</section>
+<section id="exercises" class="level3">
+<h3>Exercises</h3>
+<div class="exercise">
+<p><strong>Exercise 1</strong>. <em>Add <code>top</code> and
+<code>bot</code> to <code>Concept</code>, and extend <code>size</code>,
+<code>sem</code> and <code>size_mirror</code>.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>Prove
+<code>(mirror c).sem I x &lt;-&gt; c.sem I x</code>. Which cases need
+the induction hypothesis for every element?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Write a negation normal form
+function and prove that it preserves the semantics.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Extend the certificate so that it
+can split a conjunction before finding the clash, and prove the new
+checker sound.</em></p>
+</div>
+<section id="reading." class="level5">
+<h5>Reading.</h5>
+<p><em>Theorem Proving in Lean 4</em> and <em>Functional Programming in
+Lean</em>, both linked from <a href="https://lean-lang.org"
+class="uri">https://lean-lang.org</a>.</p>
+</section>
+</section>
+</section>
+
+<div class="pager"><span></span><a href="/notes/01-ontologies/">1. Ontologies and reasoning →</a></div>
+</body>
+</html>

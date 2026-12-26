@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 8: Model size: blocking and hypertableau</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/">← Course</a></span><span><a href="/slides/08-model-size/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-08-model-size-en.pdf">PDF</a><a href="/zh/notes/08-model-size/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="model-size-blocking-and-hypertableau" class="level2">
+<h1>Lecture 8: Model size: blocking and hypertableau</h1>
+<section id="the-problem" class="level3">
+<h3>The problem</h3>
+<p>Lecture 7 dealt with the number of branches. The other source of cost
+is the size of one branch: every
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+creates a node, with its own label, its own disjunctions and its own
+successors. This is <em>and-branching</em>; the choice between disjuncts
+is <em>or-branching</em> <span class="citation" data-cites="msh2009">(<a
+href="#ref-msh2009" role="doc-biblioref">Motik, Shearer, and Horrocks
+2009</a>)</span>.</p>
+<div class="example">
+<p><strong>Example 1</strong>. <em>Take
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>i</mi></msub><mo>⊑</mo><mo>≥</mo><mn>2</mn><mspace width="0.167em"></mspace><mi>s</mi><mi>.</mi><msub><mi>A</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><annotation encoding="application/x-tex">A_i\sqsubseteq{\geq}2\,s.A_{i+1}</annotation></semantics></math>
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>&lt;</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">i&lt;n</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>A</mi><mi>n</mi></msub><mo>⊑</mo><msub><mi>A</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">A_n\sqsubseteq A_1</annotation></semantics></math>,
+and on each
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mi>i</mi></msub><annotation encoding="application/x-tex">A_i</annotation></semantics></math>
+a choice between
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>B</mi><mi>j</mi></msub><annotation encoding="application/x-tex">B_j</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mi>j</mi></msub><annotation encoding="application/x-tex">C_j</annotation></semantics></math>
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>j</mi><mo>≤</mo><mi>m</mi></mrow><annotation encoding="application/x-tex">j\le m</annotation></semantics></math>.
+The tableau builds a binary tree, and there are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>2</mn><mi>m</mi></msup><annotation encoding="application/x-tex">2^m</annotation></semantics></math>
+different choices per node. With blocking by ancestors only, an unlucky
+run can go exponentially deep before a label repeats, giving a tree of
+doubly exponential size; a run that may block on any earlier node can
+stay polynomial <span class="citation" data-cites="msh2009">(<a
+href="#ref-msh2009" role="doc-biblioref">Motik, Shearer, and Horrocks
+2009</a>)</span>.</em></p>
+</div>
+</section>
+<section id="blocking-conditions" class="level3">
+<h3>Blocking conditions</h3>
+<p>A blocked node is not expanded. In the model it is replaced by (a
+copy of) its blocker, so the condition must guarantee that everything
+true of the blocker fits the place of the blocked node <span
+class="citation" data-cites="msh2009 glimmkazakov">(<a
+href="#ref-msh2009" role="doc-biblioref">Motik, Shearer, and Horrocks
+2009</a>; <a href="#ref-glimmkazakov" role="doc-biblioref">Glimm and
+Kazakov 2019</a>)</span>.</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">condition</th>
+<th style="text-align: left;">compares</th>
+<th style="text-align: left;">sufficient for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">subset</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>⊆</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>w</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y)\subseteq\mathcal{L}(w)</annotation></semantics></math></td>
+<td style="text-align: left;">no inverse roles</td>
+</tr>
+<tr>
+<td style="text-align: left;">equality</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>w</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(y)=\mathcal{L}(w)</annotation></semantics></math></td>
+<td style="text-align: left;">inverse roles, no number restrictions</td>
+</tr>
+<tr>
+<td style="text-align: left;">pairwise</td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>,
+their parents, the edges</td>
+<td style="text-align: left;">inverse roles and number restrictions</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="ex:subset" class="example">
+<p><strong>Example 2</strong>. <em>Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mo>∀</mo><msup><mi>s</mi><mo>−</mo></msup><mi>.</mi><mi>X</mi><mo>,</mo><mspace width="0.278em"></mspace><mi>X</mi><mo>⊑</mo><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>⊥</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\mathcal{T}=\{A\sqsubseteq\exists s.\forall s^-.X,\; X\sqsubseteq\forall r^-.\bot\}</annotation></semantics></math>.
+The concept
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">A\sqcap\exists r.A</annotation></semantics></math>
+is unsatisfiable: an element of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+has an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math>-successor
+that forces it into
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>;
+its
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+is in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+hence in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>,
+and then may have no
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-predecessor.
+In the tableau, expand the root
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+by
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\exists s</annotation></semantics></math>
+first:
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+receives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>.
+Then create the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-successor
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>,
+with label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>,</mo><mo>∃</mo><mi>s</mi><mi>.</mi><mo>∀</mo><msup><mi>s</mi><mo>−</mo></msup><mi>.</mi><mi>X</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A,\exists s.\forall s^-.X\}</annotation></semantics></math>.
+This is a <em>subset</em> of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(x)</annotation></semantics></math>;
+subset blocking stops at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+and answers “satisfiable”. With equality blocking
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+is expanded, receives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>,
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>⊥</mi></mrow><annotation encoding="application/x-tex">\forall r^-.\bot</annotation></semantics></math>
+puts
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>.</em></p>
+</div>
+<p>The labels alone do not say what a node still owes its predecessor.
+Pairwise blocking adds the parent and the edge for the same reason: a
+number restriction at the blocker counts the predecessor too. Weaker,
+<em>precise</em> conditions compare only the concepts that can actually
+interact with the predecessor; they block earlier and are costlier to
+check <span class="citation"
+data-cites="thp2007 coreblocking steigmiller-phd">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, and
+Patel-Schneider 2007</a>; <a href="#ref-coreblocking"
+role="doc-biblioref">Glimm, Horrocks, and Motik 2010</a>; <a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>.</p>
+</section>
+<section id="anywhere-blocking" class="level3">
+<h3>Anywhere blocking</h3>
+<p><em>Ancestor</em> blocking takes the blocker from the path to the
+root. <em>Anywhere</em> blocking takes any node earlier in a fixed
+strict order that respects ancestry <span class="citation"
+data-cites="msh2009">(<a href="#ref-msh2009" role="doc-biblioref">Motik,
+Shearer, and Horrocks 2009</a>)</span>.</p>
+<section id="why-the-order." class="level5">
+<h5>Why the order.</h5>
+<p>Without it two nodes could block each other, and neither would get
+the successors that the model needs <span class="citation"
+data-cites="msh2009">(<a href="#ref-msh2009" role="doc-biblioref">Motik,
+Shearer, and Horrocks 2009</a>)</span>.</p>
+</section>
+<section id="trap." class="level5">
+<h5>Trap.</h5>
+<p>A blocker can be any node, so a change anywhere can invalidate a
+block far away. Blocked status has to be recomputed, or maintained
+carefully, after labels change and after merges.</p>
+</section>
+</section>
+<section id="core-blocking" class="level3">
+<h3>Core blocking</h3>
+<p>Compare only a <em>core</em> of each label, typically the concept a
+node was created for, block aggressively, and check afterwards <span
+class="citation" data-cites="coreblocking">(<a href="#ref-coreblocking"
+role="doc-biblioref">Glimm, Horrocks, and Motik 2010</a>)</span>. When
+no rule applies, every block is validated: would any rule apply if the
+blocked node were unraveled? Invalid blocks are broken and expansion
+continues. The calculus remains sound, complete and terminating, since
+in the worst case it falls back to ordinary blocking <span
+class="citation" data-cites="coreblocking">(<a href="#ref-coreblocking"
+role="doc-biblioref">Glimm, Horrocks, and Motik 2010</a>)</span>. In the
+authors’ HermiT prototype, classifying DOLCE took 1 hour 19 minutes with
+ordinary pairwise anywhere blocking and 3.75 minutes with one core
+variant; on the Wine ontology, where hardly anything is blocked, it made
+no useful difference <span class="citation"
+data-cites="coreblocking">(<a href="#ref-coreblocking"
+role="doc-biblioref">Glimm, Horrocks, and Motik 2010</a>)</span>.</p>
+</section>
+<section id="individual-reuse" class="level3">
+<h3>Individual reuse</h3>
+<p>Blocking cuts a path only after it has repeated. <em>Individual
+reuse</em> avoids creating the node: to satisfy
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>,
+first try an existing individual that stands for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+<span class="citation" data-cites="individualreuse">(<a
+href="#ref-individualreuse" role="doc-biblioref">Motik and Horrocks
+2008</a>)</span>. This is a guess. Reusing may introduce clashes that a
+fresh node would avoid, so a failure has to be traced back to the reuse,
+which dependency-directed backtracking does, and a concept whose reuse
+failed is not reused again. A “satisfiable” answer needs no care, a
+model is a model; “unsatisfiable” requires that the standard expansion
+was also covered <span class="citation" data-cites="individualreuse">(<a
+href="#ref-individualreuse" role="doc-biblioref">Motik and Horrocks
+2008</a>)</span>. For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi><mi>𝒪</mi><mi>ℋ</mi></mrow><annotation encoding="application/x-tex">\mathcal{ELOH}</annotation></semantics></math>
+the reuse is deterministic and gives a polynomial procedure <span
+class="citation" data-cites="individualreuse">(<a
+href="#ref-individualreuse" role="doc-biblioref">Motik and Horrocks
+2008</a>)</span>.</p>
+</section>
+<section id="hypertableau" class="level3">
+<h3>Hypertableau</h3>
+<p>The hypertableau calculus attacks or-branching and, with anywhere
+pairwise blocking, and-branching <span class="citation"
+data-cites="msh2009">(<a href="#ref-msh2009" role="doc-biblioref">Motik,
+Shearer, and Horrocks 2009</a>)</span>. The TBox is translated once into
+<em>DL-clauses</em>, implications from a conjunction of atoms to a
+disjunction:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">axiom</th>
+<th style="text-align: left;">DL-clause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi><mo>⊑</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A\sqsubseteq A</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(x,y)\land A(y)\to A(x)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\exists r.B</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mo stretchy="false" form="prefix">(</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)\to(\exists r.B)(x)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi><mo>⊔</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B\sqcup C</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mi>B</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>∨</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(x)\to B(x)\lor C(x)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>⊤</mi><mo>⊑</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>C</mi><mo>⊔</mo><mo>∀</mo><mi>s</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\top\sqsubseteq\forall r.\neg C\sqcup\forall s.D</annotation></semantics></math></td>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><msub><mi>y</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mi>C</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>∧</mo><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo>,</mo><msub><mi>y</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mi>D</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mn>2</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">r(x,y_1)\land C(y_1)\land s(x,y_2)\to D(y_2)</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The single main rule fires a clause only when its <em>whole</em> body
+matches, and then adds one head atom. Absorption moves one condition of
+an axiom into a trigger (lecture 6); a clause body is a conjunction of
+guards over a node and its neighbors. The first line shows the
+difference. Role absorption gives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>⊤</mi><mo>⊑</mo><mi>A</mi><mo>⊔</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mo>¬</mo><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.\top\sqsubseteq A\sqcup\forall r.\neg A</annotation></semantics></math>,
+still a disjunction, while the clause is deterministic: it derives
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+backwards along an edge only where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+holds at the end. An ontology in a Horn fragment yields Horn clauses and
+needs no backtracking at all <span class="citation"
+data-cites="msh2009">(<a href="#ref-msh2009" role="doc-biblioref">Motik,
+Shearer, and Horrocks 2009</a>)</span>.</p>
+<section id="the-price." class="level5">
+<h5>The price.</h5>
+<p>Translation needs a normalization with new names;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">{\leq}n</annotation></semantics></math>
+becomes a clause of size quadratic in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>;
+matching bodies is a join; and subset blocking is no longer sound,
+because the difference between a role and its inverse disappears in the
+clauses, so that an inverse-free TBox can behave like one with inverses
+<span class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, and Horrocks 2009</a>)</span>.
+Clause-based reasoning removes much nondeterminism but does not by
+itself make models small.</p>
+</section>
+</section>
+<section id="implementation-traps" class="level3">
+<h3>Implementation traps</h3>
+<ul>
+<li><p>A blocking condition chosen for one fragment, used for a larger
+one: wrong answers.</p></li>
+<li><p>Model construction from blocks is part of correctness: folding
+the blocked node into the blocker and copying the blocker’s edges give
+different models, with different failures.</p></li>
+<li><p>Check the cheap part first (a hash of the label) before comparing
+sets.</p></li>
+<li><p>Random tests that always generate inverse roles never exercise
+the blocking used without them.</p></li>
+</ul>
+</section>
+<section id="case-study-dali" class="level3">
+<h3>Case study: Dali</h3>
+<p>Without inverse roles and role chains, Dali uses anywhere subset
+blocking. Otherwise it uses ancestor equality blocking, strengthened to
+pairwise blocking once
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>n</mi></mrow><annotation encoding="application/x-tex">{\leq}n</annotation></semantics></math>
+is present. It has no core blocking, no individual reuse and no
+hypertableau calculus. Blocking lives in the unproved search: a
+“satisfiable” answer is a finite model built from the blocked graph and
+checked against all axioms, so a wrong block ends in “unknown”.</p>
+<ul>
+<li><p>Anywhere subset blocking (0.24) first copied all edges of the
+blocker into the blocked node’s copy. The extra edges triggered domain
+axioms, and the model check rejected the models. In the ablation study,
+switching anywhere blocking off costs a factor 1.67 on the ORE tasks and
+nothing on DL’98.</p></li>
+<li><p>The
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∃</mo><annotation encoding="application/x-tex">\exists</annotation></semantics></math>
+rule used to require the filler
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+literally in a neighbor’s label. Accepting a neighbor where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+is true by propositional rules (for instance
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcup B</annotation></semantics></math>)
+reduced one core of 39 axioms from 1 933 nodes to 12.</p></li>
+<li><p>A change that made things worse: try equality blocking even with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">{\leq}1</annotation></semantics></math>,
+and use pairwise blocking only if the model fails. One ontology shrank
+(one test from 547 to 184 nodes), but on a DL’98 ontology the first
+run’s models failed the check and the search ran twice, from 38.8 to 54
+billion instructions. It was not released.</p></li>
+</ul>
+</section>
+<section id="exercises" class="level3">
+<h3>Exercises</h3>
+<div class="exercise">
+<p><strong>Exercise 1</strong>. <em>In Example <a href="#ex:subset"
+data-reference-type="ref" data-reference="ex:subset">2</a>, expand
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\exists r.A</annotation></semantics></math>
+before
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">\exists s</annotation></semantics></math>.
+Does subset blocking still answer wrongly? When can a blocked node
+become unblocked?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>Give two nodes that would block each
+other under anywhere blocking without an order, and say which successor
+is missing from the model.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Translate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>⊑</mo><mi>C</mi><mo>⊔</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">\exists r.B\sqsubseteq C\sqcup D</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>≤</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq{\leq}1\,r.B</annotation></semantics></math>
+into DL-clauses. Which are Horn?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Add equality blocking and then
+anywhere blocking to your prover, and count nodes on a TBox with several
+cyclic existentials. Check every “satisfiable” answer on the model you
+build.</em></p>
+</div>
+<section id="reading." class="level5">
+<h5>Reading.</h5>
+<p><span class="citation" data-cites="msh2009">(<a href="#ref-msh2009"
+role="doc-biblioref">Motik, Shearer, and Horrocks 2009</a>)</span>,
+sections 3 and 5; <span class="citation" data-cites="coreblocking">(<a
+href="#ref-coreblocking" role="doc-biblioref">Glimm, Horrocks, and Motik
+2010</a>)</span>; <span class="citation"
+data-cites="individualreuse">(<a href="#ref-individualreuse"
+role="doc-biblioref">Motik and Horrocks 2008</a>)</span>.</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-coreblocking" class="csl-entry" role="listitem">
+Glimm, Birte, Ian Horrocks, and Boris Motik. 2010. <span>“Optimized
+Description Logic Reasoning via Core Blocking.”</span> In
+<em>IJCAR</em>, 457–71. LNCS 6173. <a
+href="https://doi.org/10.1007/978-3-642-14203-1_39">https://doi.org/10.1007/978-3-642-14203-1_39</a>.
+</div>
+<div id="ref-glimmkazakov" class="csl-entry" role="listitem">
+Glimm, Birte, and Yevgeny Kazakov. 2019. <span>“Classical Algorithms for
+Reasoning and Explanation in Description Logics.”</span> In
+<em>Reasoning Web</em>, 1–64. <a
+href="https://doi.org/10.1007/978-3-030-31423-1_1">https://doi.org/10.1007/978-3-030-31423-1_1</a>.
+</div>
+<div id="ref-individualreuse" class="csl-entry" role="listitem">
+Motik, Boris, and Ian Horrocks. 2008. <span>“Individual Reuse in
+Description Logic Reasoning.”</span> In <em>IJCAR</em>, 242–58. LNCS
+5195. <a
+href="https://doi.org/10.1007/978-3-540-71070-7_20">https://doi.org/10.1007/978-3-540-71070-7_20</a>.
+</div>
+<div id="ref-msh2009" class="csl-entry" role="listitem">
+Motik, Boris, Rob Shearer, and Ian Horrocks. 2009. <span>“Hypertableau
+Reasoning for Description Logics.”</span> <em>Journal of Artificial
+Intelligence Research</em> 36: 165–228. <a
+href="https://arxiv.org/abs/1401.3485">https://arxiv.org/abs/1401.3485</a>.
+</div>
+<div id="ref-steigmiller-phd" class="csl-entry" role="listitem">
+Steigmiller, Andreas. 2016. <span>“Optimisation of Tableau-Based
+Reasoning Systems for Expressive Description Logics.”</span> PhD thesis,
+Universit<span>ä</span>t Ulm. <a
+href="https://doi.org/10.18725/OPARU-4003">https://doi.org/10.18725/OPARU-4003</a>.
+</div>
+<div id="ref-thp2007" class="csl-entry" role="listitem">
+Tsarkov, Dmitry, Ian Horrocks, and Peter F. Patel-Schneider. 2007.
+<span>“Optimizing Terminological Reasoning for Expressive Description
+Logics.”</span> <em>Journal of Automated Reasoning</em> 39 (3): 277–316.
+<a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/notes/07-search/">← 7. Search</a><a href="/notes/09-caching/">9. Caching and reuse →</a></div>
+</body>
+</html>

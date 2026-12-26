@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 14 讲：模块化、增量与并行</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body class=deck>
+<nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/14-modules/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-14-modules-zh.pdf">PDF</a><a href="/slides/14-modules/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section class="slide on"><h1>第 14 讲：模块化、增量与并行</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/11</span></section><section id="问题" class="slide">
+<h2>问题</h2>
+<ul>
+<li><p>少做：不带上无关部分</p></li>
+<li><p>只做一次：编辑之后复用结果</p></li>
+<li><p>多核一起做</p></li>
+</ul>
+<span class="num">2/11</span></section>
+<section id="基于-locality-的模块" class="slide">
+<h2>基于 locality 的模块</h2>
+<ul>
+<li><p>模块：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math>
+的每个模型可扩展为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>O</mi><annotation encoding="application/x-tex">O</annotation></semantics></math>
+的模型，且保持
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Σ</mi><annotation encoding="application/x-tex">\Sigma</annotation></semantics></math></p></li>
+<li><p>对很弱的逻辑就已不可判定，改用 locality</p></li>
+<li><p>外部名字换成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>：成重言式即为
+local</p></li>
+<li><p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>-locality：能保证这一点的廉价语法检查</p></li>
+<li><p>不动点：每取一条公理，signature 随之扩大</p></li>
+</ul>
+<span class="num">3/11</span></section>
+<section id="例子sigmamathitdog" class="slide">
+<h2>例子，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Σ</mi><mo>=</mo><mo stretchy="false" form="prefix">{</mo><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\Sigma=\{\mathit{Dog}\}</annotation></semantics></math></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">公理</th>
+<th style="text-align: left;">在模块中</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Dog}\sqsubseteq\mathit{Mammal}</annotation></semantics></math></td>
+<td style="text-align: left;">是</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow><mo>⊑</mo><mrow><mi>𝐴</mi><mi>𝑛</mi><mi>𝑖</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Mammal}\sqsubseteq\mathit{Animal}</annotation></semantics></math></td>
+<td style="text-align: left;">是</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐴</mi><mi>𝑛</mi><mi>𝑖</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow><mo>⊑</mo><mo>∃</mo><mrow><mi>𝑒</mi><mi>𝑎</mi><mi>𝑡</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐹</mi><mi>𝑜</mi><mi>𝑜</mi><mi>𝑑</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Animal}\sqsubseteq\exists \mathit{eats}.\mathit{Food}</annotation></semantics></math></td>
+<td style="text-align: left;">是</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>𝐶</mi><mi>𝑎</mi><mi>𝑡</mi></mrow><mo>⊑</mo><mrow><mi>𝑀</mi><mi>𝑎</mi><mi>𝑚</mi><mi>𝑚</mi><mi>𝑎</mi><mi>𝑙</mi></mrow></mrow><annotation encoding="application/x-tex">\mathit{Cat}\sqsubseteq\mathit{Mammal}</annotation></semantics></math></td>
+<td style="text-align: left;">否</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mrow><mi>𝑜</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑠</mi></mrow><mi>.</mi><mrow><mi>𝐷</mi><mi>𝑜</mi><mi>𝑔</mi></mrow><mo>⊑</mo><mrow><mi>𝑂</mi><mi>𝑤</mi><mi>𝑛</mi><mi>𝑒</mi><mi>𝑟</mi></mrow></mrow><annotation encoding="application/x-tex">\exists \mathit{owns}.\mathit{Dog}\sqsubseteq\mathit{Owner}</annotation></semantics></math></td>
+<td style="text-align: left;">否</td>
+</tr>
+</tbody>
+</table>
+<p>对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>∈</mo><mi mathvariant="normal">Σ</mi></mrow><annotation encoding="application/x-tex">A\in\Sigma</annotation></semantics></math>
+和任意
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">O\models A\sqsubseteq B</annotation></semantics></math>
+当且仅当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>M</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">M\models A\sqsubseteq B</annotation></semantics></math></p>
+<span class="num">4/11</span></section>
+<section id="more两个推理机一个本体" class="slide">
+<h2>MORe：两个推理机，一个本体</h2>
+<ul>
+<li><p>找一个模块落在 EL 内的大 signature</p></li>
+<li><p>这部分用 EL 推理机，其余用完整推理机；都不修改</p></li>
+<li><p>NCI（65 条非 EL 公理）：HermiT 84 秒，组合 29 秒</p></li>
+<li><p>非 EL 公理很多时收益很小</p></li>
+</ul>
+<span class="num">5/11</span></section>
+<section id="增量推理" class="slide">
+<h2>增量推理</h2>
+<ul>
+<li><p>模块未被触及：父类不变</p></li>
+<li><p>添加：继续做饱和</p></li>
+<li><p>删除：朴素计数法在递归支撑上出错</p></li>
+<li><p>DRed：过度删除、重新推导、插入</p></li>
+<li><p>FBF：先找别的证明</p></li>
+</ul>
+<span class="num">6/11</span></section>
+<section id="并行" class="slide">
+<h2>并行</h2>
+<ul>
+<li><p>ELK：每个概念一个上下文，只共享队列。SNOMED CT：4 核 8 worker 快
+3.8 倍</p></li>
+<li><p>RDFox：线程逐个处理事实；16 核最多 13.9 倍</p></li>
+<li><p>Tableau：测试与分支并行；但剪枝偏爱顺序</p></li>
+</ul>
+<span class="num">7/11</span></section>
+<section id="gpu" class="slide">
+<h2>GPU</h2>
+<ul>
+<li><p>适合：稠密而规整的工作，如连接（某 datalog 引擎最多 45
+倍）</p></li>
+<li><p>代价：数据复制与显存</p></li>
+<li><p>不适合：带指针和回溯的 tableau 搜索</p></li>
+</ul>
+<span class="num">8/11</span></section>
+<section id="实现陷阱" class="slide">
+<h2>实现陷阱</h2>
+<ul>
+<li><p>抽模块要建索引</p></li>
+<li><p>不认识的构造子按非 local 处理</p></li>
+<li><p>增量结果要与从头计算对比</p></li>
+<li><p>内存随 worker 数增长</p></li>
+</ul>
+<span class="num">9/11</span></section>
+<section id="案例dali" class="slide">
+<h2>案例：Dali</h2>
+<ul>
+<li><p>没有模块、增量和内部并行</p></li>
+<li><p>特例（无 nominal、无数据值域）：分类时不带
+ABox，有定理保证</p></li>
+<li><p>最初运行时检查不交并：48 秒变成超过 300 秒</p></li>
+<li><p>GPU 评估：已提议，未测量</p></li>
+</ul>
+<span class="num">10/11</span></section>
+<section id="练习" class="slide">
+<h2>练习</h2>
+<ul>
+<li><p>并行跑一次分类的各项测试</p></li>
+<li><p>统计多做的测试；净收益是多少？</p></li>
+</ul>
+<span class="num">11/11</span></section>
+<div class="pager"><a href="/zh/slides/13-saturation/">← 13. 基于推论（consequence-based）的推理与饱和</a><a href="/zh/slides/15-explanation/">15. 解释 →</a></div>
+<script>
+const s=[...document.querySelectorAll('.slide')];let i=0;
+const show=n=>{i=Math.max(0,Math.min(s.length-1,n));s.forEach((e,k)=>e.classList.toggle('on',k===i));
+if(!document.body.classList.contains('present'))s[i].scrollIntoView()};
+const present=on=>{document.body.classList.toggle('present',on);show(i);
+if(on)document.documentElement.requestFullscreen?.();else if(document.fullscreenElement)document.exitFullscreen()};
+document.getElementById('play').onclick=()=>present(true);
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(i+1)}
+else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(i-1)}
+else if(e.key==='Escape')present(false);else if(e.key==='f')present(true)});
+addEventListener('click',e=>{if(document.body.classList.contains('present')&&!e.target.closest('a'))show(i+(e.clientX<innerWidth/3?-1:1))});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('present'))present(false)});
+</script>
+</body>
+</html>

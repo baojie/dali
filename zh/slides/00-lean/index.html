@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 0 讲：Lean 语言入门</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body class=deck>
+<nav><span><a href="/zh/">← 课程主页</a></span><span><button type="button" id="play" title="f">放映</button><a href="/zh/notes/00-lean/">讲义</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-00-lean-zh.pdf">PDF</a><a href="/slides/00-lean/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section class="slide on"><h1>第 0 讲：Lean 语言入门</h1><p>本体推理机优化技术<br>Jie Bao · CC BY 4.0</p><span class="num">1/13</span></section><section id="为什么用-lean" class="slide">
+<h2>为什么用 Lean</h2>
+<ul>
+<li><p>程序和证明用同一种语言</p></li>
+<li><p>本课程的案例是 Lean 代码</p></li>
+<li><p>只用核心库</p></li>
+</ul>
+<span class="num">2/13</span></section>
+<section id="值类型函数" class="slide">
+<h2>值、类型、函数</h2>
+<pre><code>def double (n : Nat) : Nat := n + n
+
+#eval double 21</code></pre>
+<span class="num">3/13</span></section>
+<section id="归纳类型与递归" class="slide">
+<h2>归纳类型与递归</h2>
+<pre><code>inductive Concept where
+  | atom (name : Nat)
+  | not (c : Concept)
+  | and (c d : Concept)
+  | or (c d : Concept)
+  | ex (c : Concept)
+  | all (c : Concept)
+
+def Concept.size : Concept -&gt; Nat
+  | .atom _  =&gt; 1
+  | .not c   =&gt; c.size + 1
+  | .and c d =&gt; c.size + d.size + 1
+  | .or c d  =&gt; c.size + d.size + 1
+  | .ex c    =&gt; c.size + 1
+  | .all c   =&gt; c.size + 1</code></pre>
+<span class="num">4/13</span></section>
+<section id="把语义写成函数" class="slide">
+<h2>把语义写成函数</h2>
+<pre><code>structure Interp where
+  D : Type
+  atom : Nat -&gt; D -&gt; Prop
+  role : D -&gt; D -&gt; Prop
+
+def Concept.sem (I : Interp) : Concept -&gt; I.D -&gt; Prop
+  | .atom a,  x =&gt; I.atom a x
+  | .not c,   x =&gt; Not (c.sem I x)
+  | .and c d, x =&gt; c.sem I x /\ d.sem I x
+  | .or c d,  x =&gt; c.sem I x \/ d.sem I x
+  | .ex c,    x =&gt; Exists fun y =&gt; I.role x y /\ c.sem I y
+  | .all c,   x =&gt; forall y, I.role x y -&gt; c.sem I y</code></pre>
+<span class="num">5/13</span></section>
+<section id="命题即类型" class="slide">
+<h2>命题即类型</h2>
+<pre><code>theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
+  And.intro h.right h.left
+
+theorem and_swap&#39; (p q : Prop) : p /\ q -&gt; q /\ p := by
+  intro h
+  cases h with
+  | intro hp hq =&gt; exact And.intro hq hp</code></pre>
+<span class="num">6/13</span></section>
+<section id="归纳法" class="slide">
+<h2>归纳法</h2>
+<pre><code>theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
+  induction c with
+  | atom a =&gt; rfl
+  | not c ih =&gt; simp [mirror, Concept.size, ih]
+  | and c d ihc ihd =&gt; simp [mirror, Concept.size, ihc, ihd]; omega
+  | or c d ihc ihd =&gt; simp [mirror, Concept.size, ihc, ihd]; omega
+  | ex c ih =&gt; simp [mirror, Concept.size, ih]
+  | all c ih =&gt; simp [mirror, Concept.size, ih]</code></pre>
+<span class="num">7/13</span></section>
+<section id="证书与检查器" class="slide">
+<h2>证书与检查器</h2>
+<pre><code>/-- A claimed contradiction: the positions of a concept and of its negation -/
+structure Clash where
+  pos : Nat
+  neg : Nat
+
+/-- Structural equality of atoms, all the checker needs here -/
+def isAtomPair : Concept -&gt; Concept -&gt; Bool
+  | .atom a, .not (.atom b) =&gt; a == b
+  | _, _ =&gt; false
+
+def check (label : List Concept) (k : Clash) : Bool :=
+  match label[k.pos]?, label[k.neg]? with
+  | some c, some d =&gt; isAtomPair c d
+  | _, _ =&gt; false</code></pre>
+<span class="num">8/13</span></section>
+<section id="检查通过意味着什么" class="slide">
+<h2>检查通过意味着什么</h2>
+<pre><code>/-- If the check succeeds, no element satisfies the whole label -/
+theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true)
+    (I : Interp) (x : I.D) : Not (forall c, c ∈ label -&gt; c.sem I x) := by
+  intro hall
+  unfold check at h
+  split at h
+  next c d hc hd =&gt;
+    exact isAtomPair_sound I x c d h
+      (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
+  next =&gt; contradiction</code></pre>
+<span class="num">9/13</span></section>
+<section id="搜索不需要证明" class="slide">
+<h2>搜索不需要证明</h2>
+<pre><code>/-- The search may be any program at all -/
+partial def findClash (label : List Concept) : Option Clash := Id.run do
+  for i in List.range label.length do
+    for j in List.range label.length do
+      if check label { pos := i, neg := j } then
+        return some { pos := i, neg := j }
+  return none</code></pre>
+<span class="num">10/13</span></section>
+<section id="需要信任什么" class="slide">
+<h2>需要信任什么</h2>
+<ul>
+<li><p><code>#print axioms</code> 显示定理依赖什么</p></li>
+<li><p><code>sorry</code> 在那里可见</p></li>
+<li><p>信任内核；读清定理陈述</p></li>
+</ul>
+<span class="num">11/13</span></section>
+<section id="用-lean-写推理机的陷阱" class="slide">
+<h2>用 Lean 写推理机的陷阱</h2>
+<ul>
+<li><p>数组多一个引用，更新就变成复制</p></li>
+<li><p>内核中的 <code>decide</code> 又慢又吃内存</p></li>
+<li><p><code>partial</code> 放在不受信任的一侧</p></li>
+</ul>
+<span class="num">12/13</span></section>
+<section id="练习" class="slide">
+<h2>练习</h2>
+<ul>
+<li><p>给 <code>Concept</code> 加上 <code>top</code> 和
+<code>bot</code>，并扩展 <code>size</code>、<code>sem</code> 和
+<code>size_mirror</code>。</p></li>
+<li><p>证明
+<code>(mirror c).sem I x &lt;-&gt; c.sem I x</code>。哪些情况需要对所有元素成立的归纳假设？</p></li>
+<li><p>写一个否定范式函数，并证明它保持语义。</p></li>
+</ul>
+<span class="num">13/13</span></section>
+<div class="pager"><span></span><a href="/zh/slides/01-ontologies/">1. 本体与推理 →</a></div>
+<script>
+const s=[...document.querySelectorAll('.slide')];let i=0;
+const show=n=>{i=Math.max(0,Math.min(s.length-1,n));s.forEach((e,k)=>e.classList.toggle('on',k===i));
+if(!document.body.classList.contains('present'))s[i].scrollIntoView()};
+const present=on=>{document.body.classList.toggle('present',on);show(i);
+if(on)document.documentElement.requestFullscreen?.();else if(document.fullscreenElement)document.exitFullscreen()};
+document.getElementById('play').onclick=()=>present(true);
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(i+1)}
+else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(i-1)}
+else if(e.key==='Escape')present(false);else if(e.key==='f')present(true)});
+addEventListener('click',e=>{if(document.body.classList.contains('present')&&!e.target.closest('a'))show(i+(e.clientX<innerWidth/3?-1:1))});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('present'))present(false)});
+</script>
+</body>
+</html>

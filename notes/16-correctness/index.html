@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 16: Correctness: testing and certificates</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/">← Course</a></span><span><a href="/slides/16-correctness/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-16-correctness-en.pdf">PDF</a><a href="/zh/notes/16-correctness/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="correctness-testing-and-certificates" class="level2">
+<h1>Lecture 16: Correctness: testing and certificates</h1>
+<p>A reasoner that crashes is annoying. A reasoner that answers wrongly
+is worse, because its answers look like all other answers. Optimizations
+are where such errors come from: each one is an argument that some work
+need not be done, and the argument can be wrong. This lecture is about
+finding out.</p>
+<section id="a-wrong-answer-that-looks-normal" class="level3">
+<h3>A wrong answer that looks normal</h3>
+<p>Recall the absorption trap of lecture 6. The TBox has
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\equiv\neg B</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>⊥</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\bot</annotation></semantics></math>,
+so
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+is unsatisfiable. A reasoner that absorbs the second axiom into the
+defined name
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+tests
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>,
+never meets
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>,
+and answers “satisfiable”. It terminates quickly, reports no error, and
+on ontologies without such a pair of axioms it is right every time.</p>
+</section>
+<section id="testing" class="level3">
+<h3>Testing</h3>
+<section id="conformance-tests" class="level5">
+<h5>Conformance tests</h5>
+<p>are inputs with expected answers, such as the W3C OWL 2 test cases.
+They cover each construct at least once, on small inputs, and say little
+about combinations of optimizations. Expected answers can themselves be
+wrong.</p>
+</section>
+<section id="differential-testing" class="level5">
+<h5>Differential testing</h5>
+<p>runs two reasoners, or two configurations of one, on the same input.
+It needs no expected answer and it scales to real ontologies. It finds
+disagreements, not errors: someone has to decide who is right. In ORE
+2015 a majority vote decided, which the organizers call unsatisfactory:
+incomplete reasoners vote too, and systems that share code can be wrong
+together. In DL classification 13 cases ended in a tie <span
+class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
+role="doc-biblioref">Parsia et al. 2017</a>)</span>.</p>
+</section>
+<section id="random-testing" class="level5">
+<h5>Random testing</h5>
+<p>generates many small inputs. It is effective on interactions that
+real ontologies rarely contain. Its limit is the generator: fragments it
+does not produce are not tested.</p>
+</section>
+<section id="metamorphic-testing" class="level5">
+<h5>Metamorphic testing</h5>
+<p>compares the answers to two inputs that must agree for logical
+reasons: rename all names; add an axiom about fresh names only; write
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">\exists r.C</annotation></semantics></math>
+as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>1</mn><mspace width="0.167em"></mspace><mi>r</mi><mi>.</mi><mi>C</mi></mrow><annotation encoding="application/x-tex">{\geq}1\,r.C</annotation></semantics></math>;
+turn an ABox with three assertions into the concept that says the same.
+No second reasoner is needed, and a rewriting can force a different code
+path.</p>
+</section>
+</section>
+<section id="certifying-algorithms" class="level3">
+<h3>Certifying algorithms</h3>
+<p>A <em>certifying algorithm</em> returns with each answer a witness
+that a small program, the <em>checker</em>, can verify <span
+class="citation" data-cites="certalg">(<a href="#ref-certalg"
+role="doc-biblioref">McConnell et al. 2011</a>)</span>. The standard
+small example is bipartiteness: “yes” comes with a 2-coloring, “no” with
+a cycle of odd length, and checking either takes a few lines. One need
+not trust the algorithm, only the checker. Reasoning fits the pattern,
+with an asymmetry.</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">answer</th>
+<th style="text-align: left;">witness</th>
+<th style="text-align: left;">checking</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">satisfiable, not entailed</td>
+<td style="text-align: left;">a model</td>
+<td style="text-align: left;">evaluate every axiom in it</td>
+</tr>
+<tr>
+<td style="text-align: left;">unsatisfiable, entailed</td>
+<td style="text-align: left;">a proof or a closed tableau</td>
+<td style="text-align: left;">verify each step; the proof may be
+exponentially large</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A check that fails does not say that the answer is wrong, only that
+it is not established. Some satisfiable inputs have no finite model
+(lecture 2), so the first kind of witness does not always exist in this
+simple form. For a class hierarchy, certificates on both sides give more
+than soundness: if every pair of classes has a proof or a countermodel,
+the hierarchy is complete, whatever the search did to find it.</p>
+</section>
+<section id="verified-reasoners" class="level3">
+<h3>Verified reasoners</h3>
+<p>The alternative is to prove once that the program is right on every
+input. A tableau algorithm for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALC}</annotation></semantics></math>
+has been verified in PVS and made executable by refinement; termination
+was the property hardest to prove <span class="citation"
+data-cites="verifiedalc">(<a href="#ref-verifiedalc"
+role="doc-biblioref">Hidalgo-Doblado et al. 2014</a>)</span>. VEL is a
+subsumption checker for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><mrow><mi>+</mi><mo>+</mo></mrow></msup><annotation encoding="application/x-tex">\mathcal{EL}^{++}</annotation></semantics></math>,
+the logic behind OWL 2 EL, verified in Coq; its authors report that the
+mechanization found two errors in the published completeness proof of
+the underlying algorithm, which led to changes of the algorithm, and
+they leave open whether the original algorithm is in fact incomplete
+(<span class="citation" data-cites="vel">(<a href="#ref-vel"
+role="doc-biblioref">Ileri et al. 2024</a>)</span>, a preprint).
+Verification proves completeness once for all inputs; certificates can
+only confirm the answers obtained on the inputs actually run. Its price
+is that every optimization must be proved before it can be used, and in
+the listed work the verified logics are far smaller than
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒮</mi><mi>ℛ</mi><mi>𝒪</mi><mi>ℐ</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{SROIQ}</annotation></semantics></math>.</p>
+</section>
+<section id="where-the-guarantee-ends" class="level3">
+<h3>Where the guarantee ends</h3>
+<p>A proof or a check covers a statement. Whether that is the statement
+the user cares about is a separate question. Between the file and the
+theorem stand a parser, a translation into logic, sometimes a
+normalization; between the theorem and the running program stands a
+compiler. A preprint about KM, an OWL reasoner written by coding agents,
+describes this concretely: its theorems were about certificates over
+clause sets, while defects lay in the code between ontology and clauses,
+and some Lean definitions used in proofs differed from the Rust code
+they were meant to model <span class="citation" data-cites="km">(<a
+href="#ref-km" role="doc-biblioref">Hoehndorf 2026</a>)</span>. These
+are the author’s own claims, in a preprint. The questions to ask of any
+“verified” system are: which statement, about which objects, and is the
+proved code the code that runs?</p>
+</section>
+<section id="implementation-traps" class="level3">
+<h3>Implementation traps</h3>
+<ul>
+<li><p>A checker that shares code or data structures with the search can
+share its bugs.</p></li>
+<li><p>Test the checker with forged certificates; a checker that accepts
+everything passes all other tests.</p></li>
+<li><p>The checker is itself hot code. Optimizing it is fine if the fast
+version is proved equal to the plain one.</p></li>
+<li><p>Keep “unknown” distinct from both answers, all the way to the
+output and the statistics.</p></li>
+<li><p>Test the harness too: a comparison script can lose names or
+misread a timeout.</p></li>
+</ul>
+</section>
+<section id="case-study-dali" class="level3">
+<h3>Case study: Dali</h3>
+<p>Dali is certifying, with the checker in Lean. Its search applies
+<em>actions</em> to a completion graph, each with a justification; one
+function, <code>exec</code>, applies an action only if the justification
+holds, and the theorem <code>run_sound</code> says that a run that ends
+in “unsatisfiable” refutes the input <em>for every rule-finding
+function</em>; the search used by default, with backjumping and
+learning, has its own theorem of the same kind,
+<code>runLearn_sound</code>. A “satisfiable” answer requires a finite
+graph that passes <code>Graph.check</code>, and
+<code>Graph.check_sound</code> says that a graph that passes is a model
+of the knowledge base. Everything else (heuristics, blocking, model
+construction) is unproved. A faster, indexed version of the checker is
+proved equal to the plain one.</p>
+<section id="what-this-has-caught." class="level5">
+<h5>What this has caught.</h5>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">error in the unproved part</th>
+<th style="text-align: left;">what the user saw</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">the inverse of a transitive role not
+treated as transitive</td>
+<td style="text-align: left;">17 random models failed: unknown</td>
+</tr>
+<tr>
+<td style="text-align: left;">absorption into a role strictly below the
+inverse of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math></td>
+<td style="text-align: left;">8 models failed: unknown</td>
+</tr>
+<tr>
+<td style="text-align: left;">a definition not unfolded when absorbing
+into a defined name</td>
+<td style="text-align: left;">a model failed on a real ontology:
+unknown</td>
+</tr>
+<tr>
+<td style="text-align: left;">anywhere blocking copied all edges of the
+blocker</td>
+<td style="text-align: left;">models failed: unknown</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>None became a wrong answer. A checker turns a bug into lost
+completeness, which shows up in the counts of “unknown”.</p>
+</section>
+<section id="what-it-does-not-cover." class="level5">
+<h5>What it does not cover.</h5>
+<p>The readers that translate OWL into the knowledge base are unproved
+Python (the KRSS and DIG readers are in Lean, but unproved too): proofs
+speak about the translated axioms. A wrong answer recorded in the design
+notes, after an ontology header was dropped from a conclusion, arose
+exactly there. In a compiled run the proofs carried by the result types
+are erased, so one also trusts the Lean compiler; the examples that are
+theorems are checked by the kernel. Completeness and termination are not
+proved, and Dali says “unknown” when it runs out of budget. The main
+theorems use only Lean’s three standard axioms.</p>
+</section>
+<section id="testing-on-top." class="level5">
+<h5>Testing on top.</h5>
+<p>Certificates do not remove the need for tests; they change what tests
+are for, from finding wrong answers to finding missing ones. Dali’s
+random test program has nine groups of 3000 cases, several of them
+differential or metamorphic: two engines against each other;
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mo>,</mo><mo>∀</mo></mrow><annotation encoding="application/x-tex">\exists,
+\forall</annotation></semantics></math> against
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>1</mn><mo>,</mo><mo>≤</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">{\geq}1,{\leq}0</annotation></semantics></math>;
+an ABox against the equivalent concept; two blocking strategies,
+selected by adding an unused inverse role. A change in any count has to
+be explained. Other tests hand <code>exec</code> and the proof checker
+forged steps, which must be rejected.</p>
+</section>
+<section id="wrong-expectations." class="level5">
+<h5>Wrong expectations.</h5>
+<p>Dali also met expected answers that are wrong: two WebOnt tests and
+two reference hierarchies of the DL’98 benchmark. A runner reports such
+a case as an <em>erratum</em>, never as a pass, and only after further
+checked evidence, such as proofs of both inclusions or a second model
+that does not rely on the first encoding. Here certificates settle what
+a vote cannot: one checked countermodel outweighs any number of
+reasoners.</p>
+</section>
+</section>
+<section id="exercises" class="level3">
+<h3>Exercises</h3>
+<div class="exercise">
+<p><strong>Exercise 1</strong>. <em>Design a certificate for “the
+ontology is consistent” in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℰ</mi><mi>ℒ</mi></mrow><annotation encoding="application/x-tex">\mathcal{EL}</annotation></semantics></math>
+and one for
+“<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+does not follow”. How large are they?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>Write a model checker for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒜</mi><mi>ℒ</mi><mi>𝒞</mi><mi>𝒬</mi></mrow><annotation encoding="application/x-tex">\mathcal{ALCQ}</annotation></semantics></math>
+with a TBox. What is its running time in the size of the model and of
+the axioms?</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Give three metamorphic relations for
+classification. For each, name a kind of bug it can find and one it
+cannot.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Add to your prover from lecture 4 a
+record of each closed branch and a separate function that checks it.
+Then plant a bug in blocking and one in backtracking. Which does the
+checker catch?</em></p>
+</div>
+<section id="reading." class="level5">
+<h5>Reading.</h5>
+<p><span class="citation" data-cites="certalg">(<a href="#ref-certalg"
+role="doc-biblioref">McConnell et al. 2011</a>)</span>, the introduction
+and the first examples; <span class="citation"
+data-cites="verifiedalc">(<a href="#ref-verifiedalc"
+role="doc-biblioref">Hidalgo-Doblado et al. 2014</a>)</span> and <span
+class="citation" data-cites="vel">(<a href="#ref-vel"
+role="doc-biblioref">Ileri et al. 2024</a>)</span> for verification;
+<span class="citation" data-cites="ore2015">(<a href="#ref-ore2015"
+role="doc-biblioref">Parsia et al. 2017</a>)</span> on adjudicating
+disagreements; <span class="citation" data-cites="km">(<a href="#ref-km"
+role="doc-biblioref">Hoehndorf 2026</a>)</span> as a recent report, read
+critically.</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-verifiedalc" class="csl-entry" role="listitem">
+Hidalgo-Doblado, María-José, José A. Alonso-Jiménez, Joaquín
+Borrego-Díaz, Francisco J. Martín-Mateos, and José-Luis Ruiz-Reina.
+2014. <span>“Formally Verified Tableau-Based Reasoners for a Description
+Logic.”</span> <em>Journal of Automated Reasoning</em> 52 (3): 331–60.
+</div>
+<div id="ref-km" class="csl-entry" role="listitem">
+Hoehndorf, Robert. 2026. <span>“Building an <span>OWL</span> 2
+<span>DL</span> Reasoner with Coding Agents.”</span> arXiv:2612.07506.
+</div>
+<div id="ref-vel" class="csl-entry" role="listitem">
+Ileri, Atalay Mert, Nalen Rangarajan, Jack Cannell, and Hande McGinty.
+2024. <span>“<span>VEL</span>: A Formally Verified Reasoner for
+<span>OWL2</span> <span>EL</span> Profile.”</span> arXiv:2412.08739.
+</div>
+<div id="ref-certalg" class="csl-entry" role="listitem">
+McConnell, R. M., K. Mehlhorn, S. Näher, and P. Schweitzer. 2011.
+<span>“Certifying Algorithms.”</span> <em>Computer Science Review</em> 5
+(2): 119–61.
+</div>
+<div id="ref-ore2015" class="csl-entry" role="listitem">
+Parsia, Bijan, Nicolas Matentzoglu, Rafael S. Gonçalves, Birte Glimm,
+and Andreas Steigmiller. 2017. <span>“The <span>OWL</span> Reasoner
+Evaluation (<span>ORE</span>) 2015 Competition Report.”</span>
+<em>Journal of Automated Reasoning</em> 59 (4): 455–82. <a
+href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/">https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/notes/15-explanation/">← 15. Explanation</a><a href="/notes/17-benchmarking/">17. Benchmarking and ablation →</a></div>
+</body>
+</html>

@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 0 讲：Lean 语言入门</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/00-lean/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-00-lean-zh.pdf">PDF</a><a href="/notes/00-lean/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="lean-语言入门" class="level2">
+<h1>第 0 讲：Lean 语言入门</h1>
+<p>本课程的案例来自用 Lean 4 写的 Dali，本讲的内容足够读懂它们。Lean
+既是函数式编程语言，也是证明助手：
+可以用同一种语言写推理机，并陈述推理机什么地方是对的、由机器检查。下面的代码都用
+Lean 4.36 编译过， 只用核心库。</p>
+<section id="安装" class="level3">
+<h3>安装</h3>
+<p>安装工具链管理器 <code>elan</code>（<a href="https://lean-lang.org"
+class="uri">https://lean-lang.org</a>）。项目中的
+<code>lean-toolchain</code> 文件固定版本。<code>lean File.lean</code>
+检查单个文件，<code>lake build</code> 构建项目。编辑器会显示光标处的
+类型和证明目标。<code>-&gt;</code>、<code>forall</code>、<code>/\</code>
+也可以写成
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>∀</mo><annotation encoding="application/x-tex">\forall</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>∧</mi><annotation encoding="application/x-tex">\land</annotation></semantics></math>
+等 Unicode 符号；这里用 ASCII 写法。</p>
+</section>
+<section id="值类型函数" class="level3">
+<h3>值、类型、函数</h3>
+<p>每个表达式都有类型。<code>def</code>
+给值或函数命名，<code>#eval</code> 运行它。</p>
+<pre><code>def double (n : Nat) : Nat := n + n
+
+#eval double 21</code></pre>
+</section>
+<section id="归纳类型与递归" class="level3">
+<h3>归纳类型与递归</h3>
+<p><code>inductive</code>
+类型列出构造值的所有方式。它上面的函数按情况书写。只有当 Lean 能看出递归
+终止时才接受它；这里每次递归调用的概念都更小。</p>
+<pre><code>inductive Concept where
+  | atom (name : Nat)
+  | not (c : Concept)
+  | and (c d : Concept)
+  | or (c d : Concept)
+  | ex (c : Concept)
+  | all (c : Concept)
+
+def Concept.size : Concept -&gt; Nat
+  | .atom _  =&gt; 1
+  | .not c   =&gt; c.size + 1
+  | .and c d =&gt; c.size + d.size + 1
+  | .or c d  =&gt; c.size + d.size + 1
+  | .ex c    =&gt; c.size + 1
+  | .all c   =&gt; c.size + 1
+
+#eval (Concept.and (.atom 0) (.not (.atom 0))).size</code></pre>
+</section>
+<section id="把语义写成函数" class="level3">
+<h3>把语义写成函数</h3>
+<p><code>structure</code> 把数据打包。<code>Prop</code>
+是命题的类型。于是第 2 讲的语义就是一个普通的递归
+函数（这里只有一个角色）。</p>
+<pre><code>structure Interp where
+  D : Type
+  atom : Nat -&gt; D -&gt; Prop
+  role : D -&gt; D -&gt; Prop
+
+def Concept.sem (I : Interp) : Concept -&gt; I.D -&gt; Prop
+  | .atom a,  x =&gt; I.atom a x
+  | .not c,   x =&gt; Not (c.sem I x)
+  | .and c d, x =&gt; c.sem I x /\ d.sem I x
+  | .or c d,  x =&gt; c.sem I x \/ d.sem I x
+  | .ex c,    x =&gt; Exists fun y =&gt; I.role x y /\ c.sem I y
+  | .all c,   x =&gt; forall y, I.role x y -&gt; c.sem I y</code></pre>
+</section>
+<section id="命题即类型" class="level3">
+<h3>命题即类型</h3>
+<p>命题是一个类型，它的证明是该类型的一个值，所以检查证明就是类型检查。证明可以直接写成项，
+也可以在 <code>by</code>
+之后用<em>策略</em>（tactic）逐步构造。编辑器会显示每个策略之后剩下的假设和目标。</p>
+<pre><code>theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
+  And.intro h.right h.left
+
+theorem and_swap&#39; (p q : Prop) : p /\ q -&gt; q /\ p := by
+  intro h
+  cases h with
+  | intro hp hq =&gt; exact And.intro hq hp
+
+theorem sem_and_comm (I : Interp) (x : I.D) (c d : Concept)
+    (h : (Concept.and c d).sem I x) : (Concept.and d c).sem I x := by
+  simp only [Concept.sem] at h
+  exact And.intro h.right h.left</code></pre>
+</section>
+<section id="归纳法" class="level3">
+<h3>归纳法</h3>
+<p>结构归纳对每个构造子给出一种情况，每个更小的部分都有归纳假设。<code>simp</code>
+用定义和假设做改写， <code>omega</code> 证明线性算术。</p>
+<pre><code>def mirror : Concept -&gt; Concept
+  | .atom a  =&gt; .atom a
+  | .not c   =&gt; .not (mirror c)
+  | .and c d =&gt; .and (mirror d) (mirror c)
+  | .or c d  =&gt; .or (mirror d) (mirror c)
+  | .ex c    =&gt; .ex (mirror c)
+  | .all c   =&gt; .all (mirror c)
+
+theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
+  induction c with
+  | atom a =&gt; rfl
+  | not c ih =&gt; simp [mirror, Concept.size, ih]
+  | and c d ihc ihd =&gt; simp [mirror, Concept.size, ihc, ihd]; omega
+  | or c d ihc ihd =&gt; simp [mirror, Concept.size, ihc, ihd]; omega
+  | ex c ih =&gt; simp [mirror, Concept.size, ih]
+  | all c ih =&gt; simp [mirror, Concept.size, ih]</code></pre>
+</section>
+<section id="certifying-模式" class="level3">
+<h3>certifying 模式</h3>
+<p>这是 Dali 思路的缩影。证书是普通数据；检查器是返回 <code>Bool</code>
+的函数；一条定理说明 <code>true</code> 意味着什么。</p>
+<pre><code>/-- A claimed contradiction: the positions of a concept and of its negation -/
+structure Clash where
+  pos : Nat
+  neg : Nat
+
+/-- Structural equality of atoms, all the checker needs here -/
+def isAtomPair : Concept -&gt; Concept -&gt; Bool
+  | .atom a, .not (.atom b) =&gt; a == b
+  | _, _ =&gt; false
+
+def check (label : List Concept) (k : Clash) : Bool :=
+  match label[k.pos]?, label[k.neg]? with
+  | some c, some d =&gt; isAtomPair c d
+  | _, _ =&gt; false</code></pre>
+<pre><code>theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
+    (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
+  unfold isAtomPair at h
+  split at h
+  next a b =&gt;
+    simp only [Concept.sem] at hc hd
+    have hab : a = b := by simpa using h
+    exact hd (hab ▸ hc)
+  next =&gt; contradiction
+
+/-- If the check succeeds, no element satisfies the whole label -/
+theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true)
+    (I : Interp) (x : I.D) : Not (forall c, c ∈ label -&gt; c.sem I x) := by
+  intro hall
+  unfold check at h
+  split at h
+  next c d hc hd =&gt;
+    exact isAtomPair_sound I x c d h
+      (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
+  next =&gt; contradiction</code></pre>
+<pre><code>/-- The search may be any program at all -/
+partial def findClash (label : List Concept) : Option Clash := Id.run do
+  for i in List.range label.length do
+    for j in List.range label.length do
+      if check label { pos := i, neg := j } then
+        return some { pos := i, neg := j }
+  return none
+
+#eval (findClash [.atom 0, .ex (.atom 1), .not (.atom 0)]).map fun k =&gt; (k.pos, k.neg)
+
+#print axioms check_sound</code></pre>
+<p>寻找证书的搜索过程不需要证明。它可以是 <code>partial</code>
+的，可以用启发式，甚至可以出错：使用结果的人 再调用一次
+<code>check</code>，只有检查器需要被信任。</p>
+</section>
+<section id="需要信任什么" class="level3">
+<h3>需要信任什么</h3>
+<p><code>#print axioms check_sound</code>
+列出定理依赖的公理；这里是三条标准公理
+<code>propext</code>、<code>Classical.choice</code>、<code>Quot.sound</code>。用
+<code>sorry</code> 留空的证明会显示为 <code>sorryAx</code>。仍然要信任
+Lean 内核，并且要读定理的<em>陈述</em>：错误陈述的正确证明没有用处。</p>
+</section>
+<section id="用-lean-写推理机的陷阱" class="level3">
+<h3>用 Lean 写推理机的陷阱</h3>
+<ul>
+<li><p>只有当数组只有一个引用时才能原地更新；保留一个旧引用会让每次更新变成复制。Dali
+曾因此对每条事实复制一张表，复杂度变成平方。</p></li>
+<li><p>在内核里靠计算来证明（<code>decide</code>）比编译后的代码慢得多，可能需要很多
+GB 内存。</p></li>
+<li><p>标记为 <code>partial</code>
+的函数无法对它做推理：把它放在不受信任的一侧。</p></li>
+</ul>
+</section>
+<section id="在-dali-里看哪里" class="level3">
+<h3>在 Dali 里看哪里</h3>
+<p><code>Dali/Syntax.lean</code> 和 <code>Dali/Semantics.lean</code>
+是上面前几个定义的完整版本；第 16 讲的 可靠性定理是
+<code>check_sound</code> 的完整版本。</p>
+</section>
+<section id="练习" class="level3">
+<h3>练习</h3>
+<div class="exercise">
+<p><strong>练习 1</strong>. <em>给 <code>Concept</code> 加上
+<code>top</code> 和 <code>bot</code>，并扩展
+<code>size</code>、<code>sem</code> 和
+<code>size_mirror</code>。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 2</strong>. <em>证明
+<code>(mirror c).sem I x &lt;-&gt; c.sem I x</code>。哪些情况需要对所有元素成立的归纳假设？</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 3</strong>.
+<em>写一个否定范式函数，并证明它保持语义。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 4</strong>.
+<em>扩展证书，使它能在找冲突之前先拆开合取，并证明新检查器可靠。</em></p>
+</div>
+<section id="阅读" class="level5">
+<h5>阅读。</h5>
+<p><em>Theorem Proving in Lean 4</em> 和 <em>Functional Programming in
+Lean</em>，<a href="https://lean-lang.org"
+class="uri">https://lean-lang.org</a> 上有链接。</p>
+</section>
+</section>
+</section>
+
+<div class="pager"><span></span><a href="/zh/notes/01-ontologies/">1. 本体与推理 →</a></div>
+</body>
+</html>

@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 11 讲：分类与实例化</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/11-classification/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-11-classification-zh.pdf">PDF</a><a href="/notes/11-classification/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="分类与实现realization" class="level2">
+<h1>第 11 讲：分类与实例化</h1>
+<section id="问题" class="level3">
+<h3>问题</h3>
+<p><em>分类</em>（classification）对本体中所有类名
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>,</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A,B</annotation></semantics></math>
+判定是否
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒯</mi><mo>⊨</mo><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\mathcal{T}\models A\sqsubseteq B</annotation></semantics></math>。<em>实现</em>（realization）
+为每个个体找出它所属的最具体的类。两者都归结为可满足性：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+成立当且仅当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
+不可满足。
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个名字约有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
+对，而多数答案是“否”。即使每次测试只要 1 ms，2000 个名字也要一个多小时
+<span class="citation" data-cites="steigmiller-phd">(<a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>。好的分类器问得少，而且答得便宜。</p>
+</section>
+<section id="told-subsumer-与遍历" class="level3">
+<h3>told subsumer 与遍历</h3>
+<p>有些答案可以直接从公理读出。若有公理
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">A\sqsubseteq C_1\sqcap C_2</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>≡</mo><msub><mi>C</mi><mn>1</mn></msub><mo>⊓</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">A\equiv C_1\sqcap C_2</annotation></semantics></math>，则
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>1</mn></msub><annotation encoding="application/x-tex">C_1</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>C</mi><mn>2</mn></msub><annotation encoding="application/x-tex">C_2</annotation></semantics></math>
+是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的 <em>told subsumer</em>，它们的 told subsumer 也是；对偶地，由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊔</mo><msub><mi>C</mi><mn>2</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_1\sqcup C_2\sqsubseteq D</annotation></semantics></math>
+得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_1\sqsubseteq D</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mn>2</mn></msub><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C_2\sqsubseteq D</annotation></semantics></math>
+<span class="citation" data-cites="horrocks-ch9 thp2007">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks 2003</a>; <a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
+Patel-Schneider 2007</a>)</span>。<em>told
+disjoint</em>（<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi><mo>⊓</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg B\sqcap C</annotation></semantics></math>）给出否定答案
+<span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span>。 told 包含中的环必须先合并。</p>
+<p><em>增强遍历</em>（enhanced
+traversal）把名字逐个插入不断长大的层次结构 <span class="citation"
+data-cites="baader1994 thp2007">(<a href="#ref-baader1994"
+role="doc-biblioref">Baader 等 1994</a>; <a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span>：</p>
+<ul>
+<li><p><em>top search</em>：从
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊤</mi><annotation encoding="application/x-tex">\top</annotation></semantics></math>
+向下找
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的最具体的上位类。只有当
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+的每个父类之下时才问
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>；若
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+以下一概不问。</p></li>
+<li><p><em>bottom search</em>：对称地从
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>⊥</mi><annotation encoding="application/x-tex">\bot</annotation></semantics></math>
+向上找最一般的下位类，且只考虑位于刚找到的所有上位类之下的名字。</p></li>
+</ul>
+<p>两种剪枝都是传递性：由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>B</mi><mo>′</mo></msup><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">B&#39;\sqsubseteq B</annotation></semantics></math>
+得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><msup><mi>B</mi><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B&#39;</annotation></semantics></math>。按<em>定义顺序</em>插入，told
+subsumer 优先。 在可展开的 TBox 中，原子名这时只包含它的 told
+下位类，bottom search 可以省去。有一般公理时这样做是错的： 在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊑</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>,</mo><mspace width="0.222em"></mspace><mo>∃</mo><mi>r</mi><mi>.</mi><mi>C</mi><mo>⊑</mo><mi>B</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqsubseteq\exists r.C,\ \exists r.C\sqsubseteq B\}</annotation></semantics></math>
+中没有任何地方“告诉”我们
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+<span class="citation" data-cites="horrocks-ch9">(<a
+href="#ref-horrocks-ch9" role="doc-biblioref">Horrocks
+2003</a>)</span>。</p>
+<p>扁平的层次让遍历失效：一个有几百个子类的节点要做几百次失败的测试。<em>聚类</em>（clustering）在一组子类之上
+放一个虚拟类
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>D</mi><mn>1</mn></msub><mo>⊔</mo><mi>⋯</mi><mo>⊔</mo><msub><mi>D</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">D_1\sqcup\cdots\sqcup D_k</annotation></semantics></math>；一次
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><msub><mi>D</mi><mn>1</mn></msub><mo>⊔</mo><mi>⋯</mi><mo>⊔</mo><msub><mi>D</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq D_1\sqcup\cdots\sqcup D_k</annotation></semantics></math>
+就排除整组 <span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
+Patel-Schneider 2007</a>)</span>。 <em>完全定义</em>（completely
+defined）的名字——定义
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><msub><mi>B</mi><mn>1</mn></msub><mo>⊓</mo><mi>⋯</mi><mo>⊓</mo><msub><mi>B</mi><mi>k</mi></msub></mrow><annotation encoding="application/x-tex">A\sqsubseteq B_1\sqcap\cdots\sqcap B_k</annotation></semantics></math>
+中只用同类名字的原子名——在无环且 没有一般公理的 TBox
+中根本不需要测试；它把 NCI 词表的分类时间缩短到约二十分之一，对 Galen
+则毫无作用 <span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
+Patel-Schneider 2007</a>)</span>。</p>
+</section>
+<section id="利用模型" class="level3">
+<h3>利用模型</h3>
+<p>成功的可满足性测试构造出了一个模型，它回答的远不止所问的问题。</p>
+<section id="伪模型合并pseudo-model-merging" class="level5">
+<h5>伪模型合并（pseudo-model merging）。</h5>
+<p>为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+各保留根节点的摘要：它的名字，以及其中
+存在、全称和数量限制涉及的角色。如果两个摘要不可能相互作用——没有互补的名字，一边的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">\exists r</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mi>n</mi><mspace width="0.167em"></mspace><mi>r</mi></mrow><annotation encoding="application/x-tex">{\geq}n\,r</annotation></semantics></math>
+不会遇到另一边的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi></mrow><annotation encoding="application/x-tex">\forall r</annotation></semantics></math>
+或
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mi>m</mi><mspace width="0.167em"></mspace><mi>r</mi></mrow><annotation encoding="application/x-tex">{\leq}m\,r</annotation></semantics></math>（包括子角色），也没有只在两边合起来时才触发的公理——那么两个模型可以在根上拼接，于是
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>
+可满足，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>。合并失败什么也
+说明不了。有 nominal 时两个模型还可能通过命名节点相互作用，这时只能放弃
+<span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, 和 Patel-Schneider
+2007</a>)</span>。</p>
+</section>
+<section id="已知与可能的上位类known-possible-subsumers" class="level5">
+<h5>已知与可能的上位类（known / possible subsumers）。</h5>
+<p>不直接构造层次，而是维护已证明的对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
+和尚未 确定的对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>，不断缩小
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+直到为空 <span class="citation" data-cites="glimm2012">(<a
+href="#ref-glimm2012" role="doc-biblioref">Glimm 等
+2012</a>)</span>。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的一个 pre-model 告诉我们：</p>
+<ul>
+<li><p><em>确定性地</em>加到根上的名字
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+是<em>已知</em>上位类：它在每个模型中都成立；</p></li>
+<li><p>标记含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+而不含
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+的节点可以把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+从
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>
+的可能上位类中去掉：这个节点就是反例。对从未测试过
+可满足性的名字也有效。</p></li>
+</ul>
+<p>第二条规则要小心。使用惰性展开时，有定义的名字
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>
+可能在某节点上为真却不在其标记中。取
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>≡</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">E\equiv B</annotation></semantics></math>、
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>：<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+的完成图把根标记为
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>，没有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>E</mi><annotation encoding="application/x-tex">E</annotation></semantics></math>，但
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq E</annotation></semantics></math>。所以除非演算对所有名字都有保证，“没有出现”
+只对原子名（可展开 TBox 中没有定义的名字）可信 <span class="citation"
+data-cites="glimm2012">(<a href="#ref-glimm2012"
+role="doc-biblioref">Glimm 等 2012</a>)</span>。</p>
+<p>传递性可以传播两类答案。特别地，由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq F</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq F</annotation></semantics></math>
+得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math>
+<span class="citation" data-cites="glimm2012">(<a href="#ref-glimm2012"
+role="doc-biblioref">Glimm 等 2012</a>)</span>。
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+中剩下的名字用只在可能上位类上进行的 top search 变体测试。HermiT
+用它替换了增强遍历；在 FMA 2.0 的类层次 上，测试次数从 49,851 降到
+11,001，时间从 6,786 s 降到
+659 s，其中一部分来自不再反复测试不可满足的类 <span class="citation"
+data-cites="glimm2012">(<a href="#ref-glimm2012"
+role="doc-biblioref">Glimm 等
+2012</a>)</span>。当模型的非确定性很强时，<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>
+可能仍接近平方规模，这时遍历也许更好 <span class="citation"
+data-cites="steigmiller-phd">(<a href="#ref-steigmiller-phd"
+role="doc-biblioref">Steigmiller 2016</a>)</span>。</p>
+</section>
+</section>
+<section id="实现realization与属性" class="level3">
+<h3>实现（realization）与属性</h3>
+<p>实现遵循同样的模式：一次一致性检查给出一个模型，从中可知各个体确定性的类型、哪些类型不可能，只有其余的需要
+测试 <span class="citation" data-cites="steigmiller-phd">(<a
+href="#ref-steigmiller-phd" role="doc-biblioref">Steigmiller
+2016</a>)</span>。上面关于有定义名字的提醒在这里同样适用。属性层次并不只是所声明包含关系的闭包：存在限制和函数性可以蕴含更多。它可以用
+新名字归约到类的分类 <span class="citation" data-cites="glimm2012">(<a
+href="#ref-glimm2012" role="doc-biblioref">Glimm 等
+2012</a>)</span>。</p>
+</section>
+<section id="实现中的陷阱" class="level3">
+<h3>实现中的陷阱</h3>
+<ul>
+<li><p>先测试每个名字的可满足性；不可满足的名字在一切之下。</p></li>
+<li><p>超时不等于“否”。保留第三个值“未知”，且不从它向外传播。</p></li>
+<li><p>区分确定性标记与猜测的标记，否则回溯之后“已知上位类”会是错的。</p></li>
+<li><p>遍历所有对的循环本身可能比测试还贵：用索引记录哪个标记里有哪些名字。</p></li>
+</ul>
+</section>
+<section id="案例dali" class="level3">
+<h3>案例：Dali</h3>
+<p>Dali
+为每个名字维护候选上位类。一个名字只有在此前的模型都不含它时才做可满足性测试。每个通过检查器的模型
+在每个节点上清除在那里不为真的候选；节点上的名字通过索引从标记中读出。检查器会重新计算有定义的名字，所以
+上述惰性展开的问题不会出现。每个“是”带一个证明，每个“否”带一个经检查的反模型。候选少的行先做；证明
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>
+时把
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+的所有已知上位类加给
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>：这是增强遍历中仍能用传递性给答案作证的那一部分。在一个
+ORE 2015 本体上，包含测试从 8,576 次降到 75 次。</p>
+<p>Dali 没有完整的 top/bottom search、聚类、told
+disjoint、完全定义名字、属性分类和 realization 服务；told subsumer
+只是测试前的一个语法检查，也不从确定性标记中提取已知上位类。对小输入，它把两个模型在根上叠合，
+这是一种模型合并，只有检查器接受时才采用结果。</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关掉的优化（消融实验）</th>
+<th style="text-align: right;">ORE（14 个任务）</th>
+<th style="text-align: right;">DL’98（31 个）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">用模型剪枝候选</td>
+<td style="text-align: right;">10 倍（解出 3 个）</td>
+<td style="text-align: right;">72 倍（解出 21 个）</td>
+</tr>
+<tr>
+<td style="text-align: left;">分类遍历顺序</td>
+<td style="text-align: right;">1.21</td>
+<td style="text-align: right;">0.97</td>
+</tr>
+<tr>
+<td style="text-align: left;">told subsumer</td>
+<td style="text-align: right;">1.04</td>
+<td style="text-align: right;">0.97</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>数字是相对于全部优化开启时的 CPU
+时间之比，只计双方都解出的输入。模型剪掉候选之后，另外两项在这些输入上
+就没剩多少可做了。</p>
+</section>
+<section id="练习" class="level3">
+<h3>练习</h3>
+<div class="exercise">
+<p><strong>练习 1</strong>. <em>对
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq B</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">B\sqsubseteq C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">D\sqsubseteq C</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>≡</mo><mi>B</mi><mo>⊓</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">E\equiv B\sqcap D</annotation></semantics></math>
+按定义顺序运行增强遍历。分别数出使用与 不使用 told subsumer
+时的测试次数。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 2</strong>. <em>证明规则：由
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⊑</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">C\sqsubseteq D</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>⊑</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">E\sqsubseteq F</annotation></semantics></math>
+和
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>C</mi><mo>⋢</mo><mi>F</mi></mrow><annotation encoding="application/x-tex">C\not\sqsubseteq F</annotation></semantics></math>
+得
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>D</mi><mo>⋢</mo><mi>E</mi></mrow><annotation encoding="application/x-tex">D\not\sqsubseteq E</annotation></semantics></math>。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 3</strong>. <em>给出满足
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⋢</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\not\sqsubseteq B</annotation></semantics></math>
+的
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>、<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>，使
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+与
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B</annotation></semantics></math>
+的根摘要无法合并。</em></p>
+</div>
+<div class="exercise">
+<p><strong>练习 4</strong>.
+<em>给你的证明器加上基于模型的剪枝。任选一个本体，报告前后的测试次数。</em></p>
+</div>
+<section id="阅读" class="level5">
+<h5>阅读。</h5>
+<p><span class="citation" data-cites="glimm2012">(<a
+href="#ref-glimm2012" role="doc-biblioref">Glimm 等
+2012</a>)</span>；<span class="citation" data-cites="thp2007">(<a
+href="#ref-thp2007" role="doc-biblioref">Tsarkov, Horrocks, 和
+Patel-Schneider 2007</a>)</span> 第 5 节；遍历方法的来源见 <span
+class="citation" data-cites="baader1994">(<a href="#ref-baader1994"
+role="doc-biblioref">Baader 等 1994</a>)</span>； <span class="citation"
+data-cites="steigmiller-phd">(<a href="#ref-steigmiller-phd"
+role="doc-biblioref">Steigmiller 2016</a>)</span> 3.1.3 节。</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">参考文献</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-baader1994" class="csl-entry" role="listitem">
+Baader, Franz, Bernhard Hollunder, Bernhard Nebel, Hans-Jürgen
+Profitlich, 和 Enrico Franconi. 1994. <span>《An Empirical Analysis of
+Optimization Techniques for Terminological Representation Systems, or:
+Making <span>KRIS</span> Get a Move On》</span>. <em>Applied
+Intelligence</em> 4 (2): 109–32. <a
+href="https://doi.org/10.1007/bf00872105">https://doi.org/10.1007/bf00872105</a>.
+</div>
+<div id="ref-glimm2012" class="csl-entry" role="listitem">
+Glimm, Birte, Ian Horrocks, Boris Motik, Rob Shearer, 和 Giorgos
+Stoilos. 2012. <span>《A Novel Approach to Ontology
+Classification》</span>. <em>Journal of Web Semantics</em> 14: 84–101.
+<a
+href="https://www.cs.ox.ac.uk/boris.motik/pubs/ghms12ontology-classification.pdf">https://www.cs.ox.ac.uk/boris.motik/pubs/ghms12ontology-classification.pdf</a>.
+</div>
+<div id="ref-horrocks-ch9" class="csl-entry" role="listitem">
+Horrocks, Ian. 2003. <span>《Implementation and Optimisation
+Techniques》</span>. 收入 <em>The Description Logic Handbook</em>.
+Cambridge University Press. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2003/Horrocks01k.pdf</a>.
+</div>
+<div id="ref-steigmiller-phd" class="csl-entry" role="listitem">
+Steigmiller, Andreas. 2016. <span>《Optimisation of Tableau-Based
+Reasoning Systems for Expressive Description Logics》</span>. Phdthesis,
+Universit<span>ä</span>t Ulm. <a
+href="https://doi.org/10.18725/OPARU-4003">https://doi.org/10.18725/OPARU-4003</a>.
+</div>
+<div id="ref-thp2007" class="csl-entry" role="listitem">
+Tsarkov, Dmitry, Ian Horrocks, 和 Peter F. Patel-Schneider. 2007.
+<span>《Optimizing Terminological Reasoning for Expressive Description
+Logics》</span>. <em>Journal of Automated Reasoning</em> 39 (3):
+277–316. <a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/zh/notes/10-counting/">← 10. 数量、nominal 与数据</a><a href="/zh/notes/12-abox/">12. ABox 与查询回答 →</a></div>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 5: Architecture of a reasoner</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body class=deck>
+<nav><span><a href="/">← Course</a></span><span><button type="button" id="play" title="f">Present</button><a href="/notes/05-architecture/">Notes</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-slides-05-architecture-en.pdf">PDF</a><a href="/zh/slides/05-architecture/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section class="slide on"><h1>Lecture 5: Architecture of a reasoner</h1><p>Optimization Techniques for Ontology Reasoners<br>Jie Bao · CC BY 4.0</p><span class="num">1/12</span></section><section id="the-problem" class="slide">
+<h2>The problem</h2>
+<ul>
+<li><p>A calculus says which steps are allowed</p></li>
+<li><p>A program must find the next one, undo choices, store the
+graph</p></li>
+<li><p>The answers do not change; what finishes does</p></li>
+</ul>
+<span class="num">2/12</span></section>
+<section id="recursion-is-not-enough" class="slide">
+<h2>Recursion is not enough</h2>
+<p><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>¬</mo><mi>B</mi><mo>⊓</mo><mo>∃</mo><mi>r</mi><mi>.</mi><mo>∀</mo><msup><mi>r</mi><mo>−</mo></msup><mi>.</mi><mi>B</mi></mrow><annotation encoding="application/x-tex">\neg B\sqcap\exists r.\forall r^-.B</annotation></semantics></math>
+is unsatisfiable.</p>
+<ul>
+<li><p>The successor adds
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+to the root</p></li>
+<li><p>A recursion that never returns to a node says
+“satisfiable”</p></li>
+<li><p>State = the whole completion graph</p></li>
+</ul>
+<span class="num">3/12</span></section>
+<section id="what-the-data-structure-answers" class="slide">
+<h2>What the data structure answers</h2>
+<ul>
+<li><p>Is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>C</mi><annotation encoding="application/x-tex">C</annotation></semantics></math>
+in the label of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>?</p></li>
+<li><p>Which are the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>-neighbors?</p></li>
+<li><p>Which rule applies somewhere?</p></li>
+<li><p>Is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+blocked?</p></li>
+<li><p>Merge; go back to an earlier state</p></li>
+</ul>
+<span class="num">4/12</span></section>
+<section id="todo-list" class="slide">
+<h2>ToDo list</h2>
+<ul>
+<li><p>Rescanning: order of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
+node visits</p></li>
+<li><p>Queue (node, concept) when a concept is added</p></li>
+<li><p>Priorities (FaCT++): nominal rules, other rules, generating,
+disjunction</p></li>
+<li><p>Disjunctions late: cheap clashes first</p></li>
+</ul>
+<span class="num">5/12</span></section>
+<section id="keeping-the-queue-complete" class="slide">
+<h2>Keeping the queue complete</h2>
+<p>Empty queue must mean: no rule applies.</p>
+<ul>
+<li><p>A new edge wakes an old
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∀</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">\forall r.D</annotation></semantics></math></p></li>
+<li><p>A node becomes unblocked</p></li>
+<li><p>A merge moves concepts, edges, inequalities</p></li>
+</ul>
+<span class="num">6/12</span></section>
+<section id="saving-and-restoring" class="slide">
+<h2>Saving and restoring</h2>
+<ul>
+<li><p>Full copy: simple, usually worst</p></li>
+<li><p>Trail: undo recorded changes</p></li>
+<li><p>Lazy saving: copy a node before its first change at a new
+level</p></li>
+<li><p>Persistent structures: saving is free, updates pay</p></li>
+<li><p>Queue, blocking and indexes are part of the state</p></li>
+</ul>
+<span class="num">7/12</span></section>
+<section id="a-whole-system-konclude" class="slide">
+<h2>A whole system: Konclude</h2>
+<ul>
+<li><p>Parsing, loading, preprocessing, saturation,
+classification</p></li>
+<li><p>Caches: satisfiability, unsatisfiability, completion
+graphs</p></li>
+<li><p>Parallel tests and even parallel branches</p></li>
+</ul>
+<span class="num">8/12</span></section>
+<section id="profile-first" class="slide">
+<h2>Profile first</h2>
+<ul>
+<li><p>Count rule applications, nodes, choice points, clashes</p></li>
+<li><p>Changed counts: you changed the search</p></li>
+<li><p>Often: equality tests, allocation, model handling</p></li>
+</ul>
+<span class="num">9/12</span></section>
+<section id="case-study-dali" class="slide">
+<h2>Case study: Dali</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">switched off</th>
+<th style="text-align: right;">ORE (14)</th>
+<th style="text-align: right;">DL’98 (31)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">incremental view</td>
+<td style="text-align: right;">3.06</td>
+<td style="text-align: right;">2.96</td>
+</tr>
+<tr>
+<td style="text-align: left;">scan memory</td>
+<td style="text-align: right;">1.29</td>
+<td style="text-align: right;">6.00 (28 solved)</td>
+</tr>
+<tr>
+<td style="text-align: left;">per-query tables</td>
+<td style="text-align: right;">2.04</td>
+<td style="text-align: right;">1.28 (30 solved)</td>
+</tr>
+<tr>
+<td style="text-align: left;">TBox index</td>
+<td style="text-align: right;">1.16</td>
+<td style="text-align: right;">1.01</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><p>No ToDo list: scans that remember finished nodes</p></li>
+</ul>
+<span class="num">10/12</span></section>
+<section id="traps-in-lean-4" class="slide">
+<h2>Traps in Lean 4</h2>
+<ul>
+<li><p>A shared array is copied at each update: 15.9 s to 6.6 s once
+fixed</p></li>
+<li><p>Kernel cannot run hash sets: proved <code>@[csimp]</code>
+replacement</p></li>
+<li><p>Big-number division of a hash: one test three times
+slower</p></li>
+<li><p>A failed build leaves the old binary</p></li>
+</ul>
+<span class="num">11/12</span></section>
+<section id="exercise" class="slide">
+<h2>Exercise</h2>
+<ul>
+<li><p>Add a rescan loop, then a ToDo list, to your prover</p></li>
+<li><p>Count node visits on long existential chains</p></li>
+</ul>
+<span class="num">12/12</span></section>
+<div class="pager"><a href="/slides/04-tableau/">← 4. Tableau calculi</a><a href="/slides/06-preprocessing/">6. Preprocessing →</a></div>
+<script>
+const s=[...document.querySelectorAll('.slide')];let i=0;
+const show=n=>{i=Math.max(0,Math.min(s.length-1,n));s.forEach((e,k)=>e.classList.toggle('on',k===i));
+if(!document.body.classList.contains('present'))s[i].scrollIntoView()};
+const present=on=>{document.body.classList.toggle('present',on);show(i);
+if(on)document.documentElement.requestFullscreen?.();else if(document.fullscreenElement)document.exitFullscreen()};
+document.getElementById('play').onclick=()=>present(true);
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(i+1)}
+else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(i-1)}
+else if(e.key==='Escape')present(false);else if(e.key==='f')present(true)});
+addEventListener('click',e=>{if(document.body.classList.contains('present')&&!e.target.closest('a'))show(i+(e.clientX<innerWidth/3?-1:1))});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('present'))present(false)});
+</script>
+</body>
+</html>

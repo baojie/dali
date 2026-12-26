@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lecture 18: Choosing strategies</title>
+<link rel="stylesheet" href="/course.css">
+</head>
+<body>
+<nav><span><a href="/">← Course</a></span><span><a href="/slides/18-strategy/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-18-strategy-en.pdf">PDF</a><a href="/zh/notes/18-strategy/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
+<section id="choosing-strategies" class="level2">
+<h1>Lecture 18: Choosing strategies</h1>
+<section id="the-problem" class="level3">
+<h3>The problem</h3>
+<p>The course has collected many techniques, and most come with choices:
+which disjunct first, which rule first, whether to cache, split or
+saturate. No setting is best everywhere. FaCT++ lets the user order
+disjunctions by size, depth or frequency, ascending or descending, and
+its authors reported differences of more than three orders of magnitude
+and no known way to choose consistently <span class="citation"
+data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>. Take two strategies and three inputs, times in
+seconds:</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">input 1</th>
+<th style="text-align: right;">input 2</th>
+<th style="text-align: right;">input 3</th>
+<th style="text-align: right;">total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">strategy A</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">103</td>
+</tr>
+<tr>
+<td style="text-align: left;">strategy B</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">104</td>
+</tr>
+<tr>
+<td style="text-align: left;">best of both per input</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">4</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The last line is the <em>virtual best solver</em>: what an oracle
+that always chose correctly would achieve. The gap between it and the
+best single strategy is what choosing can be worth. If the gap is small,
+do not build a selector.</p>
+</section>
+<section id="three-ways-to-use-several-strategies" class="level3">
+<h3>Three ways to use several strategies</h3>
+<section id="fixed-rules." class="level5">
+<h5>Fixed rules.</h5>
+<p>Choose from visible properties of the input: a fragment reasoner for
+an EL ontology, or for the EL module of an ontology (lecture 14) <span
+class="citation" data-cites="more">(<a href="#ref-more"
+role="doc-biblioref">Armas Romero, Cuenca Grau, and Horrocks
+2012</a>)</span>; saturation that hands over to the tableau where it is
+incomplete (lecture 13) <span class="citation" data-cites="coupling">(<a
+href="#ref-coupling" role="doc-biblioref">Steigmiller and Glimm
+2015</a>)</span>. Such rules are cheap and understandable. Some are not
+heuristics at all but conditions of correctness, and those are not free
+to change.</p>
+</section>
+<section id="portfolios." class="level5">
+<h5>Portfolios.</h5>
+<p>Run several strategies and take the first answer. On
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+cores the elapsed time is the virtual best among the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>,
+at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+times the total work and memory. On one core one can give them time
+slices: with equal shares the answer arrives within
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+times the virtual best. In the table that is at most 2, 2 and 4 seconds,
+far better than either strategy alone on its bad input. A <em>sequential
+schedule</em> runs one strategy with a limit, then the next; it is
+simple and discards the work of the failed attempts.</p>
+</section>
+<section id="prediction." class="level5">
+<h5>Prediction.</h5>
+<p>Compute <em>features</em> of the ontology and learn which strategy to
+use.</p>
+</section>
+</section>
+<section id="predicting-performance" class="level3">
+<h3>Predicting performance</h3>
+<p>Kang and co-authors collected 91 metrics of an ontology (size and
+shape of the class hierarchy, kinds of axioms and constructors, counts
+of hard constructs) for 451 ontologies, and fitted random forest
+regressions of classification time for six reasoners. They report
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>R</mi><mn>2</mn></msup><annotation encoding="application/x-tex">R^2</annotation></semantics></math>
+between 0.83 and 0.93 on held out test sets, on log-transformed times;
+ontologies that exceeded 20,000 seconds were excluded <span
+class="citation" data-cites="kang2014howlong">(<a
+href="#ref-kang2014howlong" role="doc-biblioref">Kang et al.
+2014</a>)</span>. They also used the models to find <em>hotspots</em>,
+small sets of axioms whose removal makes reasoning much faster. Reading
+such results: an error on a logarithmic scale is a factor, not a few
+seconds; and the cases excluded for timing out are the ones a user most
+wants predicted.</p>
+</section>
+<section id="learned-heuristics" class="level3">
+<h3>Learned heuristics</h3>
+<p>Mehri, Haarslev and Chinaei learn the order of rule priorities in the
+to-do list of JFact <span class="citation"
+data-cites="mehri2018preprint">(<a href="#ref-mehri2018preprint"
+role="doc-biblioref">Mehri, Haarslev, and Chinaei 2018</a>)</span>.
+There are seven candidate orders; for each, a support vector machine
+predicts from ontology features whether that order will be “good”
+(finishes under a threshold of about two minutes) on the input. On 40
+ontologies from ORE 2014 the chosen order was on average about two
+orders of magnitude faster than the <em>worst</em> order. Against the
+default configuration the picture is more modest: some inputs that time
+out by default are solved, while in a few cases the default is faster,
+by less than a factor of ten. Note also that ontologies on which the
+orders differed by less than two seconds, or all timed out, were removed
+from the data. The same authors’ journal article also treats the choices
+caused by disjunctions, and reports speed-ups of up to two orders of
+magnitude over their reasoner without learning <span class="citation"
+data-cites="mlheuristics">(<a href="#ref-mlheuristics"
+role="doc-biblioref">Mehri, Haarslev, and Chinaei 2021</a>)</span>; we
+have read only its abstract.</p>
+</section>
+<section id="what-keeps-it-correct" class="level3">
+<h3>What keeps it correct</h3>
+<p>A selector among sound and complete strategies cannot change an
+answer, only the time. This holds only if each member really is complete
+on each input it is given: an EL saturation selected for a non-EL
+ontology loses subsumptions (lecture 13). With a certifying reasoner the
+situation is better still: a learned or random heuristic may propose
+anything, because every proof and every model is checked; a bad model of
+the selector costs time, never a wrong answer.</p>
+</section>
+<section id="implementation-traps" class="level3">
+<h3>Implementation traps</h3>
+<ul>
+<li><p>Compare with the default and with the virtual best, never only
+with the worst choice.</p></li>
+<li><p>Split training and test data by family of ontologies; versions of
+one ontology on both sides make prediction look easy.</p></li>
+<li><p>Count the cost of computing features; on small inputs it can
+exceed the reasoning.</p></li>
+<li><p>Keep timeouts and failures in the data, marked as such.</p></li>
+<li><p>Times near each other are noise (lecture 17); do not learn labels
+from them.</p></li>
+<li><p>A portfolio multiplies memory. A strategy that is killed for
+memory must not take the others with it.</p></li>
+<li><p>A selector ages: every new optimization changes which strategy
+wins. Retrain and re-measure.</p></li>
+</ul>
+</section>
+<section id="case-study-dali" class="level3">
+<h3>Case study: Dali</h3>
+<p>Dali has no portfolio, no prediction and no learned heuristic. It has
+a few fixed rules and one retry: if the finished completion graph gives
+no model, it searches once more with disjuncts in the plain order, a
+sequential schedule of two strategies. Pre-model reuse is switched on
+only when the ABox cannot be set aside and the TBox has at least 16
+nominals; this threshold is set by hand. Leaving out the ABox when the
+TBox and definitions have no nominal and no data range is different: it
+is a condition under which a theorem holds.</p>
+<p>The ablation study shows why one configuration is not enough, and
+also why “no effect” is a statement about a set of inputs. Each
+optimization was switched off alone; the figures are CPU time relative
+to all on, with the number solved when some are lost.</p>
+<div class="center">
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">switched off</th>
+<th style="text-align: right;">ORE (14 tasks)</th>
+<th style="text-align: right;">DL’98 (31)</th>
+<th style="text-align: right;">OWL 2 passed (of 381)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">none</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">373</td>
+</tr>
+<tr>
+<td style="text-align: left;">pruning candidates with models</td>
+<td style="text-align: right;">10 (3)</td>
+<td style="text-align: right;">72 (21)</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;">scan memory</td>
+<td style="text-align: right;">1.29</td>
+<td style="text-align: right;">6.00 (28)</td>
+<td style="text-align: right;">369</td>
+</tr>
+<tr>
+<td style="text-align: left;">backjumping</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.60 (25)</td>
+<td style="text-align: right;">368</td>
+</tr>
+<tr>
+<td style="text-align: left;">early
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>/</mi><mo>∀</mo></mrow><annotation encoding="application/x-tex">\exists/\forall</annotation></semantics></math>
+clash</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">2.74 (30)</td>
+<td style="text-align: right;">370</td>
+</tr>
+<tr>
+<td style="text-align: left;">anywhere blocking</td>
+<td style="text-align: right;">1.67</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">372</td>
+</tr>
+<tr>
+<td style="text-align: left;">conflict learning</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.04</td>
+<td style="text-align: right;">373</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Backjumping shows nothing on the ORE tasks and is essential on DL’98;
+anywhere blocking is the other way around. Conflict learning shows no
+effect on these workloads, yet it was introduced together with other
+changes to solve a particular test. Effects are not additive and
+mechanisms can cover for each other, so the table does not say which may
+be removed. Semantic branching was tried and left off: no new ontology
+finished. These are the data from which a selector for Dali would start;
+none has been built. The ORE comparison of lecture 17 cannot say whether
+Dali would add anything to a portfolio with ELK and HermiT: it counts an
+ontology as solved only when a reference reasoner also classified
+it.</p>
+</section>
+<section id="exercises" class="level3">
+<h3>Exercises</h3>
+<div class="exercise">
+<p><strong>Exercise 1</strong>. <em>For the table of the first section,
+compute the virtual best and the single best with a time limit of 10
+seconds, counting inputs solved. Then design a sequential schedule
+within 10 seconds per input that solves all three.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 2</strong>. <em>Give
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+strategies and inputs on which equal time slicing is exactly
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+times slower than the virtual best.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 3</strong>. <em>Take two disjunct orders in your
+prover, run them on 50 generated TBoxes, and report the single best and
+virtual best. Then choose by one feature of your choice, fitted on 25
+and evaluated on the other 25.</em></p>
+</div>
+<div class="exercise">
+<p><strong>Exercise 4</strong>. <em>Which choices in your prover are
+heuristics and which are correctness conditions?</em></p>
+</div>
+</section>
+<section id="capstone-project" class="level3">
+<h3>Capstone project</h3>
+<p>Take the prover you have built through the course. (1) Choose a
+corpus with at least two kinds of input and fix time and memory limits.
+(2) Profile, and pick one technique from the catalogue that addresses
+what you see. (3) Before implementing, state why it keeps the prover
+sound and complete, or what checks the answer. (4) Measure with and
+without it, per input, and combined with one other technique. (5) Say on
+which inputs it does nothing or harm, and whether a rule or a portfolio
+is worth it. A negative result, properly measured, is a complete
+project.</p>
+<section id="reading." class="level5">
+<h5>Reading.</h5>
+<p><span class="citation" data-cites="thp2007">(<a href="#ref-thp2007"
+role="doc-biblioref">Tsarkov, Horrocks, and Patel-Schneider
+2007</a>)</span>, the discussion of heuristics; <span class="citation"
+data-cites="kang2014howlong">(<a href="#ref-kang2014howlong"
+role="doc-biblioref">Kang et al. 2014</a>)</span>; <span
+class="citation" data-cites="mehri2018preprint">(<a
+href="#ref-mehri2018preprint" role="doc-biblioref">Mehri, Haarslev, and
+Chinaei 2018</a>)</span>; <span class="citation"
+data-cites="mlheuristics">(<a href="#ref-mlheuristics"
+role="doc-biblioref">Mehri, Haarslev, and Chinaei 2021</a>)</span>.</p>
+</section>
+</section>
+</section>
+<section id="bibliography" class="level2 unnumbered">
+<h2 class="unnumbered">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent"
+data-entry-spacing="0" role="list">
+<div id="ref-more" class="csl-entry" role="listitem">
+Armas Romero, Ana, Bernardo Cuenca Grau, and Ian Horrocks. 2012.
+<span>“<span>MORe</span>: Modular Combination of <span>OWL</span>
+Reasoners for Ontology Classification.”</span> In <em>ISWC</em>, 1–16.
+<a
+href="https://doi.org/10.1007/978-3-642-35176-1_1">https://doi.org/10.1007/978-3-642-35176-1_1</a>.
+</div>
+<div id="ref-kang2014howlong" class="csl-entry" role="listitem">
+Kang, Yong-Bin, Jeff Z. Pan, Shonali Krishnaswamy, Wudhichart
+Sawangphol, and Yuan-Fang Li. 2014. <span>“How Long Will It Take?
+Accurate Prediction of Ontology Reasoning Performance.”</span> In
+<em>AAAI</em>, 80–86. <a
+href="https://doi.org/10.1609/aaai.v28i1.8716">https://doi.org/10.1609/aaai.v28i1.8716</a>.
+</div>
+<div id="ref-mehri2018preprint" class="csl-entry" role="listitem">
+Mehri, Razieh, Volker Haarslev, and Hamidreza Chinaei. 2018.
+<span>“Optimizing Heuristics for Tableau-Based <span>OWL</span>
+Reasoners.”</span> arXiv:1810.06617.
+</div>
+<div id="ref-mlheuristics" class="csl-entry" role="listitem">
+———. 2021. <span>“A Machine Learning Approach for Optimizing Heuristic
+Decision-Making in <span>Web Ontology Language</span> Reasoners.”</span>
+<em>Computational Intelligence</em> 37 (1): 273–314. <a
+href="https://doi.org/10.1111/coin.12404">https://doi.org/10.1111/coin.12404</a>.
+</div>
+<div id="ref-coupling" class="csl-entry" role="listitem">
+Steigmiller, Andreas, and Birte Glimm. 2015. <span>“Pay-as-You-Go
+Description Logic Reasoning by Coupling Tableau and Saturation
+Procedures.”</span> <em>Journal of Artificial Intelligence Research</em>
+54: 535–92. <a
+href="https://doi.org/10.1613/jair.4897">https://doi.org/10.1613/jair.4897</a>.
+</div>
+<div id="ref-thp2007" class="csl-entry" role="listitem">
+Tsarkov, Dmitry, Ian Horrocks, and Peter F. Patel-Schneider. 2007.
+<span>“Optimizing Terminological Reasoning for Expressive Description
+Logics.”</span> <em>Journal of Automated Reasoning</em> 39 (3): 277–316.
+<a
+href="https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf">https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2007/TsHP07.pdf</a>.
+</div>
+</div>
+</section>
+
+<div class="pager"><a href="/notes/17-benchmarking/">← 17. Benchmarking and ablation</a><span></span></div>
+</body>
+</html>
