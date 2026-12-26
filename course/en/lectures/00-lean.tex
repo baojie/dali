@@ -1,0 +1,206 @@
+\section{A short introduction to Lean}
+
+The case studies of this course come from Dali, which is written in Lean~4. This lecture is
+enough to read them. Lean is at once a functional programming language and a proof assistant: the
+same language writes a reasoner and states, and has a machine check, what the reasoner gets right.
+All code below was compiled with Lean~4.36 and uses no library beyond the core.
+
+\subsection{Setting up}
+Install \texttt{elan}, the toolchain manager (\url{https://lean-lang.org}). A file named
+\texttt{lean-toolchain} fixes the version of a project. \texttt{lean File.lean} checks one file;
+\texttt{lake build} builds a project. Editors show types and goals at the cursor. Unicode symbols such
+as $\to$, $\forall$ and $\land$ can be typed for \texttt{->}, \texttt{forall} and \texttt{/\char`\\}; we use ASCII here.
+
+\subsection{Values, types, functions}
+Every expression has a type. \texttt{def} names a value or a function, and \texttt{\#eval} runs it.
+
+{\small
+\begin{verbatim}
+def double (n : Nat) : Nat := n + n
+
+#eval double 21
+\end{verbatim}}
+
+\subsection{Inductive types and recursion}
+An \texttt{inductive} type lists the ways to build a value. Functions on it are written by
+cases. Lean accepts a recursive function only if it can see that it terminates; here each call is on a
+smaller concept.
+
+{\small
+\begin{verbatim}
+inductive Concept where
+  | atom (name : Nat)
+  | not (c : Concept)
+  | and (c d : Concept)
+  | or (c d : Concept)
+  | ex (c : Concept)
+  | all (c : Concept)
+
+def Concept.size : Concept -> Nat
+  | .atom _  => 1
+  | .not c   => c.size + 1
+  | .and c d => c.size + d.size + 1
+  | .or c d  => c.size + d.size + 1
+  | .ex c    => c.size + 1
+  | .all c   => c.size + 1
+
+#eval (Concept.and (.atom 0) (.not (.atom 0))).size
+\end{verbatim}}
+
+\subsection{Semantics as a function}
+A \texttt{structure} bundles data. \texttt{Prop} is the type of statements. The semantics of
+lecture 2 is then an ordinary recursive function (here with a single role).
+
+{\small
+\begin{verbatim}
+structure Interp where
+  D : Type
+  atom : Nat -> D -> Prop
+  role : D -> D -> Prop
+
+def Concept.sem (I : Interp) : Concept -> I.D -> Prop
+  | .atom a,  x => I.atom a x
+  | .not c,   x => Not (c.sem I x)
+  | .and c d, x => c.sem I x /\ d.sem I x
+  | .or c d,  x => c.sem I x \/ d.sem I x
+  | .ex c,    x => Exists fun y => I.role x y /\ c.sem I y
+  | .all c,   x => forall y, I.role x y -> c.sem I y
+\end{verbatim}}
+
+\subsection{Propositions as types}
+A statement is a type and a proof of it is a value of that type, so checking a proof is type
+checking. A proof can be written as a term, or built with \emph{tactics} after \texttt{by}. The editor
+shows the hypotheses and the goal that remain after each tactic.
+
+{\small
+\begin{verbatim}
+theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
+  And.intro h.right h.left
+
+theorem and_swap' (p q : Prop) : p /\ q -> q /\ p := by
+  intro h
+  cases h with
+  | intro hp hq => exact And.intro hq hp
+
+theorem sem_and_comm (I : Interp) (x : I.D) (c d : Concept)
+    (h : (Concept.and c d).sem I x) : (Concept.and d c).sem I x := by
+  simp only [Concept.sem] at h
+  exact And.intro h.right h.left
+\end{verbatim}}
+
+\subsection{Induction}
+Structural induction gives one case per constructor, with a hypothesis for each smaller part.
+\texttt{simp} rewrites with definitions and hypotheses; \texttt{omega} proves linear arithmetic.
+
+{\small
+\begin{verbatim}
+def mirror : Concept -> Concept
+  | .atom a  => .atom a
+  | .not c   => .not (mirror c)
+  | .and c d => .and (mirror d) (mirror c)
+  | .or c d  => .or (mirror d) (mirror c)
+  | .ex c    => .ex (mirror c)
+  | .all c   => .all (mirror c)
+
+theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
+  induction c with
+  | atom a => rfl
+  | not c ih => simp [mirror, Concept.size, ih]
+  | and c d ihc ihd => simp [mirror, Concept.size, ihc, ihd]; omega
+  | or c d ihc ihd => simp [mirror, Concept.size, ihc, ihd]; omega
+  | ex c ih => simp [mirror, Concept.size, ih]
+  | all c ih => simp [mirror, Concept.size, ih]
+\end{verbatim}}
+
+\subsection{The certifying pattern}
+This is the idea behind Dali, in miniature. A certificate is plain data; a checker is a
+function returning \texttt{Bool}; a theorem says what a \texttt{true} answer means.
+
+{\small
+\begin{verbatim}
+/-- A claimed contradiction: the positions of a concept and of its negation -/
+structure Clash where
+  pos : Nat
+  neg : Nat
+
+/-- Structural equality of atoms, all the checker needs here -/
+def isAtomPair : Concept -> Concept -> Bool
+  | .atom a, .not (.atom b) => a == b
+  | _, _ => false
+
+def check (label : List Concept) (k : Clash) : Bool :=
+  match label[k.pos]?, label[k.neg]? with
+  | some c, some d => isAtomPair c d
+  | _, _ => false
+\end{verbatim}}
+
+{\small
+\begin{verbatim}
+theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
+    (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
+  unfold isAtomPair at h
+  split at h
+  next a b =>
+    simp only [Concept.sem] at hc hd
+    have hab : a = b := by simpa using h
+    exact hd (hab ▸ hc)
+  next => contradiction
+
+/-- If the check succeeds, no element satisfies the whole label -/
+theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true)
+    (I : Interp) (x : I.D) : Not (forall c, c ∈ label -> c.sem I x) := by
+  intro hall
+  unfold check at h
+  split at h
+  next c d hc hd =>
+    exact isAtomPair_sound I x c d h
+      (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
+  next => contradiction
+\end{verbatim}}
+
+{\small
+\begin{verbatim}
+/-- The search may be any program at all -/
+partial def findClash (label : List Concept) : Option Clash := Id.run do
+  for i in List.range label.length do
+    for j in List.range label.length do
+      if check label { pos := i, neg := j } then
+        return some { pos := i, neg := j }
+  return none
+
+#eval (findClash [.atom 0, .ex (.atom 1), .not (.atom 0)]).map fun k => (k.pos, k.neg)
+
+#print axioms check_sound
+\end{verbatim}}
+
+The search that finds certificates needs no proof. It may be \texttt{partial}, use heuristics, or be
+wrong: whoever uses its answer calls \texttt{check} on it, and only the checker is trusted.
+
+\subsection{What is trusted}
+\texttt{\#print axioms check\_sound} lists the axioms a theorem rests on; here the three standard
+ones, \texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound}. A proof left open with
+\texttt{sorry} shows up there as \texttt{sorryAx}. One must still trust Lean's kernel, and read the
+\emph{statement} of a theorem: a correct proof of the wrong statement proves nothing useful.
+
+\subsection{Traps when writing a reasoner in Lean}
+\begin{itemize}
+\item Arrays are updated in place only while there is a single reference to them; keeping an old reference turns each update into a copy. Dali once copied a table at every fact and was quadratic.
+\item Proof by evaluation in the kernel (\texttt{decide}) is far slower than compiled code and can need many gigabytes.
+\item A function marked \texttt{partial} cannot be reasoned about: keep it on the untrusted side.
+\end{itemize}
+
+\subsection{Where to look in Dali}
+\texttt{Dali/Syntax.lean} and \texttt{Dali/Semantics.lean} are the full versions of the first
+definitions above; the soundness theorems of lecture 16 are the full version of \texttt{check\_sound}.
+
+\subsection{Exercises}
+
+\begin{exercise} Add \texttt{top} and \texttt{bot} to \texttt{Concept}, and extend \texttt{size}, \texttt{sem} and \texttt{size\_mirror}. \end{exercise}
+
+\begin{exercise} Prove \texttt{(mirror c).sem I x <-> c.sem I x}. Which cases need the induction hypothesis for every element? \end{exercise}
+
+\begin{exercise} Write a negation normal form function and prove that it preserves the semantics. \end{exercise}
+
+\begin{exercise} Extend the certificate so that it can split a conjunction before finding the clash, and prove the new checker sound. \end{exercise}
+
+\paragraph{Reading.} \emph{Theorem Proving in Lean 4} and \emph{Functional Programming in Lean}, both linked from \url{https://lean-lang.org}.

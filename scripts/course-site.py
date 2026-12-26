@@ -14,11 +14,13 @@ import pathlib
 REL = "https://github.com/baojie/dali/releases/download/course/reasoner-optimization-"
 
 # Lectures whose notes and slides are in the release
-RELEASED = set(range(1, 19))
+RELEASED = set(range(0, 19))
 TECHNIQUES = 62
 
 PARTS = [
     ("Foundations", "基础", [
+        (0, "lean", "A short introduction to Lean", "Lean 语言入门"),
+        (0, "lean", "A short introduction to Lean", "Lean 语言入门"),
         (1, "ontologies", "Ontologies and reasoning", "本体与推理"),
         (2, "dl", "Description logics: syntax and semantics", "描述逻辑的语法与语义"),
         (3, "owl", "OWL 1 and OWL 2", "OWL 1 与 OWL 2"),

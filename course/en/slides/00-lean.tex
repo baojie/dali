@@ -1,0 +1,162 @@
+\documentclass[aspectratio=169]{beamer}
+\input{../../common/slides.tex}
+\title{Lecture 0: A short introduction to Lean}
+\subtitle{Optimization Techniques for Ontology Reasoners}
+\author{Jie Bao}
+\institute{CC BY 4.0}
+\date{}
+\begin{document}
+\frame{\titlepage}
+\begin{frame}{Why Lean}
+\begin{itemize}
+\item One language for the program and its proofs
+\item The case studies of this course are Lean code
+\item Core only: no extra library needed here
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Values, types, functions}
+\relax
+{\scriptsize
+\begin{verbatim}
+def double (n : Nat) : Nat := n + n
+
+#eval double 21
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{Inductive types and recursion}
+\relax
+{\scriptsize
+\begin{verbatim}
+inductive Concept where
+  | atom (name : Nat)
+  | not (c : Concept)
+  | and (c d : Concept)
+  | or (c d : Concept)
+  | ex (c : Concept)
+  | all (c : Concept)
+
+def Concept.size : Concept -> Nat
+  | .atom _  => 1
+  | .not c   => c.size + 1
+  | .and c d => c.size + d.size + 1
+  | .or c d  => c.size + d.size + 1
+  | .ex c    => c.size + 1
+  | .all c   => c.size + 1
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{Semantics as a function}
+\relax
+{\scriptsize
+\begin{verbatim}
+structure Interp where
+  D : Type
+  atom : Nat -> D -> Prop
+  role : D -> D -> Prop
+
+def Concept.sem (I : Interp) : Concept -> I.D -> Prop
+  | .atom a,  x => I.atom a x
+  | .not c,   x => Not (c.sem I x)
+  | .and c d, x => c.sem I x /\ d.sem I x
+  | .or c d,  x => c.sem I x \/ d.sem I x
+  | .ex c,    x => Exists fun y => I.role x y /\ c.sem I y
+  | .all c,   x => forall y, I.role x y -> c.sem I y
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{Propositions as types}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
+  And.intro h.right h.left
+
+theorem and_swap' (p q : Prop) : p /\ q -> q /\ p := by
+  intro h
+  cases h with
+  | intro hp hq => exact And.intro hq hp
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{Induction}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
+  induction c with
+  | atom a => rfl
+  | not c ih => simp [mirror, Concept.size, ih]
+  | and c d ihc ihd => simp [mirror, Concept.size, ihc, ihd]; omega
+  | or c d ihc ihd => simp [mirror, Concept.size, ihc, ihd]; omega
+  | ex c ih => simp [mirror, Concept.size, ih]
+  | all c ih => simp [mirror, Concept.size, ih]
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{Certificate and checker}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- A claimed contradiction: the positions of a concept and of its negation -/
+structure Clash where
+  pos : Nat
+  neg : Nat
+
+/-- Structural equality of atoms, all the checker needs here -/
+def isAtomPair : Concept -> Concept -> Bool
+  | .atom a, .not (.atom b) => a == b
+  | _, _ => false
+
+def check (label : List Concept) (k : Clash) : Bool :=
+  match label[k.pos]?, label[k.neg]? with
+  | some c, some d => isAtomPair c d
+  | _, _ => false
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{What the check means}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- If the check succeeds, no element satisfies the whole label -/
+theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true)
+    (I : Interp) (x : I.D) : Not (forall c, c ∈ label -> c.sem I x) := by
+  intro hall
+  unfold check at h
+  split at h
+  next c d hc hd =>
+    exact isAtomPair_sound I x c d h
+      (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
+  next => contradiction
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{The search needs no proof}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- The search may be any program at all -/
+partial def findClash (label : List Concept) : Option Clash := Id.run do
+  for i in List.range label.length do
+    for j in List.range label.length do
+      if check label { pos := i, neg := j } then
+        return some { pos := i, neg := j }
+  return none
+\end{verbatim}}
+\end{frame}
+\begin{frame}{What is trusted}
+\begin{itemize}
+\item \texttt{\#print axioms} shows what a theorem rests on
+\item \texttt{sorry} is visible there
+\item Trust the kernel; read the statement
+\end{itemize}
+\end{frame}
+\begin{frame}{Traps when writing a reasoner in Lean}
+\begin{itemize}
+\item A second reference to an array turns updates into copies
+\item \texttt{decide} in the kernel is slow and memory hungry
+\item \texttt{partial} belongs on the untrusted side
+\end{itemize}
+\end{frame}
+\begin{frame}{Exercises}
+\begin{itemize}
+\item Add \texttt{top} and \texttt{bot} to \texttt{Concept}, and extend \texttt{size}, \texttt{sem} and \texttt{size\_mirror}.
+\item Prove \texttt{(mirror c).sem I x <-> c.sem I x}. Which cases need the induction hypothesis for every element?
+\item Write a negation normal form function and prove that it preserves the semantics.
+\end{itemize}
+\end{frame}
+\end{document}

@@ -1,0 +1,162 @@
+\documentclass[aspectratio=169]{ctexbeamer}
+\input{../../common/slides.tex}
+\title{第 0 讲：Lean 语言入门}
+\subtitle{本体推理机优化技术}
+\author{Jie Bao}
+\institute{CC BY 4.0}
+\date{}
+\begin{document}
+\frame{\titlepage}
+\begin{frame}{为什么用 Lean}
+\begin{itemize}
+\item 程序和证明用同一种语言
+\item 本课程的案例是 Lean 代码
+\item 只用核心库
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{值、类型、函数}
+\relax
+{\scriptsize
+\begin{verbatim}
+def double (n : Nat) : Nat := n + n
+
+#eval double 21
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{归纳类型与递归}
+\relax
+{\scriptsize
+\begin{verbatim}
+inductive Concept where
+  | atom (name : Nat)
+  | not (c : Concept)
+  | and (c d : Concept)
+  | or (c d : Concept)
+  | ex (c : Concept)
+  | all (c : Concept)
+
+def Concept.size : Concept -> Nat
+  | .atom _  => 1
+  | .not c   => c.size + 1
+  | .and c d => c.size + d.size + 1
+  | .or c d  => c.size + d.size + 1
+  | .ex c    => c.size + 1
+  | .all c   => c.size + 1
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{把语义写成函数}
+\relax
+{\scriptsize
+\begin{verbatim}
+structure Interp where
+  D : Type
+  atom : Nat -> D -> Prop
+  role : D -> D -> Prop
+
+def Concept.sem (I : Interp) : Concept -> I.D -> Prop
+  | .atom a,  x => I.atom a x
+  | .not c,   x => Not (c.sem I x)
+  | .and c d, x => c.sem I x /\ d.sem I x
+  | .or c d,  x => c.sem I x \/ d.sem I x
+  | .ex c,    x => Exists fun y => I.role x y /\ c.sem I y
+  | .all c,   x => forall y, I.role x y -> c.sem I y
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{命题即类型}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
+  And.intro h.right h.left
+
+theorem and_swap' (p q : Prop) : p /\ q -> q /\ p := by
+  intro h
+  cases h with
+  | intro hp hq => exact And.intro hq hp
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{归纳法}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
+  induction c with
+  | atom a => rfl
+  | not c ih => simp [mirror, Concept.size, ih]
+  | and c d ihc ihd => simp [mirror, Concept.size, ihc, ihd]; omega
+  | or c d ihc ihd => simp [mirror, Concept.size, ihc, ihd]; omega
+  | ex c ih => simp [mirror, Concept.size, ih]
+  | all c ih => simp [mirror, Concept.size, ih]
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{证书与检查器}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- A claimed contradiction: the positions of a concept and of its negation -/
+structure Clash where
+  pos : Nat
+  neg : Nat
+
+/-- Structural equality of atoms, all the checker needs here -/
+def isAtomPair : Concept -> Concept -> Bool
+  | .atom a, .not (.atom b) => a == b
+  | _, _ => false
+
+def check (label : List Concept) (k : Clash) : Bool :=
+  match label[k.pos]?, label[k.neg]? with
+  | some c, some d => isAtomPair c d
+  | _, _ => false
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{检查通过意味着什么}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- If the check succeeds, no element satisfies the whole label -/
+theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true)
+    (I : Interp) (x : I.D) : Not (forall c, c ∈ label -> c.sem I x) := by
+  intro hall
+  unfold check at h
+  split at h
+  next c d hc hd =>
+    exact isAtomPair_sound I x c d h
+      (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
+  next => contradiction
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{搜索不需要证明}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- The search may be any program at all -/
+partial def findClash (label : List Concept) : Option Clash := Id.run do
+  for i in List.range label.length do
+    for j in List.range label.length do
+      if check label { pos := i, neg := j } then
+        return some { pos := i, neg := j }
+  return none
+\end{verbatim}}
+\end{frame}
+\begin{frame}{需要信任什么}
+\begin{itemize}
+\item \texttt{\#print axioms} 显示定理依赖什么
+\item \texttt{sorry} 在那里可见
+\item 信任内核；读清定理陈述
+\end{itemize}
+\end{frame}
+\begin{frame}{用 Lean 写推理机的陷阱}
+\begin{itemize}
+\item 数组多一个引用，更新就变成复制
+\item 内核中的 \texttt{decide} 又慢又吃内存
+\item \texttt{partial} 放在不受信任的一侧
+\end{itemize}
+\end{frame}
+\begin{frame}{练习}
+\begin{itemize}
+\item 给 \texttt{Concept} 加上 \texttt{top} 和 \texttt{bot}，并扩展 \texttt{size}、\texttt{sem} 和 \texttt{size\_mirror}。
+\item 证明 \texttt{(mirror c).sem I x <-> c.sem I x}。哪些情况需要对所有元素成立的归纳假设？
+\item 写一个否定范式函数，并证明它保持语义。
+\end{itemize}
+\end{frame}
+\end{document}

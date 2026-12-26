@@ -1,0 +1,202 @@
+\section{Lean 语言入门}
+
+本课程的案例来自用 Lean~4 写的 Dali，本讲的内容足够读懂它们。Lean 既是函数式编程语言，也是证明助手：
+可以用同一种语言写推理机，并陈述推理机什么地方是对的、由机器检查。下面的代码都用 Lean~4.36 编译过，
+只用核心库。
+
+\subsection{安装}
+安装工具链管理器 \texttt{elan}（\url{https://lean-lang.org}）。项目中的 \texttt{lean-toolchain}
+文件固定版本。\texttt{lean File.lean} 检查单个文件，\texttt{lake build} 构建项目。编辑器会显示光标处的
+类型和证明目标。\texttt{->}、\texttt{forall}、\texttt{/\char`\\} 也可以写成 $\to$、$\forall$、$\land$ 等
+Unicode 符号；这里用 ASCII 写法。
+
+\subsection{值、类型、函数}
+每个表达式都有类型。\texttt{def} 给值或函数命名，\texttt{\#eval} 运行它。
+
+{\small
+\begin{verbatim}
+def double (n : Nat) : Nat := n + n
+
+#eval double 21
+\end{verbatim}}
+
+\subsection{归纳类型与递归}
+\texttt{inductive} 类型列出构造值的所有方式。它上面的函数按情况书写。只有当 Lean 能看出递归
+终止时才接受它；这里每次递归调用的概念都更小。
+
+{\small
+\begin{verbatim}
+inductive Concept where
+  | atom (name : Nat)
+  | not (c : Concept)
+  | and (c d : Concept)
+  | or (c d : Concept)
+  | ex (c : Concept)
+  | all (c : Concept)
+
+def Concept.size : Concept -> Nat
+  | .atom _  => 1
+  | .not c   => c.size + 1
+  | .and c d => c.size + d.size + 1
+  | .or c d  => c.size + d.size + 1
+  | .ex c    => c.size + 1
+  | .all c   => c.size + 1
+
+#eval (Concept.and (.atom 0) (.not (.atom 0))).size
+\end{verbatim}}
+
+\subsection{把语义写成函数}
+\texttt{structure} 把数据打包。\texttt{Prop} 是命题的类型。于是第 2 讲的语义就是一个普通的递归
+函数（这里只有一个角色）。
+
+{\small
+\begin{verbatim}
+structure Interp where
+  D : Type
+  atom : Nat -> D -> Prop
+  role : D -> D -> Prop
+
+def Concept.sem (I : Interp) : Concept -> I.D -> Prop
+  | .atom a,  x => I.atom a x
+  | .not c,   x => Not (c.sem I x)
+  | .and c d, x => c.sem I x /\ d.sem I x
+  | .or c d,  x => c.sem I x \/ d.sem I x
+  | .ex c,    x => Exists fun y => I.role x y /\ c.sem I y
+  | .all c,   x => forall y, I.role x y -> c.sem I y
+\end{verbatim}}
+
+\subsection{命题即类型}
+命题是一个类型，它的证明是该类型的一个值，所以检查证明就是类型检查。证明可以直接写成项，
+也可以在 \texttt{by} 之后用\emph{策略}（tactic）逐步构造。编辑器会显示每个策略之后剩下的假设和目标。
+
+{\small
+\begin{verbatim}
+theorem and_swap (p q : Prop) (h : p /\ q) : q /\ p :=
+  And.intro h.right h.left
+
+theorem and_swap' (p q : Prop) : p /\ q -> q /\ p := by
+  intro h
+  cases h with
+  | intro hp hq => exact And.intro hq hp
+
+theorem sem_and_comm (I : Interp) (x : I.D) (c d : Concept)
+    (h : (Concept.and c d).sem I x) : (Concept.and d c).sem I x := by
+  simp only [Concept.sem] at h
+  exact And.intro h.right h.left
+\end{verbatim}}
+
+\subsection{归纳法}
+结构归纳对每个构造子给出一种情况，每个更小的部分都有归纳假设。\texttt{simp} 用定义和假设做改写，
+\texttt{omega} 证明线性算术。
+
+{\small
+\begin{verbatim}
+def mirror : Concept -> Concept
+  | .atom a  => .atom a
+  | .not c   => .not (mirror c)
+  | .and c d => .and (mirror d) (mirror c)
+  | .or c d  => .or (mirror d) (mirror c)
+  | .ex c    => .ex (mirror c)
+  | .all c   => .all (mirror c)
+
+theorem size_mirror (c : Concept) : (mirror c).size = c.size := by
+  induction c with
+  | atom a => rfl
+  | not c ih => simp [mirror, Concept.size, ih]
+  | and c d ihc ihd => simp [mirror, Concept.size, ihc, ihd]; omega
+  | or c d ihc ihd => simp [mirror, Concept.size, ihc, ihd]; omega
+  | ex c ih => simp [mirror, Concept.size, ih]
+  | all c ih => simp [mirror, Concept.size, ih]
+\end{verbatim}}
+
+\subsection{certifying 模式}
+这是 Dali 思路的缩影。证书是普通数据；检查器是返回 \texttt{Bool} 的函数；一条定理说明
+\texttt{true} 意味着什么。
+
+{\small
+\begin{verbatim}
+/-- A claimed contradiction: the positions of a concept and of its negation -/
+structure Clash where
+  pos : Nat
+  neg : Nat
+
+/-- Structural equality of atoms, all the checker needs here -/
+def isAtomPair : Concept -> Concept -> Bool
+  | .atom a, .not (.atom b) => a == b
+  | _, _ => false
+
+def check (label : List Concept) (k : Clash) : Bool :=
+  match label[k.pos]?, label[k.neg]? with
+  | some c, some d => isAtomPair c d
+  | _, _ => false
+\end{verbatim}}
+
+{\small
+\begin{verbatim}
+theorem isAtomPair_sound (I : Interp) (x : I.D) (c d : Concept)
+    (h : isAtomPair c d = true) (hc : c.sem I x) (hd : d.sem I x) : False := by
+  unfold isAtomPair at h
+  split at h
+  next a b =>
+    simp only [Concept.sem] at hc hd
+    have hab : a = b := by simpa using h
+    exact hd (hab ▸ hc)
+  next => contradiction
+
+/-- If the check succeeds, no element satisfies the whole label -/
+theorem check_sound (label : List Concept) (k : Clash) (h : check label k = true)
+    (I : Interp) (x : I.D) : Not (forall c, c ∈ label -> c.sem I x) := by
+  intro hall
+  unfold check at h
+  split at h
+  next c d hc hd =>
+    exact isAtomPair_sound I x c d h
+      (hall c (List.mem_of_getElem? hc)) (hall d (List.mem_of_getElem? hd))
+  next => contradiction
+\end{verbatim}}
+
+{\small
+\begin{verbatim}
+/-- The search may be any program at all -/
+partial def findClash (label : List Concept) : Option Clash := Id.run do
+  for i in List.range label.length do
+    for j in List.range label.length do
+      if check label { pos := i, neg := j } then
+        return some { pos := i, neg := j }
+  return none
+
+#eval (findClash [.atom 0, .ex (.atom 1), .not (.atom 0)]).map fun k => (k.pos, k.neg)
+
+#print axioms check_sound
+\end{verbatim}}
+
+寻找证书的搜索过程不需要证明。它可以是 \texttt{partial} 的，可以用启发式，甚至可以出错：使用结果的人
+再调用一次 \texttt{check}，只有检查器需要被信任。
+
+\subsection{需要信任什么}
+\sloppy \texttt{\#print axioms check\_sound} 列出定理依赖的公理；这里是三条标准公理
+\texttt{propext}、\texttt{Classical.choice}、\texttt{Quot.sound}。用 \texttt{sorry} 留空的证明会显示为
+\texttt{sorryAx}。仍然要信任 Lean 内核，并且要读定理的\emph{陈述}：错误陈述的正确证明没有用处。\par\fussy
+
+\subsection{用 Lean 写推理机的陷阱}
+\begin{itemize}
+\item 只有当数组只有一个引用时才能原地更新；保留一个旧引用会让每次更新变成复制。Dali 曾因此对每条事实复制一张表，复杂度变成平方。
+\item 在内核里靠计算来证明（\texttt{decide}）比编译后的代码慢得多，可能需要很多 GB 内存。
+\item 标记为 \texttt{partial} 的函数无法对它做推理：把它放在不受信任的一侧。
+\end{itemize}
+
+\subsection{在 Dali 里看哪里}
+\texttt{Dali/Syntax.lean} 和 \texttt{Dali/Semantics.lean} 是上面前几个定义的完整版本；第 16 讲的
+可靠性定理是 \texttt{check\_sound} 的完整版本。
+
+\subsection{练习}
+
+\begin{exercise} 给 \texttt{Concept} 加上 \texttt{top} 和 \texttt{bot}，并扩展 \texttt{size}、\texttt{sem} 和 \texttt{size\_mirror}。 \end{exercise}
+
+\begin{exercise} 证明 \texttt{(mirror c).sem I x <-> c.sem I x}。哪些情况需要对所有元素成立的归纳假设？ \end{exercise}
+
+\begin{exercise} 写一个否定范式函数，并证明它保持语义。 \end{exercise}
+
+\begin{exercise} 扩展证书，使它能在找冲突之前先拆开合取，并证明新检查器可靠。 \end{exercise}
+
+\paragraph{阅读。}\emph{Theorem Proving in Lean 4} 和 \emph{Functional Programming in Lean}，\url{https://lean-lang.org} 上有链接。
