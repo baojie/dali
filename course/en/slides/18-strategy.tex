@@ -48,12 +48,59 @@ A & 1 & 100 & 2 & 103\\ B & 100 & 1 & 3 & 104\\ virtual best & 1 & 1 & 2 & 4\\ \
 \item Some are heuristics, some are valid only under conditions.
 \end{itemize}
 \end{frame}
+\begin{frame}{The selection problem, formally}
+\begin{itemize}
+\item Instances $P$, features $f(x)$, algorithms $a_1,\dots,a_k$, cost $m(a,x)$.
+\item Find a selector $s$ minimizing $\sum_x m(s(f(x)),x)$.
+\item $\mathrm{VBS}=\sum_x\min_a m(a,x)\le \mathrm{SBS}=\min_a\sum_x m(a,x)$.
+\item Failures need a cost (PAR-$k$); features cost time and count.
+\item Once or repeatedly; one algorithm or a schedule; offline or online.
+\end{itemize}
+\end{frame}
 \begin{frame}{Algorithm selection: history}
 \begin{itemize}
 \item Rice 1976: map instance features to the algorithm that performs best.
 \item Huberman, Lukose, Hogg 1997: portfolios of algorithms, as of investments.
 \item Gomes and Selman 2001: when portfolios pay.
 \item SATzilla: per-instance selection, strong in SAT competitions.
+\end{itemize}
+\end{frame}
+\begin{frame}{Heuristics inside one run}
+Which disjunction, which disjunct, which successor: the answer does not depend on it, the time does.
+\begin{itemize}
+\item FaCT++: order disjuncts by size, depth or frequency, ascending or descending.
+\item Statistics gathered once at load time.
+\item Three measures, two directions: six strategies, already a portfolio.
+\end{itemize}
+\end{frame}
+\begin{frame}{MOMS and backjumping}
+\begin{itemize}
+\item DPLL: branch on the variable with most occurrences in smallest clauses, to cause unit propagation.
+\item Tableau version: count occurrences of a concept or its negation in smallest disjunctions.
+\item Little evidence it helps; some that it interferes with backjumping.
+\item Alternative: prefer disjuncts depending on \emph{early} branching points, so clashes jump far.
+\item Evaluate a heuristic together with the optimizations beside it.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Learning penalties from clashes}
+\begin{verbatim}
+for d in disjunction, by penalty[d]:
+    add d to node
+    if clash with set S:
+        for e in S: penalty[e] += 1
+        if this branch point not in S:
+            backjump
+    else: satisfiable
+\end{verbatim}
+The clash sets are computed for backjumping anyway. Most useful on nominal nodes, shared by all branches (Sirin et al.).
+\end{frame}
+\begin{frame}{Penalties: an example}
+$(A_1\sqcup B_1)\sqcap(A_2\sqcup B_2)\sqcap(A_3\sqcup B_3)$; $A_3$, $B_3$ each clash with $A_1$, not with $B_1$.
+\begin{itemize}
+\item Chronological: four clashes before $B_1$ is tried.
+\item Backjumping: two clashes; the second disjunction is skipped.
+\item Penalties: next time $B_1$ first, no clash at all.
+\item Cost: a run depends on its history; harder to reproduce.
 \end{itemize}
 \end{frame}
 \section{Fixed rules and portfolios}
@@ -64,6 +111,22 @@ A & 1 & 100 & 2 & 103\\ B & 100 & 1 & 3 & 104\\ virtual best & 1 & 1 & 2 & 4\\ \
 \item Cheap, understandable.
 \item Some are correctness conditions, not free to change.
 \item Thresholds are guesses.
+\end{itemize}
+\end{frame}
+\begin{frame}{Rules that are theorems, rules that are choices}
+\begin{itemize}
+\item RACER: optimizations selected by static analysis of TBox, ABox and query (Handbook ch.~8).
+\item MORe: the EL part by module extraction; the rest to the expensive reasoner.
+\item Konclude: saturation and tableau share data structures; selection node by node.
+\end{itemize}
+\end{frame}
+\begin{frame}{How fitted rules go wrong}
+The reasoner KM, as described by its author:
+\begin{itemize}
+\item rules over counts of axioms, classes, constructs accumulated;
+\item five of seven bands of one predicate admitted exactly one ontology each;
+\item the rules hid defects: the general policy gave two wrong answers;
+\item fix: admissible grounds only, a minimum share of 0.5\%, no numeric thresholds, renaming tests, a held-out half.
 \end{itemize}
 \end{frame}
 \begin{frame}{Three kinds of portfolio}
@@ -80,6 +143,14 @@ Parallel (top), time-sliced (middle), restarts with growing limits (bottom).
 \item Do not share mutable state unless proved safe.
 \end{itemize}
 \end{frame}
+\begin{frame}{Sharing between members}
+\begin{itemize}
+\item Share subsumptions, non-subsumptions, learned conflicts, modules.
+\item Safe if entailed by the knowledge base: certify by proof or model.
+\item Unsafe if only true under one member's branch or fragment.
+\item Portfolio time is no longer the minimum; runs need logging to reproduce.
+\end{itemize}
+\end{frame}
 \begin{frame}{Time slicing: a factor $k$}
 Each strategy gets a $1/k$ share of one core.
 \begin{itemize}
@@ -89,10 +160,28 @@ Each strategy gets a $1/k$ share of one core.
 \item Needs suspend and resume, or processes, and memory for all.
 \end{itemize}
 \end{frame}
+\begin{frame}{Nothing beats $k$ without information}
+Take any sharing scheme that sees only termination, any $c<k$, any $t$.
+\begin{itemize}
+\item After wall time $ct$ some strategy got at most $ct/k<t$ (pigeonhole).
+\item Input: that strategy needs exactly $t$, the others never finish.
+\item The scheme saw nothing finish, so behaves the same: not solved at $ct$.
+\item VBS is $t$. So the factor is at least $k$.
+\end{itemize}
+\end{frame}
 \begin{frame}{Restarts with doubling limits}
 Limit 1 for all, then 2, then 4, \dots\ For VBS time $t^\ast\ge1$, round $J=\lceil\log_2t^\ast\rceil$ succeeds:
 \[k(1+2+\dots+2^J) < k\,2^{J+1} < 4k\,t^\ast.\]
 No knowledge of the input needed. For one randomized strategy a universal sequence is within a logarithmic factor (Luby et al.).
+\end{frame}
+\begin{frame}{Restarting one randomized strategy}
+\begin{itemize}
+\item Solved within 1\,s with probability $0.1$, else 1000\,s.
+\item Run to the end: about 900\,s expected. Restart after 1\,s: at most 10\,s.
+\item Unknown cutoff: Luby sequence $1,1,2,1,1,2,4,1,1,2,1,1,2,4,8,\dots$
+\item Within a logarithmic factor of the best restart strategy, optimal among universal ones.
+\item Deterministic order and nothing learned: restarting only repeats.
+\end{itemize}
 \end{frame}
 \begin{frame}[fragile]{Building a schedule from data}
 \relax
@@ -147,6 +236,24 @@ Greedy covering: simple, not optimal.
 
 \medskip Each part answers a practical problem.
 \end{frame}
+\begin{frame}{SATzilla: building it}
+\begin{enumerate}
+\item Representative instances; solvers with uncorrelated run times.
+\item Cheap features related to hardness; run everything.
+\item Choose pre-solvers and a backup solver.
+\item Fit one run-time model per solver.
+\item Choose the best \emph{subset} of solvers on a validation set.
+\end{enumerate}
+Dropping a solver can improve a portfolio, since predictions err.
+\end{frame}
+\begin{frame}{The model: regression on $\log$ time}
+\begin{itemize}
+\item Ridge regression predicts $\log$ run time from features.
+\item Forward selection: add a feature while cross-validation error falls; then pairwise products.
+\item On raw times, a few large values decide the fit.
+\item Ontology features: axiom kinds, counts, EL fraction, disjunction and inverses, hierarchy depth, general inclusions left after absorption.
+\end{itemize}
+\end{frame}
 \begin{frame}{A worked selector: data}
 \begin{tabular}{lrrrrrrr}\toprule input & 1 & 2 & 3 & 4 & 5 & 6 & total\\ \midrule
 $d$ & 0 & 2 & 4 & 6 & 10 & 15 & \\ A & 1 & 2 & 9 & 4 & 60 & 90 & 166\\ B & 4 & 5 & 3 & 5 & 2 & 6 & 25\\ VBS & 1 & 2 & 3 & 4 & 2 & 6 & 18\\ \bottomrule\end{tabular}
@@ -170,6 +277,29 @@ Use A if $d\le\theta$, else B.
 \item A strategy's worth: VBS with and without it.
 \end{itemize}
 \end{frame}
+\begin{frame}{What does a member contribute?}
+\begin{center}
+\begin{tabular}{lrrrr}
+strategy & $x_1$ & $x_2$ & $x_3$ & total\\ \hline
+$A$ & 1 & 100 & 2 & 103\\
+$B$ & 100 & 1 & 3 & 104\\
+$C$ & 2 & 2 & 4 & 8\\
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item VBS of all: $4$. Without $C$: still $4$.
+\item Without $A$: $6$; without $B$: $5$.
+\item $C$, the single best by far, contributes nothing to the oracle, yet is never bad.
+\end{itemize}
+\end{frame}
+\begin{frame}{Cross-validation by family}
+\begin{itemize}
+\item $k$-fold: predict each part with a model fitted on the others.
+\item Choosing features and thresholds is part of fitting.
+\item 20 ontologies, 10 releases each: a random split leaves 9 near-copies of almost every test input in training.
+\item A memorizer scores well. Split by ontology.
+\end{itemize}
+\end{frame}
 \begin{frame}{Configuring parameters}
 \begin{itemize}
 \item Search the space of parameter settings on a training set.
@@ -187,6 +317,32 @@ Use A if $d\le\theta$, else B.
 \item Also finds \emph{hotspots}: axioms whose removal speeds up.
 \end{itemize}
 \end{frame}
+\begin{frame}{The data and the fit}
+Times in seconds; $R^2$ and RMSE on the test sets (Kang et al.).
+\begin{center}
+\relax
+{\small
+\begin{tabular}{lrrrrr}
+reasoner & timeouts & median & mean & $R^2$ & RMSE\\ \hline
+FaCT++ & 9 & 0.01 & 77.10 & 0.905 & 0.810\\
+HermiT & 7 & 0.05 & 11.02 & 0.913 & 0.918\\
+JFact & 1 & 0.02 & 39.05 & 0.922 & 0.786\\
+MORe & 0 & 0.05 & 9.98 & 0.833 & 0.986\\
+Pellet & 8 & 0.04 & 5.96 & 0.904 & 0.913\\
+TrOWL & 1 & 0.03 & 157.2 & 0.934 & 0.909\\
+\end{tabular}
+}
+\end{center}
+Medians of hundredths of a second, means far larger: a few inputs carry the total.
+\end{frame}
+\begin{frame}{Hotspots}
+\begin{itemize}
+\item Direct: time every class, extract a module around the slowest, remove it, classify again: very expensive.
+\item With a model: predict the time of the remainder instead of measuring it.
+\item Useful to the author of the ontology, who can change it.
+\item It acts on an estimate: confirm by one real run.
+\end{itemize}
+\end{frame}
 \begin{frame}{Reading such results}
 \begin{itemize}
 \item An error on a log scale is a factor, not seconds.
@@ -199,6 +355,15 @@ Use A if $d\le\theta$, else B.
 \item JFact to-do list: seven candidate priority orders.
 \item One SVM per order: good (under about 2 minutes) or not.
 \item 40 ontologies from ORE 2014 for testing.
+\end{itemize}
+\end{frame}
+\begin{frame}{The pipeline, step by step}
+\begin{itemize}
+\item About 1{,}840 ORE 2014 files; three runs with each of 7 orders.
+\item Dropped: best and worst within 2\,s; all orders over 500\,s. Left: 159.
+\item Seven binary classifiers: does this order finish under 117{,}187\,ms?
+\item Cross-validation accuracy 71\% to 85\%; ties by a fixed priority.
+\item The filter removes inputs where choice does not matter: not a corpus speed-up.
 \end{itemize}
 \end{frame}
 \begin{frame}{Against which baseline?}
@@ -226,6 +391,14 @@ Use A if $d\le\theta$, else B.
 \item With certificates: any heuristic may propose.
 \end{itemize}
 \end{frame}
+\begin{frame}{Propose and check}
+\begin{itemize}
+\item Orders, schedules, selectors, restarts, learned penalties only \emph{propose}.
+\item Subsumptions: replayed derivations. Non-subsumptions: evaluated finite models.
+\item A bad heuristic then costs time or an answer, never correctness.
+\item Without a checker, argue each time that it only reorders and never discards.
+\end{itemize}
+\end{frame}
 \begin{frame}{Implementation traps}
 \begin{itemize}
 \item Compare with default and virtual best.
@@ -242,6 +415,31 @@ Use A if $d\le\theta$, else B.
 \item Pre-model reuse from 16 nominals, ABox not set aside: a hand-set threshold.
 \item Omitting the ABox: a condition of a theorem.
 \item No portfolio, no prediction, no learning.
+\end{itemize}
+\end{frame}
+\begin{frame}{The Handbook ranking (about 2002)}
+\begin{center}
+\relax
+{\small
+\begin{tabular}{lll}
+techniques & effect & risk\\ \hline
+absorption, backjumping & large & hardly harmful\\
+normalization, lazy unfolding & smaller & rarely harmful\\
+semantic branching, simplification & smaller & rarely harmful\\
+enhanced traversal & smaller & rarely harmful\\
+caching & can be large & can harm\\
+heuristics & weak & often harmful\\
+\end{tabular}
+}
+\end{center}
+Horrocks, Handbook ch.~9. A priority list for a new prover.
+\end{frame}
+\begin{frame}{Then and now}
+\begin{itemize}
+\item Holds: absorption ($5.69\times$) and backjumping ($1.60\times$) on DL'98 in Dali, with inputs lost.
+\item Semantic branching: tried in Dali, left off.
+\item Heuristics: judged before conflict-driven orders and learning; quote with the date.
+\item Missing from the list: pruning with models, Dali's largest effect.
 \end{itemize}
 \end{frame}
 \begin{frame}{The ablation, again}
@@ -296,9 +494,12 @@ conflict learning & 1.00 & 1.04\\ \bottomrule\end{tabular}
 \end{frame}
 \begin{frame}{Reading}
 \begin{itemize}
-\item Kotthoff, survey of algorithm selection.
-\item Xu et al., SATzilla; Hoos and Hutter, IJCAI-13 tutorial.
-\item Tsarkov et al.; Kang et al.; Mehri et al.
+\item Kotthoff: survey of algorithm selection.
+\item Xu et al., SATzilla: the whole portfolio pipeline.
+\item Hoos and Hutter, IJCAI-13 tutorial: slicing and schedules.
+\item Tsarkov et al.: ordering heuristics in FaCT++.
+\item Kang et al.: predicting classification time.
+\item Mehri et al.: learning expansion orders.
 \end{itemize}
 \end{frame}
 \end{document}

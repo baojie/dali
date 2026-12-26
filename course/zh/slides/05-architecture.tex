@@ -211,7 +211,8 @@ FaCT++ 报告的在多数实际本体上最好的顺序，从高到低：
 \end{frame}
 \begin{frame}{为什么任何顺序都行}
 \begin{itemize}
-\item 下一条用哪个可用规则是 \emph{don't care} 选择。
+\item 下一条用哪个可用规则对答案是 \emph{don't care} 选择。
+\item 对终止性未必：有环 ABox 加 $\leq 1$ 需生成规则最后或剪除。
 \item 例外：演算规定的优先级，如 $\mathcal{SHOIQ}$ 的 nominal 规则。
 \item 必须保持：队列空意味着\emph{没有}任何规则可用。
 \end{itemize}
@@ -285,6 +286,91 @@ FaCT++ 报告的在多数实际本体上最好的顺序，从高到低：
 \item 关于\emph{问题}的知识（启发式权重、不可满足集合）不能撤销。
 \end{itemize}
 \end{frame}
+\begin{frame}{标记的表示}
+\relax
+{\small\begin{tabular}{@{}llll@{}}\toprule 种类 & 成员 & 复制 & 内存\\ \midrule
+链表 & $O(k)$ & $O(1)$ 共享 & $O(k)$\\ 有序数组 & $O(\log k)$ & $O(k)$ & $O(k)$\\
+哈希集合 & $O(1)$ & $O(k)$ & $O(k)$\\ 位向量 & $O(1)$ & $O(N/64)$ & $N/8$ 字节\\
+持久化字典树 & $O(\log k)$ & $O(1)$ & 共享\\ \bottomrule\end{tabular}}
+
+\medskip
+$N=100{,}000$ 时位向量每节点占 12.5\,KB。
+\end{frame}
+\begin{frame}{边与邻居}
+\begin{itemize}
+\item 每条边在两端都存。
+\item 角色层次（含逆）只闭包一次。
+\item 按角色索引邻居。
+\end{itemize}
+\end{frame}
+\begin{frame}{角色陷阱}
+$\mathit{hasChild}\sq\mathit{hasDescendant}$，边 $x\to y$ 标 $\mathit{hasChild}$。
+\begin{itemize}
+\item $y$ 上的 $\all{\mathit{hasDescendant}^-}{P}$ 必须给 $x$ 加 $P$。
+\item 按字面比角色名会漏掉。
+\end{itemize}
+\end{frame}
+\begin{frame}{合并两个节点}
+\begin{center}
+\input{../../common/figures/l05-merge.tex}
+\end{center}
+把 $y$ 并入 $z$，剪除 $y$ 的后继。
+\end{frame}
+\begin{frame}{撤销合并}
+\begin{itemize}
+\item 记录 $z$ 处哪些概念是新的、移动了哪些边、剪除了哪些节点。
+\item 或像并查集那样留“已并入”指针。
+\item HermiT 把后代并入祖先，先剪除。
+\end{itemize}
+\end{frame}
+\begin{frame}{带逆角色的追踪}
+$A\n\ex rB$，$B\sq\all{r^-}C$，$C\sq D$。
+\begin{enumerate}
+\item 在 $x$ 处分解合取。
+\item $\ex rB$ 造出带 $B$ 的 $y$。
+\item $y$ 处 $B$ 展开为 $\all{r^-}C$。
+\item $C$ 回到 $x$，然后 $D$。
+\end{enumerate}
+
+递归做不到：待办保存在列表里而不是调用栈里。
+\end{frame}
+\section{现有系统}
+\begin{frame}{FaCT++}
+\begin{itemize}
+\item 解析时就建范式并化简。
+\item 环与同义词消除反复做到稳定。
+\item ToDo 列表；分析知识库选启发式。
+\end{itemize}
+\end{frame}
+\begin{frame}{Pellet}
+\begin{itemize}
+\item 多个 completion 策略，按表达力选择。
+\item 无逆角色用子集阻塞；无个体的 $\mathcal{SHN}$ 用 trace 与缓存。
+\item 数据类型 oracle；共享项。
+\item 按需付费：没用到的特性不付代价。
+\end{itemize}
+\end{frame}
+\begin{frame}{HermiT 与 Konclude}
+\begin{itemize}
+\item HermiT：断言放在索引表中，规则即连接。
+\item Konclude：分管理器、惰性处理、自管内存。
+\item Konclude：缓存可多线程读。
+\end{itemize}
+\end{frame}
+\begin{frame}{装载时间}
+随 Konclude 发表的累计装载时间：
+{\small\begin{tabular}{@{}lr@{}}\toprule Konclude & 1{,}400\,s\\ FaCT++ & 4{,}130\,s\\ Pellet & 6{,}452\,s\\ HermiT & 7{,}869\,s\\ \bottomrule\end{tabular}}
+
+\medskip
+多数系统装载时预处理，Konclude 按需做。
+\end{frame}
+\begin{frame}{并行分支}
+\begin{itemize}
+\item 选择的各分支可在不同线程上跑。
+\item 一个成功时取消兄弟分支，回跳证明无关的也取消。
+\item 状态共享而不复制：增量或持久化的图。
+\end{itemize}
+\end{frame}
 \section{系统与测量}
 \begin{frame}{系统的层次}
 \begin{enumerate}
@@ -320,6 +406,28 @@ Konclude 就这样组织；它还并行执行测试，甚至并行执行分支�
 \item 在循环或闭包里反复重建查找结构。
 \item 指向已消失节点的队列条目；长链上的深递归。
 \item 构建失败后测到旧的二进制。
+\end{itemize}
+\end{frame}
+\begin{frame}{理论与实践}
+\begin{itemize}
+\item trace 技术：丢掉完成的子树省空间。
+\item FaCT 实验：内存从未耗尽，瓶颈是时间。
+\item 有逆角色时丢掉的子树可能还要用。
+\item 不要靠重算省空间。
+\end{itemize}
+\end{frame}
+\begin{frame}{优化的四个层次}
+\relax
+{\small\begin{tabular}{@{}ll@{}}\toprule 预处理 & 更容易的 TBox\\ 分类顺序 & 少测试\\ 包含测试 & 更便宜的测试\\ 可满足性测试 & 少搜索\\ \bottomrule\end{tabular}}
+
+\medskip
+Tell and Ask：推理机对调用者的承诺。
+\end{frame}
+\begin{frame}{核心周围与一个教训}
+\begin{itemize}
+\item 应用要撤回、要通知、要共享知识库。
+\item CLASSIC：查询最快，其次添加，撤回最慢。
+\item 手册的教训：表达力比实现语言重要；起作用的是策略、索引、启发式。
 \end{itemize}
 \end{frame}
 \section{案例：Dali}
@@ -359,6 +467,24 @@ TBox 索引 & 1.16 & 1.01\\ \bottomrule\end{tabular}
 \item 平方复杂度的去重已替换（0.39）：一个 EL 本体 9.0\,s 到 5.7\,s。
 \end{itemize}
 \end{frame}
+\begin{frame}{Dali 的一次 profile}
+14 个 ORE 2015 本体，0.28 版，样本占比：
+{\small\begin{tabular}{@{}lrrr@{}}\toprule 本体 & 图求值 & 内存与闭包 & 字符串比较\\ \midrule
+EL 9612 & 18\% & 11\% & 28\%\\ EL 4655 & 45\% & 29\% & 9\%\\ DL 8744 & 44\% & 21\% & 24\%\\ DL 6999 & 74\% & 22\% & 0\%\\ \bottomrule\end{tabular}}
+
+\medskip
+搜索本身几乎看不见。
+\end{frame}
+\begin{frame}{朴素的修复}
+\begin{itemize}
+\item 短的共享名字；一次查找只做一次而非每节点一次。
+\item 一个本体 57\,s 到 3.3\,s，另一个 125\,s 到 29\,s。
+\item 后者是测试看不见的 bug：答案是对的。
+\item 表是在与发布版本不同的构建上测的。
+\item 宣称 7.1\,s，实际发布 13.2\,s。
+\item 测你发布的二进制。
+\end{itemize}
+\end{frame}
 \section{结束}
 \begin{frame}{小结}
 \begin{itemize}
@@ -382,10 +508,11 @@ TBox 索引 & 1.16 & 1.01\\ \bottomrule\end{tabular}
 \begin{frame}{延伸阅读}
 \begin{itemize}
 \item Tsarkov、Horrocks、Patel-Schneider 2007 第 4 节：tableau 核心的工程。
-\item Horrocks，《描述逻辑手册》第 9 章。
+\item Horrocks，《描述逻辑手册》第 9 章：各种优化如何配合。
 \item Steigmiller、Liebig、Glimm 2014：Konclude 系统描述。
+\item Möller、Haarslev，手册第 8 章：系统与经验教训。
 \item Motik、Shearer、Horrocks 2009：hypertableau 推理机的实现。
-\item TU Dresden \emph{Deduction Systems} 课程的 tableau 优化一讲。
+\item TU Dresden \emph{Deduction Systems} 课程的 tableau 优化一讲：本讲的简短课堂版。
 \end{itemize}
 \end{frame}
 \end{document}

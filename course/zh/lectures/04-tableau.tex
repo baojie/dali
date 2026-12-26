@@ -2,19 +2,47 @@
 
 tableau 算法通过尝试构造模型来判定可满足性。FaCT++、Pellet、Konclude 背后都是这类演算，HermiT 用的是它的
 变体 hypertableau；本课程的大多数优化也是在它上面做文章。本讲的讲法沿用 \cite{glimmkazakov}，并按更强
-表达力逻辑的构造子加以扩展 \cite{baadersattler2001,hst2000,shoiq}。内容分层推进：先是 $\mathcal{ALC}$ 概念，
-然后是一般 TBox 与阻塞，再是逆角色，最后是数量限制。每加一层，上一层成立的某个论证就会失效，而补救办法
-正是推理机必须实现的东西。
+表达力逻辑的构造子加以扩展 \cite{baadersattler2001,hst2000,shoiq}。本讲先把 $\mathcal{ALC}$ 完整讲完：语言、规则、冲突、演示、伪代码、正确性与终止性，再是带 TBox 与阻塞的 $\mathcal{ALC}$ 和 ABox；
+之后按表达力递增一次加一个扩展（$\mathcal{S}$、$\mathcal{H}$、$\mathcal{I}$、$\mathcal{F}/\mathcal{N}/\mathcal{Q}$、$\mathcal{O}$、$\mathcal{R}$），
+最后是汇总表。每个扩展都会使前面的某个论证失效，补救办法正是推理机必须实现的东西。
 
 \paragraph{学习目标。}学完本讲，你应当能够：
 \begin{itemize}
 \item 把包含和一致性归约为可满足性，并把概念化为否定范式；
+\item 说出演算所用语言 $\mathcal{ALC}$ 由哪些构造子组成，以及每个扩展加的是哪个字母；
 \item 手工执行 tableau 规则，画出 completion graph 和搜索树，并分清二者；
 \item 证明 $\mathcal{ALC}$ 上的可靠性、完备性和可终止性；
 \item 解释一般 TBox 为什么需要阻塞、各种逻辑需要哪种阻塞条件，并对过弱的条件举出反例；
 \item 处理逆角色和数量限制，包括 choose 规则和合并；
 \item 指出朴素实现的时间花在哪里。
 \end{itemize}
+
+\subsection{本讲使用的语言：\texorpdfstring{$\mathcal{ALC}$}{ALC}}
+本讲的演算、证明、伪代码和逐步演示都针对描述逻辑 $\mathcal{ALC}$。
+\begin{center}
+\begin{tabular}{@{}lp{11.5cm}@{}}
+\toprule 概念 & $A,\ \top,\ \bot,\ \neg C,\ C\n D,\ C\U D,\ \ex rC,\ \all rC$，其中 $A$ 是概念名，$r$ 是角色名\\
+TBox & 任意两个这样的概念之间的包含 $C\sq D$（$C\equiv D$ 是两个方向的缩写）\\
+ABox & 概念断言 $C(a)$ 和角色断言 $r(a,b)$\\
+$\mathcal{ALC}$ 没有的 & 关于角色的公理、逆角色、计数、nominal、$\mathit{Self}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+本讲其余内容都是\emph{扩展}，并以字母标明：
+\begin{center}
+\begin{tabular}{@{}lp{8cm}p{4cm}@{}}
+\toprule 字母 & 增加 & 逻辑名举例\\ \midrule
+$\mathcal{S}$ & 传递角色（在 $\mathcal{ALC}$ 之上） & $\mathcal{S}$\\
+$\mathcal{H}$ & 角色包含 & $\mathcal{ALCH}$、$\mathcal{SH}$\\
+$\mathcal{I}$ & 逆角色 & $\mathcal{ALCI}$、$\mathcal{SHI}$\\
+$\mathcal{F}$、$\mathcal{N}$、$\mathcal{Q}$ & 函数性、数量限制、限定数量限制 & $\mathcal{ALCQ}$、$\mathcal{SHIQ}$\\
+$\mathcal{O}$ & nominal & $\mathcal{ALCO}$、$\mathcal{SHOIQ}$\\
+$\mathcal{R}$ & 角色链、$\mathit{Self}$、不交、自反和非对称角色 & $\mathcal{SROIQ}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+一般 TBox 不改变逻辑的名字：带 TBox 的 $\mathcal{ALC}$ 仍是 $\mathcal{ALC}$，它需要的阻塞是 $\mathcal{ALC}$ 演算的一部分。
+标为扩展的规则对 $\mathcal{ALC}$ \emph{不需要}，也不使用。
 
 \subsection{背景：从结构比较到模型构造}
 最早的描述逻辑系统脱胎于语义网络和框架系统，例如 \textsc{kl-one} \cite{klone}，它们用\emph{结构化}方法判定
@@ -35,6 +63,19 @@ tableau 算法通过尝试构造模型来判定可满足性。FaCT++、Pellet、
 $\mathcal{SHOIQ}$ \cite{shoiq}，以及减少猜测的 hypertableau 演算 \cite{msh2009}。可见本讲的算法已经有三十
 多年历史。变化的、也是本课程其余部分讨论的，是它周围的一切。
 
+\subsubsection{一个结构算法，以及它停在哪里}
+值得看一个结构算法，一是作对照，二是它在第 13 讲还会回来。取 $\mathcal{FL}_0$，只有合取和值限制的语言。利用
+$\all r{(C\sqcap D)}\equiv\all rC\sqcap\all rD$，每个概念都能化为范式
+\[ A_1\sqcap\dots\sqcap A_m\sqcap\all{r_1}{C_1}\sqcap\dots\sqcap\all{r_n}{C_n}, \]
+其中名字 $A_i$ 互异，角色 $r_j$ 互异，每个 $C_j$ 又是范式。对范式的 $C$ 和 $D$，$C\sqsubseteq D$ 当且仅当 $D$ 的每个
+名字都在 $C$ 的名字中，且对 $D$ 中每个 $\all s{D'}$，$C$ 中有 $\all s{C'}$ 使 $C'\sqsubseteq D'$ \cite{baadernutt2003}。
+检验是在两棵语法树上递归，多项式时间。例如 $\all r{(A\sqcap B)}\sqcap E\sqsubseteq\all rA$ 成立：$D$ 没有名字，对
+它的 $\all rA$，$C$ 中有 $\all r{(A\sqcap B)}$，而 $A\sqcap B\sqsubseteq A$。
+
+加入 $\bot$、原子否定和数目限制仍然可行：范式须发现矛盾（$A\sqcap\neg A$、${\geq}2\,r\sqcap{\leq}1\,r$、
+${\geq}1\,r\sqcap\all r\bot$），并把整个描述换成 $\bot$（它低于一切）。有了析取、完全否定或限定存在限制，语法树的比较
+就不再完备 \cite{baadernutt2003,nardi2003intro}：这正是表演算填补的缺口。
+
 \subsection{从推理任务到可满足性}
 关于 TBox $\T$，$C$ 被 $D$ 包含，当且仅当 $C \n \neg D$ 关于 $\T$ 不可满足：一个模型中有元素属于 $C^\I$
 而不属于 $D^\I$，恰好就是包含关系的反例。于是一个可满足性测试就能支撑分类；同一过程若不从单个节点、而从
@@ -49,8 +90,8 @@ ABox 的断言出发，就能判定一致性和实例检测。因此整讲只回
 \toprule 概念 & NNF 步骤 & 概念 & NNF 步骤\\ \midrule
 $\neg\neg C$ & $C$ & $\neg\ex rC$ & $\all r{\neg C}$\\
 $\neg(C\n D)$ & $\neg C\U\neg D$ & $\neg\all rC$ & $\ex r{\neg C}$\\
-$\neg(C\U D)$ & $\neg C\n\neg D$ & $\neg{\geq}(n{+}1)\,r.C$ & ${\leq}n\,r.C$\\
-$\neg\top$ & $\bot$ & $\neg{\leq}n\,r.C$ & ${\geq}(n{+}1)\,r.C$\\
+$\neg(C\U D)$ & $\neg C\n\neg D$ & &\\
+$\neg\top$ & $\bot$ & &\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -147,7 +188,7 @@ $\all r{\neg B}$ 要等 $\forall$ 规则把 $\neg B$ 带到 $z$ 上才冲突。�
 如果过程先建了 $z$、再在 $y$ 处做选择，撤销选择时就得记得 $z$：右分支里 $z$ 得到的 $\neg B$，回溯时必须去掉。
 
 \subsubsection{无关紧要的选择}
-\begin{example}\label{ex:thrash}
+\begin{example}\label{ex:thrash04}
 设 $C=(B_1\U C_1)\n(B_2\U C_2)\n\ex rA\n\all r{\neg A}$。单是后两个合取项就不可满足：后继同时得到 $A$ 和
 $\neg A$。一个先处理析取的过程会构造出下面的搜索树，在四个叶子上找到同一个冲突；若有 $n$ 个析取，叶子就有
 $2^n$ 个。
@@ -158,6 +199,67 @@ $2^n$ 个。
 有两个显然的补救，实际系统都用：在做选择之前先应用确定性规则并建后继（一个启发式）；发现冲突时查明它依赖
 哪些选择，跳过其余选择直接回退（\emph{依赖导向回溯}，第 7 讲）。演算允许这两种做法，因为正确性不依赖规则
 的应用顺序。
+
+\subsubsection{完整陈述的 $\mathcal{ALC}$ 规则}
+现在把规则陈述到可以据以实现的精度。若有标记为 $r$ 的边 $\langle x,y\rangle$，则 $y$ 是 $x$ 的 $r$-\emph{后继}，$x$ 是
+$y$ 的\emph{前驱}。节点 $x$ 的标记记作 $\Lab(x)$。若标记含 $\bot$，或对某概念名 $A$ 同时含 $A$ 和 $\neg A$，则节点有
+\emph{冲突}；$\mathcal{ALC}$ 只有这些冲突。不带 TBox 的概念不需要阻塞，所以下面条件中的“未被阻塞”“未被间接阻塞”在下一节
+之前对每个节点都成立。
+
+\paragraph{$\sqcap$-规则} (确定性： 是; \emph{属于 $\mathcal{ALC}$})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & $C_1\sqcap C_2\in\Lab(x)$，$x$ 未被间接阻塞，且 $\{C_1,C_2\}\not\subseteq\Lab(x)$\\
+\textbf{则} & 把 $C_1$、$C_2$ 加入 $\Lab(x)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 属于合取的元素属于两部分，所以两部分都记下。 \emph{为什么需要它。} 后面的规则只看概念的最外层构造子；没有这条规则，两个部分永远不会被看到。
+\begin{center}
+\input{../common/figures/l04-r-and.tex}
+\end{center}
+\paragraph{$\sqcup$-规则} (确定性： 否：选哪个析取支; \emph{属于 $\mathcal{ALC}$})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & $C_1\sqcup C_2\in\Lab(x)$，$x$ 未被间接阻塞，且 $\{C_1,C_2\}\cap\Lab(x)=\emptyset$\\
+\textbf{则} & 把 $C_1$ 或 $C_2$ 加入 $\Lab(x)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 该元素必在二者之一中；算法不知是哪个，于是试一个，另一个留待回溯。 \emph{为什么需要它。} 这是 $\mathcal{ALC}$ 中分情形的唯一来源，也是代价的主要来源（第 7 讲）。
+\begin{center}
+\input{../common/figures/l04-r-or.tex}
+\end{center}
+\paragraph{$\exists$-规则} (确定性： 是（生成型）; \emph{属于 $\mathcal{ALC}$})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & $\exists r.C\in\Lab(x)$，$x$ 未被阻塞，且 $x$ 没有含 $C$ 的$r$-后继\\
+\textbf{则} & 新建节点 $y$，令 $\Lab(\langle x,y\rangle)=\{r\}$，$\Lab(y)=\{C\}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 该元素需要一个属于 $C$ 的后继；还没有就造一个。 \emph{为什么需要它。} 它是 $\mathcal{ALC}$ 中唯一让图变大的规则，因此是阻塞要制止的规则。
+\begin{center}
+\input{../common/figures/l04-r-exists.tex}
+\end{center}
+\paragraph{$\forall$-规则} (确定性： 是; \emph{属于 $\mathcal{ALC}$})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & $\forall r.C\in\Lab(x)$，$x$ 未被间接阻塞，且 $x$ 有一个不含 $C$ 的 $r$-后继 $y$\\
+\textbf{则} & 把 $C$ 加入 $\Lab(y)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 所有后继都必须属于 $C$，于是逐个告诉它们。 \emph{为什么需要它。} 没有它，就可能造出违反限制的后继。
+\begin{center}
+\input{../common/figures/l04-r-forall.tex}
+\end{center}
+\paragraph{$\mathcal{ALC}$ 中的应用次序。}$\sqcap$、$\forall$ 规则是确定的且便宜，先用它们并查冲突；再处理析取，这是
+唯一需要回溯的规则；最后创建后继。任何次序都给出正确答案。
 
 \subsection{过程}
 \begin{verbatim}
@@ -176,7 +278,7 @@ expand(G):
 推理机把改动记在一条\emph{轨迹}（trail）上再撤销，或只保存发生变化的部分（第 5 讲）。
 
 \paragraph{两种非确定性。}下一步应用哪条规则不影响正确性（\emph{don't care}）：任何顺序都能继续扩展到
-完成状态。选哪个析取项则会影响结果（\emph{don't know}）：回答“不可满足”之前必须试遍所有选项。
+完成状态。选哪个析取项则会影响结果（\emph{don't know}）：回答“不可满足”之前必须试遍所有选项。这说的是答案的正确性；终止性并不自动与次序无关（带环的 ABox 加数目限制，或有 nominal 时，见下文）。
 启发式可以安排两者的顺序，但只有后者需要记录和撤销。
 
 $\U$ 规则常带一项改进：两个分支不取“$D$”与“$E$”，而取“$D$”与“$\neg D$, $E$”。第一个分支失败后我们已经知道
@@ -276,16 +378,96 @@ $x_1$ 的后继 $x_2$ 又有 $\{A,\neg B,\ex rB\}$。$x_2$ 的标记就是 $x_0$
 哪些节点，从不决定什么为真。第二，在 $x_0$ 处，析取 $\neg B\U\ex rA$ 已被现有的 $\neg B$ 满足，根本不用做
 选择：好的规则顺序能省掉选择。
 
-\subsubsection{谁可以当阻塞者}
-\emph{祖先阻塞}中，阻塞者是从根到 $y$ 路径上的节点。\emph{anywhere 阻塞}中，它可以是任何更早创建的节点，
-这使模型小得多 \cite{msh2009}：祖先阻塞下同一个标记可能在树的每条分支上各展开一次，anywhere 阻塞下只展开
-一次。“更早”这一次序是必需的：如果两个节点可以互相阻塞，两个都不展开，模型就没有任何支撑。第 8 讲再谈。
+\subsubsection{完整陈述的 TBox 规则}
+节点的\emph{祖先}是它的前驱、前驱的前驱，等等。有一般包含公理时，若节点 $x$ 有未被阻塞的祖先 $y$ 使
+$\Lab(x)\subseteq\Lab(y)$，则 $x$ 被\emph{直接阻塞}（\emph{子集阻塞}）；若某个祖先被直接阻塞，则 $x$ 被\emph{间接
+阻塞}；两者之一即\emph{被阻塞}。$\exists$-规则不作用于被阻塞节点，间接阻塞节点不需要任何规则。$\mathcal{ALC}$ 需要的
+阻塞仅此而已。
 
-\subsection{逆角色：信息向上传}
-有了\emph{逆角色}（$\mathcal{I}$），$(x,y)\in r^\I$ 当且仅当 $(y,x)\in(r^-)^\I$。于是只要 $y$ 是 $x$ 的
-$r$ 后继，$x$ 就是 $y$ 的 $r^-$ 后继；两类合称 $r$-\emph{邻居}。$\exists$ 和 $\forall$ 规则要按邻居来说：
-$\forall$ 规则也向\emph{前驱}添加概念；如果父节点已经满足 $\exists$，就什么也不做。
-\begin{example}\label{ex:inv}
+\paragraph{TBox 规则} (确定性： 是（但加入析取）; \emph{$\mathcal{ALC}$ 带一般 TBox})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & $C\sqsubseteq D\in\mathcal{T}$，$x$ 未被间接阻塞，且 $\neg C\sqcup D$ 的 NNF 不在 $\Lab(x)$ 中\\
+\textbf{则} & 把它加入 $\Lab(x)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 每个元素都要满足每条包含：要么不属于 $C$，要么属于 $D$。 \emph{为什么需要它。} 正确但昂贵：每个节点每条公理一个析取。
+\begin{center}
+\input{../common/figures/l04-r-tbox.tex}
+\end{center}
+\paragraph{惰性展开} (确定性： 是; \emph{$\mathcal{ALC}$ 带一般 TBox})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & $A\in\Lab(x)$，$A$ 有定义 $A\sqsubseteq C$（或 $A\equiv C$），且 $C\notin\Lab(x)$\\
+\textbf{则} & 把 $C$ 加入 $\Lab(x)$；对 $A\equiv C$，当 $\neg A\in\Lab(x)$ 时还加入 $\neg C$ 的 NNF\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 只在确实带有该名字的节点查定义，且不产生析取。 \emph{为什么需要它。} 它是让真实 TBox 可行的优化；仅当定义唯一且无环，或公理经过吸收时才可靠（第 6 讲，\cite{horrocks-ch9}）。
+\begin{center}
+\input{../common/figures/l04-r-unfold.tex}
+\end{center}
+\subsection{ABox 的一致性}
+判定一个 $\mathcal{ALC}$ TBox 加 ABox 是否有模型，不从一个节点开始，而从数据开始：每个个体一个节点，标记为它断言的
+概念，每条角色断言一条边。然后应用同样的规则 \cite{baadernutt2003}。具名节点之间可以成环，但 $\exists$-规则创建的每个
+节点都像树一样挂在某个具名节点之下；只有这些新节点能被阻塞，具名节点永远不会。$\mathcal{ALC}$ 中没有规则把两个个体
+认作一个，所以唯一名称假设不起作用，终止性论证与前面相同：标记只有有限多种。
+
+也可以把具名部分与其余分开（Hollunder 的\emph{预完成}）：先只对具名个体应用规则，再用普通的概念过程单独检验每个个体的
+概念 \cite{baadernutt2003}。在 $\mathcal{ALC}$ 中这样做成立，因为新后继之下发生的任何事都不能给具名个体添加概念。第 12
+讲再谈数据。
+
+\subsection{超出 $\mathcal{ALC}$：一次一个扩展}
+至此 $\mathcal{ALC}$ 已经完整：四条规则、一条 TBox 规则、子集阻塞和一种冲突。其余规则按表达力递增、一次一个构造子地加入：
+传递角色（$\mathcal{S}$）、角色层次（$\mathcal{H}$）、逆角色（$\mathcal{I}$）、函数性与数量限制（$\mathcal{F}$、
+$\mathcal{N}$、$\mathcal{Q}$）、nominal（$\mathcal{O}$）以及 $\mathcal{SROIQ}$ 的其他特性（$\mathcal{R}$）。每一步都说明在
+前一规则集上增加了什么，以及不改会出什么错。规则按 Horrocks 和 Sattler 的 $\mathcal{SHOIQ}$ \cite{shoiq} 以及
+Horrocks、Kutz 和 Sattler 的 $\mathcal{SROIQ}$ \cite{horrocks2006sroiq}。概念现在可以是更大逻辑中任何否定范式概念；
+$\dot\neg C$ 表示 $\neg C$ 的范式。
+
+\subsection{扩展 $\mathcal{S}$：传递角色}
+\textbf{在 $\mathcal{ALC}$ 上增加：}声明角色 $t$ 传递，以及一条规则：若 $\all tC\in\Lab(x)$ 且 $x$ 的 $t$-后继 $y$ 没有
+$\all tC$，把 $\all tC$ 加入 $\Lab(y)$。$\forall$-规则照旧加入 $C$ 本身。
+
+\textbf{不改会怎样：}取 $\all t{\neg A}\n\ex t{\ex tA}$。$\forall$-规则只把 $\neg A$ 放进第一个后继，第二个后继得到 $A$，
+过程回答“可满足”。而在 $t$ 传递的每个模型里，第二个后继也是根的 $t$-后继，所以该概念不可满足。把限制往下传，
+$\all t{\neg A}$ 到达第一个后继，把 $\neg A$ 放进第二个，冲突出现。
+
+\textbf{还有什么变化：}限制现在沿整条路径走，标记不再随深度变小，即使没有 TBox 也需要阻塞：在 $\ex tA\n\all t{\ex tA}$
+中每个后继又要一个后继。子集阻塞仍然够用。
+
+\subsection{扩展 $\mathcal{H}$：角色层次}
+\textbf{增加：}角色间的包含 $r\sq s$。若由这些包含可从 $r$ 推出 $s$，记 $r\sqsubseteq^* s$。边现在带一组角色名；若边上
+某个名字 $r'$ 满足 $r'\sqsubseteq^* r$，则 $y$ 是 $x$ 的 $r$-后继。$\exists$、$\forall$ 规则形式不变，但按这一意义的
+$r$-后继来读。有传递角色时 $\forall_+$-规则取一般形式：传递角色 $t$ 可以在受限角色 $s$ 之下。
+
+\textbf{不改会怎样：}有 $r\sq s$ 时 $\ex rA\n\all s{\neg A}$ 不可满足，而只看限制中所写角色的过程找不到 $s$-后继，回答
+“可满足”。$\forall_+$ 的简单形式也不够：$t\sq s$、$t$ 传递时 $\all s{\neg A}\n\ex t{\ex tA}$ 不可满足，只有沿 $t$-边传递
+$\all t{\neg A}$ 才能发现。
+
+\paragraph{$\forall_+$-规则} (确定性： 是; \emph{扩展 $\mathcal{S}$, $\mathcal{H}$（$\mathcal{S}$, $\mathcal{SH}$）})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & $\forall s.C\in\Lab(x)$，$t$ 传递且 $t\sqsubseteq^* s$，且有 $t$-后继 $y$ 使 $\forall t.C\notin\Lab(y)$\\
+\textbf{则} & 把 $\forall t.C$ 加入 $\Lab(y)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 传递路径还会继续走，限制沿路带下去。 \emph{为什么需要它。} 图里不存边的传递闭包，所以限制必须一步步推下去。
+\begin{center}
+\input{../common/figures/l04-r-forallplus.tex}
+\end{center}
+\subsection{扩展 $\mathcal{I}$（$\mathcal{ALCI}$）：逆角色，信息向上传}
+\textbf{增加：}逆角色 $r^-$。在每条语义性规则中取代“后继”的是\emph{邻居}：若 $y$ 是 $x$ 的 $r$-后继，或 $x$ 是 $y$ 的
+$r^-$-后继，则 $y$ 是 $x$ 的 $r$-邻居。$\exists$、$\forall$、$\forall_+$ 规则现在都针对 $r$-邻居。\textbf{不改会怎样}
+见下面的例子：会漏掉冲突，且 $\mathcal{ALC}$ 的阻塞条件会接受没有模型的概念。
+
+于是 $\forall$ 规则也向\emph{前驱}添加概念；如果父节点已经满足 $\exists$，就什么也不做。
+\begin{example}\label{ex:inv04}
 在 $\ex r{(\all{r^-}B)}\n\neg B$ 中，后继 $y$ 带有 $\all{r^-}B$，它把 $B$ 加到 $x_0$ 上，而 $\neg B$ 已经在
 那里：不可满足。如果一个过程先处理完节点、再建后继、之后从不回头，就会漏掉这个冲突。
 \end{example}
@@ -294,7 +476,7 @@ $\forall$ 规则也向\emph{前驱}添加概念；如果父节点已经满足 $\
 \end{center}
 由此有两个后果。第一，trace 技术失效：子树不能再“探索完就扔掉”，因为它里面发现的东西可能改变父节点，进而
 改变兄弟子树。整张图才是状态。第二，子集阻塞不够了。
-\begin{example}\label{ex:subset}
+\begin{example}\label{ex:subset04}
 取 $\T=\{\top\sq\ex rA\}$ 和 $C=A\n\all{r^-}\bot$（根没有前驱）。子集阻塞立刻阻塞第一个后继 $x_1$，把它的
 入边改指向 $x_0$ 就给了 $x_0$ 一个自环，使 $x_0$ 成了自己的前驱，违反 $\all{r^-}\bot$。相等阻塞不阻塞
 $x_1$，只阻塞 $x_2$，得到的模型是对的。
@@ -309,8 +491,24 @@ $x_1$，只阻塞 $x_2$，得到的模型是对的。
 有逆角色时阻塞还是\emph{动态的}：由 $\all{r^-}E$ 向上送的概念会扩大阻塞者或被阻塞节点的标记，使二者不再
 相同，阻塞必须撤销。推理机得重新检查，实践中它按标记记录哪些节点可能充当阻塞者（第 8 讲）。
 
-\subsection{数量限制：合并后继}
-现在加入限定数量限制（$\mathcal{Q}$）：${\geq}n\,r.C$ 和 ${\leq}n\,r.C$。前者要求后继，后者限制后继。
+\paragraph{带逆角色的 $\forall$、$\exists$} (确定性： 是; \emph{扩展 $\mathcal{I}$（$\mathcal{ALCI}$）})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & $\forall r^-.C\in\Lab(y)$，且 $x$ 是 $y$ 的 $r^-$-邻居，即 $y$ 是 $x$ 的 $r$-后继\\
+\textbf{则} & 把 $C$ 加入 $\Lab(x)$：同一条 $\forall$-规则，按邻居来读\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 边可以双向走，限制同样作用于前驱。 \emph{为什么需要它。} 这就是已完成的节点还会收到新概念的原因，也是阻塞必须比较不止一个节点的原因。
+\begin{center}
+\input{../common/figures/l04-r-inverse.tex}
+\end{center}
+\subsection{扩展 $\mathcal{Q}$（$\mathcal{ALCQ}$、$\mathcal{ALCIQ}$）：数量限制与合并}
+\textbf{增加：}${\geq}n\,r.C$ 与 ${\leq}n\,r.C$（函数性 $\mathcal{F}$ 即 ${\leq}1\,r.\top$；非限定限制 $\mathcal{N}$ 即
+$C=\top$）。新规则是 $\geqslant$、$\leqslant$ 和 choose，新冲突是互异邻居过多，合并可能需要剪枝。\textbf{没有它们会怎样：}
+没有任何东西迫使两个后继合一，${\leq}1\,r.\top\n\ex rA\n\ex r{\neg A}$ 会被报为可满足。否定范式还需两步：
+$\neg{\geq}(n{+}1)\,r.C$ 是 ${\leq}n\,r.C$，$\neg{\leq}n\,r.C$ 是 ${\geq}(n{+}1)\,r.C$；$\neg{\geq}0\,r.C$ 是 $\bot$。
 
 \subsubsection{规则}
 \begin{center}
@@ -368,7 +566,7 @@ $k-n$ 次。不同的合并序列常常得到后继的同一种划分，所以�
 choose 规则对每个邻居做一次分情况讨论，所以会使搜索成倍扩大。只有\emph{限定}数量限制需要它；不限定的
 （${\leq}n\,r.\top$）数所有邻居。
 
-\subsubsection{为什么要成对阻塞}
+\subsubsection{为什么 $\mathcal{ALCIQ}$ 需要成对阻塞}
 逆角色加数量限制时，相等阻塞也不够。考虑 TBox $\top\sq\ex f\top$、$\top\sq{\leq}1\,f^-.\top$ 和带
 $\all{f^-}\bot$ 的根：每个元素有 $f$-后继、至多一个 $f$-前驱，而根没有前驱。第 2 讲说明过所有模型都无限。根
 之后的节点标记都一样，所以阻塞马上发生，但通常的构造行不通：把被阻塞节点折回图中，会给阻塞者第二个
@@ -390,26 +588,227 @@ $y$ 算作邻居的情况下检查的，所以副本必须和 $y$ 一样。本�
 相等，对那个换掉的邻居什么也没说。有限的图正是在这个意义上代表无限模型；这也是像 Dali 这样只接受有限模型的
 推理机在此回答“未知”的原因。
 
-阻塞条件取决于逻辑的表达力，条件太弱会让推理机给出错误答案 \cite{msh2009}：
+
+\paragraph{$\geqslant$-规则} (确定性： 是（生成型）; \emph{扩展 $\mathcal{N}$, $\mathcal{Q}$（$\mathcal{ALCN}$, $\mathcal{ALCQ}$）})
 \begin{center}
-\begin{tabular}{@{}lll@{}}
-\toprule 构造子 & 阻塞方式 & 比较什么\\ \midrule
-带 TBox 的 $\mathcal{ALC}$ & 子集阻塞 & $y$ 的标记含于 $w$ 的标记\\
-加入逆角色 & 相等阻塞 & 标记相等\\
-逆角色加数量限制 & 成对阻塞 & $y$、其父节点以及两者间的边\\
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & ${\geq}n\,r.C\in\Lab(x)$，$x$ 未被阻塞，且没有 $n$ 个两两标记为不等、含 $C$ 的安全 $r$-邻居\\
+\textbf{则} & 新建 $y_1,\dots,y_n$，边标记 $\{r\}$，$\Lab(y_i)=\{C\}$，并设 $y_i\neq y_j$\\
 \bottomrule
 \end{tabular}
 \end{center}
-条件越强，阻塞越少、图越大，所以推理机希望用对当前输入仍然正确的最弱条件：值得先查一查实际出现了哪些构造子。
+\emph{读法。} 造 $n$ 个见证，并禁止它们彼此合并。 \emph{为什么需要它。} 没有不等标记，后来的 $\leqslant$-规则会把它们合并，使工作白做。
+\begin{center}
+\input{../common/figures/l04-r-atleast.tex}
+\end{center}
+\paragraph{$\leqslant$-规则（合并）} (确定性： 否：合并哪一对; \emph{扩展 $\mathcal{F}$, $\mathcal{N}$, $\mathcal{Q}$（$\mathcal{ALCF}$, $\mathcal{ALCN}$, $\mathcal{ALCQ}$）})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & ${\leq}n\,r.C\in\Lab(x)$，$x$ 未被间接阻塞，含 $C$ 的 $r$-邻居多于 $n$ 个，且其中两个 $y,z$ 未标记不等\\
+\textbf{则} & 若 $y$ 是 nominal 节点，把 $z$ 并入 $y$；否则若 $z$ 是 nominal 节点或是 $y$ 的祖先，把 $y$ 并入 $z$；否则把 $z$ 并入 $y$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 邻居太多：其中两个描述必是同一元素，于是合起来。 \emph{为什么需要它。} 合并方向关系到终止性：较老的或具名的节点存活。
+\begin{center}
+\input{../common/figures/l04-r-atmost.tex}
+\end{center}
+\paragraph{choose-规则} (确定性： 否：$C$ 还是 $\neg C$; \emph{扩展 $\mathcal{Q}$（$\mathcal{ALCQ}$）})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & ${\leq}n\,r.C\in\Lab(x)$，$x$ 未被间接阻塞，且某 $r$-邻居 $y$ 既无 $C$ 也无 $\dot\neg C$（$\neg C$ 的 NNF）\\
+\textbf{则} & 把 $C$ 或 $\dot\neg C$ 加入 $\Lab(y)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 要数出属于 $C$ 的邻居，必须知道每个邻居是否属于 $C$。 \emph{为什么需要它。} 没有它，图看似无冲突，而由它构造的任何模型却邻居过多。
+\begin{center}
+\input{../common/figures/l04-r-choose.tex}
+\end{center}
+\subsubsection{合并与剪枝（带计数或 nominal 的扩展）}
+把节点 $y$ \emph{合并}进 $x$：把指向 $y$ 的边改指 $x$（若 $x$ 与另一端之间已有反向的边，则翻转角色方向），把 $y$
+指向 nominal 节点的边移到 $x$，把 $\Lab(y)$ 加入 $\Lab(x)$，复制不等关系，然后\emph{剪掉} $y$：删除它以及它的全部可
+阻塞后继（递归地）。剪枝忘掉被删节点之下的子树；其标记仍要求的东西，规则会在存活节点上重建。
+\begin{center}
+\input{../common/figures/l04-r-prune.tex}
+\end{center}
+图中 $z$ 被并入 $y$：$z$ 及其下的子树消失。保留子树出问题的是终止性，而不是可靠性：合并与重新生成的后继可能无休止
+地交替。
 
-\subsection{传递性、角色层次与 nominal}
-再加三项就凑齐了 $\mathcal{SHOIQ}$。\emph{角色层次}（$r\sq s$）使 $r$-后继同时是 $s$-后继，于是 $\forall s$
-概念能传到它。\emph{传递角色}（$\mathcal{S}$）：若 $t$ 传递，$\all s E\in\Lab(x)$ 且 $r\sq t\sq s$，则
-$r$-后继除 $E$ 外还得到 $\all t E$；限制由此沿 $t$ 路径继续传下去。这条 \emph{$\forall^+$ 规则}添加的新子
-概念只有线性多个，所以不影响终止性。\emph{nominal}（$\mathcal{O}$）破坏模型的树形：任何节点都可能新增一条
-指向具名节点的边。含同一 nominal 的节点要合并，nominal 节点不参与阻塞。与逆角色、数量限制合在一起还需要一条
-规则，去猜测 nominal 节点有多少个匿名邻居（第 10 讲）。角色链编译成自动机，$\forall$ 概念沿自动机行走。覆盖
-这一切的演算（$\mathcal{SHOIQ}$ 及其扩展 $\mathcal{SROIQ}$）见 \cite{shoiq}。
+\subsubsection{合并与数据：规则次序开始起作用}
+有数量限制和带环的 ABox 时，规则应用次序可能决定过程是否停止。取 \cite{baadernutt2003}
+\[ r(a,a),\quad (\ex rA)(a),\quad ({\leq}1\,r.\top)(a),\quad (\all r{\ex rA})(a). \]
+$\exists$-规则给 $a$ 一个带 $A$ 的新 $r$-后继 $x$；$\forall$-规则把 $\ex rA$ 加到 $x$ 上，$x$ 于是可能得到后继 $y$。但
+$a$ 此时有两个 $r$-邻居 $a$ 和 $x$，故 $x$ 并入 $a$。若合并只是改接边，$a$ 就以 $y$ 代替 $x$ 作后继，故事无限重复。两种
+办法各自都能制止：合并 $x$ 时\emph{剪掉}它的子树，或只在没有其他规则可用时才用生成型规则，使 $x$ 在得到后继之前就被合并。
+实际系统两者都做。预完成也要小心：有逆角色时，后继能把信息传回具名个体。
+
+\subsection{扩展 $\mathcal{O}$：nominal}
+\textbf{增加：}恰有一个元素的概念 $\{a\}$。标记含 nominal 的节点是 \emph{nominal 节点}，其余是\emph{可阻塞}节点。只有
+可阻塞节点构成树；边现在可以从任何地方回到 nominal 节点。新规则：o（含同一 nominal 的两个节点合并）和 NN（有逆角色与
+计数时，nominal 节点的无名邻居必须命名）。新冲突：标记为不等的两个节点含同一 nominal。\textbf{没有它们会怎样：}没有
+o-规则时 $\ex r{(\{a\}\n A)}\n\ex s{(\{a\}\n\neg A)}$ 会被接受，因为两个后继从不比较。
+
+\textbf{阻塞也改变。}nominal 节点永不阻塞。有逆角色和计数时，若节点 $x$ 有祖先 $x'$、$y$、$y'$，$x$ 是 $x'$ 的后继，
+$y$ 是 $y'$ 的后继，从 $y$ 到 $x$ 路径上的节点都可阻塞，$\Lab(x)=\Lab(y)$、$\Lab(x')=\Lab(y')$ 且两条边标记相同，则
+$x$ 被\emph{标记阻塞}。节点被\emph{阻塞}是指它被标记阻塞，或可阻塞且前驱被阻塞（即\emph{间接阻塞}）。生成型规则只数
+\emph{安全}邻居：$x$ 可阻塞时任何邻居，$x$ 是 nominal 节点时只数未被阻塞的。连同下面的策略，这给出 $\mathcal{SHOIQ}$ 的
+终止性 \cite{shoiq}；第 10 讲详细研究这种情形。
+
+\paragraph{o-规则（nominal）} (确定性： 是（优先级最高）; \emph{扩展 $\mathcal{O}$（$\mathcal{ALCO}$）})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & 两个节点 $x,y$ 的标记含同一 nominal $o$，且未标记不等\\
+\textbf{则} & 把一个并入另一个（初始节点存活）\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} nominal 恰指一个元素，带它的两个节点是同一个。 \emph{为什么需要它。} 它把树变成图，这正是 nominal 难的原因。
+\begin{center}
+\input{../common/figures/l04-r-o.tex}
+\end{center}
+\paragraph{NN-规则} (确定性： 否：数 $m\leq n$; \emph{扩展 $\mathcal{O}$+$\mathcal{I}$+$\mathcal{Q}$（$\mathcal{SHOIQ}$）})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & ${\leq}n\,r.C\in\Lab(x)$，$x$ 是 nominal 节点，它有含 $C$ 的可阻塞 $r$-邻居 $y$ 且 $x$ 是 $y$ 的后继，并且不存在已满足的 $m\leq n$（${\leq}m\,r.C\in\Lab(x)$ 且有 $m$ 个两两不等、含 $C$ 的 nominal $r$-邻居）\\
+\textbf{则} & 猜 $m$（$1\leq m\leq n$），把 ${\leq}m\,r.C$ 加入 $\Lab(x)$，为 $x$ 新建 $m$ 个两两不等、带新 nominal、含 $C$ 的 $r$-后继\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 具名元素至多有 $n$ 个这样的邻居，而树中的无名元素指向它；于是给这些邻居起名。 \emph{为什么需要它。} 之后无名节点由 $\leqslant$ 并入新名字；树的部分仍是树，终止性得以保持 \cite{shoiq}。
+\begin{center}
+\input{../common/figures/l04-r-nn.tex}
+\end{center}
+\subsection{扩展 $\mathcal{R}$：$\mathcal{SROIQ}$ 的其他特性}
+\textbf{增加：}角色链 $r_1\circ\dots\circ r_n\sq s$（正则）、$\ex r{\mathit{Self}}$，以及角色自反、反自反、非对称、不交的
+断言。\textbf{新规则：}Self--Ref，以及对由链定义的角色取代 $\forall$ 和 $\forall_+$ 的三条自动机规则。\textbf{新冲突：}
+含 $\neg\ex r{\mathit{Self}}$ 的节点有 $r$ 自环；$r$、$s$ 不交而某节点既是 $x$ 的 $r$- 又是 $s$-邻居；$r$ 非对称而双向
+$r$-邻居。\textbf{没有它们会怎样：}有 $r\circ p\sq s$ 时 $\ex r{\ex pA}\n\all s{\neg A}$ 不可满足，但没有任何单条边是
+$s$-边，$\forall$-规则永不触发。
+
+\paragraph{Self--Ref 规则} (确定性： 是; \emph{扩展 $\mathcal{R}$（$\mathcal{SROIQ}$）})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & $\exists r.\mathit{Self}\in\Lab(x)$ 或断言了 $\mathrm{Ref}(r)$，$x$ 未被阻塞，且 $r\notin\Lab(\langle x,x\rangle)$\\
+\textbf{则} & 添加自环边 $\langle x,x\rangle$，其标记中加入 $r$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 该元素与自身相关。 \emph{为什么需要它。} 自环必须是真正的边，$\forall$ 和计数才看得到它 \cite{horrocks2006sroiq}。
+\begin{center}
+\input{../common/figures/l04-r-self.tex}
+\end{center}
+\paragraph{自动机规则 $\forall_1,\forall_2,\forall_3$} (确定性： 是; \emph{扩展 $\mathcal{R}$（$\mathcal{SROIQ}$）})
+\begin{center}
+\begin{tabular}{@{}lp{12cm}@{}}
+\toprule
+\textbf{若} & ($\forall_1$) $\forall s.C\in\Lab(x)$；($\forall_2$) $\forall\mathcal{B}(p).C\in\Lab(x)$，$\mathcal{B}$ 中有 $p\xrightarrow{r}q$，$y$ 是 $r$-邻居；($\forall_3$) $\forall\mathcal{B}(p).C\in\Lab(x)$ 且 $p$ 是接受状态\\
+\textbf{则} & ($\forall_1$) 把 $\forall\mathcal{B}_s.C$ 加到 $x$，$\mathcal{B}_s$ 是 $s$ 的自动机；($\forall_2$) 把 $\forall\mathcal{B}(q).C$ 加到 $y$；($\forall_3$) 把 $C$ 加到 $x$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\emph{读法。} 自动机接受蕴涵 $s$ 的角色串；其状态记住路径已拼出这样一个串的多少。 \emph{为什么需要它。} 有 $r\circ p\sqsubseteq s$ 之类的链时，它们取代 $\forall$ 和 $\forall_+$；正则性使自动机有限，尽管可能指数大 \cite{horrocks2006sroiq}。
+\begin{center}
+\input{../common/figures/l04-r-auto.tex}
+\end{center}
+
+\subsection{全部规则汇总}
+用哪种阻塞条件取决于出现了哪些构造子，条件太弱会使推理机出错 \cite{msh2009}：
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule 构造子 & 阻塞 & 比较\\ \midrule
+带 TBox 的 $\mathcal{ALC}$（以及 $\mathcal{S}$、$\mathcal{SH}$） & 子集 & $x$ 的标记含于 $y$ 的标记\\
+有逆角色（$\mathcal{SHI}$） & 相等 & 标记相等\\
+逆角色加计数（$\mathcal{SHIQ}$、$\mathcal{SHOIQ}$） & 成对 & $x$、其前驱和边\\
+\bottomrule
+\end{tabular}
+\end{center}
+条件越强，阻塞越少、图越大，因此推理机要用对当前输入仍正确的最弱条件。
+
+\subsubsection{全部冲突条件（$\mathcal{ALC}$ 只用前两条）}
+若对某些节点 $x,y$ 下列之一成立，完成图含\emph{冲突} \cite{horrocks2006sroiq}：
+\begin{enumerate}
+\item $\bot\in\Lab(x)$；
+\item 对某概念名 $A$，$A\in\Lab(x)$ 且 $\neg A\in\Lab(x)$；
+\item $x$ 是自己的 $r$-邻居，且 $\neg\ex r{\mathit{Self}}\in\Lab(x)$；
+\item 断言了 $\mathrm{Dis}(r,s)$，且 $y$ 既是 $x$ 的 $r$-邻居又是 $s$-邻居；
+\item 断言了 $\mathrm{Asy}(r)$，$y$ 是 $x$ 的 $r$-邻居且 $x$ 是 $y$ 的 $r$-邻居；
+\item ${\leq}n\,r.C\in\Lab(x)$，且 $x$ 有 $n{+}1$ 个两两不等、含 $C$ 的 $r$-邻居；
+\item $x$、$y$ 标记为不等，却含同一 nominal。
+\end{enumerate}
+\begin{center}
+\input{../common/figures/l04-r-dis.tex}
+\end{center}
+图中是第 4、5、3 种冲突。反自反不需要单独的条件：$\mathrm{Irr}(r)$ 换成包含 $\top\sqsubseteq\neg\ex r{\mathit{Self}}$，
+之后由第 3 条处理。对称性和传递性变成角色包含。不交、非对称、反自反和 $\mathit{Self}$ 只允许用于\emph{简单}角色，使
+邻居关系不会藏在链里 \cite{horrocks2006sroiq}。
+
+\subsubsection{策略：下一步用哪条规则}
+选\emph{哪条}可用规则是“无所谓”（don't care）的非确定性：不需要对它回溯，只是 $\mathcal{SHOIQ}$ 算法为终止性要求
+优先级 \cite{shoiq}：(1) 先用 o-规则；(2) 然后是 nominal 节点上的合并和 NN-规则，层次低的 nominal 节点优先，nominal
+节点的层次是它与原始 nominal 的距离；(3) 然后其余规则。而选\emph{哪个}析取支、合并哪一对、$C$ 与 $\dot\neg C$ 取
+哪个、NN-规则中的 $m$，是“不知道”（don't know）的非确定性：分支冲突就必须试别的选择。好的实现先用确定性规则、后用
+非确定性规则，以便开分支之前发现冲突，并推迟生成型规则 \cite{horrocks-phd}。
+
+\subsubsection{全部规则一览}
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.6cm}p{5cm}p{3.2cm}p{2.2cm}@{}}
+\toprule 规则 & 适用条件（简） & 动作 & 所属 / 扩展\\ \midrule
+\multicolumn{4}{@{}l}{\textbf{$\mathcal{ALC}$}}\\
+$\sqcap$（确定） & 合取，缺某部分 & 加两部分 & $\mathcal{ALC}$\\
+$\sqcup$（选择） & 析取，两部分皆无 & 加其一 & $\mathcal{ALC}$\\
+$\exists$（确定，生成） & 无见证，未阻塞 & 新后继 & $\mathcal{ALC}$\\
+$\forall$（确定） & 邻居缺 $C$ & 给它加 $C$ & $\mathcal{ALC}$（扩展 $\mathcal{I}$：按邻居）\\
+\addlinespace
+\multicolumn{4}{@{}l}{\textbf{带 TBox 的 $\mathcal{ALC}$}}\\
+TBox（确定） & 节点尚无该公理 & 加 $\neg C\sqcup D$ & $\mathcal{ALC}$ 带 TBox\\
+展开（确定） & 有定义的名字 & 加定义 & $\mathcal{ALC}$ 带 TBox\\
+\addlinespace
+\multicolumn{4}{@{}l}{\textbf{$\mathcal{S}$、$\mathcal{H}$}}\\
+$\forall_+$（确定） & 传递子角色 & 加 $\forall t.C$ & 扩展 $\mathcal{S}$, $\mathcal{H}$\\
+\addlinespace
+\multicolumn{4}{@{}l}{\textbf{$\mathcal{I}$}}\\
+逆角色（确定） & $\all{r^-}C$，前驱缺 $C$ & 按邻居用 $\forall$ & 扩展 $\mathcal{I}$\\
+\addlinespace
+\multicolumn{4}{@{}l}{\textbf{$\mathcal{F}$、$\mathcal{N}$、$\mathcal{Q}$}}\\
+$\geqslant$（确定，生成） & 不等邻居太少 & $n$ 个新节点 & 扩展 $\mathcal{N}$, $\mathcal{Q}$\\
+$\leqslant$（选择） & 邻居多于 $n$ & 合并两个 & 扩展 $\mathcal{F}$, $\mathcal{Q}$\\
+choose（选择） & 邻居对 $C$ 未决 & 加 $C$ 或 $\dot\neg C$ & 扩展 $\mathcal{Q}$\\
+\addlinespace
+\multicolumn{4}{@{}l}{\textbf{$\mathcal{O}$}}\\
+o（确定，最先） & 同一 nominal 出现两次 & 合并 & 扩展 $\mathcal{O}$\\
+NN（选择） & nominal 节点有被计数的树前驱 & 新 nominal & 扩展 $\mathcal{OIQ}$\\
+\addlinespace
+\multicolumn{4}{@{}l}{\textbf{$\mathcal{R}$}}\\
+$\forall_{1,2,3}$（确定） & 带链的值限制 & 运行自动机 & 扩展 $\mathcal{R}$\\
+Self--Ref（确定） & $\mathit{Self}$ 或自反角色 & 加自环 & 扩展 $\mathcal{R}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{其他判定途径}
+表演算不是唯一的过程，理论上也不总是最好的。
+
+\paragraph{复杂度并非最优。}带阻塞和一般公理的简单表演算是非确定指数时间过程，而 $\mathcal{ALC}$ 的问题属于确定性
+指数时间。Donini 和 Massacci 给出了带一般公理的 $\mathcal{ALC}$ 的 ExpTime 表演算 \cite{baadernutt2003}；跨分支
+复用子树结果（第 9 讲）是同一想法的实践面。
+
+\paragraph{自动机。}可满足的概念有树状模型，因此可以构造一个树自动机，恰好接受（编码后的）这类模型，再检验其语言
+是否为空。用交替双向自动机可为表达力强的逻辑给出 ExpTime 上界，例如带正则角色表达式的 $\mathcal{ALCFI}$
+\cite{calvanese2003expressive}。这一方法给出最好的最坏情形界；实际推理机并不这样做，因为无论输入是否需要，自动机都
+要整个建出来。
+
+\paragraph{借用别人的证明器。}描述逻辑可以翻译为一阶逻辑交给归结证明器，也可以翻译为命题模态逻辑，或以 SAT 求解器
+作内层引擎搜索；这些都有人做过 \cite{horrocks-ch9}。好处是引擎成熟、代码少；代价是利用描述逻辑结构的优化很难从外部
+加入，扩展逻辑可能要改动借来的引擎。面向表达力强的逻辑的实用推理机大多用自己的表演算 \cite{horrocks-ch9}。后面关于
+饱和的第 13 讲是重要的例外。
 
 \subsection{实现中的时间花在哪里}
 上面的递归是规格说明，不是程序。它的代价在于：
@@ -488,7 +887,12 @@ completion graph 和搜索树。\end{exercise}
 \begin{exercise}（编程）实现四条规则、TBox 规则和子集阻塞。在随机输入上统计节点数和选择点数；保留这个程序，
 后面各讲都在它上面做优化。\end{exercise}
 
-\paragraph{延伸阅读。}\cite{glimmkazakov} 第 3 节给出 $\mathcal{ALC}$ 算法的完整证明和复杂度界，附有很多练习。
-\cite{baadersattler2001} 综述 tableau 算法及其历史，包括数量限制、TBox 和逆角色。德累斯顿工业大学的 tableau
-演算讲义 \cite{fswttableau} 逐步画出逆角色、函数角色、成对阻塞和展开。$\mathcal{SHIQ}$ 的演算见
-\cite{hst2000}，$\mathcal{SHOIQ}$ 见 \cite{shoiq}，hypertableau 见 \cite{msh2009}。
+\paragraph{延伸阅读。}
+\begin{itemize}
+\item \cite{glimmkazakov}：第 3 节给出 $\mathcal{ALC}$ 算法的完整证明、复杂度界和很多练习。
+\item \cite{baadersattler2001}：tableau 算法及其历史的综述，包括数量限制、TBox 和逆角色。
+\item \cite{fswttableau}：tableau 演算讲义，逐步画出逆角色、函数角色、成对阻塞和展开。
+\item \cite{hst2000}：$\mathcal{SHIQ}$ 的演算。
+\item \cite{shoiq}：nominal、NN 规则及其必要性。
+\item \cite{msh2009}：hypertableau。
+\end{itemize}

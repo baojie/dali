@@ -36,6 +36,18 @@ After this lecture you should be able to
 \item W3C Recommendation in February 2004; used today: the 2009 version, second edition 2012.
 \end{itemize}
 \end{frame}
+\begin{frame}{What version 2 added}
+{\footnotesize\begin{center}
+\begin{tabular}{ll}\toprule group & features\\ \midrule
+shorthand & disjoint union, n-ary disjointness, negative assertions\\
+properties & Self, qualified counting, (ir)reflexive, asymmetric, disjoint, chains, keys\\
+datatypes & new types, facets, definitions, combinations\\
+tooling & punning, axiom annotations, declarations\\
+profiles & EL, QL, RL\\
+\bottomrule\end{tabular}
+\end{center}}
+Shorthand costs lines in the translation; new property constructs cost rules in the calculus.
+\end{frame}
 \begin{frame}{Two masters}
 \begin{itemize}
 \item Authors and reasoners want a clear, decidable logic.
@@ -87,6 +99,46 @@ A complex expression needs a \emph{blank node}. Namespaces omitted.
 \end{itemize}
 \end{frame}
 \section{Declarations}
+\begin{frame}[fragile]{More triple patterns}
+\relax
+{\scriptsize
+\begin{verbatim}
+_:x rdf:type owl:Restriction .  _:x owl:onProperty :r .
+_:x owl:maxQualifiedCardinality "2"^^xsd:nonNegativeInteger .
+_:x owl:onClass :B .
+
+_:y rdf:type owl:AllDisjointClasses .  _:y owl:members ( :A :B :C ) .
+:t owl:propertyChainAxiom ( :r :s ) .
+\end{verbatim}}
+One expression or axiom, several triples.
+\end{frame}
+\begin{frame}{Annotated axioms are reified}
+\begin{itemize}
+\item The axiom triple is written as usual,
+\item and again as a node of type \texttt{owl:Axiom} with \texttt{annotatedSource}, \texttt{annotatedProperty}, \texttt{annotatedTarget}.
+\item A reader must not take this node for an individual or a second axiom.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{A graph, in any order}
+\relax
+{\scriptsize
+\begin{verbatim}
+_:x owl:someValuesFrom :B .
+:A rdfs:subClassOf _:x .
+_:x owl:onProperty :r .
+:r rdf:type owl:ObjectProperty .
+_:x rdf:type owl:Restriction .
+\end{verbatim}}
+Index first: the first line alone says neither what \texttt{:r} is nor what \texttt{\_:x} is.
+\end{frame}
+\begin{frame}{Reading it backwards}
+\begin{itemize}
+\item Declarations first: \texttt{:r} is an object property.
+\item Start at the logical triple; follow the blank node.
+\item One \texttt{onProperty}, one \texttt{someValuesFrom}: $\ex rB$. Mark them used.
+\item An extra triple on the node means: not an OWL 2 DL ontology.
+\end{itemize}
+\end{frame}
 \begin{frame}{Declarations and imports}
 \begin{itemize}
 \item Triples do not say what kind of property \texttt{:r} is: \texttt{Declaration(ObjectProperty(:r))}.
@@ -104,12 +156,60 @@ A complex expression needs a \emph{blank node}. Namespaces omitted.
 \end{itemize}
 \end{frame}
 \section{Semantics}
+\begin{frame}{Three notations side by side}
+{\footnotesize\begin{center}
+\begin{tabular}{lll}\toprule DL & functional & Manchester\\ \midrule
+$C\n D$ & \texttt{ObjectIntersectionOf} & \texttt{C and D}\\
+$C\U D$ & \texttt{ObjectUnionOf} & \texttt{C or D}\\
+$\neg C$ & \texttt{ObjectComplementOf} & \texttt{not C}\\
+$\ex rC$ & \texttt{ObjectSomeValuesFrom} & \texttt{r some C}\\
+$\all rC$ & \texttt{ObjectAllValuesFrom} & \texttt{r only C}\\
+${\geq}n\,r.C$ & \texttt{ObjectMinCardinality} & \texttt{r min n C}\\
+${\leq}n\,r.C$ & \texttt{ObjectMaxCardinality} & \texttt{r max n C}\\
+$\ex r{\{a\}}$ & \texttt{ObjectHasValue} & \texttt{r value a}\\
+$\ex r{\mathit{Self}}$ & \texttt{ObjectHasSelf} & \texttt{r Self}\\
+\bottomrule\end{tabular}
+\end{center}}
+\end{frame}
+\begin{frame}{``only'' is not ``some''}
+\begin{itemize}
+\item $\all{\mathit{pet}}{\mathit{Cat}}$ holds for everybody without a pet.
+\item To say ``has pets, and all are cats'': $\ex{\mathit{pet}}{\top}\n\all{\mathit{pet}}{\mathit{Cat}}$.
+\end{itemize}
+\end{frame}
+\begin{frame}{The older Lisp syntax (KRSS)}
+{\small\begin{center}
+\begin{tabular}{ll}\toprule written & means\\ \midrule
+\texttt{(and C D)}, \texttt{(not C)} & $C\n D$, $\neg C$\\
+\texttt{(all r C)}, \texttt{(some r C)} & $\all rC$, $\ex rC$\\
+\texttt{(at-least n r C)} & ${\geq}n\,r.C$\\
+\texttt{(define-concept A C)} & $A\equiv C$\\
+\texttt{(define-primitive-concept A C)} & $A\sq C$\\
+\texttt{(implies C D)} & $C\sq D$\\
+\bottomrule\end{tabular}
+\end{center}}
+\end{frame}
 \begin{frame}{Two semantics}
 \begin{description}
 \item[Direct] the ontology is a $\mathcal{SROIQ}(\mathcal{D})$ knowledge base; applies to OWL 2 DL.
 \item[RDF-Based] any RDF graph has a meaning (OWL Full); undecidable.
 \end{description}
 This course uses the Direct Semantics.
+\end{frame}
+\begin{frame}{Interpretations with data}
+\begin{itemize}
+\item Object domain $\Delta^\I$ and a disjoint data domain $\Delta_D$.
+\item Data properties relate individuals to values; literals have fixed values.
+\item Anonymous individuals: some choice of elements must work.
+\item Punning: class and individual of one name are unrelated.
+\end{itemize}
+\end{frame}
+\begin{frame}{A datatype conflict}
+\begin{itemize}
+\item \texttt{age} functional, integer. $\mathit{Adult}$: $\geq 18$. $\mathit{Child}$: $\leq 12$.
+\item One value would have to satisfy both: $\mathit{Adult}\n\mathit{Child}$ is unsatisfiable.
+\item Without functionality: satisfiable with two ages.
+\end{itemize}
 \end{frame}
 \begin{frame}{Constructs are mostly shorthand}
 \begin{tabular}{ll}\toprule functional & logic\\ \midrule
@@ -167,6 +267,54 @@ What follows?
 \end{itemize}
 \end{frame}
 \section{Restrictions}
+\begin{frame}{Role chains: the medical need}
+\begin{itemize}
+\item A disease located in a part is a disease of the whole.
+\item GALEN: axioms $r\circ s\sq r$; SNOMED RT: \emph{right identities}.
+\item $\ex{loc}{(\ex{partOf}{H})}\sq\ex{loc}{H}$: a lesion of the aortic valve is a heart lesion.
+\item Transitivity of \emph{partOf} alone does not give this.
+\end{itemize}
+\end{frame}
+\begin{frame}{Modeling around a missing constructor}
+\begin{itemize}
+\item SEP triples (Hahn and coworkers): three classes per anatomical entity, structure, entity and part.
+\item Part-whole reasoning becomes class reasoning in $\mathcal{ALC}$.
+\item Works, but tedious; the OWL 2 chain axiom says it directly, under regularity.
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{The example in Manchester syntax}
+\relax
+{\scriptsize
+\begin{verbatim}
+Class: Teacher   EquivalentTo: Person and (teaches some Course)
+Class: Student   SubClassOf: Person
+ObjectProperty: attends   Domain: Student
+DisjointClasses: Person, Course
+ObjectProperty: teaches   InverseOf: taughtBy
+Class: Course    SubClassOf: taughtBy max 1
+Individual: ann  Types: Person   Facts: teaches logic
+\end{verbatim}}
+Frames per name: the form editors show.
+\end{frame}
+\begin{frame}[fragile]{The example in Turtle}
+\relax
+{\scriptsize
+\begin{verbatim}
+:Teacher owl:equivalentClass [ a owl:Class ;
+    owl:intersectionOf ( :Person
+      [ a owl:Restriction ; owl:onProperty :teaches ;
+        owl:someValuesFrom :Course ] ) ] .
+:Student rdfs:subClassOf :Person .
+:attends rdfs:domain :Student .
+:Person owl:disjointWith :Course .
+:teaches owl:inverseOf :taughtBy .
+:Course rdfs:subClassOf [ a owl:Restriction ;
+    owl:onProperty :taughtBy ;
+    owl:maxCardinality "1"^^xsd:nonNegativeInteger ] .
+:ann a :Person ; :teaches :logic .
+\end{verbatim}}
+Blank nodes for expressions, a list for the intersection.
+\end{frame}
 \begin{frame}{Anonymous individuals}
 \begin{itemize}
 \item A blank node as data: an existential variable, local to its ontology.
@@ -254,6 +402,49 @@ With $\mathit{Professor}\sq\mathit{Teacher}\sq\ex{teaches}\top$:
 \item Applying RL rules outside RL: correct, maybe incomplete.
 \end{itemize}
 \end{frame}
+\begin{frame}{RL rules}
+{\small\begin{center}
+\begin{tabular}{lll}\toprule rule & if & then\\ \midrule
+\texttt{cax-sco} & $c_1$ sub $c_2$, $x:c_1$ & $x:c_2$\\
+\texttt{prp-trp} & $p$ trans., $xpy$, $ypz$ & $xpz$\\
+\texttt{cls-svf1} & $c=\ex py$, $upv$, $v:y$ & $u:c$\\
+\texttt{cax-dw} & $c_1,c_2$ disjoint, $x$ in both & false\\
+\bottomrule\end{tabular}
+\end{center}}
+An existential on the left only reads individuals; on the right it would create one. So RL forbids it.
+\end{frame}
+\begin{frame}{Database schemas as ontologies}
+{\small\begin{center}
+\begin{tabular}{ll}\toprule ER & description logic\\ \midrule
+entity & concept\\
+relationship & reified concept, functional roles\\
+participation constraint & counting on the inverse role\\
+IS-A & inclusion\\
+disjoint generalization & negation\\
+\bottomrule\end{tabular}
+\end{center}}
+The reasoner finds empty entities and missing IS-A links.
+\end{frame}
+\begin{frame}{Two differences from databases}
+\begin{itemize}
+\item Database states are finite; cardinality constraints give logics without the finite model property.
+\item So an entity may be satisfiable only in infinite models.
+\item Reification cannot forbid two identical tuples, but this loses nothing for schema reasoning.
+\end{itemize}
+\end{frame}
+\begin{frame}{Which profile?}
+{\small\begin{center}
+\begin{tabular}{lcc}\toprule axiom & EL & QL\\ \midrule
+$T\equiv P\n\ex{teaches}{C}$ & yes & no\\
+$S\sq P$ & yes & yes\\
+domain of \emph{attends} & yes & yes\\
+$P\n C\sq\bot$ & yes & yes\\
+inverse properties & no & yes\\
+$C\sq{\leq}1\,\mathit{taughtBy}$ & no & no\\
+\bottomrule\end{tabular}
+\end{center}}
+Outside the profile, a profile reasoner's ``no'' means nothing for the whole ontology.
+\end{frame}
 \begin{frame}[fragile]{A reader in outline}
 \relax
 {\scriptsize
@@ -275,6 +466,14 @@ if some logical triple is unused: report it
 \end{itemize}
 \end{frame}
 \section{Dali}
+\begin{frame}{The W3C tests}
+\begin{itemize}
+\item Consistency and inconsistency tests: one ontology.
+\item Positive and negative entailment: premise and (non-)conclusion.
+\item Profile identification tests.
+\item A reasoner that always says ``entailed\'\' passes all positive tests: negatives are needed.
+\end{itemize}
+\end{frame}
 \begin{frame}{Five readers, two translations}
 \begin{center}
 \input{../../common/figures/l03-readers.tex}
@@ -322,10 +521,12 @@ Keys become one inclusion per pair of named individuals. The Lean core knows no 
 \end{frame}
 \begin{frame}{Further reading}
 \begin{itemize}
-\item W3C, OWL 2 Document Overview; Profiles.
-\item Structural Specification; Mapping to RDF Graphs.
-\item A Description Logic Primer.
-\item TU Dresden, \emph{Foundations of Semantic Web Technologies}.
+\item W3C, OWL 2 Document Overview: read it first.
+\item W3C, OWL 2 Profiles: what each allows.
+\item W3C, Structural Specification: details and global restrictions.
+\item W3C, Mapping to RDF Graphs: ontologies as triples.
+\item Kr\"otzsch et al., A Description Logic Primer: the logic.
+\item TU Dresden, \emph{Foundations of Semantic Web Technologies}: more examples.
 \end{itemize}
 \end{frame}
 \end{document}

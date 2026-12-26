@@ -63,6 +63,60 @@ failing, chosen by the reader of the table, not a measurement. In the example, P
 with PAR-1 and 2.4 with PAR-2 (the three ratios of 5 and one of $100/180$ or $100/360$). Report the number
 of inputs solved \emph{next to} any time summary.
 
+\subsubsection{Three summaries, three verdicts}
+Six inputs, limit 100\,s:
+\begin{center}
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+input & 1 & 2 & 3 & 4 & 5 & 6\\
+\hline
+$A$ & 0.2 & 1 & 2 & 8 & 50 & timeout\\
+$B$ & 1 & 2 & 2 & 4 & 10 & 90\\
+$t_B/t_A$ & 5 & 2 & 1 & 0.5 & 0.2 & ---\\
+\hline
+\end{tabular}
+\end{center}
+On the five inputs both solve, the product of the ratios is $1$: by the geometric mean of ratios the two are
+exactly equal. The totals are $61.2$\,s and $19$\,s: by totals $B$ is $3.2$ times faster, because the one
+input that takes $50$\,s dominates. The shifted geometric mean with $s=10$\,s lies in between: it is
+$7.1$\,s for $A$ and $3.5$\,s for $B$, a factor of $2$. And $B$ solves one input more. None of the three is
+wrong; they answer different questions. The geometric mean asks ``what factor should I expect on a typical
+input'', the total ``how long will my whole batch take'', and the shifted mean is a compromise that stops
+differences of milliseconds from counting like differences of minutes.
+
+\paragraph{Medians and quantiles.} The median time, with timeouts counted as the limit, is $5$\,s for $A$
+and $3$\,s for $B$. It ignores how slow the slow half is, which is often what one needs to know; so report
+several quantiles, for instance the time within which $50\%$, $90\%$ and $99\%$ of the inputs finish. The
+timeouts enter a quantile without any invented price: ``the 99th percentile is above the limit'' is a fact.
+
+\paragraph{How sure is the summary?} A summary over a corpus is computed from a sample of ontologies. To see
+how much it depends on which ones happened to be drawn, resample: draw $n$ inputs with replacement from the
+$n$ measured ones, recompute the summary, repeat a thousand times, and report the range that holds the
+middle $95\%$ of the values (a \emph{bootstrap} interval). If the interval of a ratio contains $1$, the
+corpus does not decide which system is faster. This measures variation between inputs, not noise between
+runs; the two need separate repetitions.
+
+\subsubsection{Choosing the time limit}
+The limit is a parameter of the experiment, and it can change the ranking. A system with a high start-up cost
+and good search looks bad with a limit of a few seconds and good with an hour; a system that is quick on easy
+inputs and hopeless on hard ones does the opposite. A cactus plot shows the effect at once: cut it at any
+height and read which curve reaches farthest, and if the curves cross, the winner depends on the limit. So
+choose the limit from the use one has in mind (an editor that classifies after every change needs seconds, a
+nightly release build can wait an hour), state it, and report the solved counts at two or three limits. A run
+with a long limit can be cut down to any shorter one afterwards, so it pays to run long once, as long as the
+log records the time of each solved input. The reverse is not possible: a run with a short limit says nothing
+about what would have happened later.
+
+The same holds for memory. A limit that is too generous lets several parallel runs push the machine into
+swapping, which shows up as noise in every time; a limit that is too tight turns a slow success into a
+failure. Report how many failures are due to memory and how many to time, because they call for different
+work: in the comparison of Dali with HermiT and ELK, a handful of large EL ontologies failed for memory, the
+rest for time.
+
+\paragraph{Unsupported is not unsolved.} An input with a feature the system does not implement should be
+listed separately. Counting it as a timeout hides a missing feature behind a performance number; leaving it
+out of the denominator makes the system look better than one that tries.
+
 \subsubsection{Plots}
 A \emph{cactus plot} sorts each reasoner's solved times and draws the $n$th smallest time at $x=n$: the
 curve that reaches farthest to the right solves the most inputs, and the lower curve is faster. For the
@@ -75,6 +129,25 @@ plot loses the pairing: two curves can be close while the reasoners solve entire
 \emph{scatter plot} draws one point per input, $(t_A, t_B)$ on logarithmic axes with the timeouts on an
 edge, and shows which inputs each side wins. Publish both, or the table of per-input times.
 
+\subsubsection{A scatter plot, and how to write the numbers}
+The six inputs above as a scatter plot, both axes logarithmic, the dotted lines marking the limit:
+\begin{center}
+\input{../common/figures/l17-scatter.tex}
+\end{center}
+A point below the diagonal means $B$ is faster, and its distance from the diagonal is the logarithm of the
+ratio. The point on the right-hand line is the input only $B$ solves. A scatter plot shows the pairing and
+loses the identity of the inputs, and it cannot show a run that produced a wrong answer, which should be
+removed from the plot and reported in the table \cite{beyer2019benchmarking}. Parallel lines such as
+$y=10x$ help the eye.
+
+Beyer and co-authors also ask for care with the digits. A measured time has a limited precision and should
+be written with a matching number of significant digits, not with a fixed number of decimals: $43.21$\,s and
+$432.1$\,s, not $43.2109$\,s. When a single score is wanted, verification competitions give points for
+correct results and subtract much more for wrong ones (in SV-COMP 2017, one or two points against $-32$ for
+a wrong result), so that guessing does not pay; such a score is only meaningful when the community has
+agreed on it, and the counts of correct and wrong results should be listed beside it
+\cite{beyer2019benchmarking}.
+
 \subsection{Designing a comparison}
 
 \subsubsection{Corpus}
@@ -82,6 +155,36 @@ A corpus decides the outcome. Ontologies written by hand for tests are small; bi
 large and mostly in EL; the expressive ontologies are few. A good corpus states its source, date and
 filtering, is stratified by size or by language so that one family cannot dominate, and is not used to
 tune the program that is being evaluated on it.
+
+\subsubsection{How a corpus is built}
+The ORE 2015 corpus is worth studying as a construction \cite{ore2015}. It starts from three public
+sources: a January 2015 snapshot of BioPortal (330 biomedical ontologies), the Oxford Ontology Library
+(793) and a 2014 web crawl of about 21{,}000 ontologies. Imports are merged into each ontology, which avoids
+loading them over the network during runs. Of the pool of 21{,}465, the 12{,}927 ontologies with fewer than
+50 axioms were removed at once; 4{,}199 were in OWL~2~DL and 4{,}339 in OWL~2~Full. Because developers could
+tune their reasoners to the public sources, the organizers added \emph{approximations}: they made the Full
+ontologies conform to DL by dropping violating axioms, and derived EL and QL versions of the DL ones. After
+removing duplicates, they sampled \emph{by size class} (50--99, 100--999, 1{,}000--9{,}999,
+10{,}000--100{,}000 and more than 100{,}000 axioms), aiming at 60 original and 15 approximated ontologies
+in each. The result is a competition set per track: 306 ontologies for DL consistency and classification,
+264 for DL realization, 298 and 109 for the EL tracks.
+
+Each choice can be criticized, and each is stated, which is the point. Stratifying by size over-represents
+large ontologies compared with the web, on purpose: they are where reasoners differ. Removing violating
+axioms changes what the ontology says, so an approximated ontology is a test input, not somebody's model.
+
+\subsubsection{Inputs made from hard problems}
+Real ontologies say what users write, not what a logic allows. To probe the hard side one can generate
+inputs from hardness proofs. Satisfiability in $\mathcal{ALC}$ is PSpace-hard by reductions from quantified
+Boolean formulas, and the Handbook's chapter on complexity points out that the choice of reduction matters
+experimentally: the classical reduction from modal logic produces a concept of size quadratic in the
+formula, so the inputs soon become too large to test, while a reduction of linear size allows the whole
+range of formulas to be used \cite{donini2003complexity}. Random quantified formulas have been studied for their own
+sake: there are easy--hard--easy patterns, and at ratios of clauses to variables where a random formula is
+valid with probability about one half, the instances have been found experimentally to be the hard ones.
+Translated by the linear reduction, they give hard concepts whose expected answers can also be computed by
+a solver for quantified formulas, which is a ready-made differential test \cite{donini2003complexity}. The limit is the
+usual one for synthetic inputs: they exercise search and say nothing about large, shallow terminologies.
 
 \subsubsection{What a competition fixes: ORE 2015}
 ORE 2015 is a good model of a protocol \cite{ore2015}:
@@ -106,6 +209,28 @@ FaCT++ & 200 & 87 & 17 & 2\\
 \bottomrule
 \end{tabular}
 \end{center}
+\paragraph{The other tracks.} The same report gives the full tables; three tracks show how the picture
+changes with the task \cite{ore2015}.
+\begin{center}
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+& \multicolumn{2}{c}{DL consistency (306)} & \multicolumn{2}{c}{EL classification (298)} &
+\multicolumn{2}{c}{DL realization (264)}\\
+reasoner & solved & wrong & solved & wrong & solved & wrong\\
+\hline
+Konclude & 303 & 2 & 294 & 4 & 247 & 14\\
+HermiT & 294 & 1 & 272 & 0 & 163 & 3\\
+FaCT++ & 276 & 1 & 244 & 0 & 172 & 9\\
+Pellet & 278 & 2 & 261 & 0 & 136 & 50\\
+Racer & 239 & 18 & 237 & 23 & 46 & 140\\
+ELK & --- & --- & 298 & 0 & --- & ---\\
+\hline
+\end{tabular}
+\end{center}
+(Pellet and HermiT rows are the variants named OA4 and HermiT in the report.) Consistency is nearly solved
+by everyone; classification separates the systems; realization, which needs many instance checks, separates
+them further, and it is also where wrong answers pile up. ELK, built for EL only, solves all EL problems.
+
 Note that the four columns add to 306, and that wrong answers are counted separately from solved ones. The
 report is frank about the weak points:
 \begin{itemize}
@@ -121,6 +246,31 @@ returned wrong results on 140.
 An earlier study of EL reasoners shows the other variables: interface used (OWL API or command line),
 whether loading and preprocessing are timed, heap needed, number of runs averaged \cite{dentler}. On
 SNOMED CT the classification times it reports range from 28\,s to 6{,}794\,s, without loading.
+
+\subsubsection{Ranking depends on the ontology}
+Dentler and co-authors classified three large EL ontologies with eight reasoners, timing classification only,
+without loading and preprocessing \cite{dentler}. Times in seconds:
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\hline
+reasoner & Gene Ontology & NCI thesaurus & SNOMED CT\\
+\hline
+CB & 0.34 & 0.65 & 28.08\\
+Snorocket & 1.54 & 4.31 & 101.16\\
+TrOWL & 2.43 & 1.83 & 344.93\\
+FaCT++ & 20.75 & 11.10 & 700.87\\
+CEL & 3.19 & 7.52 & 1{,}112.23\\
+Pellet & 3.41 & 14.84 & 1{,}345.65\\
+RacerPro & 10.67 & 52.87 & 3{,}652.03\\
+HermiT & 6.48 & 11.75 & 6{,}793.76\\
+\hline
+\end{tabular}
+\end{center}
+The order changes from column to column. On the Gene Ontology FaCT++ is the slowest; on NCI it is in the
+middle; on SNOMED CT it beats CEL, a reasoner built for EL, while HermiT, competitive on the other two, takes
+nearly two hours. A ``speed'' of a reasoner without a workload does not exist. The same study could not run
+all systems through one interface: some were driven from a command line in batch mode and others through the
+OWL API, which it states, since the two measure slightly different things \cite{dentler}.
 
 \subsubsection{A protocol checklist}
 State, before running: the corpus and how it was chosen; the task and what counts as solved (the same
@@ -144,6 +294,26 @@ control groups do it properly, which is what their tool BenchExec uses.
 a parallel and a sequential reasoner. CPU time is less sensitive to other load and shows the total work.
 Report both if threads are involved. On a shared machine neither is stable; counts of instructions, and
 counters of the algorithm (tests, rule applications, branching points), are far more reproducible.
+
+\subsubsection{How much the machine can change the answer}
+Beyer, L\"owe and Wendler measured the effects they warn about, with 2{,}414 runs of a verification tool
+\cite{beyer2019benchmarking}. Running two processes on the two hardware threads of \emph{one} core instead
+of on two cores raised the total CPU time from 16 to 25 hours, 53\% more. Eight processes on eight cores of
+one processor, sharing its level-3 cache and memory, used 20 hours where one at a time used 16, 22\% more
+(measured with turbo boost off); with turbo boost on, the increase from one to eight was 39\%, because the
+clock rate then also depends on the load. Forcing memory accesses across the two processors cost 6.8\%.
+These are figures for one tool on one machine, and the authors say so: they are not correction factors.
+The lesson is that the difference between two ``identical'' set-ups can exceed the gain of the optimization
+under study.
+
+\subsubsection{Levels of repetition}
+On a managed runtime, the first execution of a piece of code is slower than the thousandth: classes are
+loaded, code is compiled while it runs, the heap grows. A measurement of a Java reasoner can therefore mean a
+cold start (what a user of a command line pays) or a warmed-up server (what an editor session pays). Say
+which. Kalibera and Jones describe the levels at which variation arises, builds, process executions and
+iterations inside a process, and how to spend repetitions on the levels that vary most
+\cite{kalibera2013}. Repeating a hundred iterations inside one process says nothing about the variation
+between processes.
 
 \subsubsection{Bias and noise}
 \emph{Noise} is scatter between repeated runs and can be averaged. \emph{Bias} is a systematic effect of
@@ -169,6 +339,16 @@ that became ten times slower.
 \item \textbf{Hardware:} to compare with published numbers, run a published system on your machine too.
 \end{itemize}
 
+\paragraph{A worked A/A test.} Suppose the same binary is run five times on one input and takes
+$10.1$, $10.4$, $9.9$, $13.0$ and $10.2$\,s. The median is $10.2$\,s; one run is $27\%$ above it, most likely
+because something else ran at the same time. Now a change is measured at $9.6$\,s, once. It is $6\%$ below the
+median and well inside the spread of the old program against itself: nothing has been learned. With five runs
+of the new program, interleaved with five of the old, say $9.5$, $9.7$, $9.4$, $9.6$ and $12.1$\,s, the two
+medians are $9.6$ and $10.2$\,s and four of the five new runs are below all of the old ones. That is evidence
+for a gain of about $6\%$, and it would still be worth repeating on another machine. Report the median or the
+minimum and say which: the minimum estimates the cost without interference, the median what a run on this
+machine costs, and neither is the mean, which one outlier moves.
+
 \subsubsection{Where the time goes}
 Before choosing what to optimize, profile. A sampling profiler shows which functions consume time; a
 reasoner's own counters show which tests are expensive. The two together separate ``this step is slow''
@@ -184,6 +364,24 @@ better algorithm or a cache for the second.
 \end{verbatim}
 The log is append-only, so an interrupted run resumes; the answer hash makes a change of behavior visible
 at once.
+
+\subsubsection{What a runner must do}
+The requirements above fit into a small program, and it is worth writing before the first experiment rather
+than after the first puzzling result.
+\begin{itemize}
+\item Run each job in its own control group with a memory limit and no swap; on a current Linux a service
+manager can create one for a single command. A shell's \texttt{ulimit} limits virtual memory, which kills
+runtimes that reserve large address ranges.
+\item Kill the whole group at the time limit, and record the outcome as \emph{timeout}, \emph{out of
+memory}, \emph{error} (with the message) or \emph{finished}.
+\item Record CPU and wall time, peak memory, and a hash of the normalized answer.
+\item Pin jobs to cores if several run at once, and never two on the threads of one core.
+\item Append one line per job to a log, and skip jobs already logged, so that a crash of the machine costs one
+job.
+\end{itemize}
+Each of these has been learned from a wrong number: a child process that went on running after its parent was
+killed steals a core from every later measurement; a memory kill recorded as an ordinary failure looks like a
+fast error; and two answers that differ only in the order of their lines look different unless normalized.
 
 \subsection{Ablation}
 
@@ -208,6 +406,48 @@ The opposite also occurs: two mechanisms that only help together. To find intera
 plausible covering pairs together before removing anything; a full factorial experiment needs $2^k$
 variants for $k$ switches, so one chooses the pairs that could cover each other.
 
+\paragraph{Designs.} With $k$ switches there are three usual designs. \emph{Leave one out}: $k+1$ runs,
+answers what each technique adds to the full system. \emph{Add one in}: $k+1$ runs from the plain system,
+answers what each does alone. \emph{Full factorial}: $2^k$ runs, shows every interaction and is affordable
+for four or five switches. Between them, choose pairs that could cover each other and run the $2\times 2$
+square.
+
+\paragraph{Measuring an interaction.} For two switches compare factors, not differences. Let the times be
+$10$\,s with both on, $20$\,s without $a$, $30$\,s without $b$ and $120$\,s without both. Without $a$ the
+time doubles if $b$ is present, and grows fourfold if $b$ is absent. The \emph{interaction} is the ratio of
+the two effects, $4/2 = 2$: each mechanism hides half of the other's value. An interaction of $1$ means the
+effects multiply independently; the example with $1,1,1,100$ has an interaction of $100$.
+
+\subsubsection{A real ablation table}
+Dali's ablation, CPU time relative to all optimizations on, over the inputs both variants solve; a number in
+parentheses is the count solved when some are lost, and the last column is the OWL~2 tasks passed.
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\hline
+switched off & ORE (14) & DL'98 (31) & OWL~2 (381)\\
+\hline
+nothing & 1.00 & 1.00 & 373\\
+pruning candidates with models & 10 (3) & 72 (21) & ---\\
+absorption beyond atomic left sides & 3.70 (13) & 5.69 (30) & 370\\
+indexed model checker & 3.45 & 1.02 (30) & 370\\
+incremental view & 3.06 & 2.96 & 373\\
+ABox split & 2.20 (13) & --- & ---\\
+per-query rule-finder tables & 2.04 & 1.28 (30) & 371\\
+anywhere blocking & 1.67 & 1.00 & 372\\
+scan memory & 1.29 & 6.00 (28) & 369\\
+backjumping & 1.00 & 1.60 (25) & 368\\
+early $\exists/\forall$ clash & 1.00 & 2.74 (30) & 370\\
+order of disjuncts & 1.00 & 2.04 (30) & 372\\
+conflict learning & 1.00 & 1.04 & 373\\
+sleeping individuals & 0.98 & 0.99 & 373\\
+\hline
+\end{tabular}
+\end{center}
+Read it with the checklist below. The ORE column and the DL'98 column rank the techniques differently: an
+ablation is a statement about a workload. Backjumping shows $1.00$ on ORE and costs five DL'98 inputs.
+Conflict learning shows nothing anywhere, although it was part of the change that solved the wine ontology;
+it was never measured separately.
+
 \subsubsection{Reading an ablation table}
 \begin{itemize}
 \item Report the number of inputs solved next to the ratio. A ratio over the common inputs hides the ones
@@ -224,6 +464,27 @@ The delta debugging of lecture 16 also isolates the axioms that make an input sl
 while the run still takes longer than a threshold. The threshold must be far from the noise level: near
 it, the reducer keeps whatever happens to run during a load spike.
 
+\subsubsection{Reading a published comparison}
+Most comparisons one meets were run by the authors of one of the compared systems. That is no reason to
+dismiss them, and it is a reason to read in a fixed order. First the \emph{task}: classification,
+consistency and realization rank systems differently, and ``reasoning time'' may or may not include parsing.
+Then the \emph{corpus}: who chose it, when, and whether the system under study was developed on it. Then the
+\emph{failures}: how many inputs each system did not solve, and how they enter every average; an average over
+``ontologies solved by all'' silently removes the hard ones, and a system that solves few easy inputs can
+look fastest. Then \emph{correctness}: was anything compared with anything? Only then the times, and among
+them the distribution rather than the single headline number. Finally the \emph{age}: reasoners, Java
+runtimes and processors all change, and a table is a statement about its year.
+
+\paragraph{A worked case.} A statement such as ``system $X$ is five times faster than system $Y$ on
+ontologies of type $T$'' becomes checkable when one can fill in: five times in which summary (geometric mean
+of per-input ratios, ratio of totals), over which inputs (all, or solved by both), at which limit, with how
+many wrong answers on each side, on which machine, and with which versions. In the six-input example above,
+``$B$ is $3.2$ times faster'' and ``the two are equally fast'' are both true sentences about the same table.
+
+\paragraph{Publishing your own.} Release the list of inputs with checksums, the exact command lines, the
+runner and the raw per-input log, not only the summary. The log lets a reader recompute a different summary,
+and lets you answer the question a reviewer asks a year later.
+
 \subsection{Implementation traps}
 \begin{itemize}
 \item Averaging ratios arithmetically: a factor of 2 and a factor of 0.5 average to 1.25. Use the ratio of
@@ -237,6 +498,16 @@ repository, and record a checksum.
 \end{itemize}
 
 \subsection{Case study: Dali}
+\paragraph{Profiling first.} Before the ablation, a sampling profile of 14 ORE classification tasks showed
+where the time went, and the fixes followed from it: not one inner loop, but the model checker evaluating
+concepts on finite graphs, string comparison of names, and allocation. The measured steps include giving
+names short shared representations and evaluating a nominal lookup once per node table instead of once per
+node; reading labels once when pruning candidate subsumers; collecting the labels of a graph into a set once
+per check; and walking each adjacency row once for $\exists$ and $\forall$. Over the 14 tasks the total
+user CPU time went from 372\,s to 144\,s with identical answers. Two experiments that looked plausible, a
+hash set in the clash test and pointer comparison before structural equality, changed nothing and were not
+kept. The notes record both.
+
 \paragraph{Two wrong conclusions.} One release was measured on a binary built before a fix, so it reported
 7.1\,s for what was 13.2\,s, and the next change then looked like a slowdown and was recorded as a
 negative result. On a loaded machine one binary varied by 70\% in wall time, and a delta-debugging run
@@ -255,7 +526,7 @@ tasks solved), absorption, the indexed model checker, the incremental view, the 
 finder's tables or the ABox split matters most. Eight mechanisms showed no measurable effect on these
 workloads, among them conflict learning, which had been introduced together with other changes to solve
 one ontology and was never separated then. No variant gave a wrong OWL~2 answer. DL'98 ratios within 7\%
-of 1 are noise, and that workload was run in round 1 only. The table is in lecture 18.
+of 1 are noise, and that workload was run in round 1 only. The table is in the section on ablation above, and lecture 18 returns to it.
 
 \paragraph{Against published results.} Dali 0.35.0 under the ORE 2015 protocol (180\,s, 10\,GB), with
 HermiT and ELK on the same machine:
@@ -274,6 +545,25 @@ Dali ran three ontologies in parallel, which the comparison states. Broken down 
 The size table, not the total, says what to work on next: a saturation procedure for large EL
 terminologies (lecture 13), then cheaper classification of large TBoxes. Dali is not competitive, and the
 report says so.
+
+\paragraph{Looking at the sizes.} The total says that Dali is behind; the breakdown by size says where. In the
+run of Dali, HermiT and ELK under the ORE 2015 protocol, solved within the limit, by number of logical axioms:
+\begin{center}
+\begin{tabular}{@{}lrrrrrr@{}}
+\hline
+& \multicolumn{3}{c}{EL} & \multicolumn{3}{c}{DL}\\
+axioms & inputs & Dali & ELK & inputs & Dali & HermiT\\
+\hline
+up to 1{,}000 & 90 & 87 & 90 & 81 & 66 & 80\\
+1{,}000--10{,}000 & 75 & 62 & 75 & 75 & 12 & 74\\
+10{,}000--100{,}000 & 75 & 35 & 75 & 75 & 11 & 53\\
+over 100{,}000 & 58 & 0 & 58 & 75 & 0 & 41\\
+\hline
+\end{tabular}
+\end{center}
+Up to $1{,}000$ axioms the gap is small on EL and concentrated in $15$ DL ontologies; between $1{,}000$ and
+$10{,}000$ axioms it opens on DL only; above $100{,}000$ nothing finishes. Each row asks for different work,
+which a single count of solved inputs would have hidden. A stratified corpus makes such a table possible.
 
 \subsection{Summary}
 Choose the summary before looking at the numbers: solved counts, geometric means of per-input ratios,
@@ -299,10 +589,18 @@ can resume after being killed, and compares answers with a reference. \end{exerc
 \begin{exercise} Take a published reasoner comparison and fill in the protocol checklist. Which questions
 cannot be answered? \end{exercise}
 
+\begin{exercise} For the six inputs of this lecture compute the geometric mean of $t_B/t_A$ with PAR-2
+times over all six. Why does it depend on the factor 2? \emph{Hint:} only the last ratio changes.
+\end{exercise}
+\begin{exercise} Times with both switches on, without $a$, without $b$, without both are $5$, $5$, $50$ and
+$5$. What is the interaction, and what would you conclude? \end{exercise}
+\begin{exercise} Design a generator of EL terminologies with a given number of classes, depth and fan-out.
+Which properties of real ontologies does it miss? \end{exercise}
 \paragraph{Further reading.}
-The ORE 2015 report \cite{ore2015} (\url{https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/}); the EL study
-\cite{dentler}; Beyer, L\"owe and Wendler on reliable benchmarking \cite{beyer2019benchmarking}
-(\url{https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf}),
-the best single text on measurement; Mytkowicz et al. \cite{mytkowicz2009} on bias; Heiser's UNSW lecture
-on performance (\url{https://cgi.cse.unsw.edu.au/~cs9242/25/lectures/07a-perf.pdf}), with a catalogue of
-``benchmarking crimes''.
+\begin{itemize}
+\item The ORE 2015 report \cite{ore2015}: corpus, protocol and result tables (\url{https://pmc.ncbi.nlm.nih.gov/articles/PMC6044265/}).
+\item Dentler et al. \cite{dentler}: how to compare reasoners for one profile.
+\item Beyer, L\"owe and Wendler \cite{beyer2019benchmarking}: the best single text on measurement (\url{https://www.sosy-lab.org/research/pub/2019-STTT.Reliable_Benchmarking_Requirements_and_Solutions.pdf}).
+\item Mytkowicz et al. \cite{mytkowicz2009}: measurement bias from innocent details of the setup.
+\item Heiser's UNSW lecture on performance: a catalogue of ``benchmarking crimes'' (\url{https://cgi.cse.unsw.edu.au/~cs9242/25/lectures/07a-perf.pdf}).
+\end{itemize}

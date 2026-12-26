@@ -491,6 +491,264 @@ Dali 的 \texttt{Graph.check\_sound} 就是这个形状：搜索建图，检查�
 \end{itemize}
 \end{frame}
 \section{信任}
+\begin{frame}[fragile]{否定范式}
+\relax
+{\scriptsize
+\begin{verbatim}
+def nnf : Bool -> Concept -> Concept
+  | false, .atom a  => .atom a
+  | true,  .atom a  => .not (.atom a)
+  | s,     .not c   => nnf (!s) c
+  | false, .and c d => .and (nnf false c) (nnf false d)
+  | true,  .and c d => .or (nnf true c) (nnf true d)
+  | false, .or c d  => .or (nnf false c) (nnf false d)
+  | true,  .or c d  => .and (nnf true c) (nnf true d)
+  | false, .ex c    => .ex (nnf false c)
+  | true,  .ex c    => .all (nnf true c)
+  | false, .all c   => .all (nnf false c)
+  | true,  .all c   => .ex (nnf true c)
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{否定范式：定理}
+\relax
+{\scriptsize
+\begin{verbatim}
+open Classical in
+theorem nnf_sem (I : Interp) (c : Concept) : forall (s : Bool) (x : I.D),
+    (nnf s c).sem I x <-> (if s then Not (c.sem I x) else c.sem I x) := by
+  induction c with
+  | atom a => intro s x; cases s <;> simp [nnf, Concept.sem]
+  | not c ih => intro s x; cases s <;> simp [nnf, Concept.sem, ih]
+  | and c d ihc ihd =>
+    intro s x; cases s <;> simp [nnf, Concept.sem, ihc, ihd]
+    exact Decidable.imp_iff_not_or.symm
+  | or c d ihc ihd => intro s x; cases s <;> simp [nnf, Concept.sem, ihc, ihd]
+  | ex c ih =>
+    intro s x; cases s <;> simp [nnf, Concept.sem, ih]
+  | all c ih =>
+    intro s x; cases s <;> simp [nnf, Concept.sem, ih]
+\end{verbatim}}
+\end{frame}
+\begin{frame}{为何正确}
+\begin{itemize}
+\item \texttt{nnf false c} 表示 $C$；\texttt{nnf true c} 表示 $\neg C$。
+\item \texttt{.not} 翻转符号：否定消失。
+\item 对 \texttt{c} 归纳，两种符号同时证；$\neg$ 情形需要另一符号。
+\item \texttt{nnf\_sem} 用到经典逻辑（德摩根）。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{步骤之树}
+\relax
+{\scriptsize
+\begin{verbatim}
+inductive Proof where
+  | clash (i j : Nat)                 -- an atom and its negation
+  | and (i : Nat) (p : Proof)         -- split the conjunction at i
+  | or (i : Nat) (p q : Proof)        -- both cases of the disjunction at i
+  | succ (i : Nat) (p : Proof)        -- go to the successor asked for at i
+
+/-- What every successor must satisfy -/
+def universals : List Concept -> List Concept
+  | [] => []
+  | .all c :: rest => c :: universals rest
+  | _ :: rest => universals rest
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{树的检查器}
+\relax
+{\scriptsize
+\begin{verbatim}
+def checkProof : List Concept -> Proof -> Bool
+  | l, .clash i j => check l { pos := i, neg := j }
+  | l, .and i p =>
+    match l[i]? with
+    | some (.and c d) => checkProof (c :: d :: l) p
+    | _ => false
+  | l, .or i p q =>
+    match l[i]? with
+    | some (.or c d) => checkProof (c :: l) p && checkProof (d :: l) q
+    | _ => false
+  | l, .succ i p =>
+    match l[i]? with
+    | some (.ex c) => checkProof (c :: universals l) p
+    | _ => false
+\end{verbatim}}
+\end{frame}
+\begin{frame}{读检查器}
+\begin{itemize}
+\item 标记是节点满足的概念列表。
+\item \texttt{and}：加两部分。\texttt{or}：每种情形一个证明。
+\item \texttt{succ}：带着体和全部值限制到后继。
+\item 错误步骤得 \texttt{false}；检查器从不搜索。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{值限制传给后继}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem universals_sem (I : Interp) (x y : I.D) (r : I.role x y) (l : List Concept)
+    (h : forall c, c ∈ l -> c.sem I x) : forall c, c ∈ universals l -> c.sem I y := by
+  induction l with
+  | nil => intro c hc; simp [universals] at hc
+  | cons a rest ih =>
+    have hrest : forall c, c ∈ rest -> c.sem I x := fun c hc => h c (List.mem_cons_of_mem _ hc)
+    have ha : a.sem I x := h a List.mem_cons_self
+    intro c hc
+    cases a <;> simp only [universals] at hc <;> try exact ih hrest c hc
+    cases hc with
+    | head => exact ha y r
+    | tail _ hc => exact ih hrest c hc
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{可靠性：冲突与合取}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem checkProof_sound (I : Interp) (p : Proof) : forall (l : List Concept) (x : I.D),
+    checkProof l p = true -> Not (forall c, c ∈ l -> c.sem I x) := by
+  induction p with
+  | clash i j => intro l x h; exact check_sound l _ h I x
+  | and i p ih =>
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =>
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      refine ih _ x h ?_
+      simp only [List.forall_mem_cons]
+      exact ⟨hcd.1, hcd.2, hall⟩
+    next => contradiction
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{可靠性：析取}
+\relax
+{\scriptsize
+\begin{verbatim}
+  | or i p q ihp ihq =>
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =>
+      rw [Bool.and_eq_true] at h
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      cases hcd with
+      | inl hc => exact ihp _ x h.1 (List.forall_mem_cons.2 ⟨hc, hall⟩)
+      | inr hd => exact ihq _ x h.2 (List.forall_mem_cons.2 ⟨hd, hall⟩)
+    next => contradiction
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{可靠性：后继}
+\relax
+{\scriptsize
+\begin{verbatim}
+  | succ i p ih =>
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c hi =>
+      have hex := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hex
+      obtain ⟨y, r, hc⟩ := hex
+      exact ih _ y h (List.forall_mem_cons.2 ⟨hc, universals_sem I x y r l hall⟩)
+    next => contradiction
+\end{verbatim}}
+\end{frame}
+\begin{frame}{每个情形为何成立}
+\begin{itemize}
+\item \texttt{or}：元素满足某个析取支，对应子证明反驳它，所以两个都要。
+\item \texttt{succ}：存在限制给出后继，它也满足值限制。
+\item 命题对标记和元素全称量化，因为步骤改变两者。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{搜索：挑规则}
+\relax
+{\scriptsize
+\begin{verbatim}
+def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =>
+    match (l[i]? : Option Concept) with
+    | some (.and c d) => if l.contains c && l.contains d then none else some (i, c, d)
+    | _ => none
+
+def findOr (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =>
+    match (l[i]? : Option Concept) with
+    | some (.or c d) => if l.contains c || l.contains d then none else some (i, c, d)
+    | _ => none
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{搜索：主循环}
+\relax
+{\scriptsize
+\begin{verbatim}
+def search : Nat -> List Concept -> Option Proof
+  | 0, _ => none
+  | fuel + 1, l =>
+    match findClash l with
+    | some k => some (.clash k.pos k.neg)
+    | none =>
+      match findAnd l with
+      | some (i, c, d) => (search fuel (c :: d :: l)).map (.and i)
+      | none =>
+        match findOr l with
+        | some (i, c, d) => do
+          let p <- search fuel (c :: l)
+          let q <- search fuel (d :: l)
+          return .or i p q
+        | none =>
+          (List.range l.length).findSome? fun i =>
+            match (l[i]? : Option Concept) with
+            | some (.ex c) => (search fuel (c :: universals l)).map (.succ i)
+            | _ => none
+\end{verbatim}}
+\end{frame}
+\begin{frame}[fragile]{找到并检查的证明}
+\relax
+{\scriptsize
+\begin{verbatim}
+/-- ∃r.A ⊓ ∀r.¬A -/
+def bad : Concept := .and (.ex (.atom 0)) (.all (.not (.atom 0)))
+
+#eval (search 10 [bad]).isSome
+#eval match search 10 [bad] with
+  | some p => checkProof [bad] p
+  | none => false
+
+theorem bad_unsat (I : Interp) (x : I.D) : Not (bad.sem I x) := by
+  intro h
+  refine checkProof_sound I (.and 0 (.succ 0 (.clash 0 1))) [bad] x (by decide) ?_
+  simpa using h
+\end{verbatim}}
+\end{frame}
+\begin{frame}{运行说明了什么}
+\begin{itemize}
+\item 两个 \texttt{\#eval} 都打印 \texttt{true}。
+\item \texttt{by decide}：内核运行检查器。
+\item 燃料耗尽意味着“没找到证明”，不是“可满足”。
+\item 搜索聪明而不证明；检查器小而经证明。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Dali 的可靠性定理}
+\relax
+{\scriptsize
+\begin{verbatim}
+theorem run_sound {K : KB} {T : TB} {I : Interp}
+    (hI : K.Models I) (hT : T.Sound I) (find : CG → Act) :
+    ∀ n g, run K T find n g = .unsat → ¬ g.Inv I
+
+theorem check_sound (K : KB) (g : Graph)
+    (h : check K g = true) : K.Models (interp K.rbox g)
+\end{verbatim}}
+\end{frame}
+\begin{frame}{读这两条定理}
+\begin{itemize}
+\item 对\emph{任意}规则查找器 \texttt{find}：即不被信任的搜索。
+\item \texttt{unsat} 表示没有模型满足图的不变式。
+\item 通过 \texttt{check} 的图就是模型。
+\end{itemize}
+\end{frame}
 \begin{frame}{需要信任什么}
 \begin{itemize}
 \item \texttt{\#print axioms}：这里是 \texttt{propext}、\texttt{Classical.choice}、\texttt{Quot.sound}；\texttt{sorry} 会显示为 \texttt{sorryAx}。

@@ -56,6 +56,22 @@ $M\subseteq O$ is a module for signature $\Sigma$ if every model of $M$ can be c
 \item $\alpha$ still fails: $O\not\models\alpha$.
 \end{itemize}
 \end{frame}
+\begin{frame}{Model or deductive? An example}
+$O=\{A\sq\ex rB\}$, $\Sigma=\{A\}$, $M=\emptyset$.
+\begin{itemize}
+\item Keep $A$, choose $B$ as everything and $r$ as identity: every model of $M$ repairs to a model of $O$. $M$ is a module.
+\item Add $B\sq\bot$: now $O\models A\sq\bot$, a model with $A\neq\emptyset$ cannot be repaired.
+\item All axioms must be repaired at once; locality is the device for that.
+\end{itemize}
+\end{frame}
+\begin{frame}{What one asks of a module}
+\begin{itemize}
+\item Same entailments over $\Sigma$, in a chosen language: the weaker the language, the smaller the module may be.
+\item Same models over $\Sigma$: the strongest.
+\item All subsumers of names in $\Sigma$ (classification); all justifications (debugging).
+\item Locality modules give all of these at once, and are larger than any one needs.
+\end{itemize}
+\end{frame}
 \begin{frame}{Locality}
 \begin{itemize}
 \item Read names outside $\Sigma$ as $\bot$ (roles as empty).
@@ -81,6 +97,21 @@ $\Sigma=\{A\}$: \quad $A\sq A\U B$
 \item Not syntactically local: $A\U B\notin F$.
 \end{itemize}
 \end{frame}
+\begin{frame}{$\top$-locality and nesting}
+\begin{itemize}
+\item Read names outside $\Sigma$ as $\top$, roles as universal.
+\item A $\bot$-module of a class gathers what decides its subsumers; a $\top$-module what decides its subsumees.
+\item Extracting one inside the other until stable gives smaller modules with the same consequences over $\Sigma$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Evaluating the test}
+$\Sigma=\{A,r\}$.
+\begin{itemize}
+\item $\ex r{(A\n B)}\sq C\U\all sD$: $B$ is surely empty, so is $A\n B$, so is the left side: local.
+\item $\ex rA\sq C\n\ex rB$: left side neither, right side not surely everything: not local; $C$, $B$ join.
+\item Semantic locality asks a reasoner per axiom; syntactic locality is one pass.
+\end{itemize}
+\end{frame}
 \begin{frame}[fragile]{Extraction}
 \begin{verbatim}
 M := {}; R := O
@@ -93,6 +124,17 @@ until M did not change
 \begin{itemize}
 \item The signature grows, so a local axiom can stop being local.
 \end{itemize}
+\end{frame}
+\begin{frame}{Extraction in linear time}
+\begin{quote}\ttfamily\small
+queue := names of Sigma\\
+while queue nonempty:\\
+\hspace*{1em}take a name s\\
+\hspace*{1em}for each axiom a mentioning s, not in M:\\
+\hspace*{2em}if a is not local now:\\
+\hspace*{3em}add a to M; its new names to queue
+\end{quote}
+Each axiom is examined once per name it contains: like unit propagation on Horn clauses.
 \end{frame}
 \begin{frame}{Example: $\Sigma=\{\mathit{Dog}\}$}
 (1) $\mathit{Dog}\sq\mathit{Mammal}$ \; (2) $\mathit{Mammal}\sq\mathit{Animal}$ \; (3) $\mathit{Cat}\sq\mathit{Mammal}$
@@ -108,6 +150,15 @@ until M did not change
 \input{../../common/figures/l14-module.tex}
 \end{center}
 Green: names in $\mathrm{sig}(M)$. The $\bot$-module goes upward.
+\end{frame}
+\begin{frame}{Another signature}
+$\Sigma=\{\mathit{Cat},\mathit{owns}\}$.
+\begin{itemize}
+\item (3) is not local: $\mathit{Mammal}$ joins; then (2) and (5).
+\item (4) has $\mathit{Dog}$ outside: $\ex{\mathit{owns}}{\bot}$ is empty, local.
+\item (1) reads $\bot\sq\mathit{Mammal}$: local.
+\item Module: (3), (2), (5).
+\end{itemize}
 \end{frame}
 \begin{frame}{Proof: it is a module}
 \begin{itemize}
@@ -140,6 +191,13 @@ A module for every class name (Cuenca Grau et al.). Cycles make modules large.
 \item Variants: $\top$-locality, alternation.
 \end{itemize}
 \end{frame}
+\begin{frame}{Uses of modules}
+\begin{itemize}
+\item Classify inside modules: pays only when they are small and shared.
+\item Module of the axioms outside a fragment (MORe).
+\item Module of one hard query: a smaller input for justification search, since every justification lies inside it.
+\end{itemize}
+\end{frame}
 \section{Combining reasoners}
 \begin{frame}{MORe}
 \begin{enumerate}
@@ -155,12 +213,38 @@ A module for every class name (Cuenca Grau et al.). Cycles make modules large.
 \item Check which module axioms use dropped names; repeat until stable.
 \end{itemize}
 \end{frame}
+\begin{frame}{The reduction loop}
+\begin{quote}\ttfamily\small
+Sigma := all names; S := axioms not in L\\
+while S nonempty:\\
+\hspace*{1em}shrink Sigma: make all of S bot-local\\
+\hspace*{1em}S := axioms of module(O, Sigma)\\
+\hspace*{3em}using names outside Sigma\\
+return Sigma
+\end{quote}
+$\Sigma$ only shrinks. Prefer keeping roles: losing one drags many classes out.
+\end{frame}
 \begin{frame}{Does it pay?}
 \begin{itemize}
 \item NCI with 65 non-EL axioms: HermiT alone 84\,s; combined 29\,s.
 \item Many non-EL axioms: small gain.
 \item Neither reasoner is modified (compare coupling, lecture 13).
 \end{itemize}
+\end{frame}
+\begin{frame}{MORe measured}
+Seconds, against HermiT alone.
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule ontology & non-EL & $|\Sigma_L|$ & HermiT & MORe\\ \midrule
+GO & 0 & 100\% & 7.1 & 2.2\\
+NCI & 65 & 94.9\% & 84.1 & 28.6\\
+Protein & 12 & 98.1\% & 11.4 & 2.9\\
+Biomodels & 22{,}079 & 45.2\% & 741.4 & 575.6\\
+NCI+CHEBI & 65 & 95.6\% & 116.6 & 34.0\\
+\bottomrule
+\end{tabular}
+\end{center}
+Cell Cycle: HermiT ran out of memory, MORe took 13.9\,s.
 \end{frame}
 \section{Incremental reasoning}
 \begin{frame}{With modules}
@@ -175,6 +259,13 @@ A module for every class name (Cuenca Grau et al.). Cycles make modules large.
 \item Addition: continue semi-naive evaluation.
 \item Deletion: other derivations may remain.
 \item Counting, DRed, FBF.
+\end{itemize}
+\end{frame}
+\begin{frame}{An edit, two ways}
+Add $\mathit{Puppy}\sq\mathit{Dog}$ and $\ex{\mathit{eats}}{\mathit{Food}}\sq\mathit{Consumer}$.
+\begin{itemize}
+\item Modules: the first is local for every old module; the second touches those containing $\mathit{eats}$ and $\mathit{Food}$ (Animal, Mammal, Dog, Cat). Owner is untouched.
+\item Stored consequences: semi-naive saturation from the two axioms; nothing old is derived again.
 \end{itemize}
 \end{frame}
 \begin{frame}{Why counting fails on recursion}
@@ -197,6 +288,14 @@ A module for every class name (Cuenca Grau et al.). Cycles make modules large.
 \end{center}
 Delete edge $a\to c$: overdelete $\mathit{path}(a,c)$; rederive it through $b$.
 \end{frame}
+\begin{frame}{FBF on a diamond}
+Edges $a\to b,a\to c,b\to d,c\to d,d\to e$, start $a$; delete $b\to d$.
+\begin{itemize}
+\item DRed: removes $\mathit{reach}(d),\mathit{reach}(e)$, then rederives both.
+\item FBF: searches backwards: $d$ from $c$, $c$ from $a$, $a$ is a start: nothing deleted.
+\item The search must not use the fact being proved.
+\end{itemize}
+\end{frame}
 \begin{frame}{DRed or FBF}
 \begin{itemize}
 \item DRed: many facts with many derivations are deleted only to be restored.
@@ -204,11 +303,33 @@ Delete edge $a\to c$: overdelete $\mathit{path}(a,c)$; rederive it through $b$.
 \item No algorithm is best on all inputs; DL derivations form the same graph.
 \end{itemize}
 \end{frame}
+\begin{frame}{Three algorithms measured}
+Deleting 1{,}000 facts; seconds.
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule data and program & counting & DRed & FBF\\ \midrule
+ClarosL & 3.17 & 0.36 & 0.06\\
+ReactomeR & 15.84 & 40.37 & 0.81\\
+UniProtL & 6.47 & 0.02 & 0.02\\
+ClarosLE & 26.15 & 5{,}450 & 582.89\\
+\bottomrule
+\end{tabular}
+\end{center}
+Usually far faster than counting, but no method wins everywhere.
+\end{frame}
 \begin{frame}{Caches}
 \begin{itemize}
 \item Adding axioms: unsatisfiable cores stay; cached models must be rechecked.
 \item Deleting axioms: the other way round.
 \item Stored justifications tell which cores survive.
+\end{itemize}
+\end{frame}
+\begin{frame}{Incremental DL systems}
+\begin{itemize}
+\item CLASSIC recorded what affects what: fast additions, somewhat cheaper retractions.
+\item 2003 (the handbook): no algorithms yet for additions to expressive systems after the first query.
+\item Consequence-based: add index entries and continue; ELK updates its index incrementally.
+\item Tableau: check cached models and cores.
 \end{itemize}
 \end{frame}
 \section{Parallelism}
@@ -219,12 +340,32 @@ Delete edge $a\to c$: overdelete $\mathit{path}(a,c)$; rederive it through $b$.
 \item Rule applications of saturation.
 \end{itemize}
 \end{frame}
+\begin{frame}{Grain sizes}
+\begin{itemize}
+\item Between ontologies: perfect scaling, limited by memory.
+\item Between tests: shared caches and pruning.
+\item Between disjuncts: wasted if the first succeeds.
+\item Inside saturation: per context or fact.
+\item Portfolio of heuristics: first answer wins.
+\end{itemize}
+\end{frame}
 \begin{frame}{Saturation: contexts}
 \begin{itemize}
 \item A shared queue and set become the bottleneck.
 \item ELK: one context per concept with its own queue and set; one worker owns it.
 \item Only queues need to be thread-safe. SNOMED CT: 3.8 times with 4 cores and 8 workers; small ontologies about 1.5.
 \end{itemize}
+\end{frame}
+\begin{frame}{The worker loop}
+\begin{quote}\ttfamily\small
+add(c, x): put x into todo(c)\\
+\hspace*{1em}if c inactive: activate c\\
+worker: take an active context c\\
+\hspace*{1em}process todo(c) against closed(c)\\
+\hspace*{1em}mark c inactive\\
+\hspace*{1em}if todo(c) nonempty: activate c
+\end{quote}
+The last line closes a race: without it a conclusion added meanwhile is lost. Activation is an atomic test-and-set.
 \end{frame}
 \begin{frame}{Materialization}
 \begin{itemize}
@@ -240,11 +381,40 @@ Delete edge $a\to c$: overdelete $\mathit{path}(a,c)$; rederive it through $b$.
 \item Preprocessing and saturation sequential (2014).
 \end{itemize}
 \end{frame}
+\begin{frame}{Parallel classification}
+\begin{quote}\ttfamily\small
+pick an open pair (A, B), top first\\
+if K or R decides it: continue\\
+if a shared model has A and not B: add to R\\
+else test with a private tableau\\
+publish answer and model
+\end{quote}
+Correct because every entry is justified. Pruning wants a sequential order: give workers separate subtrees. Shared models are valuable and expensive.
+\end{frame}
 \begin{frame}{Amdahl's law}
 \[\text{speedup}\le\frac{1}{s+(1-s)/p}\]
 \begin{itemize}
 \item $s$: sequential fraction, $p$: workers.
 \item $s=0.5$: never more than 2.
+\end{itemize}
+\end{frame}
+\begin{frame}{Amdahl in numbers}
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule workers & $s=0.05$ & $s=0.2$ & $s=0.5$\\ \midrule
+4 & 3.48 & 2.50 & 1.60\\
+16 & 9.14 & 4.00 & 1.88\\
+128 & 17.41 & 4.85 & 1.98\\
+\bottomrule
+\end{tabular}
+\end{center}
+$s$ is the sequential fraction. Measure it with a profile before parallelizing.
+\end{frame}
+\begin{frame}{Reproducible parallel runs}
+\begin{itemize}
+\item Sound and complete shortcuts give the same answers; the recorded evidence depends on timing.
+\item Fix the commit order (slower), private caches merged at fixed points (more memory), or test only answers.
+\item Races appear rarely: run tests many times.
 \end{itemize}
 \end{frame}
 \section{GPUs}
@@ -254,6 +424,20 @@ Delete edge $a\to c$: overdelete $\mathit{path}(a,c)$; rederive it through $b$.
 \item Cost: copying and device memory; an RDFS reasoner: faster kernel, slower total.
 \item Bad: tableau search with pointers and backtracking.
 \end{itemize}
+\end{frame}
+\begin{frame}{Choosing among the three}
+\small\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule situation & first technique\\ \midrule
+one narrow question & $\bot$-module\\
+mostly EL & modular combination or coupling\\
+small edits & stored consequences or modules\\
+many inputs & one process each\\
+one hard test & better search, not more cores\\
+\bottomrule
+\end{tabular}
+\end{center}
+One tightly knotted ontology defeats all three: look at the strongly connected components of its names.
 \end{frame}
 \begin{frame}{Implementation traps}
 \begin{itemize}
@@ -296,10 +480,15 @@ Delete edge $a\to c$: overdelete $\mathit{path}(a,c)$; rederive it through $b$.
 \end{enumerate}
 \end{frame}
 \begin{frame}{Further reading}
+\small
 \begin{itemize}
-\item Cuenca Grau et al.\ (2008), Modular reuse of ontologies.
-\item Armas Romero et al.\ (MORe); Motik et al.\ (maintenance, parallel materialization).
-\item Kazakov et al.\ (ELK), section 6; the survey of large-scale reasoning.
+\item Cuenca Grau et al.\ (2008): locality and modules
+\item Armas Romero et al.: MORe
+\item Motik et al.\ (maintenance): counting, DRed, FBF
+\item Motik et al.\ (2014): parallel materialization
+\item Kazakov et al.\ (2014), section 6: concurrent saturation
+\item Antoniou et al.\ (2018): large-scale reasoning survey
+\item Armas Romero et al.\ (2014): module guarantees; Handbook ch.~7, 8: edits in early systems
 \end{itemize}
 \end{frame}
 \end{document}

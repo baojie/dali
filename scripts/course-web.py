@@ -72,6 +72,7 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:.4rem;padd
 code{font-family:var(--mono);font-size:.9em}
 .exercise,.example{margin:1rem 0;padding:.1rem 1rem;border-left:3px solid var(--line)}
 #refs{font-size:.88rem;color:var(--mut)}
+.csl-entry{display:list-item;list-style:disc;margin:.35rem 0 .35rem 1.2rem}
 .pager{display:flex;justify-content:space-between;gap:1rem;margin-top:3rem;border-top:1px solid var(--line);padding-top:1rem}
 body.deck{max-width:60rem}
 .cat td:nth-child(-n+3):not(:first-child){white-space:nowrap}

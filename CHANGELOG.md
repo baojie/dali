@@ -14,14 +14,15 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - Course: the tableau lecture shows expansions, search trees, blocking and merging in figures; the Lean
   lecture explains every code block; OWL is presented as one language.
 - Course: all lectures rewritten at the depth of a graduate course, with background, proofs, worked
-  examples, figures and exercises (notes 154 pages, 788 slide pages per edition). See
+  examples, figures and exercises (notes 265 pages, 1132 slide pages per edition), then
+  checked against the Description Logic Handbook and every reference verified online. See
   `docs/summary/2026-12-25-course-expansion.md`.
 - Course and README brought up to the current code: duplicate removal of 0.39, the parallel experiment,
   counter-models on the command line.
 
 ### Added
 - A public course in English and Chinese, "Optimization Techniques for Ontology Reasoners": 19 lectures
-  with notes and slides in `course/`, a catalogue of 62 techniques with the Dali version that first has each,
+  with notes and slides in `course/`, a catalogue of 67 techniques with the Dali version that first has each,
   and the site https://dali.baojie.dev with HTML pages and PDFs (`scripts/course-site.py`,
   `course-web.py`, `course-catalogue.py`, `publish-course.sh`).
 - Tag `v0.1.0` on the original 0.1.0 commit.

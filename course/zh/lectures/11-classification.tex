@@ -36,6 +36,14 @@ $A^\I\subseteq B^\I$。注意归约到可满足性：$\T\models A\sq B$ 当且�
 \paragraph{朴素方法}测试每个有序对：$n(n-1)$ 次。本讲余下部分把这个数往下压，理想是接近 taxonomy 中的\emph{边}
 数。
 
+\subsubsection{taxonomy 为什么是良定义的}
+关于 $\T$ 的包含关系是名字上的一个\emph{预序}：自反、传递，但不反对称，因为两个名字可以互相包含。$A\sq B$ 且
+$B\sq A$ 时称 $A$ 与 $B$ 等价。在等价类上，这个预序成为偏序，最大元是 $\top$ 的类，最小元是 $\bot$ 的类。有限偏序
+恰有一个最小的关系使其自反传递闭包等于该偏序，即\emph{覆盖关系}：满足两者之间没有别的元素的对 $X<Y$。这个关系就是
+taxonomy。对实现有两点重要后果。第一，答案唯一，所以两个分类器可以逐边比较，竞赛正是这样检查正确性的
+\cite{ore2015}。第二，taxonomy 决定全部包含关系，边对了就不需要别的输出；反过来，一个错误的“否”可能一下丢掉很多
+蕴含的包含关系。
+
 \subsection{告知包含者}
 有些答案不必推理，从公理就能读出。由公理 $A\sq C_1\n C_2$（或 $A\equiv C_1\n C_2$），$C_1$、$C_2$ 是 $A$ 的
 \emph{告知包含者}（told subsumer），它们的告知包含者也是；对偶地，由 $C_1\U C_2\sq D$ 得 $C_1\sq D$ 和
@@ -82,6 +90,56 @@ $F$ 不在 $B$ 之下，层次本身已经说明）。所以这次插入花 2 �
 不用告知包含者的自顶搜索要 5 次（$X\sq C,B,D,A,F$）。
 \end{example}
 
+\subsubsection{一次较大的插入，逐步走一遍}
+\begin{example}
+层次中已有 $\mathit{Animal}$，其下是 $\mathit{Mammal}$、$\mathit{Bird}$ 和 $\mathit{Pet}$（定义为
+$\mathit{Animal}\n\ex{\mathit{ownedBy}}{\mathit{Person}}$），$\mathit{Mammal}$ 之下是 $\mathit{Dog}$ 和
+$\mathit{Cat}$；$\mathit{Person}$ 是 $\top$ 的直接子节点。现在插入
+$\mathit{GuideDog}\sq\mathit{Dog}\n\ex{\mathit{serves}}{\mathit{Person}}$，另有一般公理
+$\mathit{Dog}\n\ex{\mathit{serves}}{\mathit{Person}}\sq\ex{\mathit{ownedBy}}{\mathit{Person}}$。
+
+告知包含者：$\mathit{Dog}$，从而还有 $\mathit{Mammal}$ 和 $\mathit{Animal}$。自顶搜索访问：
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule 节点（父节点已标记） & 怎样判定 & 结果\\ \midrule
+$\mathit{Animal}$ & 告知 & 标记\\
+$\mathit{Person}$ & 测试 & 否\\
+$\mathit{Mammal}$ & 告知 & 标记\\
+$\mathit{Bird}$ & 测试 & 否\\
+$\mathit{Pet}$ & 测试 & 是：标记\\
+$\mathit{Dog}$ & 告知 & 标记\\
+$\mathit{Cat}$ & 测试 & 否\\
+\bottomrule
+\end{tabular}
+\end{center}
+没有已标记子节点的已标记节点是 $\mathit{Dog}$ 和 $\mathit{Pet}$，它们就是 $\mathit{GuideDog}$ 的父节点。到
+$\mathit{Pet}$ 的边从来没有写出来过，它由那条一般公理推出。自底搜索寻找同时位于两个父节点之下的名字，没有找到。
+代价是 4 次测试，而已有六个名字时朴素方法要 12 次。在更大层次中位置更深的名字省得更多，因为内部节点上一次失败的
+测试就丢掉整棵子树。
+\end{example}
+
+\subsubsection{遍历的细节和它的不变式}
+\begin{quote}\ttfamily\small
+subs(X, Y):   // does Y subsume X? memoized\\
+\hspace*{1em}if Y is a told subsumer of X: return yes\\
+\hspace*{1em}if some Z known to subsume X has Z told below Y: return yes\\
+\hspace*{1em}if some parent P of Y has subs(X, P) = no: return no\\
+\hspace*{1em}return test(X and not Y is unsatisfiable)\\[3pt]
+insert(X):\\
+\hspace*{1em}P := top\_search(X); C := bottom\_search(X, P)\\
+\hspace*{1em}if P = C = \{Y\}: merge X into the node of Y\\
+\hspace*{1em}else remove the edges from C to P that X now lies between\\
+\hspace*{2em}link X below every node of P and above every node of C
+\end{quote}
+\paragraph{不变式。}每次插入之后，图就是已插入名字的 taxonomy：每个覆盖对一条边，没有别的。\emph{父节点正确}：
+标记集合恰是已插入名字中包含 $X$ 的那些。每个被标记的节点要么通过了测试，要么是告知的；每个包含者都会到达，因为它的
+祖先全都包含 $X$，按深度归纳，它的全部父节点都被标记，于是它会被访问。\emph{子节点正确}由对偶论证得到。
+\emph{边正确}：$X$ 的某个子节点与某个父节点之间的边现在经 $X$ 蕴含，必须删去；其他边不变，因为添加一个名字不会在
+旧名字之间造出包含关系。最后这一点使增量插入成为可能。
+
+\paragraph{等价。}若 $X$ 等价于已插入的名字 $Y$，则 $Y$ 既是没有已标记子节点的标记节点，又是自底搜索找到的节点。
+“$P=C=\{Y\}$”这一步检测出它。忘掉这一步会留下两个节点和双向的边，之后的传递约简会把两条边都丢掉。
+
 \subsubsection{插入次序}
 插入次序影响代价。按\emph{定义序}插入：名字排在它的定义所用名字之后，告知包含者在前。这样 $X$ 到来时，构成
 它的东西已经就位。对纯定义性（可展开）的 TBox 还能更进一步：按定义序插入时，\emph{原始}名只能包含它的告知
@@ -92,6 +150,22 @@ $F$ 不在 $B$ 之下，层次本身已经说明）。所以这次插入花 2 �
 能跳过更多自底搜索，但在有逆角色时不可靠：由 $C\sq D$ 和 $D\sq\ex r{\all{r^-}{C}}$ 得 $D\sq C$，于是
 $C\equiv D$，而拟定义序会把 $D$ 放在 $C$ 严格之上 \cite{thp2007}。（$D$ 的元素有 $r$-后继 $y$ 满足
 $y\in\all{r^-}C$，而该元素是 $y$ 的 $r^-$-后继，故属于 $C$。）
+
+\subsubsection{提取更多告知信息}
+花更多语法工作可以让告知闭包更强。下面这些都是可靠的，因为每条只由一两个公理推出：
+\begin{itemize}
+\item \emph{同义名}：名字之间的 $A\equiv B$ 使它们在分类开始前就成为同一节点。
+\item \emph{定义中的合取}：$A\equiv B\n\ex rC$ 给出 $A\sq B$。
+\item \emph{左边的析取}：$B\U C\sq D$ 给出 $B\sq D$ 和 $C\sq D$。
+\item \emph{告知循环}：告知图的强连通分量是一组等价名字；用线性时间的图算法找出分量，逐个合并，然后再排名字的
+次序 \cite{horrocks-ch9}。
+\end{itemize}
+预处理会改变什么是“告知的”。正规化与吸收（第 6 讲）可能把一般公理变成类似定义的公理，出现更多告知包含者
+\cite{horrocks-ch9}；引入辅助名的改写也可能把它们藏起来。值得在每个预处理步骤前后数一数告知对的数目。
+
+\paragraph{告知不交。}从 $A\sq\neg B$ 可知 $A$ 和 $B$ 没有公共元素。若 $A$ 可满足，则 $A\not\sq B$；$B$ 可满足时
+也有 $B\not\sq A$；$B$ 的每个被包含者也同样排除 \cite{thp2007}。在互不相交的兄弟层次中——“人不是狗”通常就这样
+建模——它不用任何测试就解决宽层里的大部分对。
 
 \subsubsection{宽层次与完全定义名}
 扁平的层次使遍历失效：一个有几百个子节点的节点要做几百次失败的测试。\emph{聚簇}（clustering）在一组子节点之上
@@ -115,6 +189,21 @@ GALEN & 546 & 2{,}201 & 102.44 & 101.56\\
 效果完全取决于本体的形状：NCI 上快 20 倍，GALEN 上毫无变化。同一篇论文指出 NCI 的所有包含测试都能用缓存的
 模型便宜地回答。
 
+\begin{example}
+平坦层上的聚类。一个节点有 100 个原始子节点 $D_1,\ldots,D_{100}$，$X$ 至多位于其中一个之下。普通自顶搜索要
+100 次测试。取十个各含十个子节点的虚拟类，先对 $D_1\U\cdots\U D_{10}$、……这十个类测试 $X$：至多一个成功，只需
+测试它的十个成员，共 20 次而非 100 次。若一个都不成功，10 次测试就解决全部 100 个子节点。对原始名字的析取做测试
+在模型摘要下特别便宜，因为否定式的模型根节点只是 $\{\neg D_1,\ldots,\neg D_{10}\}$ \cite{thp2007}。聚类在输出中
+不可见。
+\end{example}
+
+\paragraph{放宽“完全定义”条件。}按上面的表述，CD 名很受限制，但同一篇论文说明了怎样放宽 \cite{thp2007}。
+\emph{原始同义名} $C\equiv D$（$D$ 原始）不需要单独处理：它占据 $D$ 的位置。父节点不极小的定义可以接受，只要在
+分类时过滤掉不极小的父节点，这是标准算法里本来就有的廉价检查。还可以把本体分成 CD 部分和其余部分，先不做任何测试地
+分类 CD 部分，再把其余名字插进结果；这是可靠的，因为 CD 定义只提到 CD 名。定义用到定义名的名字不是 CD：设
+$C\sq C_1\n C_2\n C_3$、$C'\equiv C_1\n C_2$，CD 方法会把 $C$ 直接放在 $C_1$、$C_2$、$C_3$ 之下，而它应当在
+$C'$ 和 $C_3$ 之下 \cite{thp2007}。
+
 \subsection{利用模型}
 成功的可满足性测试建出了（一个表示着）模型的东西。它回答的远多于提问本身。
 
@@ -130,6 +219,19 @@ $A\not\sq B$ \cite{thp2007}。这个论证要求两个模型只在根上相互�
 若 $r\sq s$，后继 $y$ 还需要 $D$，合并失败。合并失败\emph{什么也说明不了}：这两个具体模型可能不合适，而别的模型
 存在。有 nominal 时两个模型还可能通过命名节点相互作用，这项测试必须放弃：只要用到的模型中不止一个含
 nominal，FaCT++ 就放弃 \cite{thp2007}。它的代价与两个摘要的大小成线性，而不是一次 tableau。
+
+\paragraph{合并为什么可靠。}我们证明可展开的 $\mathcal{ALC}$ TBox 的情形。设 $\I_1$、$\I_2$ 是从两个图读出的
+树模型，根为 $x_1$、$x_2$；设两个根标记之间没有互补对，也没有一方的 $\ex rD$ 遇上另一方的 $\all sE$（$r\sq^* s$）。
+把 $\I_1$ 与 $\I_2$ 的不交并中 $x_1$、$x_2$ 认同为 $x$，得到 $\I$。$x$ 上为真的原始名是在 $x_1$ 或 $x_2$ 上为真
+的那些。现在按归纳检查两个根标记中的每个概念在 $x$ 上成立：名字和否定原始名由构造和冲突条件；合取、析取由归纳；
+$\ex rD$ 因为它这一侧的后继还在；$\all sE$ 因为 $x$ 的后继包括它这一侧的后继（它们满足 $E$），加上另一侧的后继，
+后者来自另一侧的存在限制，按条件不是 $s$-后继。$x$ 以外的元素没有变化，所以它们的公理成立。原始包含 $B\sq F$ 中
+$B$ 在 $x$ 上成立时，拥有 $B$ 的那一侧已把 $F$ 加进标记；定义名按定义解释。于是 $x\in(A\n\neg B)^\I$。有一般公理、
+逆角色或 nominal 时，这个论证的某一步会失败，实现必须放弃或做更多检查。
+
+\paragraph{存得省，用得省。}一个伪模型只有几项：根上的名字、否定名字和限制所用的角色。相容性检查就是几次集合求交。
+每个名字的可满足性测试免费产生它；否定的伪模型按需计算并保存 \cite{thp2007}。每个名字保存一个伪模型的推理机，内存
+与名字数成线性，却能在不运行 tableau 的情况下否掉大多数对。
 
 \subsubsection{已知包含者与可能包含者}
 不再自顶向下建层次，而是维护已证明对的集合 $K$ 和仍未决对的集合 $P$（初始为告知信息决定不了的所有对），把
@@ -172,6 +274,69 @@ $C\not\sq F$ 得 $D\not\sq E$ \cite{glimm2012}。（若 $D\sq E$，则 $C\sq D\s
 6{,}786 秒降到 659 秒，其中一部分来自不再反复测试不可满足的类 \cite{glimm2012}。当模型非常非确定时，$P$ 可能
 保持接近平方大小，此时遍历可能更好 \cite{steigmiller-phd}。
 
+\subsubsection{HermiT 算法纲要}
+发表的算法分两个阶段 \cite{glimm2012}。
+\begin{enumerate}
+\item \emph{初始化。}把告知的和语法上可推出的对放进 $K$，建立 $K$ 的层次。\emph{从该层次的叶子开始}测试名字的
+可满足性：层次低处名字的模型大而丰富，能顺带见证很多名字可满足，它们就不必单独测试。每个预模型把根上确定性推出的名字
+加进 $K$，并按模型中的元素修剪 $P$。若某个名字不可满足，$K$ 中它下面的一切也不可满足；它的父节点放回工作表，好让
+它们的模型仍能被利用。
+\item \emph{分类其余部分。}只要某个 $C$ 还有可能包含者 $D_1,\ldots,D_n$，先\emph{一次全测}：
+$C\n\neg(D_1\U\cdots\U D_n)$ 可满足吗？可满足则一个模型否掉全部 $D_i$。不可满足则把证明尝试中的确定性名字加进
+$K$，把各 $D_i$ 排成小层次，自顶向下走并沿途剪枝。
+\end{enumerate}
+它没有自底搜索：算法只计算每个类的包含者，数据结构因此更简单，因为从不需要 $K$ 和 $P$ 中的前驱 \cite{glimm2012}。
+第 2 步的大测试值得再看一眼：它问的问题与增强遍历\emph{相反}，在答案多半为否时合算。
+
+\begin{example}
+两个阶段跑一遍。名字是 $A,B,C,D,E$，公理为 $A\sq B$、$C\sq B\n D$、$E\equiv B\n D$、$B\sq D\U\ex r\top$。告知信息
+给出 $K=\{A\sq B,\ C\sq B,\ C\sq D,\ E\sq B,\ E\sq D\}$ 和自反对。告知层次的叶子是 $A$、$C$、$E$，所以先测它们。
+
+$C$ 的模型根上是 $\{C,B,D,E\}$：$E$ 是确定性地在那里的，因为 $E$ 的定义得到满足，于是 $C\sq E$ 进入 $K$；同时得知
+$B$、$D$ 可满足。$A$ 的模型根上是 $\{A,B\}$，还须加上 $D$ 或 $\ex r\top$。设 tableau 选 $D$：于是 $E$ 的定义触发，
+根为 $\{A,B,D,E\}$，其中 $D$、$E$ 标为猜测。$E$ 的模型根为 $\{E,B,D\}$。三次测试之后还有什么没定？$A\sq D$ 和
+$A\sq E$；$B\sq D$ 和 $B\sq E$，因为到目前为止 $B$ 中的元素都在 $D$ 中；以及反过来的 $D\sq B$、$D\sq E$。
+
+第二阶段，一个测试 $A\n\neg(D\U E)$ 要一个两者都不属于的 $A$。tableau 加入 $\neg D$、$\neg E$，被迫选 $\ex r\top$，
+找到模型；其根只属于 $A$ 和 $B$，于是一次否掉四个对，即 $A$ 的和 $B$ 的。第二个测试 $D\n\neg(B\U E)$ 解决 $D$。
+三次可满足性测试加两次追加测试，回答了二十个非自反对。如果 $A$ 的第一个模型选了 $\ex r\top$，$B$ 的那些对就免费
+解决了。tableau 内部的选择次序改变分类的代价，但从不改变结果。
+\end{example}
+
+\paragraph{实测。}HermiT 1.2.2a（增强遍历）与 1.3.5（新算法）在类分类上的部分结果：包含与可满足性测试次数和秒数
+\cite{glimm2012}。
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule 本体 & 测试（旧） & 时间（旧） & 测试（新） & 时间（新）\\ \midrule
+NCI & 27{,}651 & 56.2 & 21{,}377 & 5.1\\
+GO XP & 27{,}879 & 92.3 & 19{,}972 & 9.1\\
+PRO & 33{,}820 & 553.0 & 23{,}705 & 6.2\\
+UBERON & 13{,}361 & 69.7 & 3{,}594 & 11.8\\
+FMA 2.0-CNS & 49{,}851 & 6{,}785.6 & 11{,}001 & 659.3\\
+FMA 3.0-noCNS & 107{,}280 & 10{,}200.0 & 23{,}653 & 2{,}243.5\\
+\bottomrule
+\end{tabular}
+\end{center}
+好几行里测试次数的下降远小于时间的下降（NCI：测试少四分之一，时间快十一倍）：簿记的实现也是收益的一部分，只数测试
+次数会低估它。
+
+\subsubsection{增量分类}
+本体编辑器在每次修改后要重新分类。如果分类器对每个已证的对记录所用公理、对每个已否的对记录模型，就能保留大部分工作：
+\emph{添加}公理后，由单调性，所有肯定答案保留，否定答案在其模型满足新公理时保留；\emph{删除}公理后，所有否定答案
+保留，肯定答案在所记录的公理还在时保留。这是本课程对单调性免费给出什么的归纳。更锋利的基于模块的方法是第 14 讲的
+主题。
+
+\subsubsection{先测哪些对}
+当有些对还没定时，次序很重要。层次高处的肯定答案给 $K$ 增加许多蕴含的对；层次低处的否定答案按上面的传播规则删掉许多
+可能对；一个反模型还删掉没人问过的对。实际的选择有：最一般的可能包含者优先（那里的“否”砍掉整棵候选子树）、候选少的
+名字优先（它们的行早早关闭，可用于传播）、以及一个模型用于多个对。没有对所有本体都最好的次序，把它做成配置项并测量
+很便宜。
+
+\subsubsection{并行分类}
+不同对的测试在逻辑上独立，在剪枝上并不独立：过早运行的测试可能本来会被另一个答案省掉。Konclude 把测试作为任务并行
+运行，通过缓存共享结果 \cite{konclude}；第 14 讲讨论其中的权衡。这时 $K$ 和 $P$ 的数据结构必须原子更新，否则被“剪掉”
+的对可能被另一个工作线程再测一次——只要每次插入 $K$ 都有证明，这只是浪费时间，决不会给出错误答案。
+
 \subsection{realization 与属性}
 realization 用同一套路。一次一致性检查给出整个知识库的模型。每个个体上确定性加上的类型是已知的，节点上没有
 的类型不可能（定义名的注意事项同样适用），只剩下其余的需要测试，每次问 $\mathcal K\cup\{\neg A(a)\}$ 是否不
@@ -180,6 +345,23 @@ realization 用同一套路。一次一致性检查给出整个知识库的模�
 属性层次并不只是声明包含的闭包：存在限制和函数性可以蕴含更多。它可以用新名 $X$ 归约为类分类：$r\sq s$ 当且
 仅当 $\ex rX\sq\ex sX$ \cite{glimm2012}。（若某模型有 $r(a,b)$ 而没有 $s(a,b)$，把新名 $X$ 解释为 $\{b\}$ 就是
 反例。）
+
+\begin{example}
+realization。数据是 $\mathit{owns}(\mathit{ann},\mathit{rex})$、$\mathit{Dog}(\mathit{rex})$，TBox 有
+$\mathit{Dog}\sq\mathit{Animal}$ 和 $\mathit{PetOwner}\equiv\ex{\mathit{owns}}{\mathit{Animal}}$。一致性模型含两个
+个体；$\mathit{rex}$ 确定性地是 $\mathit{Dog}$ 和 $\mathit{Animal}$；$\mathit{ann}$ 有一个确定性为
+$\mathit{Animal}$ 的 $\mathit{owns}$-邻居，所以 $\mathit{PetOwner}$ 在每个模型里都对 $\mathit{ann}$ 为真。
+$\mathit{ann}$ 是 $\mathit{Dog}$ 吗？模型没有把她放进去，所以不是。$\mathit{rex}$ 的最具体类型是
+$\{\mathit{Dog}\}$，$\mathit{ann}$ 的是 $\{\mathit{PetOwner}\}$：两个个体，一次一致性检查，零次蕴含测试。
+\end{example}
+
+\begin{example}
+一个不是断言包含闭包的属性层次。设 $\mathit{hasChild}\sq\mathit{hasDescendant}$、
+$\mathit{hasSon}\sq\mathit{hasChild}$、$\top\sq{\leq}1\,\mathit{hasChild}.\top$，以及
+$\ex{\mathit{hasChild}}{\top}\sq\ex{\mathit{hasSon}}{\top}$（读作：有孩子的人有儿子）。那么个体唯一的孩子就是他的
+儿子，所以 $\mathit{hasChild}\sq\mathit{hasSon}$ 成立，两者等价，尽管只断言了一个方向。归约到类分类能发现它：
+$\ex{\mathit{hasChild}}X\sq\ex{\mathit{hasSon}}X$ \cite{glimm2012}。
+\end{example}
 
 \subsection{从头到尾的分类器}
 把各部分拼起来，就是大多数分类器遵循的骨架，无论用什么引擎做测试。
@@ -197,6 +379,55 @@ classify(T):\\
 实践中还有三个要紧的设计选择：对的次序（在层次高处证出的包含比低处省更多测试）、从每个模型缓存多少（内存换
 测试），以及一个超时的测试怎么办。最后一条不只关乎速度，还关乎诚实：分类器等得不耐烦就报“不是包含者”，会
 生成缺边的层次，而用户无法把它和正确的层次区分开。
+
+\subsection{从答案到 taxonomy}
+\subsubsection{数据结构}
+分类过程中，已知对和可能对是两个 $n\times n$ 布尔关系，通常每个名字一个位集。本讲的大部分操作于是成为字运算：若模型中
+某个节点上为真的名字集合是 $T$，则对每个 $A\in T$ 做 $P_A := P_A\cap T$；把“是”从 $B$ 传播到 $A$ 就是
+$K_A := K_A\cup K_B$；$P_A$ 为空时名字就完成了。$n=100{,}000$ 时一张全表有 $10^{10}$ 位，超过一吉字节，而实际的包含者
+集合很小，所以大规模分类器用稀疏集合，或者只保留层次本身作为 $K$ 的表示。这是工程选择，只按常数因子改变时间，但这个
+常数可能占主导。
+
+\subsubsection{建立层次}
+最后的答案是一个预序，taxonomy 是它在等价类上的传递约简。直接的构造：
+\begin{quote}\ttfamily\small
+for every satisfiable name A, with S(A) its set of subsumers:\\
+\hspace*{1em}E(A) := \{B in S(A) | A in S(B)\}   // the node of A\\
+\hspace*{1em}U(A) := S(A) minus E(A)              // strict subsumers\\
+\hspace*{1em}parents(A) := U(A)\\
+\hspace*{1em}for B in U(A):\\
+\hspace*{2em}parents(A) := parents(A) minus (S(B) minus E(B))
+\end{quote}
+等价名字必须像第三行那样在约简\emph{之前}合并，否则两个等价的超类会互相消掉。代价是满足 $B\in U(A)$ 且 $D$ 在 $B$
+之上的对 $(B,D)$ 的数目，层次浅时很小。EL 饱和器直接算出各个 $S(A)$，需要的正是这一步，ELK 把它也并行化了
+（第 13 讲）。
+
+\subsubsection{一个 taxonomy 需要多少证据？}
+\label{sec:certify}
+这一部分是本课程自己的论证。一个 taxonomy 作出 $n^2$ 个断言：每个对要么是包含关系，要么不是。认证式分类器不必保存
+$n^2$ 份证书。对肯定断言，Hasse 图每条边（和每个等价）一个证明就够，因为包含关系传递，检查器可以组合证明。对否定断言，
+一个有限模型否掉所有“某元素在 $A$ 中而不在 $B$ 中”的对 $(A,B)$；几个大模型通常覆盖大多数对，剩下的逐对检查。否定一侧
+的验证就是：每个模型对照 $\T$ 检查一次，再为每个对找一个模型和元素，这又是位运算。所以整个 taxonomy 的证书可以远小于它
+支持的断言数——让基于模型的剪枝快的那个观察，同时让它检查起来便宜。
+
+\begin{example}
+取四个名字，$\mathit{Dog}\sq\mathit{Mammal}\sq\mathit{Animal}$、$\mathit{Bird}\sq\mathit{Animal}$。16 个有序对中
+8 个成立：四个自反对、三条直接边和 $\mathit{Dog}\sq\mathit{Animal}$。只有三条边需要证明。其余 8 个对由一个三元素的
+解释否掉：一只狗 $\{\mathit{Dog},\mathit{Mammal},\mathit{Animal}\}$、一只鸟 $\{\mathit{Bird},\mathit{Animal}\}$
+和一只普通哺乳动物 $\{\mathit{Mammal},\mathit{Animal}\}$；第四个只是动物的元素不增加任何东西。
+\end{example}
+
+\subsubsection{别的系统怎样组织这些工作}
+本课程讨论的系统用不同方式安排同样几种成分。
+\begin{itemize}
+\item FaCT 和 FaCT++ 沿 KRIS 的增强遍历路线，按定义次序插入名字，在 tableau 之前放告知包含者、完全定义名和伪模型
+合并 \cite{horrocks-ch9,thp2007}。
+\item HermiT 从超 tableau 预模型计算已知与可能包含者，然后决定未定的对，如上述纲要 \cite{glimm2012}。
+\item Konclude 把 tableau 与饱和过程耦合：饱和为本体的大部分推出包含者，并检测出哪些名字的结果是完全的；只有其余
+名字交给 tableau \cite{coupling,konclude}（第 13 讲）。
+\item ELK 等基于推论的推理机根本不逐对测试：饱和一次给出全部包含者，分类就是这一计算加传递约简 \cite{elk}。
+\end{itemize}
+前三种逐对回答并设法少问；最后一种推出肯定答案，把推不出的一律当否定，这只因为它的演算对其语言完全才正确。
 
 \subsection{代价，以及什么时候无效}
 遍历在深而窄的层次上划算，在扁平层次上作用很小；CD 名帮助由原始包含构成的层次；基于模型的方法在测试产生
@@ -253,15 +484,26 @@ Dali 没有完整的自顶和自底搜索，没有聚簇、告知不相交、完
 $\T\models\ex rX\sq\ex sX$。\end{exercise}
 \begin{exercise}（项目）给你的证明器加基于模型的剪枝。在自选本体上报告加入前后的测试次数。\end{exercise}
 
+\begin{exercise}（中等）去掉那条一般公理，重做导盲犬插入。运行哪些测试，父节点是什么？\emph{提示：}只有一个答案
+改变。\end{exercise}
+\begin{exercise}（中等）一层有 $k$ 个子节点，$X$ 恰在一个之下。什么聚类大小使最坏情况测试次数最小？嵌套聚类呢？
+\emph{提示：}极小化 $k/s+s$。\end{exercise}
+\begin{exercise}（较难）指出有逆角色时合并证明在哪里失败：给出两个可满足概念，其根摘要通过检查，但两模型之并不是
+模型。\emph{提示：}让一侧的后继对它的前驱说话。\end{exercise}
+\begin{exercise}（较难）证明 $X$ 等价于已插入名字时插入的不变式。为什么自底搜索不能停在父节点处？\end{exercise}
+\begin{exercise}（项目）实现 HermiT 的一次大测试策略 $C\n\neg(D_1\U\cdots\U D_n)$，与逐对测试比较次数。什么时候更差？
+\emph{提示：}考虑很深的层次。\end{exercise}
+\begin{exercise}（中等）对上一个例子的四个名字，数出成立的对，并给出否掉其余所有对的最小模型元素集合。
+\emph{提示：}一个元素是一个对包含关系封闭的名字集合。\end{exercise}
+\begin{exercise}（较难）证明：当没有强迫作选择的并和基数限制时，否掉全部非包含关系所需的元素数不超过可满足名字的个数。
+\emph{提示：}每个名字取一个最一般的实例。\end{exercise}
+
 \subsection{延伸阅读}
 \begin{itemize}
-\item \cite{baader1994}：增强遍历的出处，附测量。
-\item \cite{thp2007} 第 5 节：插入次序、告知信息、伪模型、聚簇和完全定义名，含上表。
-\item \cite{glimm2012}：已知与可能包含者；剪枝条件的证明读这篇。
-\item \cite{steigmiller-phd} 第 3.1.3 节：Konclude 中各策略的比较。
-\item B. Parsia 在 ESSLLI 2013 的分类课件
-（\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2013/Parsia13EssliClassification.pdf}），
-以及弗赖堡大学关于语义网络与描述逻辑的讲义
-（\url{https://gki.informatik.uni-freiburg.de/teaching/ws0506/krr/krr15.pdf}），后者逐步画出遍历过程，还介绍了
-链插入法。
+\item \cite{baader1994}：增强遍历的起源，有测量。
+\item \cite{thp2007}：第 5 节：分类次序、告知信息、伪模型、聚类、完全定义名。
+\item \cite{glimm2012}：已知与可能包含者，剪枝条件的证明。
+\item \cite{steigmiller-phd}：3.1.3 节：Konclude 中各策略比较。
+\item B. Parsia, ESSLLI 2013 slides on classification (\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2013/Parsia13EssliClassification.pdf})：算法总览。
+\item University of Freiburg, lecture on semantic networks and description logics (\url{https://gki.informatik.uni-freiburg.de/teaching/ws0506/krr/krr15.pdf})：逐步画出遍历过程，以及链的插入。
 \end{itemize}

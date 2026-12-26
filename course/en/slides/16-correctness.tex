@@ -47,6 +47,16 @@ A crash is annoying. A wrong answer is worse: it looks like every other answer.
 \item[Crash] loud, so least harmful.
 \end{description}
 \end{frame}
+\begin{frame}{When incomplete becomes unsound}
+Loom closed a role by counting the fillers it could account for.
+\begin{itemize}
+\item $i:\ex RA\n\ex RB\n\ex RC$, $R(i,j)$; $A$ disjoint from $B$ and from $C$.
+\item At least two fillers. A missed disjointness: count one, add ${\leq}1\,R$.
+\item The added restriction yields conclusions that do not follow.
+\item Same danger: negation as failure, closed-world queries, pruning on ``not derived.
+\end{itemize}
+(Handbook, ch.~8.)
+\end{frame}
 \begin{frame}{A wrong answer that looks normal}
 TBox $\{A\equiv\neg B,\ A\sq\bot\}$: then $\neg B$, which is $A$, is unsatisfiable.
 \begin{itemize}
@@ -81,6 +91,24 @@ TBox $\{A\equiv\neg B,\ A\sq\bot\}$: then $\neg B$, which is $A$, is unsatisfiab
 \item The organizers call the method unsatisfactory.
 \end{itemize}
 \end{frame}
+\begin{frame}{ORE 2015: disagreement measured}
+DL classification, 306 ontologies.
+\begin{center}
+{\small
+\begin{tabular}{lrrrr}
+reasoner & solved & timeout & error & wrong\\ \hline
+Konclude & 288 & 7 & 1 & 10\\
+MORe & 247 & 41 & 2 & 16\\
+HermiT & 236 & 67 & 2 & 1\\
+FaCT++ & 200 & 87 & 17 & 2\\
+JFact & 128 & 106 & 59 & 13\\
+Racer & 164 & 86 & 2 & 54\\
+TrOWL & 201 & 0 & 35 & 70\\
+\end{tabular}
+}
+\end{center}
+``Wrong = differs from the majority. TrOWL approximates on purpose; HermiT votes three times if one counts MORe.
+\end{frame}
 \begin{frame}{Justifications as referee}
 \begin{itemize}
 \item Ask a reasoner that claims $A\sq B$ for a justification.
@@ -96,6 +124,25 @@ TBox $\{A\equiv\neg B,\ A\sq\bot\}$: then $\neg B$, which is $A$, is unsatisfiab
 \item Limit: what the generator cannot produce is never tested.
 \item Force constructs; fix seeds; avoid trivially satisfiable distributions.
 \end{itemize}
+\end{frame}
+\begin{frame}{Generators and their limits}
+Reported by the author of the KM reasoner (preprint):
+\begin{itemize}
+\item A 33-line random TBox generator found wrong answers on about one ontology in eight; the real corpus showed none.
+\item 27 families of generators, added as defects showed gaps.
+\item 10{,}000 passing cases lacked the constructs that exposed 15 defects a week later.
+\end{itemize}
+Passing random tests is evidence only about their distribution.
+\end{frame}
+\begin{frame}{Settling a disagreement}
+Reduce to a minimal input, then use a named method:
+\begin{itemize}
+\item further reasoners;
+\item a proof by hand from the semantics;
+\item a machine-checked finite model for a claimed non-entailment;
+\item the reference's own consistency check: ``$A\sq B$ does not follow'' but $A\n\neg B$ unsatisfiable is a self-contradiction.
+\end{itemize}
+Check the comparison script too: merged names and misread status strings produce false alarms.
 \end{frame}
 \begin{frame}{Metamorphic testing}
 Two inputs that must agree for logical reasons:
@@ -122,6 +169,35 @@ Two inputs that must agree for logical reasons:
 \item The reduced input goes into the bug report and the regression suite.
 \end{itemize}
 \end{frame}
+\begin{frame}[fragile]{The ddmin algorithm}
+\relax
+{\small
+\begin{verbatim}
+ddmin(S, fails, k = 2):        # fails(S) holds
+    split S into k chunks C1 ... Ck
+    if fails(Ci) for some i:       ddmin(Ci, fails, 2)
+    if fails(S \ Ci) for some i:   ddmin(S \ Ci, fails, max(k-1,2))
+    if k < |S|:                    ddmin(S, fails, min(2k,|S|))
+    return S
+\end{verbatim}
+}
+Result: no single element can be removed; not necessarily the smallest.
+\end{frame}
+\begin{frame}{A run of ddmin}
+Eight axioms; the failure needs $\{3,7\}$.
+\begin{center}
+\begin{tabular}{lll}
+$k$ & tested & result\\ \hline
+2 & $\{1234\}$, $\{5678\}$ & pass\\
+4 & chunks $\{12\},\{34\},\{56\},\{78\}$ & pass\\
+4 & complement $\{345678\}$ & fails\\
+3 & complement $\{3478\}$ & fails\\
+4 & complement $\{378\}$ & fails\\
+3 & complement $\{37\}$ & fails\\
+\end{tabular}
+\end{center}
+Removing 3 or 7 makes the failure disappear: the answer is $\{3,7\}$.
+\end{frame}
 \section{Certifying algorithms}
 \begin{frame}{The idea}
 A \textbf{certifying algorithm} returns with each answer a witness that a small \textbf{checker} verifies.
@@ -136,6 +212,31 @@ A \textbf{certifying algorithm} returns with each answer a witness that a small 
 \input{../../common/figures/l16-certify.tex}
 \end{center}
 Trust the checker, not the solver. A rejection says ``not established'', not ``the opposite''.
+\end{frame}
+\begin{frame}{Certifying a maximum matching}
+An odd-set cover labels nodes so that every edge touches a label 1 or joins two equal labels $i\ge2$.
+\[|M|\le n_1+\sum_{i\ge2}\lfloor n_i/2\rfloor\]
+\begin{itemize}
+\item The solver returns $M$ and a cover whose bound equals $|M|$.
+\item The checker verifies both and compares two numbers.
+\item That such a cover always exists is Edmonds' deep theorem; the checker does not need it.
+\end{itemize}
+\end{frame}
+\begin{frame}{How certification became a principle}
+\begin{itemize}
+\item 1991: a planarity test enters the LEDA library, tested on a few graphs.
+\item 1993: a user sends a planar drawing of a graph the program called non-planar; finding the bug takes days.
+\item Lesson: ``yes'' needs a drawing, ``no'' a subdivision of $K_5$ or $K_{3,3}$.
+\end{itemize}
+A yes/no answer to a complex question is not enough.
+\end{frame}
+\begin{frame}{How strong is a certificate?}
+\begin{itemize}
+\item \textbf{Strongly certifying}: halts on every input; the witness proves the result or that the precondition failed.
+\item \textbf{Weakly certifying}: need only halt on inputs that satisfy the precondition.
+\item Every deterministic program can be made weakly certifying without asymptotic loss, but the witness then contains a proof of the program.
+\item Useful certificates are those whose checking argument is simple.
+\end{itemize}
 \end{frame}
 \begin{frame}{Certificates for reasoning}
 \begin{tabular}{lll}\toprule answer & witness & checking\\ \midrule
@@ -166,12 +267,33 @@ check: for each C sq D in K, ext(C) is a subset of ext(D)
 }
 No search, no choices: $O(|K|\cdot(n+m))$ for $n$ elements and $m$ pairs.
 \end{frame}
+\begin{frame}{A model check, step by step}
+$\{A\sq\ex rB,\ B\sq\all sC,\ s\equiv r^{-},\ C\sq\neg A\}$; candidate: $r(x,y)$, $s(y,x)$.
+\begin{center}
+\begin{tabular}{lll}
+concept & extension & why\\ \hline
+$A$, $B$ & $\{x\}$, $\{y\}$ & given\\
+$\ex rB$ & $\{x\}$ & $r(x,y)$, $y\in B$\\
+$C$ & $\{x\}$ & forced by $B\sq\all sC$\\
+$\all sC$ & $\{x,y\}$ & $s(y,x)$, $x\in C$\\
+$\neg A$ & $\{y\}$ & complement\\
+\end{tabular}
+\end{center}
+$C\sq\neg A$ fails at $x$: rejected. (Here $A$ is indeed unsatisfiable.)
+\end{frame}
 \begin{frame}{Limits of model certificates}
 \begin{itemize}
 \item A TBox can force $2^n$ elements (counting in binary).
 \item Some satisfiable inputs have no finite model (lecture 2).
 \item Then the certificate must be something else: a blocked graph plus a proof that it unravels.
 \end{itemize}
+\end{frame}
+\begin{frame}{Blocked chain or finite model?}
+For $A\sq\ex rA$ a loop is a finite model of what the tableau unravels:
+\begin{center}
+\input{../../common/figures/l16-unravel.tex}
+\end{center}
+With $A\sq\ex rA\n{\leq}1\,r^{-}.\top$ and a start with ${\leq}0\,r^{-}.\top$, every model is infinite: certify the blocked graph plus a verified unravelling theorem, or answer ``unknown''.
 \end{frame}
 \begin{frame}[fragile]{Checking a proof}
 \relax
@@ -204,6 +326,14 @@ Induction: no model of $K$ realizes $G$.
 \item Economies: share subproofs; keep only what a clash used.
 \end{itemize}
 \end{frame}
+\begin{frame}{Proofs of real search runs}
+\begin{itemize}
+\item \textbf{Backjumping}: a refutation that did not use the disjunct also refutes the other branch; the checker replays it there.
+\item \textbf{Learned conflicts}: a lemma with its own refutation, checked once on a small graph, cited later.
+\item Without lemmas the proof can be far larger than the search that found it.
+\item Dali: a learned conflict whose replay fails is unusable, and the search falls back.
+\end{itemize}
+\end{frame}
 \begin{frame}{Certifying a whole hierarchy}
 \begin{itemize}
 \item Every $A\sq B$ reported: a refutation of $A\n\neg B$.
@@ -225,6 +355,24 @@ Induction: no model of $K$ realizes $G$.
 \item $\mathcal{ALC}$ tableau verified in PVS; termination was the hardest property.
 \item VEL: $\mathcal{EL}^{++}$ in Coq. Its authors report two errors in a published completeness proof (preprint).
 \item Whether the original algorithm is incomplete is left open.
+\end{itemize}
+\end{frame}
+\begin{frame}{What verification found}
+VEL ($\mathcal{EL}^{++}$ in Coq). The paper proof treats $C\sim D$ (``equal, or share a nominal among the subsumers'') as an equivalence.
+\[\{X\sq\{b\},\ X\sq\{c\},\ A\sq\ex rX\}\]
+\begin{itemize}
+\item $\{b\}\sim X$ and $X\sim\{c\}$, but not $\{b\}\sim\{c\}$: not transitive.
+\item $b=c$ only if $X$ is non-empty, which no axiom forces.
+\item A second lemma about concrete domains promised less than was used.
+\end{itemize}
+Testing had found neither.
+\end{frame}
+\begin{frame}{Termination is the hard part}
+\begin{itemize}
+\item PVS verification of an $\mathcal{ALC}$ tableau, made executable by refinement.
+\item A step can \emph{add} several concepts, yet some measure must decrease.
+\item The authors added the well-foundedness of the multiset order to the PVS library.
+\item A certifying design can skip termination: out of fuel means ``unknown'', never wrong.
 \end{itemize}
 \end{frame}
 \begin{frame}{Certification versus verification}
@@ -251,6 +399,16 @@ KM, an OWL reasoner written by coding agents (preprint, author's claims):
 \item Some Lean definitions differed from the Rust code they modeled.
 \item Releases reported as certified had not enabled the checkers in the benchmark.
 \end{itemize}
+\end{frame}
+\begin{frame}{Questions for a ``verified'' claim}
+\begin{enumerate}
+\item Which statement: soundness, completeness, termination, one direction?
+\item About which objects: files, axioms, clause sets?
+\item Is the proved function the one that runs?
+\item Which parts run unverified?
+\item Were the checks enabled when the results were measured?
+\item What is answered when a check fails?
+\end{enumerate}
 \end{frame}
 \begin{frame}{Implementation traps}
 \begin{itemize}
@@ -343,11 +501,17 @@ anywhere blocking copied too many edges & models failed\\ \bottomrule\end{tabula
 \end{enumerate}
 \end{frame}
 \begin{frame}{Reading}
+\relax
+{\small
 \begin{itemize}
-\item McConnell et al., \emph{Certifying algorithms}; Brodal's Aarhus slides.
-\item Verification: Hidalgo-Doblado et al.; VEL.
-\item ORE 2015 report; Lee et al.\ on justifications for correctness.
-\item Zeller and Hildebrandt on delta debugging.
+\item McConnell et al., \emph{Certifying algorithms}: introduction and first examples.
+\item Brodal's Aarhus slides: certificates for graph problems.
+\item Hidalgo-Doblado et al.: verified $\mathcal{ALC}$ in PVS.
+\item VEL: verified $\mathcal{EL}^{+}$ in Coq.
+\item ORE 2015 report: adjudicating disagreements.
+\item Lee et al.: justifications as evidence of correctness.
+\item Zeller and Hildebrandt: delta debugging.
 \end{itemize}
+}
 \end{frame}
 \end{document}

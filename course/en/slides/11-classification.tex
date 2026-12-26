@@ -56,6 +56,13 @@ After this lecture you can
 \item[realization] for each individual, its most specific classes.
 \end{description}
 \end{frame}
+\begin{frame}{Preorder and taxonomy}
+\begin{itemize}
+\item Subsumption is reflexive and transitive, but two different names can subsume each other: it is a preorder.
+\item On classes of equivalent names it is a partial order with top element $\top$ and bottom element $\bot$.
+\item The taxonomy is its covering relation. It is unique, so two classifiers can be compared edge by edge.
+\end{itemize}
+\end{frame}
 \section{Told information}
 \begin{frame}{Told subsumers}
 \begin{itemize}
@@ -68,6 +75,14 @@ After this lecture you can
 \begin{itemize}
 \item $A\sq\neg B\n C$: $A\not\sq B$, if $A$ is satisfiable.
 \item $A\sq B\sq A$: merge the two names first, or no order ``subsumers first'' exists.
+\end{itemize}
+\end{frame}
+\begin{frame}{More told information}
+\begin{itemize}
+\item Synonyms $A\equiv B$ are merged before classification starts.
+\item $A\equiv B\n\ex rC$ gives $A\sq B$; $B\U C\sq D$ gives $B\sq D$ and $C\sq D$.
+\item Strongly connected components of the told graph are equivalent names.
+\item Absorption and normalization change what is told: measure the number of told pairs.
 \end{itemize}
 \end{frame}
 \section{Enhanced traversal}
@@ -111,6 +126,16 @@ top(X): marked := {TOP}; no := {}
 \item If $B\not\sq X$, nothing above $B$ is below $X$.
 \end{itemize}
 \end{frame}
+\begin{frame}{The insertion invariant}
+\begin{quote}\ttfamily\small
+insert(X):\\
+\hspace*{1em}P := top\_search(X); C := bottom\_search(X, P)\\
+\hspace*{1em}if P = C = \{Y\}: merge X into the node of Y\\
+\hspace*{1em}else remove edges from C to P that pass X\\
+\hspace*{2em}link X below P and above C
+\end{quote}
+After each insertion the graph is exactly the taxonomy of the names inserted so far. Adding a name creates no subsumption between old names, which is why insertion can be incremental.
+\end{frame}
 \begin{frame}{Example: insert $X\equiv B\n D$}
 \begin{center}
 \input{../../common/figures/l11-hierarchy.tex}
@@ -123,6 +148,19 @@ top(X): marked := {TOP}; no := {}
 \item Bottom search: no name other than $\bot$ is below both $B$ and $D$.
 \item 2 tests; without told subsumers 5; naive 10.
 \end{itemize}
+\end{frame}
+\begin{frame}{A larger insertion}
+The hierarchy holds $\mathit{Animal}$ with children $\mathit{Mammal}$, $\mathit{Bird}$, $\mathit{Pet}$; $\mathit{Mammal}$ has $\mathit{Dog}$, $\mathit{Cat}$. Insert $\mathit{GuideDog}\sq\mathit{Dog}\n\ex{\mathit{serves}}{\mathit{Person}}$, where a general axiom says serving dogs are owned.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule node & how & result\\ \midrule
+$\mathit{Animal}$, $\mathit{Mammal}$, $\mathit{Dog}$ & told & marked\\
+$\mathit{Person}$, $\mathit{Bird}$, $\mathit{Cat}$ & test & no\\
+$\mathit{Pet}$ & test & yes\\
+\bottomrule
+\end{tabular}
+\end{center}
+Parents: $\mathit{Dog}$ and $\mathit{Pet}$. Four tests instead of twelve.
 \end{frame}
 \begin{frame}{Definition order}
 \begin{itemize}
@@ -152,11 +190,28 @@ Quasi-definition order ignores references under quantifiers.
 \item One test $X\not\sq D_1\U\cdots\U D_k$ discards the group.
 \end{itemize}
 \end{frame}
+\begin{frame}{Clustering: the numbers}
+One node has 100 primitive children; $X$ is below at most one.
+\begin{itemize}
+\item Plain top search: 100 tests.
+\item Ten virtual classes $D_1\U\cdots\U D_{10}$, \ldots: at most one succeeds, then ten members are tested: 20 tests.
+\item No class succeeds: 10 tests settle all 100 children.
+\item A test against a disjunction of primitives is cheap with model summaries. Clusters are invisible in the output.
+\end{itemize}
+\end{frame}
 \begin{frame}{Completely defined names}
 \begin{itemize}
 \item Primitive $C\sq C_1\n\cdots\n C_k$, all $C_i$ primitive, no $C_i$ told under another.
 \item Acyclic TBox of such names, no general axioms: told subsumers are the hierarchy.
 \item FaCT++ classifies this part first, without tests.
+\end{itemize}
+\end{frame}
+\begin{frame}{Relaxing the CD condition}
+\begin{itemize}
+\item A primitive synonym $C\equiv D$ simply takes the place of $D$.
+\item Non-minimal parents may be kept if they are filtered when the name is classified.
+\item Split the ontology: classify the CD part first without tests, then insert the rest.
+\item Not CD: $C\sq C_1\n C_2\n C_3$ with $C'\equiv C_1\n C_2$; $C$ belongs under $C'$ and $C_3$.
 \end{itemize}
 \end{frame}
 \begin{frame}{Effect of completely defined names}
@@ -185,6 +240,15 @@ Keep the root summary of the model of $A$ and of $\neg B$: names, and roles of $
 \input{../../common/figures/l11-pseudo.tex}
 \end{center}
 Here $r\not\sq s$, so $y$ is not affected. If $r\sq s$, $y$ would need $D$ and the merge fails.
+\end{frame}
+\begin{frame}{Why merging is sound}
+Unfoldable $\mathcal{ALC}$: identify the roots of two tree models in one element $x$.
+\begin{itemize}
+\item Names and negated names at $x$: no complementary pair in the two root labels.
+\item $\ex rD$: the successor from its own side is still there.
+\item $\all sE$: successors from the other side are not $s$-successors, by the compatibility condition.
+\item All other elements are unchanged. With general axioms, inverses or nominals one step fails.
+\end{itemize}
 \end{frame}
 \begin{frame}{Limits of merging}
 \begin{itemize}
@@ -228,11 +292,74 @@ One open pair $A\sq E$ is left (the root lacks $E$, but $E$ evaluates to true th
 \item Names left in $P$: a top search over possible subsumers only.
 \end{itemize}
 \end{frame}
+\begin{frame}{HermiT: initialization}
+\begin{itemize}
+\item Put told pairs into $K$ and build the hierarchy of $K$.
+\item Test satisfiability starting at its leaves: their models are large and witness many other names.
+\item Each pre-model adds deterministic root names to $K$ and prunes $P$ at every element.
+\item An unsatisfiable name makes everything below it in $K$ unsatisfiable; its parents go back on the work list.
+\end{itemize}
+\end{frame}
+\begin{frame}{HermiT: classify the rest}
+\begin{itemize}
+\item While some $C$ has possible subsumers $D_1,\ldots,D_n$, test them all at once: is $C\n\neg(D_1\U\cdots\U D_n)$ satisfiable?
+\item Yes: one model refutes every $D_i$.
+\item No: record the deterministic names, arrange the $D_i$ as a small hierarchy and walk it top down.
+\item No bottom search: only subsumers are computed, so no predecessor lists are needed.
+\end{itemize}
+\end{frame}
+\begin{frame}{A run of the two phases: phase one}
+$A\sq B$, $C\sq B\n D$, $E\equiv B\n D$, $B\sq D\U\ex r\top$.
+\begin{itemize}
+\item Told: $K=\{A\sq B, C\sq B, C\sq D, E\sq B, E\sq D\}$. Test the leaves $A$, $C$, $E$.
+\item Model of $C$: root $\{C,B,D,E\}$; $E$ is there deterministically, so $C\sq E$ is known.
+\item Model of $A$: root $\{A,B\}$ plus a choice; with $D$ chosen, $E$ fires. $D$ and $E$ are guesses.
+\item Model of $E$: root $\{E,B,D\}$.
+\end{itemize}
+\end{frame}
+\begin{frame}{A run of the two phases: phase two}
+\begin{itemize}
+\item Open: $A\sq D$, $A\sq E$, $B\sq D$, $B\sq E$, $D\sq B$, $D\sq E$.
+\item Test $A\n\neg(D\U E)$: the tableau is forced to $\ex r\top$ and finds a model with root in $A$, $B$ only. Four pairs refuted.
+\item Test $D\n\neg(B\U E)$ settles $D$.
+\item Five tests answered twenty non-reflexive pairs. A different first choice would have saved one.
+\end{itemize}
+\end{frame}
 \begin{frame}{Effect in HermiT}
 \begin{center}
 \begin{tabular}{lrr}\toprule FMA 2.0 & tests & time\\ \midrule enhanced traversal & 49{,}851 & 6{,}786\,s\\ known/possible & 11{,}001 & 659\,s\\ \bottomrule\end{tabular}
 \end{center}
 Part of the gain is from not retesting unsatisfiable classes. With very non-deterministic models $P$ stays large.
+\end{frame}
+\begin{frame}{After a change}
+\begin{itemize}
+\item Monotonicity: after adding axioms every positive answer stays; a negative one stays if its model satisfies the new axioms.
+\item After removing axioms every negative answer stays; a positive one stays if the axioms of its proof remain.
+\item So record the axioms of each proof and keep the models. Module-based methods sharpen this (lecture 14).
+\end{itemize}
+\end{frame}
+\begin{frame}{Order and parallelism}
+\begin{itemize}
+\item A ``yes'' high in the hierarchy adds many pairs; a ``no'' low down removes many.
+\item Choices: most general candidate first, names with few candidates first, one model for many pairs. No order is best everywhere.
+\item Konclude runs tests in parallel and shares results through caches.
+\item A pair tested twice wastes time but gives no wrong answer, if every addition to $K$ is proved.
+\end{itemize}
+\end{frame}
+\begin{frame}{Tests and time, row by row}
+HermiT 1.2.2a (enhanced traversal) against 1.3.5 (the new algorithm), Glimm and others 2012; times in seconds.
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule & tests & time & tests & time\\ \midrule
+NCI & 27{,}651 & 56.2 & 21{,}377 & 5.1\\
+PRO & 33{,}820 & 553.0 & 23{,}705 & 6.2\\
+UBERON & 13{,}361 & 69.7 & 3{,}594 & 11.8\\
+FMA 2.0-CNS & 49{,}851 & 6{,}785.6 & 11{,}001 & 659.3\\
+FMA 3.0-noCNS & 107{,}280 & 10{,}200.0 & 23{,}653 & 2{,}243.5\\
+\bottomrule
+\end{tabular}
+\end{center}
+Times fall more than test counts: bookkeeping is part of the gain.
 \end{frame}
 \section{Realization}
 \begin{frame}{Realization}
@@ -242,6 +369,15 @@ Part of the gain is from not retesting unsatisfiable classes. With very non-dete
 \item Most general candidates first: $a\notin A$ excludes all subclasses.
 \end{itemize}
 \end{frame}
+\begin{frame}{Realization: an example}
+$\mathit{owns}(\mathit{ann},\mathit{rex})$, $\mathit{Dog}(\mathit{rex})$; $\mathit{Dog}\sq\mathit{Animal}$, $\mathit{PetOwner}\equiv\ex{\mathit{owns}}{\mathit{Animal}}$.
+\begin{itemize}
+\item $\mathit{rex}$ is deterministically a $\mathit{Dog}$ and an $\mathit{Animal}$.
+\item $\mathit{ann}$ has an $\mathit{owns}$-neighbor that is surely an $\mathit{Animal}$: she is a $\mathit{PetOwner}$ in every model.
+\item Is $\mathit{ann}$ a $\mathit{Dog}$? The model says no, so no.
+\item One consistency check, no entailment test.
+\end{itemize}
+\end{frame}
 \begin{frame}{Property hierarchies}
 \begin{itemize}
 \item Existentials and functionality imply more than the asserted inclusions.
@@ -249,12 +385,38 @@ Part of the gain is from not retesting unsatisfiable classes. With very non-dete
 \item A model with $r(a,b)$, not $s(a,b)$, with $X=\{b\}$, refutes it.
 \end{itemize}
 \end{frame}
+\begin{frame}{Data structures}
+\begin{itemize}
+\item Known and possible pairs: one bit set per name.
+\item A model with true names $T$: $P_A:=P_A\cap T$ for each $A\in T$. Propagation: $K_A:=K_A\cup K_B$.
+\item For $n=100{,}000$ a full table has $10^{10}$ bits; large classifiers use sparse sets or only the hierarchy.
+\end{itemize}
+\end{frame}
+\begin{frame}{Building the hierarchy}
+$S(A)$: the subsumers of $A$.
+\begin{quote}\ttfamily\small
+E(A) := \{B in S(A) | A in S(B)\}\\
+U(A) := S(A) minus E(A)\\
+parents(A) := U(A)\\
+for B in U(A):\\
+\hspace*{1em}parents(A) := parents(A) minus (S(B) minus E(B))
+\end{quote}
+Merge equivalent names before reducing, or two equivalent parents eliminate each other.
+\end{frame}
 \begin{frame}{Cost and limits}
 \begin{itemize}
 \item Traversal: good for deep hierarchies, poor for flat ones.
 \item Model methods: good for reusable models.
 \item A quadratic table of pairs can use more memory than reasoning.
 \item One hard test dominates: no classification trick helps.
+\end{itemize}
+\end{frame}
+\begin{frame}{Four organizations}
+\begin{itemize}
+\item FaCT, FaCT++: enhanced traversal, with told subsumers, CD names and model merging before the tableau.
+\item HermiT: known and possible subsumers from pre-models, then the open pairs.
+\item Konclude: saturation first, tableau only for names where saturation is incomplete.
+\item ELK: no pair tests; saturation gives all subsumers, then transitive reduction.
 \end{itemize}
 \end{frame}
 \begin{frame}{Implementation traps}
@@ -271,6 +433,14 @@ Part of the gain is from not retesting unsatisfiable classes. With very non-dete
 \item Every checked model clears candidates, read off labels by an index.
 \item Each ``yes'' has a proof, each ``no'' a checked counter-model.
 \item Order plus inherited subsumers: 75 tests instead of 8{,}576 on one ontology.
+\end{itemize}
+\end{frame}
+\begin{frame}{How much evidence?}
+Our own argument: a taxonomy makes $n^2$ claims but needs far fewer certificates.
+\begin{itemize}
+\item Positive: one proof per Hasse edge; a checker composes them by transitivity.
+\item Negative: one finite model refutes every pair with an element in $A$ and not in $B$.
+\item Dog, Bird, Mammal, Animal: 3 proofs, and one model with 3 elements refutes the other 8 of 16 pairs.
 \end{itemize}
 \end{frame}
 \begin{frame}{Dali: what is missing}
@@ -306,10 +476,14 @@ CPU time relative to all on, over inputs both solve. Effects are not additive.
 \end{enumerate}
 \end{frame}
 \begin{frame}{Further reading}
+\small
 \begin{itemize}
-\item Baader et al.\ (1994); Tsarkov et al.\ (2007), section 5.
-\item Glimm et al.\ (2012); Steigmiller's thesis, section 3.1.3.
-\item Parsia, ESSLLI 2013 slides; University of Freiburg KR lecture 15 (links in the notes).
+\item Baader et al.\ (1994): enhanced traversal
+\item Tsarkov et al.\ (2007), section 5: the classification optimizations
+\item Glimm et al.\ (2012): known and possible subsumers
+\item Steigmiller's thesis, section 3.1.3: strategies compared
+\item Parsia, ESSLLI 2013 slides (link in the notes): overview
+\item University of Freiburg KR lecture 15 (link in the notes): traversal drawn step by step
 \end{itemize}
 \end{frame}
 \end{document}

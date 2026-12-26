@@ -26,6 +26,24 @@ and decidable reasoning. The Web wants every ontology to be an RDF graph that an
 merge. The result is a language with an abstract structure, several concrete syntaxes, a mapping to and
 from RDF, and two semantics.
 
+\subsubsection{What version 2 added}
+The 2009 specification kept the design of the first and added features that users and tool builders had asked
+for \cite{owl2new}. They fall into a few groups.
+\begin{center}
+\begin{tabular}{@{}p{3.6cm}p{10cm}@{}}
+\toprule group & features\\ \midrule
+shorthand & \texttt{DisjointUnion}, \texttt{DisjointClasses} with many arguments, negative property assertions\\
+new property constructs & $\mathit{Self}$, qualified cardinality restrictions, reflexive, irreflexive and asymmetric properties, disjoint properties, property chains, keys\\
+datatypes & more datatypes and facet restrictions, datatype definitions, combinations of data ranges\\
+modeling and tooling & punning, annotations on axioms, declarations, top and bottom properties, IRIs, imports and versions\\
+profiles & EL, QL and RL\\
+\bottomrule
+\end{tabular}
+\end{center}
+The distinction between the first group and the second matters for implementers. Shorthand costs a few lines
+in the translation. A new property construct costs new rules in the calculus: compare the $\mathit{Self}$,
+role-chain and disjointness rules of lecture 4.
+
 \subsection{One axiom, several syntaxes}
 The inclusion $A\sq\ex r{B}$ in three of the syntaxes of OWL: functional, Manchester and Turtle.
 \begin{verbatim}
@@ -69,6 +87,86 @@ example a list that loops or two lists that share a tail, and triples that are l
 patterns are matched are a sign that the graph is not an OWL~2~DL ontology. An axiom that carries an
 annotation is written in yet another, \emph{reified} form, with a node that stands for the triple.
 
+Three more patterns are worth knowing, because each is one axiom or expression spread over several triples
+\cite{owl2mapping}. A qualified cardinality restriction is a blank node with three properties:
+\begin{verbatim}
+_:x rdf:type owl:Restriction .        _:x owl:onProperty :r .
+_:x owl:maxQualifiedCardinality "2"^^xsd:nonNegativeInteger .
+_:x owl:onClass :B .
+\end{verbatim}
+An n-ary disjointness keeps its operands in a list, and a property chain is a list attached to the
+super-property:
+\begin{verbatim}
+_:y rdf:type owl:AllDisjointClasses .   _:y owl:members ( :A :B :C ) .
+:t owl:propertyChainAxiom ( :r :s ) .
+\end{verbatim}
+An annotated axiom is written twice: once as usual and once reified, by a node of type \texttt{owl:Axiom}
+whose \texttt{owl:annotatedSource}, \texttt{owl:annotatedProperty} and \texttt{owl:annotatedTarget} repeat
+the triple and which carries the annotations. A reader that takes the reified node for a second axiom, or
+for an individual, gets the ontology wrong.
+
+\subsubsection{A side-by-side table}
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule description logic & functional & Manchester\\ \midrule
+$C\n D$ & \texttt{ObjectIntersectionOf(C D)} & \texttt{C and D}\\
+$C\U D$ & \texttt{ObjectUnionOf(C D)} & \texttt{C or D}\\
+$\neg C$ & \texttt{ObjectComplementOf(C)} & \texttt{not C}\\
+$\ex rC$ & \texttt{ObjectSomeValuesFrom(r C)} & \texttt{r some C}\\
+$\all rC$ & \texttt{ObjectAllValuesFrom(r C)} & \texttt{r only C}\\
+${\geq}n\,r.C$ & \texttt{ObjectMinCardinality(n r C)} & \texttt{r min n C}\\
+${\leq}n\,r.C$ & \texttt{ObjectMaxCardinality(n r C)} & \texttt{r max n C}\\
+$\ex r{\{a\}}$ & \texttt{ObjectHasValue(r a)} & \texttt{r value a}\\
+$\ex r{\mathit{Self}}$ & \texttt{ObjectHasSelf(r)} & \texttt{r Self}\\
+$\{a\}\U\{b\}$ & \texttt{ObjectOneOf(a b)} & \texttt{\{a, b\}}\\
+\bottomrule
+\end{tabular}
+\end{center}
+The Manchester syntax reads like restricted English and is what ontology editors show; its \emph{only} is a
+standing source of mistakes, since ``has only cats'' is true of anyone with no pets at all.
+
+\subsubsection{The older Lisp syntax}
+Before the Web syntaxes, description logic systems used a notation in Lisp style, standardized under the
+name KRSS and often met in older systems and test files \cite{nardi2003intro,baader2003terminology}.
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule written & means\\ \midrule
+\texttt{(and C D)}, \texttt{(or C D)}, \texttt{(not C)} & $C\n D$, $C\U D$, $\neg C$\\
+\texttt{(all r C)}, \texttt{(some r C)} & $\all rC$, $\ex rC$\\
+\texttt{(at-least n r C)}, \texttt{(at-most n r C)} & ${\geq}n\,r.C$, ${\leq}n\,r.C$\\
+\texttt{(one-of a b)}, \texttt{(inverse r)} & $\{a\}\U\{b\}$, $r^-$\\
+\texttt{(define-concept A C)} & $A\equiv C$\\
+\texttt{(define-primitive-concept A C)} & $A\sq C$\\
+\texttt{(implies C D)} & $C\sq D$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection{Reading a graph backwards, step by step}
+Take the triples of $A\sq\ex r{B}$ in an arbitrary order.
+\begin{verbatim}
+_:x owl:someValuesFrom :B .
+:A rdfs:subClassOf _:x .
+_:x owl:onProperty :r .
+:r rdf:type owl:ObjectProperty .
+_:x rdf:type owl:Restriction .
+\end{verbatim}
+\begin{enumerate}
+\item Index all five by subject. Nothing can be interpreted on arrival: when the first line is read, neither
+the kind of \texttt{:r} nor the kind of \texttt{\_:x} is known.
+\item Collect declarations: \texttt{:r} is an object property. Hence a restriction on it is a class
+expression about individuals, and \texttt{:B} must be a class, not a datatype.
+\item Start from the logical triple \texttt{:A rdfs:subClassOf \_:x}. The subject is a name. The object is a
+blank node, so look at its triples.
+\item The node is typed \texttt{owl:Restriction}, has one \texttt{onProperty} and one
+\texttt{someValuesFrom}: it is $\ex r{B}$. Mark all three triples used.
+\item Emit $A\sq\ex r{B}$. Every triple has been used except the declaration, which was consumed in step 2.
+\end{enumerate}
+If a second \texttt{owl:someValuesFrom} were attached to \texttt{\_:x}, the graph would match no pattern of
+the mapping and the input is not an OWL~2~DL ontology; a reader that picked one of the two would answer
+questions about an ontology its author did not write.
+
 \subsubsection{Declarations, imports and canonical parsing}
 Since triples do not say what kind of property \texttt{:r} is, OWL has \emph{declarations}, such as
 \begin{center}\texttt{Declaration(ObjectProperty(:r))}\end{center}
@@ -96,6 +194,18 @@ restrictions (simple roles, regular chains, acyclic datatype definitions, tree-s
 individuals) and the typing constraints \cite{owl2syntax}. The \emph{RDF-Based Semantics} gives meaning
 to every RDF graph, informally OWL~Full; its reasoning problems are undecidable \cite{owl2profiles}.
 This course uses the Direct Semantics.
+
+\subsubsection{Interpretations with data}
+The Direct Semantics extends the interpretations of lecture 2 with a second domain \cite{owl2direct}. An
+interpretation has an \emph{object domain} $\Delta^\I$ for individuals and a \emph{data domain} $\Delta_D$,
+disjoint from it, fixed by the datatypes: integers, strings and so on. Classes are subsets of $\Delta^\I$,
+data ranges subsets of $\Delta_D$, object properties relate individuals with individuals and data properties
+individuals with values. A literal such as \texttt{"3"\^{}\^{}xsd:integer} has the same value in every
+interpretation, whereas an individual name may denote anything. Anonymous individuals are read as existential
+variables: an interpretation is a model if \emph{some} choice of elements for them satisfies the axioms. The
+semantics also records which elements are named in the ontology, for the sake of keys (below). Because the
+vocabularies are separate, a name used both as a class and as an individual (punning) gets two unrelated
+meanings.
 
 \subsection{From constructs to logic}
 \begin{center}
@@ -160,6 +270,52 @@ concludes $\mathit{Bird}(x)$. A name may be both a class and an individual (\emp
 Direct Semantics the two have nothing to do with each other \cite{owl2syntax}. Annotations, such as
 labels and comments, have no logical meaning, but an annotated axiom is still an axiom.
 
+\subsubsection{Why property chains are in the language}
+The need came from medicine. ``A fracture of the neck of the femur is a fracture of the femur'' and ``a
+disease located in a part is a disease of the whole'' are inferences that terminologies must draw
+\cite{rector2003medical}. The GALEN terminology language had axioms of the form $r\circ s\sq r$
+(\emph{specialised by}), and SNOMED RT added \emph{right identities} to its syntax for the same purpose: with
+\texttt{hasLocation} and \texttt{isPartOf},
+\[ \ex{hasLocation}{(\ex{isPartOf}{\mathit{Heart}})}\sq\ex{hasLocation}{\mathit{Heart}}, \]
+so from $\mathit{AorticValve}\sq\ex{isPartOf}{\mathit{Heart}}$ it follows that a lesion of the aortic valve
+is a lesion of the heart. Making $\mathit{isPartOf}$ transitive does not give this, because the two roles are
+different. Before chains, people \emph{modeled around} the gap: Hahn and coworkers represented each
+anatomical entity by three classes (the structure, the entity and the part), so that part-whole reasoning
+becomes ordinary class reasoning in $\mathcal{ALC}$ \cite{rector2003medical}. Such encodings work and are
+tedious; the chain axiom of OWL 2 says it directly, under the regularity condition.
+
+\subsubsection{The same ontology in two more syntaxes}
+Here is most of Example~\ref{ex:uni} in Manchester syntax (prefixes and the remaining assertions omitted):
+\begin{verbatim}
+Class: Teacher   EquivalentTo: Person and (teaches some Course)
+Class: Student   SubClassOf: Person
+ObjectProperty: attends   Domain: Student
+DisjointClasses: Person, Course
+ObjectProperty: teaches   InverseOf: taughtBy
+Class: Course    SubClassOf: taughtBy max 1
+Individual: ann  Types: Person   Facts: teaches logic
+\end{verbatim}
+and in Turtle:
+\begin{verbatim}
+:Teacher owl:equivalentClass [ a owl:Class ;
+    owl:intersectionOf ( :Person
+      [ a owl:Restriction ; owl:onProperty :teaches ;
+        owl:someValuesFrom :Course ] ) ] .
+:Student rdfs:subClassOf :Person .
+:attends rdfs:domain :Student .
+:Person owl:disjointWith :Course .
+:teaches owl:inverseOf :taughtBy .
+:Course rdfs:subClassOf [ a owl:Restriction ;
+    owl:onProperty :taughtBy ;
+    owl:maxCardinality "1"^^xsd:nonNegativeInteger ] .
+:ann a :Person ; :teaches :logic .
+\end{verbatim}
+Compare the three. Manchester groups everything about a name in one frame, which suits people; the
+functional syntax has one line per axiom, which suits programs; Turtle shows what is actually stored in the
+graph, with a blank node for every complex expression and a list for the intersection. Declarations, such as
+\texttt{:teaches a owl:ObjectProperty}, are needed in the last and are omitted here. Note also that two
+classes are disjoint by one triple, but $k$ classes need the \texttt{owl:AllDisjointClasses} node with a list.
+
 \subsection{Anonymous individuals}
 A blank node can also be data: ``Ann teaches something that is a course'', with no name for the course.
 An \emph{anonymous individual} is local to its ontology, and when ontologies are merged, equal labels
@@ -207,6 +363,14 @@ with times, XML literals \cite{owl2syntax}. \emph{Facets} restrict a type, as in
 150'' or ``strings matching a pattern''. Note that \texttt{float} and the decimal numbers have disjoint
 value spaces, and that the number of values matters: a property that needs three distinct booleans has
 no model.
+
+\paragraph{A worked datatype conflict.} Let \texttt{age} be a functional data property with range
+\texttt{xsd:integer}, let $\mathit{Adult}$ require \texttt{age} with facet $\geq 18$, and $\mathit{Child}$
+require \texttt{age} with facet $\leq 12$. An individual in both classes needs a value of \texttt{age} for
+each restriction; because the property is functional the two values are the same, and no integer is at least
+18 and at most 12. So $\mathit{Adult}\n\mathit{Child}$ is unsatisfiable, although no axiom says the classes are
+disjoint. Delete functionality and it becomes satisfiable, with two different ages. The reasoner needs only
+to decide whether a conjunction of data ranges has a value, and how many; lecture 10 returns to this.
 
 \subsection{Profiles}
 A \emph{profile} is a syntactic subset that trades expressivity for cheaper algorithms
@@ -260,6 +424,67 @@ small ontology of Example~\ref{ex:uni} is in none of them: the inverse property 
 restriction are outside EL, the cardinality restriction is outside QL, and an existential on the
 right-hand side is outside RL, which the equivalence for $T$ requires.
 
+\paragraph{What RL rules look like.} The RL profile is specified as rules over triples \cite{owl2profiles}.
+Four of them, with $?$ marking variables and $T$ a triple:
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule rule & if & then\\ \midrule
+\texttt{cax-sco} & $T(?c_1,\textit{subClassOf},?c_2)$, $T(?x,\textit{type},?c_1)$ & $T(?x,\textit{type},?c_2)$\\
+\texttt{prp-trp} & $p$ transitive, $T(?x,?p,?y)$, $T(?y,?p,?z)$ & $T(?x,?p,?z)$\\
+\texttt{cls-svf1} & $?x$ is $\ex{?p}{?y}$, $T(?u,?p,?v)$, $T(?v,\textit{type},?y)$ & $T(?u,\textit{type},?x)$\\
+\texttt{cax-dw} & $?c_1$, $?c_2$ disjoint, $?x$ in both & false\\
+\bottomrule
+\end{tabular}
+\end{center}
+Note \texttt{cls-svf1}: an existential on the \emph{left} of an inclusion only reads existing individuals. An
+existential on the right would have to create one, and no rule does; that is exactly why RL forbids it.
+Running such rules to a fixpoint over a triple store is a datalog computation, which is why database
+techniques apply (lecture 12).
+
+\subsection{Database schemas as ontologies}
+Modeling languages for databases can be read as description logics, which gives them a reasoner
+\cite{sattler2003relationships,borgida2003databases}. For an entity-relationship schema the translation is
+direct:
+\begin{center}
+\begin{tabular}{@{}p{5.2cm}p{9cm}@{}}
+\toprule ER notion & description logic\\ \midrule
+entity & concept name\\
+relationship (any arity) & concept name (\emph{reified}), with one functional role per participant\\
+participation constraint & number restriction on the inverse of that role\\
+IS-A & concept inclusion\\
+disjoint generalization & inclusion with negation\\
+mandatory single-valued attribute & $\all{\mathit{name}}{\mathit{String}}\n{=}1\,\mathit{name}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+A reasoner then finds entities that can never have an instance, constraints that are implied by others and
+IS-A links that were not drawn. Two differences remain. Database states are \emph{finite}, and schemas with
+cardinality constraints translate to logics without the finite model property, so an entity can be
+satisfiable only in infinite models; checking databases needs finite-model reasoning (lecture 2). And two
+instances of a reified relationship could link the same participants; this cannot be excluded by the logic,
+but one can show that it loses nothing for the reasoning tasks above \cite{sattler2003relationships}.
+
+\paragraph{Which profile is an ontology in?} Profile membership is decided axiom by axiom. For
+Example~\ref{ex:uni}:
+\begin{center}
+\small
+\begin{tabular}{@{}lccl@{}}
+\toprule axiom & EL & QL & reason\\ \midrule
+$T\equiv P\n\ex{teaches}{C}$ & yes & no & QL: no conjunction or qualified existential on the left\\
+$S\sq P$ & yes & yes & \\
+$\ex{attends}{\top}\sq S$ (domain) & yes & yes & \\
+$P\n C\sq\bot$ & yes & yes & \\
+$\mathit{taughtBy}\equiv\mathit{teaches}^-$ & no & yes & EL has no inverse properties\\
+$C\sq{\leq}1\,\mathit{taughtBy}$ & no & no & number restriction\\
+assertions & yes & yes & \\
+\bottomrule
+\end{tabular}
+\end{center}
+Since two axioms are outside EL, an EL reasoner may only be used on the remaining part, and then its ``no''
+answers mean nothing for the whole. Removing the inverse axiom and the cardinality axiom gives an EL ontology,
+in which $ann\approx carl$ is no longer entailed: the profile boundary is visible in the answers.
+
 \subsection{Writing and testing a reader}
 An RDF reader for OWL is a pattern matcher over an indexed graph. Its skeleton:
 \begin{verbatim}
@@ -284,6 +509,13 @@ testing across syntaxes}: the same ontology rendered in several syntaxes must gi
 the same answers. \emph{Comparison with other systems} on real ontologies: a disagreement is a defect in one
 of them, and a small example can be cut out of it (lecture 16). None of these proves the reader right; each
 finds a different kind of mistake.
+
+\paragraph{The W3C test collection.} Each test case of the OWL~2 conformance suite has a type
+\cite{owl2conformance}: a \emph{consistency} or \emph{inconsistency} test gives one ontology and states
+whether it has a model; a \emph{positive} or \emph{negative entailment} test gives a premise and a
+conclusion (or non-conclusion) ontology; a \emph{profile identification} test says to which profiles the
+input belongs. Negative tests matter as much as positive ones: a reasoner that always answers ``entailed''
+passes every positive test.
 
 \subsection{Case study: Dali}
 Dali reads all five syntaxes. The readers are Python programs, and there are only two translations: one
@@ -337,7 +569,24 @@ class names, and classify a small EL ontology by calling your prover from lectur
 
 \begin{exercise} Which of the axioms of Example~\ref{ex:uni} belong to RL, taken one by one? \end{exercise}
 
-\paragraph{Further reading.} \cite{owl2} first, then \cite{owl2profiles}; the structural specification
-\cite{owl2syntax} for details and the mapping to RDF graphs \cite{owl2mapping}; \cite{dlprimer} for the
-link to logic. The TU Dresden lectures on OWL syntax and semantics \cite{fswttableau} cover the same
-ground with more examples.
+\begin{exercise} Write the triples of an annotated axiom \texttt{SubClassOf(Annotation(rdfs:comment "x") :A :B)}.
+How does a reader tell that the node of type \texttt{owl:Axiom} is not an individual? \end{exercise}
+\begin{exercise} Translate an entity-relationship schema with entities Student and Course, a relationship
+Enrolled with a grade, and the constraint that a student takes at most five courses. Which axioms need
+inverse roles? \end{exercise}
+\begin{exercise} With $\mathit{loc}\circ\mathit{partOf}\sq\mathit{loc}$, is
+$\ex{loc}{\mathit{AorticValve}}\sq\ex{loc}{\mathit{Heart}}$ still entailed if the chain is replaced by
+transitivity of $\mathit{partOf}$? Give a proof or a model. \end{exercise}
+
+\paragraph{Further reading.}
+\begin{itemize}
+\item \cite{owl2}: the overview; read it first.
+\item \cite{owl2profiles}: what each profile allows and why.
+\item \cite{owl2syntax}: the structural specification, for details and the global restrictions.
+\item \cite{owl2mapping}: how ontologies become RDF graphs and back.
+\item \cite{dlprimer}: the link to description logic.
+\item \cite{fswttableau}: the lectures on OWL syntax and semantics, with more examples.
+\item \cite{owl2new}: what OWL 2 added and why.
+\item \cite{rector2003medical}: the medical requirements behind role chains.
+\item \cite{sattler2003relationships}: database and object models as description logics.
+\end{itemize}

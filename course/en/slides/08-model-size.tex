@@ -141,6 +141,65 @@ Without an order, $\ex rB$ is never satisfied. With $y\prec z$ only $z$ is block
 \item Trap: any change anywhere can invalidate a block; index candidates by a hash.
 \end{itemize}
 \end{frame}
+\begin{frame}{Unraveling}
+\begin{itemize}
+\item Elements of the model are paths.
+\item At a blocked successor, continue from the blocker.
+\item $A$ holds of a path if it is in the label of its last node.
+\item A cycle through blocking gives an infinite tree.
+\end{itemize}
+\end{frame}
+\begin{frame}{Tree model property}
+\begin{itemize}
+\item Satisfiable concepts have tree-shaped models.
+\item The tableau builds a finite description of one.
+\item The blocker's successors must fit the blocked node's position.
+\end{itemize}
+\end{frame}
+\begin{frame}{Only infinite models}
+\begin{center}
+\input{../../common/figures/l08-chain.tex}
+\end{center}
+$f\sq r$, $r$ transitive, $f$ functional:\\ $\neg C\n\ex{f^-}C\n\all{r^-}{(\ex{f^-}C)}$.
+\end{frame}
+\begin{frame}{Why no two elements are equal}
+\begin{enumerate}
+\item $x\notin C$, every $y_i\in C$.
+\item Each $y_i$ has one $f$-successor $y_{i-1}$.
+\item $y_j=y_k$ would give $x=y_{k-j}$.
+\end{enumerate}
+
+No finite model: a finite certificate cannot exist.
+\end{frame}
+\begin{frame}{Termination: the count}
+\begin{itemize}
+\item Labels: at most $2^k$; signatures: at most $2^{2k+2m}$.
+\item Unblocked nodes have distinct signatures.
+\item At most $1+d$ times as many nodes.
+\end{itemize}
+\end{frame}
+\begin{frame}{Optimized blocking}
+\begin{itemize}
+\item Subset labels, plus conditions on the predecessor $v$.
+\item Universal restrictions of the blocker pointing back: already in $v$.
+\item Number restrictions: $v$ must be counted correctly.
+\item Reported gains: two or three orders of magnitude on cyclic TBoxes.
+\end{itemize}
+\end{frame}
+\begin{frame}{Example}
+$w'$: $\{A,B,\all{r^-}D\}$; $w$: $\{A,B\}$, an $r$-successor of $v$.
+\begin{itemize}
+\item Equality blocking: no.
+\item Optimized: yes, if $D\in\Lab(v)$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Signature caching across tests}
+\begin{itemize}
+\item Keep signatures of unblocked nodes of earlier models.
+\item A later node with such a signature is blocked at once.
+\item HermiT: not usable with nominals.
+\end{itemize}
+\end{frame}
 \begin{frame}{Worked comparison}
 $A_i\sq\ex r{A_{i+1}}\n\ex s{A_{i+1}}$, $i<n$; test $A_1$.
 \begin{itemize}
@@ -197,12 +256,50 @@ Sound, complete, terminating: in the worst case it is ordinary blocking.
 \end{itemize}
 \end{frame}
 \section{Reuse and hypertableau}
+\begin{frame}{Core policies}
+\begin{itemize}
+\item Simple: the concept the node was created for.
+\item Complex: also facts from disjunctive clauses and those sent down.
+\item Smaller core: smaller models, more invalid blocks.
+\end{itemize}
+\end{frame}
+\begin{frame}{A block that must be broken}
+\begin{center}
+\input{../../common/figures/l08-core.tex}
+\end{center}
+$b$ and $b'$ have core $\{C\}$; unraveling $b'$ would give $E$ and a clash.
+\end{frame}
+\begin{frame}{Validation loop}
+\begin{enumerate}
+\item Expand with core blocking.
+\item Check each block in the unraveled neighborhood.
+\item Break invalid ones; recheck only what changed.
+\end{enumerate}
+\end{frame}
+\begin{frame}{DOLCE, measured (2010)}
+\relax
+{\small\begin{tabular}{@{}lrrr@{}}\toprule blocking & size & valid. & classify\\ \midrule
+pairwise & 28{,}310 & -- & 1:18:32\\ complex single & 5{,}942 & 4\% & 8:43\\ simple pairwise & 1{,}634 & 49\% & 3:45\\ simple single & 1{,}426 & 66\% & 5:29\\ \bottomrule\end{tabular}}
+\end{frame}
 \begin{frame}{Individual reuse}
 \begin{itemize}
 \item To satisfy $\ex rA$, first try an existing individual standing for $A$.
 \item A guess: a failure is traced back by dependency-directed backtracking.
 \item ``Satisfiable'' needs no care; ``unsatisfiable'' needs the standard expansion covered too.
 \item Polynomial for $\mathcal{ELOH}$; ineffective on GALEN.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why reuse is attractive}
+\begin{itemize}
+\item Real structures are not trees: heart, ventricle, valve.
+\item Tree models repeat parts once per path.
+\item Shared fillers can make an exponential model linear.
+\end{itemize}
+\end{frame}
+\begin{frame}{Reuse and blocking}
+\begin{itemize}
+\item A reused node has many predecessors: a root, never blocked.
+\item Anywhere blocking and signature caching lose their blockers.
 \end{itemize}
 \end{frame}
 \begin{frame}{DL-clauses}
@@ -245,6 +342,34 @@ In the tableau $\ex rA\sq B\U C$ is a disjunction on every node.
 \item Matching bodies is a join.
 \item Subset blocking is unsound: role and inverse become indistinguishable.
 \item Fewer choices, not smaller models; on some ontologies much slower than tableau systems.
+\end{itemize}
+\end{frame}
+\begin{frame}{Translating, step by step}
+$A\sq\ex r{(B\U C)}\n\all{s}{(\neg D\U\all rE)}$ gives
+\begin{itemize}
+\item $A(x)\to(\exists r.Q)(x)$
+\item $Q(x)\to B(x)\lor C(x)$
+\item $A(x)\land s(x,y)\land D(y)\land r(y,z)\to E(z)$
+\end{itemize}
+\end{frame}
+\begin{frame}{A derivation}
+\relax
+{\small\begin{tabular}{@{}ll@{}}\toprule step & new facts\\ \midrule
+$A(a)$, clause 1 & $(\exists r.Q)(a)$\\ ${\geq}$-rule & $r(a,t)$, $Q(t)$\\ clause 2 & $B(t)$: clash\\ clause 2 & $C(t)$: done\\ \bottomrule\end{tabular}}
+\end{frame}
+\begin{frame}{Equality and matching}
+\begin{itemize}
+\item ${\leq}n$ gives head atoms $y_i\approx y_j$: merging.
+\item NI-rule: bounded new named individuals.
+\item Matching a body is a conjunctive query; start from new facts.
+\end{itemize}
+\end{frame}
+\begin{frame}{Where reasoners stand}
+\begin{itemize}
+\item FaCT++, Pellet: tableau, optimized double blocking.
+\item HermiT: hypertableau, anywhere and core blocking, reuse.
+\item Konclude: anywhere blocking, graph caching, saturation.
+\item ELK: no tableau models; one context per concept.
 \end{itemize}
 \end{frame}
 \begin{frame}{Which technique for which symptom}

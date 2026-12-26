@@ -35,7 +35,9 @@ consequences appear that neither author intended.
 
 \subsubsection{A short history}
 Explaining answers is older than description logics: expert systems of the 1970s and 1980s already
-printed the chain of rules that fired. For description logics the decisive step was to treat the problem
+printed the chain of rules that fired. Description logic systems explained answers well before axiom pinpointing: McGuinness and Borgida
+explained the structural inferences of the CLASSIC system, motivated by configuration applications, in
+1995 (reported in \cite{dlhb-ch7}). The line that most of this lecture follows treats the problem instead
 as one about \emph{sets of axioms}. In 1987 Reiter published a theory of diagnosis: given a system that
 misbehaves, find the minimal sets of components whose failure explains it, using the minimal
 ``conflict sets'' and their hitting sets \cite{reiter1987}. In 2003 Schlobach and Cornet applied the
@@ -119,6 +121,37 @@ the names in $\alpha$, then add those that mention names introduced so far, unti
 $\alpha$; this is the expansion phase of an ``expand and contract'' algorithm \cite{horridge2011}. Both
 reduce the number of tests in the shrinking phase and make each test cheaper.
 
+\subsubsection{Expand, then contract}
+Single-justification algorithms in the literature are usually described in two phases. The \emph{expansion}
+phase grows a set $S$, starting empty, until $S\models\alpha$; the \emph{contraction} phase then removes
+from $S$ whatever is not needed. Deletion on the whole ontology is the special case in which expansion is
+trivial. Horridge calls the rule that chooses what to add next a \emph{selection function}; the simplest
+one adds every axiom that shares a name with $\alpha$ or with what has been selected \cite{horridge2011}.
+\begin{verbatim}
+  Expand(O, alpha):
+      S := {};  Sigma := signature(alpha)
+      while S does not entail alpha:
+          New := { beta in O \ S : sig(beta) meets Sigma }
+          if New is empty: S := O       # fall back
+          S := S + New;  Sigma := Sigma + signature(New)
+      return S
+  Single(O, alpha):  return Minimize(Expand(O, alpha), alpha)
+\end{verbatim}
+\begin{example}
+Add to the five axioms a thousand axioms about fish and trees that share no name with $\mathit{Penguin}$.
+For $\alpha=\mathit{Penguin}\sq\bot$ the first round selects (1), (3), (4) and (5), the axioms that mention
+$\mathit{Penguin}$. They already entail $\alpha$ through $\{3,5\}$, so contraction needs four tests
+instead of $1{,}005$. It finds $\{3,5\}$; it can no longer find $\{1,2,3\}$, because axiom (2) was never
+selected. That is harmless for one justification and would be an error in an algorithm for all of them,
+which must therefore restart expansion on each $O\setminus H$.
+\end{example}
+The contraction phase can also remove several axioms at a time. The \emph{sliding window} technique tries
+to drop a block of $w$ axioms with one test and looks inside the block only if that fails; Kalyanpur and
+co-authors report good results with $w=10$, and Horridge notes that it is not clear that this is the best
+value, or that one value suits every ontology \cite{horridge2011}. The \emph{fall back} line matters: a
+selection by names can miss axioms that matter without sharing a name, for example
+$\top\sq\mathit{Flies}$ when the goal mentions only $\mathit{Penguin}$.
+
 \subsubsection{Divide and conquer}
 If a justification is small and the set large, most axioms are irrelevant, and testing them one by one
 is wasteful. Instead split the candidates in halves and discard a whole half when possible. This is the
@@ -159,6 +192,28 @@ $\mathit{Penguin}\sq\bot$, $\{3,4,5\}$ does, so recurse on $\{3,4,5\}$: halves $
 neither suffices. Minimizing $\{3\}$ with $\{4,5\}$ fixed returns $\{3\}$. Minimizing $\{4,5\}$ with
 $\{3\}$ fixed: $\{3,4\}$ fails and $\{3,5\}$ succeeds, so the result is $\{5\}$. Total: $\{3,5\}$.
 \end{example}
+
+\subsubsection{A trace of deletion}
+The loop on the five axioms in the order $1,\dots,5$, with the test answered at each step, is worth doing
+once by hand.
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\hline
+step & test set & entails $\mathit{Penguin}\sq\bot$? & $J$ afterwards\\
+\hline
+drop 1 & $\{2,3,4,5\}$ & yes, by $\{3,5\}$ & $\{2,3,4,5\}$\\
+drop 2 & $\{3,4,5\}$ & yes & $\{3,4,5\}$\\
+drop 3 & $\{4,5\}$ & no & $\{3,4,5\}$\\
+drop 4 & $\{3,5\}$ & yes & $\{3,5\}$\\
+drop 5 & $\{3\}$ & no & $\{3,5\}$\\
+\hline
+\end{tabular}
+\end{center}
+Three answers are ``yes'' and remove an axiom; two are ``no'' and each of those axioms is now known to be
+\emph{necessary}: it belongs to every justification inside the current set. With a tableau reasoner the
+``yes'' answers are unsatisfiability proofs and the ``no'' answers build models, so the two kinds of step
+can differ greatly in cost. A model built for a ``no'' is also a certificate that the axiom is needed, a
+point we return to in the case study.
 
 \subsubsection{Black box and glass box}
 Both algorithms only call a reasoner: they are \emph{black box} methods. They work with any reasoner,
@@ -306,10 +361,106 @@ $\neg p_3\vee\neg p_5$. A few more rounds give $J_1$ and the repairs $\{1,5\}$ a
 $F$ is unsatisfiable.
 \end{example}
 
-\subsubsection{Resolution and recorded inferences}
+\subsubsection{A complete run}
+The run below lists every round on the five axioms. We assume that the SAT solver returns the model with as
+few true variables as possible, and that \texttt{Maximize} tries the axioms in the order $1,\dots,5$:
+\begin{verbatim}
+  Maximize(O, M, alpha):       # M does not entail alpha
+      N := M
+      for beta in O \ N:
+          if N + {beta} does not entail alpha: N := N + {beta}
+      return N
+\end{verbatim}
+\texttt{Maximize} is deletion turned upside down, correct for the same monotonicity reason: an axiom
+rejected early would still give an entailing set when added to the larger final $N$.
+\begin{center}
+\begin{tabular}{@{}lllll@{}}
+\hline
+round & $M$ & entails? & found & clause added to $F$\\
+\hline
+1 & $\{\}$ & no & $N=\{1,2,4,5\}$, repair $\{3\}$ & $p_3$\\
+2 & $\{3\}$ & no & $N=\{1,3,4\}$, repair $\{2,5\}$ & $p_2\vee p_5$\\
+3 & $\{2,3\}$ & no & $N=\{2,3,4\}$, repair $\{1,5\}$ & $p_1\vee p_5$\\
+4 & $\{3,5\}$ & yes & justification $\{3,5\}$ & $\neg p_3\vee\neg p_5$\\
+5 & $\{1,2,3\}$ & yes & justification $\{1,2,3\}$ & $\neg p_1\vee\neg p_2\vee\neg p_3$\\
+\hline
+\end{tabular}
+\end{center}
+After round 5 the clauses force $p_3$, therefore $\neg p_5$, therefore $p_2$ and $p_1$, and contradict the
+last clause. Five rounds found two justifications and three repairs: exactly $|S|+|P|$. The algorithm
+thereby \emph{proves} that its list is complete, which the hitting set tree does only implicitly by
+exhausting its paths.
+
+\subsection{Justifications from recorded inferences}
+
+\subsubsection{The idea}
 If the reasoner can emit the inferences it performed (a consequence-based procedure does so naturally),
-justifications can be enumerated from this record alone, with no further calls, by a SAT solver or by a
-resolution procedure over the inferences \cite{kazakov2018resolution,glimmkazakov}.
+justifications can be enumerated from this record alone, with no further calls to the reasoner, by a SAT
+solver or by resolution \cite{kazakov2018resolution,glimmkazakov}. The record must be \emph{complete} for
+the goal: from every subset of $O$ that entails $\alpha$, the recorded inferences restricted to that
+subset must derive $\alpha$. ELK and saturation procedures can produce such sets.
+
+Treat every axiom or derived statement as a propositional variable. An inference
+$\eta_1,\dots,\eta_m\vdash\eta$ is the Horn clause $\neg\eta_1\vee\dots\vee\neg\eta_m\vee\eta$, and the
+assumption that the goal is not derivable is the unit clause $\neg\alpha$. Each axiom of $O$ is a unit
+clause, to which we attach an \emph{answer literal} naming it. Resolution never resolves on an answer
+literal, so a derived clause carries the names of the axioms it used; a clause consisting of answer
+literals only is a set of axioms that derives the goal \cite{kazakov2018resolution}.
+
+\subsubsection{The algorithm}
+\begin{verbatim}
+  Enumerate(inferences, O, alpha):
+      Q := queue of the encoded clauses, fewest answer literals first
+      S := {}                                 # processed clauses
+      while Q is not empty:
+          c := take a minimal clause from Q; remove duplicate literals
+          if no clause in S subsumes c:
+              add c to S
+              if c has only answer literals: report its axiom set
+              else: add to Q the resolvents of c with clauses of S
+\end{verbatim}
+\begin{example}
+For the penguins write $a,b,c,d,g$ for $\mathit{Penguin}\sq\mathit{Bird}$, $\mathit{Bird}\sq\mathit{Flies}$,
+$\mathit{Penguin}\sq\mathit{Flies}$, $\mathit{Penguin}\sq\neg\mathit{Flies}$ and
+$\mathit{Penguin}\sq\bot$; square brackets hold answer literals. The inputs are $\neg a\vee\neg b\vee c$,
+$\neg c\vee\neg d\vee g$, the units $a\,[1]$, $b\,[2]$, $d\,[3]$, $c\,[5]$, and $\neg g$. Resolving gives:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\hline
+clause & from & answer literals\\
+\hline
+$\neg c\vee\neg d$ & $\neg c\vee\neg d\vee g$, $\neg g$ & none\\
+$\neg c$ & above, $d$ & $[3]$\\
+$\neg a\vee\neg b$ & above, $\neg a\vee\neg b\vee c$ & $[3]$\\
+empty & $\neg c$, $c$ & $[3,5]$\\
+$\neg b$ & $\neg a\vee\neg b$, $a$ & $[1,3]$\\
+empty & $\neg b$, $b$ & $[1,2,3]$\\
+\hline
+\end{tabular}
+\end{center}
+The two lines that are empty apart from answers are the two justifications. Because clauses with fewer
+answer literals are processed first, $\{3,5\}$ is reported before $\{1,2,3\}$.
+\end{example}
+
+\paragraph{Why each report is a justification.} A resolvent contains the answer literals of both parents,
+so it is never earlier in the order than a parent; hence clauses enter $S$ in non-decreasing order. If a
+reported set had a reported proper subset, the smaller clause would have entered $S$ first and would
+subsume the larger one, which the test forbids \cite{kazakov2018resolution}. The same argument shows that
+the order of the reports may be chosen freely, by any measure that grows strictly with set inclusion:
+shortest text first, or fewest axioms first. Completeness is the refutation completeness of resolution.
+
+\subsubsection{Measured}
+Kazakov and Sko\v{c}ovsk\'y implemented this in the PULi library and report that over 95\% of the running
+time went into the subsumption test, which they sped up with a trie indexed by bit vectors. Their
+experiments ran on the inferences of ELK and of EL$^+$SAT for GO-Plus (105,557 axioms), Galen (44,475)
+and SNOMED CT (315,521), with a timeout of one hour per tool and one minute per query. With ELK's
+inferences and their best selection strategy, all 468,478 SNOMED queries (the direct subsumptions) were
+answered without a timeout, while the SAT-based tools in the comparison did not finish them even in 24
+hours. Without timeouts the method also processed all 5,415,670 entailed subsumptions of SNOMED CT in
+about 21 hours; the hardest query took about 17 minutes and had 658,932 justifications, and the largest
+number of justifications of a single query was 942,658 \cite{kazakov2018resolution}. The exponential worst
+case is thus not a curiosity: single entailments of a real ontology have close to a million
+justifications, and a tool must be able to deliver them one at a time and stop.
 
 \subsection{Beyond axiom sets}
 
@@ -321,6 +472,26 @@ also \emph{masks} reasons: the single axiom $A\sq B\n\neg B\n C\n\neg C$ is one 
 $A\sq\bot$ although it contains two independent reasons. Horridge analyzes both effects and computes
 laconic justifications by rewriting the ontology into small axioms first \cite{horridge2011}. Note that
 a repair that deletes a whole axiom may delete more than necessary.
+
+\subsubsection{Three kinds of masking}
+Horridge distinguishes several ways in which justifications at the level of whole axioms hide reasons
+\cite{horridge2011}. \emph{Internal} masking is the case above: one justification contains more than one
+reason. \emph{External} masking means that an axiom outside every justification also takes part.
+\begin{example}
+Take $\mathit{Emphysema}\sq\ex{\mathit{loc}}{\mathit{Lung}}$,
+$\mathit{Emphysema}\sq\all{\mathit{loc}}{\mathit{Lung}}$,
+$\mathit{Lung}\sq\mathit{RespStruct}$ and
+$\mathit{RespDisease}\equiv\ex{\mathit{loc}}{\mathit{RespStruct}}$ (after Horridge's example from the
+Experimental Factor Ontology). $\mathit{Emphysema}\sq\mathit{RespDisease}$ has one justification, the
+first, third and fourth axiom. The second axiom is in none. But weaken the first axiom to
+$\mathit{Emphysema}\sq\ex{\mathit{loc}}{\top}$, and it, the second, third and fourth axiom entail the same
+conclusion. A modeler who repairs the only justification shown does not learn of this second reason.
+\end{example}
+A third form is a \emph{shared core}: two justifications look different but consist of the same reason
+decorated with different superfluous parts. Whether such effects are rare was measured: on the
+BioPortal corpus used in the thesis, $387{,}713$ of $468{,}819$ justifications (82.7\%) were not laconic;
+after splitting axioms into smaller ones, $239{,}290$ of $389{,}038$ (61.5\%) still were not. Testing one
+justification for laconicity took 328\,ms on average with Pellet \cite{horridge2011}.
 
 \subsubsection{Root and derived unsatisfiable classes}
 One modeling error often makes many classes unsatisfiable: if $D$ is unsatisfiable and $C\sq\ex rD$, then
@@ -384,6 +555,75 @@ and not $\alpha$ (lecture 16). A counter-model explains what could be the case, 
 converse question, which axioms would have to be \emph{added} to make $\alpha$ follow, is
 \emph{abduction}; without restrictions it has trivial answers ($\alpha$ itself), so the hypotheses are
 restricted to a signature or to certain forms \cite{explain}.
+
+\subsubsection{Interpolants}
+A proof follows a calculus. An \emph{interpolant} explains with vocabulary instead. For $\models C\sq D$
+a \emph{Craig interpolant} is a concept $E$ with $C\sq E$ and $E\sq D$ that uses only names occurring in
+both $C$ and $D$. Koopmann's example: with $C = \mathit{Person}\n\ex{\mathit{child}}{\top}\n
+\all{\mathit{child}}{(\mathit{Happy}\n\mathit{Rich})}$ and
+$D=\ex{\mathit{child}}{(\mathit{Rich}\U\mathit{Healthy})}$, the concept $E=\ex{\mathit{child}}{\mathit{Rich}}$
+says which part of $C$ does the work \cite{explain}. With a TBox the shared names are too few to be useful,
+so one fixes a signature $\Sigma$ and asks for a $\Sigma$-interpolant. Whether one exists depends on the
+logic: for DLs with the Craig interpolation property, among them $\mathcal{EL}$ and $\mathcal{ALC}$, also
+with transitive, inverse and functional roles, the question reduces to an entailment test on a renamed copy
+of the TBox; with role hierarchies or nominals the property is lost and deciding existence becomes harder
+than reasoning itself \cite{explain}. A \emph{uniform} interpolant, one that preserves all consequences
+over $\Sigma$, need not exist at all: for $\{A\sq B,\;B\sq\ex rB\}$ and $\Sigma=\{A,r\}$ it would have to
+say that $A$ starts an $r$-chain of every length with no name for the loop \cite{explain}. Sequences of
+interpolants that forget one name at a time give another kind of step-by-step explanation.
+
+\subsubsection{Abduction}
+\begin{quote}
+An \emph{abduction problem} is an ontology $O$ and an observation $\alpha$; a \emph{hypothesis} is a set
+$H$ of axioms such that $O\cup H$ is consistent and $O\cup H\models\alpha$ \cite{explain}.
+\end{quote}
+Consistency alone is too weak, so a hypothesis is asked to be \emph{relevant} ($H\not\models\alpha$) and
+\emph{explanatory} (relevant and $O\not\models\alpha$). Even that does not make it helpful.
+\begin{example}
+With $\mathit{Vulnerable}\n\ex{\mathit{contact}}{\mathit{Worm}}\sq\mathit{Infected}$, the hypothesis
+``$c$ is vulnerable and in contact with a worm'' is a good explanation of $\mathit{Infected}(c)$. With
+$\mathit{Patient}\n\ex{\mathit{virus}}{\mathit{Corona}}\sq\mathit{CoronaPatient}$, the structurally
+identical hypothesis for $\mathit{CoronaPatient}(p)$ says that $p$ is a corona patient because $p$ is a
+patient with corona, which explains nothing \cite{explain}. Logic alone cannot tell the two apart.
+\end{example}
+The user therefore restricts the answer, most often by a signature, and asks for preferred hypotheses:
+subset-minimal, smallest, or semantically weakest or strongest. In \emph{flat} abduction, where hypotheses
+use only concept names, the search space of TBox axioms is quadratic in the signature, and subset-minimal
+hypotheses can be found with the justification algorithms of this lecture: add all candidate axioms to $O$
+and compute justifications in which only the added ones may be removed. In $\mathcal{EL}$ this gives a
+polynomial method for one subset-minimal hypothesis \cite{explain}.
+
+\subsubsection{What users ask for}
+The experience with CLASSIC, reported by McGuinness and Patel-Schneider \cite{dlhb-ch7}, is a useful
+correction to an algorithmic view of explanation. First, \emph{explain declaratively}. Subsumption is
+computed by a procedure, but a trace of the procedure is long and full of implementation detail; an
+explanation should be a proof in a small set of inference rules written for the reader, for instance
+``from $C\sq D$ conclude $\all rC\sq\all rD$''. Second, \emph{explain what is asked}. An analysis of help
+desk logs in a family of configuration applications showed which inferences users asked about most:
+inheritance, propagation of a value restriction to the fillers of a role, rule firing, and detection of a
+contradiction. A first version that explained only these was already quite useful and much cheaper to
+build than a full one. Third, \emph{errors need more state}. A system that keeps its knowledge base
+consistent rolls back the input that caused a contradiction, and with it conclusions that the explanation
+refers to; the explanation component must be able to reach the inconsistent state. Users who get an error
+also often do not know which question to ask, so CLASSIC offered an error explanation of its own accord.
+Finally, an incomplete system raises a second question, why something was \emph{not} inferred, and the
+user can be misled by the absence of an error.
+
+\paragraph{Too much to show.} Explanations and object descriptions can run to pages. The same chapter
+describes filtering: marking roles as worth showing or not, or a small meta-language that says, class by
+class, what is interesting to print or explain, inherited by subclasses \cite{dlhb-ch7}.
+
+\subsubsection{Other services beyond subsumption}
+An editor needs more than yes or no and why. The literature calls these \emph{non-standard inferences}
+\cite{dlhb-ch6}. The \emph{least common subsumer} of concepts is the most specific concept that subsumes
+all of them, and helps to build a definition from examples; with disjunction in the language it is just
+their union, so it is interesting for weaker languages. The \emph{most specific concept} of an individual
+describes it as precisely as a concept can. \emph{Matching} and \emph{unification} replace variables in a
+concept pattern so that two descriptions agree: matching the pattern $\all{\mathit{interests}}{X}$ against
+$\all{\mathit{pets}}{\mathit{Cat}}\n\all{\mathit{interests}}{\mathit{AI}}\n
+\all{\mathit{hobbies}}{\mathit{Gardening}}$ binds $X$ to $\mathit{AI}$, which was introduced partly to
+filter what an explanation shows. \emph{Rewriting} replaces a concept by a shorter equivalent one using
+the names of a terminology.
 
 \subsection{Implementation traps}
 \begin{itemize}
@@ -449,12 +689,21 @@ a justification of size 3 in an ontology of 1{,}000 axioms, for several position
 \begin{exercise} (Harder.) Give an inference set in which the proof of minimal tree size is not a proof of
 minimal size. \end{exercise}
 
+\begin{exercise} Add $\top\sq\mathit{Flies}$ to the five axioms. List the justifications of
+$\mathit{Penguin}\sq\bot$, and show that the expansion by shared names does not reach the new one unless it
+falls back. \emph{Hint:} $\top$ is not a name. \end{exercise}
+\begin{exercise} Add $\mathit{Penguin}\sq\bot$ itself as a sixth axiom and run the resolution algorithm,
+ordering clauses by the number of answer literals. What is reported, in which order, and why does the new set
+not subsume the others? \end{exercise}
+\begin{exercise} Find an ontology, goal and signature $\Sigma$ for which there is a subset-minimal flat
+hypothesis that is not of smallest size. \emph{Hint:} one missing axiom can be bridged by two. \end{exercise}
 \paragraph{Further reading.}
-Glimm and Kazakov \cite{glimmkazakov}, section 4, give the algorithms with worked runs and exercises
-(\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2019/GliKaz19Classical.pdf}).
-Koopmann's tutorial \cite{explain} covers proofs, interpolation and abduction. Horridge's thesis
-\cite{horridge2011} is the long study of justifications for people, including laconic ones and masking.
-Reiter \cite{reiter1987} is the origin of the hitting set tree, and Baader and Pe\~naloza
-\cite{baaderpenaloza2010} of the general theory of pinpointing tableaux. For a shorter lecture-style
-view of debugging, see the slides of Dragisic and Liu (Link\"oping,
-\url{https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf}).
+\begin{itemize}
+\item Glimm and Kazakov \cite{glimmkazakov}, section 4: the algorithms with worked runs and exercises (\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2019/GliKaz19Classical.pdf}).
+\item Koopmann's tutorial \cite{explain}: proofs, interpolation and abduction.
+\item Horridge's thesis \cite{horridge2011}: justifications for people, laconic ones and masking.
+\item Kazakov and Sko\v{c}ovsk\'y \cite{kazakov2018resolution}: enumeration by resolution and its experiments.
+\item Reiter \cite{reiter1987}: the origin of the hitting set tree.
+\item Baader and Pe\~naloza \cite{baaderpenaloza2010}: the general theory of pinpointing tableaux.
+\item Dragisic and Liu, Link\"oping slides: a short view of ontology debugging (\url{https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf}).
+\end{itemize}

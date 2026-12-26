@@ -94,6 +94,40 @@ sat(L):
 \end{itemize}
 \end{frame}
 \section{Pitfalls}
+\begin{frame}{The procedure with conditions}
+\begin{enumerate}
+\item Expand locally until only existentials remain.
+\item Build the successor's initial label.
+\item Blocked: neither look up nor store.
+\item Hit: use dependencies of \emph{this} node's label.
+\item Store satisfiable only if no block reaches above.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Pending entries}
+\begin{itemize}
+\item Third status: pending on assumed labels.
+\item Assumption confirmed: discharge it.
+\item Assumption refuted: delete the entry.
+\end{itemize}
+\end{frame}
+\begin{frame}{On the cycle example}
+\begin{itemize}
+\item $\{B\}$: pending on $\{A\}$.
+\item $\{D\}$ unsatisfiable, so $\{A\}$ is.
+\item The entry for $\{B\}$ is dropped.
+\end{itemize}
+\end{frame}
+\begin{frame}{Finding subsets}
+\begin{itemize}
+\item Set-trie over sorted concept numbers.
+\item Follow only children whose number occurs in $L$.
+\item Superset queries are more expensive.
+\end{itemize}
+\end{frame}
+\begin{frame}{When caching pays}
+\relax
+{\small\begin{tabular}{@{}ll@{}}\toprule input & effect\\ \midrule repetitive hand-made & decisive\\ realistic classification & smaller\\ random formulas & almost none\\ \bottomrule\end{tabular}}
+\end{frame}
 \begin{frame}{Pitfall 1: blocking}
 $\T=\{A\sq\ex rB\n\ex rD,\ B\sq\ex rA,\ D\sq\bot\}$; test $A$.
 \begin{center}
@@ -139,6 +173,19 @@ $\T=\{A\sq\ex rB\n\ex rD,\ B\sq\ex rA,\ D\sq\bot\}$; test $A$.
 \end{itemize}
 \end{frame}
 \section{Reusing models}
+\begin{frame}{A traced clash}
+\begin{center}
+\input{../../common/figures/l09-trace.tex}
+\end{center}
+$B$ from below, $\neg B$ from $a_0$, clash on $x_1$.
+\end{frame}
+\begin{frame}{The entry}
+\begin{itemize}
+\item $\{\neg B,\ex r{(\ex r{(\all{r^-}B)})}\}$ is unsatisfiable.
+\item $A$ and $C\U D$ do not appear.
+\item Small entry, and the choice $C$/$D$ is not retried.
+\end{itemize}
+\end{frame}
 \begin{frame}{Models answer questions}
 \begin{itemize}
 \item An element in $A$ and not $B$ refutes $A\sq B$ without a test.
@@ -192,6 +239,15 @@ $A\n\ex r{C'}$ and $\neg B\n\ex sE$ merge: the subsumption fails.
 \item With nominals FaCT++ gives up if more than one model uses them.
 \end{itemize}
 \end{frame}
+\begin{frame}{Merging more often}
+\begin{itemize}
+\item Compare fillers, not only roles.
+\item Separate deterministic from chosen facts.
+\item Unfold definitions before summarizing.
+\end{itemize}
+
+Success proves non-subsumption; failure proves nothing.
+\end{frame}
 \begin{frame}{Saturation as a cache}
 \begin{itemize}
 \item A consequence-based pass computes consequences of every name.
@@ -207,6 +263,40 @@ unsat sets & self-contained on a node & ---\\
 pseudo-models & no interaction & run the test\\
 blocking cache & no nominals & expand\\
 completion graph & not disturbed & undo\\ \bottomrule\end{tabular}}
+\end{frame}
+\begin{frame}{Cached expansion trees}
+\begin{itemize}
+\item Triple per concept: literals, $\forall$-roles, $\exists$-roles.
+\item Unsatisfiable: literals are $\{\bot\}$.
+\item One mechanism for leaves and subsumption tests.
+\end{itemize}
+\end{frame}
+\begin{frame}{Subsumption from the cache}
+\begin{enumerate}
+\item Have triples for $A$, $\neg A$, $B$, $\neg B$.
+\item $A$ or $\neg B$ unsatisfiable: $A\sq B$.
+\item Triples of $A$, $\neg B$ do not interact: $A\not\sq B$.
+\item Otherwise run the test.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Joining trees}
+\begin{center}
+\input{../../common/figures/l09-join.tex}
+\end{center}
+$\neg B\equiv D\n\ex{r_3}{C_3}$ joins $A$ at the root.
+\end{frame}
+\begin{frame}{At a leaf node}
+\begin{itemize}
+\item A member unsatisfiable: node unsatisfiable.
+\item No pair interacts, literals consistent: satisfiable.
+\item Else expand. With inverses, watch the predecessor.
+\end{itemize}
+\end{frame}
+\begin{frame}{In the classification}
+\begin{itemize}
+\item Top search: most children are non-subsumptions.
+\item Bottom search: few parents, except below $\bot$.
+\end{itemize}
 \end{frame}
 \begin{frame}{A small classification run}
 $A\sq\ex rC$, $B\sq\ex sE$, $D\sq\all r{\neg C}$: which names subsume which?
@@ -238,6 +328,59 @@ To refute $X\sq Y$, merge the summaries of $X$ and $\neg Y$.
 \item Assumed label satisfiable: confirm the entry.
 \item Unsatisfiable: delete it, and what rests on it.
 \item The same discipline as tabling in logic programming.
+\end{itemize}
+\end{frame}
+\begin{frame}{A wrong answer through an inverse}
+$P\sq\ex r{\all{r^-}B}$, \; $Q\sq\ex r{\all{r^-}B}\n\neg B$.
+\begin{itemize}
+\item Testing $P$ caches $\{\all{r^-}B\}$ as satisfiable.
+\item Testing $Q$ hits the entry; $B$ is never sent back.
+\item Wrong: $Q$ is unsatisfiable.
+\end{itemize}
+\end{frame}
+\begin{frame}{Three repairs}
+\begin{enumerate}
+\item No caching when the inverse occurs in the label.
+\item Store what goes upwards; add it on a hit.
+\item Key by successor, edge and predecessor: sound, rarely hits.
+\end{enumerate}
+\end{frame}
+\begin{frame}{Reusing the ABox graph}
+1000 individuals, 1000 instance checks.
+\begin{itemize}
+\item Without reuse: about two million node expansions.
+\item With reuse: only what $\neg D$ wakes.
+\item A clash depending on old choices reopens them.
+\end{itemize}
+\end{frame}
+\begin{frame}{A checklist for a new cache}
+\begin{enumerate}
+\item What is the claim?
+\item What is the key?
+\item When may it be used?
+\item What does a hit owe: dependencies, assumptions?
+\item How is it tested?
+\end{enumerate}
+\end{frame}
+\begin{frame}{Verify on hit}
+\begin{itemize}
+\item A test mode expands the node although the cache hits.
+\item Compare the two answers on random inputs.
+\item A switch to disable the cache stays in the code.
+\end{itemize}
+\end{frame}
+\begin{frame}{Why merged trees are complete}
+\begin{itemize}
+\item Rules on one fact: already applied in that tree.
+\item Rules on two facts: a binary axiom can fire across the two roots.
+\item $\forall$ meeting a new edge: excluded by the role condition.
+\end{itemize}
+\end{frame}
+\begin{frame}{When the knowledge base changes}
+\begin{itemize}
+\item Add an axiom: unsatisfiable entries survive; models may not.
+\item Remove an axiom: models survive; unsatisfiable entries may not.
+\item Modules tell what an entry depends on.
 \end{itemize}
 \end{frame}
 \section{Case study: Dali}
@@ -282,10 +425,10 @@ To refute $X\sq Y$, merge the summaries of $X$ and $\neg Y$.
 \end{frame}
 \begin{frame}{Further reading}
 \begin{itemize}
-\item Horrocks, Handbook chapter 9.
-\item Tsarkov et al. 2007, sections 4.7 and 5.3.
-\item Steigmiller, Liebig, Glimm 2012.
-\item Motik, Shearer, Horrocks 2009.
+\item Horrocks, Handbook chapter 9: status caching and model merging.
+\item Tsarkov et al. 2007, sections 4.7 and 5.3: caching and pseudo-models in FaCT++.
+\item Steigmiller, Liebig, Glimm 2012: precise unsatisfiability caching.
+\item Motik, Shearer, Horrocks 2009: the blocking cache and its conditions.
 \item Steigmiller, Glimm 2015: tableau and saturation.
 \end{itemize}
 \end{frame}

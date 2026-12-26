@@ -38,6 +38,8 @@ row('Hypertableau (hyperresolution)','hypertableau（超归结）','msh2009',N)
 row('Algebraic reasoning for number restrictions','数量限制的代数推理','faddoul2008alcq',N,'large values counted, not enumerated','大基数用计数证明处理部分情形')
 row('Pool-based merging','基于 pool 的合并','konclude',N)
 row('NN rule for nominals with inverses and counting','NN 规则','shoiq',Y)
+row('Trace technique (depth first, discard finished subtrees)','trace 技术（深度优先，丢弃已完成子树）','horrocks-ch9',N)
+row('Structural procedure for a tractable fragment as a fast path','可处理片段的结构化快速通道','horrocks-ch9',N)
 
 sec('Search','搜索')
 row('Semantic branching','语义分支','horrocks-phd,thp2007',D,'no new ontology finished','未多解出任何本体')
@@ -47,6 +49,8 @@ row('Disjunct ordering heuristics (frequency, size, depth)','析取项排序启�
 row('Activity or learning based ordering','基于活跃度或学习的排序','thp2007',P,'recent conflicts first','近期冲突优先')
 row('Conflict (no-good) learning','冲突学习','steigmiller-phd',Y,'each replayed before use','使用前回放验证')
 row('Rule scheduling with a ToDo list','ToDo 表规则调度','thp2007',P,'fixed priority over scans with memory','固定优先级加扫描记忆')
+row('Successor expansion ordered by dependency age','按依赖先后安排后继扩展','horrocks-ch9',N)
+row('Dynamic backtracking','动态回溯','horrocks-ch9',N)
 
 sec('Caching, saving and data structures','缓存、状态保存与数据结构')
 row('Satisfiability status caching','可满足性状态缓存','horrocks-phd',P,'satisfiable names read from models','从模型读出可满足名')
@@ -56,6 +60,7 @@ row('Completion graph caching and reuse','completion graph 缓存与复用','kon
 row('Caching blocking labels across tests','跨测试缓存阻塞标记','msh2009',N)
 row('Cheap state saving and restoring','低代价的状态保存与恢复','thp2007',Y,'persistent data structures','持久化数据结构')
 row('Combined generating rules','生成规则合并应用','thp2007',N)
+row('Cached pseudo-models inside tableau expansion','扩展过程中使用缓存的伪模型','horrocks-ch9',N)
 row('Indexed rule triggers and axioms','规则触发与公理索引','horrocks-ch9',Y)
 
 sec('Classification and realization','分类与实例化')

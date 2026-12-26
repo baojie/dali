@@ -97,14 +97,22 @@ cost, measured effect, or certification; we keep those.
 | Kotthoff, Algorithm selection survey | https://arxiv.org/pdf/1210.7959 | 37 | L18: taxonomy | |
 No public university slides on benchmarking or strategy selection specifically for DL reasoners were found.
 
+## Second round (same day)
+Every lecture was raised to at least 14 pages of notes and 55 slides: notes 265 / 276 pages (English /
+Chinese), 1132 slide pages per edition. Owner requests taken in: plain-language model theory in lecture 2,
+all tableau expansion rules in lecture 4 (ALC complete first, then one extension at a time), reading lists
+as bullets. The Description Logic Handbook was read in full for gaps: 73 items, five new catalogue rows
+(67 techniques now).
+
+## References
+All entries of `course/refs.bib` were checked online for title, authors, year, venue and pages (Crossref,
+OpenAlex, DOI resolution, arXiv, publisher and author pages). No entry was found to be invented. Fixed: one
+page number (hst2000), one dead link replaced by its DOI, duplicate keys for three Handbook chapters. This
+checks that a source exists and is described correctly, not that every statement attributed to it is in it.
+
 ## Not verified
-- Bibliographic data from memory, not confirmed online: schlobach2003, junker2004, kalyanpur2005,
-  baaderpenaloza2010, luby1993, horridge2011, mckeeman1998, chen1998metamorphic. Fifteen other new
-  entries agree with Crossref.
-- Claims resting on background knowledge or on works not read: the remarks on Mytkowicz, Kalibera and
-  Jones, Fleming and Wallace, Luby, Huberman, Gomes and Selman, ParamILS, SMAC and the DL'98 comparison
-  set (lectures 17, 18); the algebraic and datatype details of lecture 10 and the FMA figures of lecture 11,
-  carried over from the old text; early history of KL-ONE and tableau systems, from one survey.
-- The new worked examples and several short proofs and pieces of advice are the course's own, checked by
-  hand, not with a reasoner.
-- The text was not reviewed line by line after the rewrite; a human review is still needed.
+- Statements resting on background knowledge: remarks on Mytkowicz, Kalibera and Jones, Fleming and Wallace,
+  Luby, Huberman, Gomes and Selman, ParamILS, SMAC and the DL'98 set (lectures 17, 18).
+- The new worked examples, several short proofs, counterexamples and pieces of engineering advice are the
+  course's own, checked by hand, not with a reasoner.
+- The text has not been reviewed line by line by a human.

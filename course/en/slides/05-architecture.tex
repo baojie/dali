@@ -211,7 +211,8 @@ Test $\ex rA\n\all r{B}\n(C\U D)\n\all r{\neg A}$ at $x$.
 \end{frame}
 \begin{frame}{Why any order is allowed}
 \begin{itemize}
-\item Which applicable rule comes next is a \emph{don't care} choice.
+\item Which applicable rule comes next is a \emph{don't care} choice for the answer.
+\item Not automatically for termination: cyclic ABox with $\leq 1$ needs generating rules last, or pruning.
 \item Exception: priorities the calculus prescribes, as for the nominal rules of $\mathcal{SHOIQ}$.
 \item What must be preserved: an empty queue means that \emph{no} rule is applicable.
 \end{itemize}
@@ -285,6 +286,91 @@ Changing $x_3$ copies the path to the root; the rest is shared, and the old vers
 \item Knowledge about the \emph{problem} (heuristic weights, unsatisfiable sets) must not be undone.
 \end{itemize}
 \end{frame}
+\begin{frame}{Label representations}
+\relax
+{\small\begin{tabular}{@{}llll@{}}\toprule kind & member & copy & memory\\ \midrule
+list & $O(k)$ & $O(1)$ shared & $O(k)$\\ sorted array & $O(\log k)$ & $O(k)$ & $O(k)$\\
+hash set & $O(1)$ & $O(k)$ & $O(k)$\\ bit vector & $O(1)$ & $O(N/64)$ & $N/8$ bytes\\
+persistent trie & $O(\log k)$ & $O(1)$ & shared\\ \bottomrule\end{tabular}}
+
+\medskip
+With $N=100{,}000$ a bit vector costs 12.5\,KB per node.
+\end{frame}
+\begin{frame}{Edges and neighbors}
+\begin{itemize}
+\item Store each edge at both ends.
+\item Close the role hierarchy once, including inverses.
+\item Index neighbors by role.
+\end{itemize}
+\end{frame}
+\begin{frame}{A role trap}
+$\mathit{hasChild}\sq\mathit{hasDescendant}$, edge $x\to y$ labeled $\mathit{hasChild}$.
+\begin{itemize}
+\item $\all{\mathit{hasDescendant}^-}{P}$ at $y$ must add $P$ to $x$.
+\item Comparing role names literally misses it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Merging two nodes}
+\begin{center}
+\input{../../common/figures/l05-merge.tex}
+\end{center}
+Merge $y$ into $z$; prune the successors of $y$.
+\end{frame}
+\begin{frame}{Undoing a merge}
+\begin{itemize}
+\item Record which concepts were new at $z$, which edges moved, which nodes were pruned.
+\item Or keep a ``merged into'' pointer, as in union-find.
+\item HermiT merges a descendant into its ancestor, and prunes first.
+\end{itemize}
+\end{frame}
+\begin{frame}{Trace with inverses}
+$A\n\ex rB$ with $B\sq\all{r^-}C$, $C\sq D$.
+\begin{enumerate}
+\item Unfold the conjunction at $x$.
+\item $\ex rB$ creates $y$ with $B$.
+\item $B$ unfolds to $\all{r^-}C$ at $y$.
+\item $C$ goes back to $x$, then $D$.
+\end{enumerate}
+
+The recursion cannot do this: the list, not the call stack, holds pending work.
+\end{frame}
+\section{Existing systems}
+\begin{frame}{FaCT++}
+\begin{itemize}
+\item Normal form built while parsing, with simplification.
+\item Cycle and synonym elimination repeated until stable.
+\item ToDo list; heuristic chosen by analyzing the knowledge base.
+\end{itemize}
+\end{frame}
+\begin{frame}{Pellet}
+\begin{itemize}
+\item Several completion strategies, chosen by expressivity.
+\item Subset blocking without inverses; trace and caching for $\mathcal{SHN}$ without individuals.
+\item Datatype oracle; shared terms.
+\item Pay as you go: no price for unused features.
+\end{itemize}
+\end{frame}
+\begin{frame}{HermiT and Konclude}
+\begin{itemize}
+\item HermiT: assertions in indexed tables; rules as joins.
+\item Konclude: managers, lazy processing, own memory management.
+\item Konclude: caches readable by many threads.
+\end{itemize}
+\end{frame}
+\begin{frame}{Loading time}
+Accumulated loading time reported with Konclude:
+{\small\begin{tabular}{@{}lr@{}}\toprule Konclude & 1{,}400\,s\\ FaCT++ & 4{,}130\,s\\ Pellet & 6{,}452\,s\\ HermiT & 7{,}869\,s\\ \bottomrule\end{tabular}}
+
+\medskip
+Most of them preprocess while loading; Konclude only on demand.
+\end{frame}
+\begin{frame}{Parallel branches}
+\begin{itemize}
+\item Alternatives of a choice can run on different threads.
+\item Cancel siblings when one succeeds, and branches that backjumping proves irrelevant.
+\item State shared without copying: incremental or persistent graphs.
+\end{itemize}
+\end{frame}
 \section{Systems and measurement}
 \begin{frame}{The layers of a system}
 \begin{enumerate}
@@ -320,6 +406,28 @@ This is how Konclude is organized; it also runs tests, and even branches, in par
 \item A lookup structure rebuilt at each use inside a loop or closure.
 \item Queue entries for nodes that are gone; deep recursion on long chains.
 \item Timing an old binary after a failed build.
+\end{itemize}
+\end{frame}
+\begin{frame}{Theory against practice}
+\begin{itemize}
+\item Trace technique: discard finished subtrees to save space.
+\item FaCT experiments: memory never exhausted, time was the limit.
+\item With inverses a discarded subtree may be needed again.
+\item Do not save space by recomputing.
+\end{itemize}
+\end{frame}
+\begin{frame}{Four places to optimize}
+\relax
+{\small\begin{tabular}{@{}ll@{}}\toprule preprocessing & easier TBox\\ classification order & fewer tests\\ subsumption test & a cheaper test\\ satisfiability test & less search\\ \bottomrule\end{tabular}}
+
+\medskip
+Tell and Ask: the reasoner's promise to its callers.
+\end{frame}
+\begin{frame}{Around the core, and a lesson}
+\begin{itemize}
+\item Applications retract, want notification, share the knowledge base.
+\item CLASSIC: fastest queries, then additions, then retraction.
+\item Handbook lesson: expressiveness matters more than implementation language; strategies, indexes, heuristics count.
 \end{itemize}
 \end{frame}
 \section{Case study: Dali}
@@ -359,6 +467,24 @@ CPU time relative to all switched on. Evidence about these inputs only; effects 
 \item Quadratic deduplication replaced (0.39): 9.0\,s to 5.7\,s on an EL ontology.
 \end{itemize}
 \end{frame}
+\begin{frame}{A profile of Dali}
+14 ORE 2015 ontologies, version 0.28, share of samples:
+{\small\begin{tabular}{@{}lrrr@{}}\toprule ontology & graph eval. & memory, closures & string compare\\ \midrule
+EL 9612 & 18\% & 11\% & 28\%\\ EL 4655 & 45\% & 29\% & 9\%\\ DL 8744 & 44\% & 21\% & 24\%\\ DL 6999 & 74\% & 22\% & 0\%\\ \bottomrule\end{tabular}}
+
+\medskip
+The search itself is hardly visible.
+\end{frame}
+\begin{frame}{Plain fixes}
+\begin{itemize}
+\item Short shared names; one lookup once instead of once per node.
+\item One ontology 57\,s to 3.3\,s, another 125\,s to 29\,s.
+\item The second was a bug no test could see: the answers were right.
+\item A table was measured on a build different from the released one.
+\item Claimed 7.1\,s; shipped 13.2\,s on one ontology.
+\item Measure the binary you ship.
+\end{itemize}
+\end{frame}
 \section{Wrap-up}
 \begin{frame}{Summary}
 \begin{itemize}
@@ -382,10 +508,11 @@ CPU time relative to all switched on. Evidence about these inputs only; effects 
 \begin{frame}{Further reading}
 \begin{itemize}
 \item Tsarkov, Horrocks, Patel-Schneider 2007, section 4: the engineering of a tableau core.
-\item Horrocks, Description Logic Handbook, chapter 9.
+\item Horrocks, Description Logic Handbook, chapter 9: how the optimizations fit together.
 \item Steigmiller, Liebig, Glimm 2014: the Konclude system description.
+\item Möller and Haarslev, Handbook chapter 8: systems and lessons learned.
 \item Motik, Shearer, Horrocks 2009: implementation of a hypertableau reasoner.
-\item TU Dresden, \emph{Deduction Systems}: lecture on tableau optimizations.
+\item TU Dresden, \emph{Deduction Systems}: a short classroom view of this lecture.
 \end{itemize}
 \end{frame}
 \end{document}

@@ -52,6 +52,7 @@ SNOMED CT 的某个版本蕴涵
 \begin{frame}{简史}
 \begin{itemize}
 \item 20 世纪 70--80 年代：专家系统打印触发过的规则链。
+\item 1995：McGuinness 与 Borgida 解释 CLASSIC 的结构化推理。
 \item 1987：Reiter，基于极小冲突集及其 hitting set 的诊断理论。
 \item 2003：Schlobach 和 Cornet 用修改过的 tableau 计算极小公理集，命名为\emph{公理定位}。
 \item 2005 起：OWL 调试工具（Kalyanpur 等）；2011：Horridge 关于面向人的 justification 的博士论文。
@@ -128,6 +129,19 @@ Minimize(O, alpha):          # precondition: O entails alpha
 
 \medskip 想要最易读的那个，工具必须搜索。
 \end{frame}
+\begin{frame}{删除法的记录}
+\begin{center}
+\begin{tabular}{llll}
+步骤 & 被测试的集合 & 蕴涵？ & 之后的 $J$\\ \hline
+删 1 & $\{2,3,4,5\}$ & 是 & $\{2,3,4,5\}$\\
+删 2 & $\{3,4,5\}$ & 是 & $\{3,4,5\}$\\
+删 3 & $\{4,5\}$ & 否 & $\{3,4,5\}$\\
+删 4 & $\{3,5\}$ & 是 & $\{3,5\}$\\
+删 5 & $\{3\}$ & 否 & $\{3,5\}$\\
+\end{tabular}
+\end{center}
+回答“否”时会构造出一个模型，它证明该公理是\emph{必需的}。
+\end{frame}
 \begin{frame}{代价}
 $|O|=300{,}000$ 时循环要在大本体上做 30 万次测试。
 
@@ -135,13 +149,22 @@ $|O|=300{,}000$ 时循环要在大本体上做 30 万次测试。
 
 \medskip 两种办法：从更小的集合开始；一次丢掉很多公理。
 \end{frame}
-\begin{frame}{从小处开始}
-\begin{itemize}
-\item \textbf{模块}：$\alpha$ 中名字的 locality 模块（第 14 讲）蕴涵 $O$ 在这些名字上的全部结论。
-\item \textbf{扩张}：从提到 $\alpha$ 中名字的公理开始，加入提到新名字的公理，直到推出 $\alpha$。
-\item 然后收缩（“扩张—收缩”）。
-\item 两者让测试更少、更便宜。
-\end{itemize}
+\begin{frame}[fragile]{先扩张，再收缩}
+先扩大集合直到蕴涵 $\alpha$，再缩小。
+\relax
+{\small
+\begin{verbatim}
+Expand(O, alpha):
+    S := {};  Sigma := signature(alpha)
+    while S does not entail alpha:
+        New := axioms of O\S sharing a name with Sigma
+        if New is empty: S := O        # fall back
+        S := S + New; Sigma := Sigma + signature(New)
+    return S
+\end{verbatim}
+}
+再加 1000 条无关公理时，一轮就选出 (1)、(3)、(4)、(5)：4 次测试，而不是 1005 次。
+locality 模块（第 14 讲）是另一种小起点。
 \end{frame}
 \begin{frame}[fragile]{分治}
 \relax
@@ -333,13 +356,73 @@ return S
 \item $|P|$ 本身可能是指数级的。
 \end{itemize}
 \end{frame}
-\begin{frame}{在例子上运行}
+\begin{frame}{一次完整运行}
+求解器返回真变量少的模型；极大化按 $1,\dots,5$ 的顺序尝试。
+\begin{center}
+{\small
+\begin{tabular}{lllll}
+轮 & $M$ & 蕴涵？ & 找到 & 新子句\\ \hline
+1 & $\{\}$ & 否 & 修复 $\{3\}$ & $p_3$\\
+2 & $\{3\}$ & 否 & 修复 $\{2,5\}$ & $p_2\vee p_5$\\
+3 & $\{2,3\}$ & 否 & 修复 $\{1,5\}$ & $p_1\vee p_5$\\
+4 & $\{3,5\}$ & 是 & just. $\{3,5\}$ & $\neg p_3\vee\neg p_5$\\
+5 & $\{1,2,3\}$ & 是 & just. $\{1,2,3\}$ & $\neg p_1\vee\neg p_2\vee\neg p_3$\\
+\end{tabular}}
+\end{center}
+此时子句集矛盾：清单\emph{可证明}是完整的。轮数 $|S|+|P|=5$。
+\end{frame}
+\begin{frame}{从推理步到子句}
+若推理机记录了推理步，就不必再调用它。
 \begin{itemize}
-\item $F=\mathit{true}$，$M=\emptyset$：不蕴涵；扩大到 $N=\{1,2,4,5\}$：修复 $\{3\}$，子句 $p_3$。
-\item $M=\{3,5\}$ 蕴涵：得 $J_2$，子句 $\neg p_3\vee\neg p_5$。
-\item 再几轮得到 $J_1$ 以及修复 $\{1,5\}$、$\{2,5\}$。
-\item 此后 $F$ 不可满足：完成。
+\item 每个语句是一个命题变量；推理 $\eta_1,\dots,\eta_m\vdash\eta$ 是 Horn 子句 $\neg\eta_1\vee\dots\vee\neg\eta_m\vee\eta$。
+\item 假设目标不可导出：$\neg\alpha$。
+\item 每条公理是单子句，带一个为它命名的\textbf{回答文字}。
+\item 归结从不动回答文字，所以每个子句记得用过哪些公理。
+\item 只剩回答文字的子句就是一组导出 $\alpha$ 的公理。
+\item 要求：记录的推理对 $O$ 的每个子集都是完备的。
 \end{itemize}
+\end{frame}
+\begin{frame}[fragile]{用归结做枚举}
+\relax
+{\small
+\begin{verbatim}
+Q := encoded clauses, fewest answer literals first
+S := {}
+while Q not empty:
+    c := a minimal clause of Q, duplicates removed
+    if no clause of S subsumes c:
+        add c to S
+        if c has only answers: report its axiom set
+        else: add the resolvents of c with S to Q
+\end{verbatim}
+}
+归结式带有两个亲本的回答文字，所以子句按序进入 $S$：被报告的集合不可能有更小的被报告子集。
+\end{frame}
+\begin{frame}{企鹅上的归结}
+$a$：$P\sq B$，\; $b$：$B\sq F$，\; $c$：$P\sq F$，\; $d$：$P\sq\neg F$，\; $g$：$P\sq\bot$。
+\begin{center}
+\begin{tabular}{lll}
+子句 & 来源 & 回答\\ \hline
+$\neg c\vee\neg d$ & $\neg c\vee\neg d\vee g$、$\neg g$ & --\\
+$\neg c$ & 上一行、$d$ & $[3]$\\
+$\neg a\vee\neg b$ & 上一行、$\neg a\vee\neg b\vee c$ & $[3]$\\
+空 & $\neg c$、$c$ & $[3,5]$\\
+$\neg b$ & $\neg a\vee\neg b$、$a$ & $[1,3]$\\
+空 & $\neg b$、$b$ & $[1,2,3]$\\
+\end{tabular}
+\end{center}
+较小的 justification 先被报告。
+\end{frame}
+\begin{frame}{实测：Kazakov 与 Sko\v{c}ovsk\'y}
+\begin{itemize}
+\item 在 PULi 库中实现；超过 95\% 的时间花在子句包含检查上。
+\item ELK 在 GO-Plus、Galen、SNOMED CT 上产生的推理步。
+\item 最好的策略：SNOMED CT 的 468{,}478 个直接子类关系无一超时。
+\item 全部 5{,}415{,}670 个蕴涵的子类关系约用 21 小时。
+\item 最难的查询：约 17 分钟，658{,}932 个 justification。
+\item 单个查询最多：942{,}658 个。
+\end{itemize}
+指数增长并不只是教科书例子。
 \end{frame}
 \section{细粒度解释与证明}
 \begin{frame}{多余成分与掩蔽}
@@ -349,6 +432,17 @@ return S
 \item $A\sq B\n\neg B\n C\n\neg C$ 是一个 justification，却含两个独立理由：\textbf{掩蔽}。
 \item 删整条公理可能删得过多。
 \end{itemize}
+\end{frame}
+\begin{frame}{外部掩蔽}
+\begin{itemize}
+\item (1) $\mathit{Emphysema}\sq\ex{loc}{Lung}$
+\item (2) $\mathit{Emphysema}\sq\all{loc}{Lung}$
+\item (3) $\mathit{Lung}\sq\mathit{RespStruct}$
+\item (4) $\mathit{RespDisease}\equiv\ex{loc}{RespStruct}$
+\end{itemize}
+$\mathit{Emphysema}\sq\mathit{RespDisease}$ 唯一的 justification 是 $\{1,3,4\}$。把 (1) 削弱为 $\ex{loc}{\top}$，(2) 就给出第二个理由，任何 justification 都不显示它。
+
+\medskip 在 BioPortal 本体上的测量（Horridge）：468{,}819 个 justification 中 82.7\% 不是 laconic 的。
 \end{frame}
 \begin{frame}{根类与派生类}
 \begin{itemize}
@@ -400,12 +494,36 @@ until alpha is finished
 
 结论的代价不小于每个前提，所以已完成的代价不会再下降。
 \end{frame}
-\begin{frame}{为什么推不出来？}
+\begin{frame}{插值}
+$C\sq D$ 的 \textbf{Craig 插值}是只用公共名字、满足 $C\sq E\sq D$ 的概念 $E$。
+\[C=\mathit{Person}\n\ex{child}{\top}\n\all{child}{(\mathit{Happy}\n\mathit{Rich})},\quad D=\ex{child}{(\mathit{Rich}\U\mathit{Healthy})}\]
+这里 $E=\ex{child}{Rich}$ 指出 $C$ 中起作用的部分。
 \begin{itemize}
-\item \textbf{反模型}满足 $O$ 而使 $\alpha$ 为假：展示可能出现的情形。
-\item \textbf{溯因}：要推出 $\alpha$ 需要增加哪些公理？
-\item 不加限制时答案就是 $\alpha$ 本身，所以假设要限制在某符号集或某种形式内。
+\item 有 TBox 时固定符号集 $\Sigma$。
+\item 有角色层次或 nominal 时插值性质丧失，判定存在性比蕴涵更难。
+\item 一致插值未必存在：$\{A\sq B,\ B\sq\ex rB\}$，$\Sigma=\{A,r\}$。
 \end{itemize}
+\end{frame}
+\begin{frame}{溯因：有用与无用的答案}
+假设 $H$：$O\cup H$ 一致且 $O\cup H\models\alpha$；还要求 $H\not\models\alpha$ 且 $O\not\models\alpha$。
+\begin{itemize}
+\item $\mathit{Vulnerable}\n\ex{contact}{Worm}\sq\mathit{Infected}$：“$c$ 有漏洞且接触过蠕虫”解释了 $\mathit{Infected}(c)$。
+\item $\mathit{Patient}\n\ex{virus}{Corona}\sq\mathit{CoronaPatient}$：同样形状的答案只是把问题重复一遍。
+\item 所以由用户限定符号集并给出偏好：子集极小、最小、最弱。
+\item 扁平假设：把全部候选加到 $O$，只在所加公理上计算 justification。
+\item “为什么不”有两种回答：反模型说明它推不出，溯因说明该补什么。
+\end{itemize}
+\end{frame}
+\begin{frame}{用户问什么}
+CLASSIC 的经验（手册第 7 章）：
+\begin{itemize}
+\item 用声明式推理规则解释，不用过程的执行轨迹。
+\item 问得最多：继承、向角色填充值的传播、规则触发、矛盾；只解释这几种已相当有用。
+\item 回滚之后仍要能访问不一致状态，才能解释错误。
+\item 不完备的系统还带来“为什么\emph{没有}推出”的问题。
+\item 按“是否值得看”过滤冗长的描述。
+\end{itemize}
+其他服务：最小公共包含者、最具体概念、匹配、合一、改写。
 \end{frame}
 \section{实践}
 \begin{frame}{实现陷阱}
@@ -460,10 +578,12 @@ until alpha is finished
 \end{frame}
 \begin{frame}{阅读}
 \begin{itemize}
-\item Glimm、Kazakov，Reasoning Web 2019，第 4 节。
-\item Koopmann，\emph{Explaining reasoning results}，2025。
-\item Horridge，\emph{Justification based explanation in ontologies}，2011。
-\item Reiter 1987；Baader 和 Pe\~naloza 2010。
+\item Glimm、Kazakov，Reasoning Web 2019，第 4 节：算法与运行示例。
+\item Koopmann，\emph{Explaining reasoning results}，2025：证明、插值、溯因。
+\item Horridge，2011 年博士论文：面向人的 justification、掩蔽。
+\item Kazakov、Sko\v{c}ovsk\'y 2018：用归结做枚举。
+\item Reiter 1987：hitting set tree。
+\item Baader、Pe\~naloza 2010：定位 tableau。
 \end{itemize}
 \end{frame}
 \end{document}

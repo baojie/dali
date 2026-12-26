@@ -15,7 +15,7 @@ REL = "https://github.com/baojie/dali/releases/download/course/reasoner-optimiza
 
 # Lectures whose notes and slides are in the release
 RELEASED = set(range(0, 19))
-TECHNIQUES = 62
+TECHNIQUES = 67
 
 PARTS = [
     ("Foundations", "基础", [

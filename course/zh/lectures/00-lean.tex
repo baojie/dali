@@ -444,6 +444,229 @@ theorem twoSucc_sat : Exists fun I : Interp => Exists fun y : I.D => twoSucc.sem
 方式，所以对带析取的概念，它是一整棵分情形的树（第 4 讲）；我们微缩版里的单个冲突只是这样一棵树的一片
 叶子。
 
+\subsection{带证明的否定范式}
+第 4 讲的表演算假定否定只出现在名字前面。把概念变成这种形式是个小程序，而证明它保持含义是很好的归纳练习。
+\begin{verbatim}
+def nnf : Bool -> Concept -> Concept
+  | false, .atom a  => .atom a
+  | true,  .atom a  => .not (.atom a)
+  | s,     .not c   => nnf (!s) c
+  | false, .and c d => .and (nnf false c) (nnf false d)
+  | true,  .and c d => .or (nnf true c) (nnf true d)
+  | false, .or c d  => .or (nnf false c) (nnf false d)
+  | true,  .or c d  => .and (nnf true c) (nnf true d)
+  | false, .ex c    => .ex (nnf false c)
+  | true,  .ex c    => .all (nnf true c)
+  | false, .all c   => .all (nnf false c)
+  | true,  .all c   => .ex (nnf true c)
+
+open Classical in
+theorem nnf_sem (I : Interp) (c : Concept) : forall (s : Bool) (x : I.D),
+    (nnf s c).sem I x <-> (if s then Not (c.sem I x) else c.sem I x) := by
+  induction c with
+  | atom a => intro s x; cases s <;> simp [nnf, Concept.sem]
+  | not c ih => intro s x; cases s <;> simp [nnf, Concept.sem, ih]
+  | and c d ihc ihd =>
+    intro s x; cases s <;> simp [nnf, Concept.sem, ihc, ihd]
+    exact Decidable.imp_iff_not_or.symm
+  | or c d ihc ihd => intro s x; cases s <;> simp [nnf, Concept.sem, ihc, ihd]
+  | ex c ih =>
+    intro s x; cases s <;> simp [nnf, Concept.sem, ih]
+  | all c ih =>
+    intro s x; cases s <;> simp [nnf, Concept.sem, ih]
+\end{verbatim}
+\texttt{nnf} 的第一个参数是符号：\texttt{nnf false c} 是 $C$ 的范式，\texttt{nnf true c} 是 $\neg C$ 的范式。
+两者一起计算，就不需要第二个函数，递归也是结构性的：每次调用都作用于概念的一部分。\texttt{.not c} 那一行翻转符号，
+否定就在这里消失；在符号 \texttt{true} 下，合取变析取，$\exists$ 变 $\forall$（德摩根律与对偶）。
+
+定理 \texttt{nnf\_sem} 说：符号 \texttt{false} 时结果与 $C$ 同义，\texttt{true} 时与其否定同义。对 \texttt{c} 做归纳，两个
+符号同时证，因为 $\neg$ 的情形需要另一符号的归纳假设；所以 \texttt{s} 和 \texttt{x} 留在被归纳的命题里
+（\texttt{forall (s : Bool) (x : I.D)}）。\texttt{cases s} 分两种符号，\texttt{simp} 展开定义并用归纳假设。合取情形还需要
+一个经典事实（$p\to\neg q$ 与 $\neg p\vee\neg q$），所以定理前写了 \texttt{open Classical}。
+
+\subsection{树形的证书}
+上面的成对证书只处理一个节点。真正的表演算证明要拆合取与析取、移到后继，所以证书是这些步骤构成的树。
+\begin{verbatim}
+inductive Proof where
+  | clash (i j : Nat)                 -- an atom and its negation
+  | and (i : Nat) (p : Proof)         -- split the conjunction at i
+  | or (i : Nat) (p q : Proof)        -- both cases of the disjunction at i
+  | succ (i : Nat) (p : Proof)        -- go to the successor asked for at i
+
+/-- What every successor must satisfy -/
+def universals : List Concept -> List Concept
+  | [] => []
+  | .all c :: rest => c :: universals rest
+  | _ :: rest => universals rest
+
+def checkProof : List Concept -> Proof -> Bool
+  | l, .clash i j => check l { pos := i, neg := j }
+  | l, .and i p =>
+    match l[i]? with
+    | some (.and c d) => checkProof (c :: d :: l) p
+    | _ => false
+  | l, .or i p q =>
+    match l[i]? with
+    | some (.or c d) => checkProof (c :: l) p && checkProof (d :: l) q
+    | _ => false
+  | l, .succ i p =>
+    match l[i]? with
+    | some (.ex c) => checkProof (c :: universals l) p
+    | _ => false
+\end{verbatim}
+\texttt{Proof} 说明对一个\texttt{标记}（节点已知满足的概念列表）做什么。\texttt{clash i j} 指向一个名字及其否定；
+\texttt{and i p} 取位置 \texttt{i} 的合取，把两部分加入后继续；\texttt{or i p q} 两种情形各需一个证明；\texttt{succ i p}
+取一个存在限制 $\exists C$，到后继继续，后继标记是 $C$ 加上当前标记中全部值限制的体。\texttt{universals} 收集这些体。
+\texttt{checkProof} 沿树走，每步检查该位置确实是步骤所声称的东西；下标或构造子不对就回答 \texttt{false}。它从不搜索。
+
+可靠性需要关于后继的一个事实。
+\begin{verbatim}
+theorem universals_sem (I : Interp) (x y : I.D) (r : I.role x y) (l : List Concept)
+    (h : forall c, c ∈ l -> c.sem I x) : forall c, c ∈ universals l -> c.sem I y := by
+  induction l with
+  | nil => intro c hc; simp [universals] at hc
+  | cons a rest ih =>
+    have hrest : forall c, c ∈ rest -> c.sem I x :=
+      fun c hc => h c (List.mem_cons_of_mem _ hc)
+    have ha : a.sem I x := h a List.mem_cons_self
+    intro c hc
+    cases a <;> simp only [universals] at hc <;> try exact ih hrest c hc
+    cases hc with
+    | head => exact ha y r
+    | tail _ hc => exact ih hrest c hc
+\end{verbatim}
+{\sloppy 若 $y$ 是 $x$ 的后继且 $x$ 满足 \texttt{l} 的每个概念，则 $y$ 满足 \texttt{universals l} 的每个概念。证法是对
+列表归纳：\texttt{ha}、\texttt{hrest} 命名关于表头和表尾的事实；\texttt{cases a} 问表头是哪个构造子，只有 \texttt{.all}
+时 \texttt{universals} 会加入东西，它要么是新表头，要么在其余部分。\texttt{<;>} 把后面的策略用于 \texttt{cases} 产生的
+每个情形。\par}
+
+主定理说：被接受的证明表明没有元素满足整个标记。
+\begin{verbatim}
+theorem checkProof_sound (I : Interp) (p : Proof) :
+    forall (l : List Concept) (x : I.D),
+    checkProof l p = true -> Not (forall c, c ∈ l -> c.sem I x) := by
+  induction p with
+  | clash i j => intro l x h; exact check_sound l _ h I x
+  | and i p ih =>
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =>
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      refine ih _ x h ?_
+      simp only [List.forall_mem_cons]
+      exact ⟨hcd.1, hcd.2, hall⟩
+    next => contradiction
+  | or i p q ihp ihq =>
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =>
+      rw [Bool.and_eq_true] at h
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      cases hcd with
+      | inl hc => exact ihp _ x h.1 (List.forall_mem_cons.2 ⟨hc, hall⟩)
+      | inr hd => exact ihq _ x h.2 (List.forall_mem_cons.2 ⟨hd, hall⟩)
+    next => contradiction
+  | succ i p ih =>
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c hi =>
+      have hex := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hex
+      obtain ⟨y, r, hc⟩ := hex
+      exact ih _ y h
+        (List.forall_mem_cons.2 ⟨hc, universals_sem I x y r l hall⟩)
+    next => contradiction
+\end{verbatim}
+{\sloppy 按情形读；归纳在证明树上，标记和元素是全称量化的，因为步骤会改变两者。\texttt{clash} 情形就是先前的
+\texttt{check\_sound}。\texttt{and} 中 \texttt{split at h} 打开检查器里的 \texttt{match}，给出两部分 \texttt{c}、\texttt{d} 和
+查找事实 \texttt{hi}；元素满足合取，故满足两部分和原标记，归纳假设适用。\texttt{or} 中元素满足两个析取支之一，相应的子
+证明反驳它——所以检查器要求两个都给。\texttt{succ} 中存在限制给出满足其体的后继 \texttt{y}，由 \texttt{universals\_sem}
+它也满足值限制，于是子证明反驳 \texttt{y}。证明是怎么找到的，任何地方都不出现。\par}
+
+\subsection{产生证书的搜索}
+另一半是搜索：任何返回 \texttt{Proof} 的程序都行。
+\begin{verbatim}
+def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =>
+    match (l[i]? : Option Concept) with
+    | some (.and c d) => if l.contains c && l.contains d then none else some (i, c, d)
+    | _ => none
+
+def findOr (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =>
+    match (l[i]? : Option Concept) with
+    | some (.or c d) => if l.contains c || l.contains d then none else some (i, c, d)
+    | _ => none
+
+def search : Nat -> List Concept -> Option Proof
+  | 0, _ => none
+  | fuel + 1, l =>
+    match findClash l with
+    | some k => some (.clash k.pos k.neg)
+    | none =>
+      match findAnd l with
+      | some (i, c, d) => (search fuel (c :: d :: l)).map (.and i)
+      | none =>
+        match findOr l with
+        | some (i, c, d) => do
+          let p <- search fuel (c :: l)
+          let q <- search fuel (d :: l)
+          return .or i p q
+        | none =>
+          (List.range l.length).findSome? fun i =>
+            match (l[i]? : Option Concept) with
+            | some (.ex c) => (search fuel (c :: universals l)).map (.succ i)
+            | _ => none
+\end{verbatim}
+\texttt{findAnd} 返回第一个两部分不全在标记中的合取；\texttt{findSome?} 在函数第一次回答 \texttt{some} 的下标处
+停下。\texttt{findOr} 对两部分都不在的析取做同样的事。\texttt{search} 按第 4 讲的顺序进行：有冲突就报冲突，否则处理合取，
+否则处理析取（两个分支，用 \texttt{do} 写，任一失败则整个结果为 \texttt{none}），否则处理某个存在限制。第一个参数是
+\emph{燃料}：每次调用消耗一单位，递归因而是结构性的；燃料耗尽得 \texttt{none}，调用者只能读作“没找到证明”，而不是
+“可满足”。
+
+下面是 $\ex{}{A}\n\all{}{\neg A}$ 的定理。
+\begin{verbatim}
+/-- ∃r.A ⊓ ∀r.¬A -/
+def bad : Concept := .and (.ex (.atom 0)) (.all (.not (.atom 0)))
+
+#eval (search 10 [bad]).isSome
+#eval match search 10 [bad] with
+  | some p => checkProof [bad] p
+  | none => false
+
+theorem bad_unsat (I : Interp) (x : I.D) : Not (bad.sem I x) := by
+  intro h
+  refine checkProof_sound I (.and 0 (.succ 0 (.clash 0 1))) [bad] x (by decide) ?_
+  simpa using h
+\end{verbatim}
+两行 \texttt{\#eval} 运行搜索并检查结果，都打印 \texttt{true}。定理 \texttt{bad\_unsat} 给检查器一棵手写的证明树，
+即搜索找到的那棵：拆合取，走第一部分的后继，在位置 0 和 1 冲突。\texttt{by decide} 让内核运行 \texttt{checkProof}；
+\texttt{simpa using h} 把关于单个概念的假设变成关于标记的假设。\texttt{\#print axioms bad\_unsat} 只列出
+\texttt{propext}、\texttt{Classical.choice}、\texttt{Quot.sound}。这就是四十行里的带证书推理机架构：搜索可以任意聪明，
+检查器小到能证明正确。
+
+\subsection{读 Dali 的定理}
+Dali 中同样的形状以完整规模出现 \cite{certalg}。图引擎的主可靠性定理是
+\begin{verbatim}
+theorem run_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I)
+    (hT : T.Sound I) (find : CG → Act) :
+    ∀ n g, run K T find n g = .unsat → ¬ g.Inv I
+\end{verbatim}
+读作：对知识库的每个模型 \texttt{I}、每张可靠的包含表、以及\emph{任意}规则查找器 \texttt{find}，若 \texttt{run} 对图
+\texttt{g} 回答 \texttt{unsat}，则 \texttt{I} 不满足 \texttt{g} 的不变式。任意函数 \texttt{find} 扮演不被信任的搜索：无论它
+怎样选规则，定理都成立。另一个答案则有
+\begin{verbatim}
+theorem check_sound (K : KB) (g : Graph) (h : check K g = true) :
+    K.Models (interp K.rbox g)
+\end{verbatim}
+它说通过检查的图，读作解释就是一个模型。前者对燃料 \texttt{n} 归纳，正如 \texttt{checkProof\_sound} 对树归纳；后者展开
+\texttt{check} 执行的各项测试的合取，每种公理一项。
+
 \subsection{需要信任什么}
 \sloppy 命令 \texttt{\#print axioms check\_sound} 列出定理依赖的公理；这里是三条标准公理
 \texttt{propext}（等价的命题相等）、\texttt{Classical.choice} 和 \texttt{Quot.sound}（商类型）。用
@@ -487,15 +710,16 @@ Lean 程序是一组定义；数据用归纳类型描述、用模式匹配处理
 和 \texttt{size\_mirror}。还有哪些函数编译不过了？ \end{exercise}
 \begin{exercise} 证明 \texttt{(mirror c).sem I x <-> c.sem I x}。哪些情况需要对所有元素成立的归纳假设？
 \end{exercise}
-\begin{exercise} 写一个否定范式函数，并证明它保持语义。提示：把 $C$ 和 $\neg C$ 的范式放在一起算。
-\end{exercise}
+\begin{exercise} 证明 \texttt{nnf} 的结果中否定只出现在名字前。把该性质写成函数 \texttt{isNNF : Concept -> Bool} 并证明 \texttt{isNNF (nnf s c) = true}。\end{exercise}
 \begin{exercise} 给出 $\ex r{(A\n\ex rA)}\n\neg A$ 的一个 \texttt{FinModel}，并用 \texttt{sat\_of\_holds}
 证明它可满足。然后找一个微缩版里可满足、但任何单元素 \texttt{FinModel} 都不满足的概念。 \end{exercise}
-\begin{exercise} 扩展证书，使它能在找冲突之前先拆开合取，并证明新检查器可靠。 \end{exercise}
-\begin{exercise}（较难）把证书定义为一棵对析取分叉、叶子是冲突的树，写出它的检查器并证明可靠。
-\end{exercise}
+\begin{exercise} 给出一个不可满足但因燃料太少使 \texttt{search} 返回 \texttt{none} 的概念。它需要多少燃料？\end{exercise}
+\begin{exercise} （较难。）加入一般包含公理：每个元素都满足的概念 $C_{\mathcal T}$。给 \texttt{Proof} 增加一个把 $C_{\mathcal T}$ 加入标记的步骤，在该假设下证明扩展后的检查器可靠，并把该步骤加入 \texttt{search}。终止性会怎样？\end{exercise}
 
-\paragraph{延伸阅读。}证明方面的标准入门是 \emph{Theorem Proving in Lean 4} \cite{tpil}；编程方面是
-\emph{Functional Programming in Lean}，\url{https://lean-lang.org} 上有链接。\emph{The Hitchhiker's Guide
-to Logical Verification} \cite{hitchhiker} 是一门用 Lean 讲证明助手的大学课程，其中关于语义的几章与本讲
-精神相近。certifying algorithm 的长篇综述见 \cite{certalg}。
+\paragraph{延伸阅读。}
+\begin{itemize}
+\item \cite{tpil}，\emph{Theorem Proving in Lean 4}：证明方面的标准入门；读命题、策略和归纳几章。
+\item \emph{Functional Programming in Lean}，\url{https://lean-lang.org} 上有链接：编程方面。
+\item \cite{hitchhiker}：用 Lean 讲证明助手的大学课程；其中关于语义的几章与本讲精神相近。
+\item \cite{certalg}：certifying algorithm 的长篇综述；读引言了解这一模式及其限度。
+\end{itemize}

@@ -21,7 +21,7 @@ work need not be done, and the argument can be wrong. This lecture is about find
 \subsubsection{Why reasoners are hard to get right}
 A description logic reasoner for an expressive language is one of the more intricate pieces of software
 that exists: a search procedure with blocking and merging rules, several rewriting passes in front of it,
-caches and heuristics inside it. The decision problem is 2NExpTime-complete for OWL~2~DL (lecture 3),
+caches and heuristics inside it. The decision problem is 2NExpTime-complete for OWL~2~DL (lecture 2),
 so any usable implementation is mostly shortcuts. Each shortcut has preconditions, and interactions
 between shortcuts are exactly the cases nobody thought about. At the same time the answers are used
 without inspection. Nobody reads through a class hierarchy of 100{,}000 classes to see whether every edge
@@ -45,6 +45,19 @@ is reported as such.
 Which of the two wrong answers is worse depends on the use. For a clinical terminology a missing
 subsumption may mean that a patient is not selected for a study; a spurious one may select the wrong
 patient.
+
+\subsubsection{When incomplete becomes unsound}
+It is tempting to rank incompleteness as the harmless kind of error: the system says less than it could,
+but nothing false. That holds only if nothing is concluded from the silence. The Loom system, deliberately
+incomplete, offered closed-world reasoning: to \emph{close} a role for an individual it counted the fillers
+it could account for and added the corresponding at-most restriction \cite{dlhb-ch8}. Take the ABox
+assertions $i:\ex RA\n\ex RB\n\ex RC$ and $R(i,j)$, with axioms that make $A$ disjoint from $B$ and from
+$C$. Then $i$ needs at least two $R$-fillers. If the system fails to detect the disjointness it counts one,
+adds $i:{\leq}1\,R$, and from that restriction draws conclusions that do not follow from anything the user
+said, or finds the ABox inconsistent. The incomplete test has made the system \emph{unsound}
+\cite{dlhb-ch8}. The pattern is general: any step that treats ``not derived'' as ``false'', such as negation
+as failure, a closed-world query, or pruning a candidate because no subsumption was found, converts
+missing answers into wrong ones. A certifying reasoner must therefore keep ``unknown'' apart from ``no''.
 
 \subsubsection{A wrong answer that looks normal}
 Recall the absorption trap of lecture 6. The TBox has $A\equiv\neg B$ and $A\sq\bot$, so
@@ -81,6 +94,32 @@ with axioms that had silently been dropped.
 The trap is that two configurations of one program are not independent. They catch errors in the switched
 optimization, not errors in the parser or in the rules both use.
 
+\subsubsection{How much do mature reasoners disagree?}
+The ORE 2015 report counts, for every reasoner and task, the ontologies solved, timed out, ended by an
+error, and answered \emph{wrongly} according to the vote \cite{ore2015}. A few rows for the DL
+classification track, over 306 ontologies:
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\hline
+reasoner & solved & timeout & error & wrong\\
+\hline
+Konclude & 288 & 7 & 1 & 10\\
+MORe & 247 & 41 & 2 & 16\\
+HermiT & 236 & 67 & 2 & 1\\
+FaCT++ & 200 & 87 & 17 & 2\\
+JFact & 128 & 106 & 59 & 13\\
+Racer & 164 & 86 & 2 & 54\\
+TrOWL & 201 & 0 & 35 & 70\\
+\hline
+\end{tabular}
+\end{center}
+Read the table with care. ``Wrong'' means ``differs from the majority'', and the report itself says that
+majority voting can mark a correct answer as wrong. TrOWL approximates expressive features on purpose and is
+therefore incomplete on many DL ontologies; datatype support differs between systems; and HermiT took part
+twice and is also inside MORe, so one defect of HermiT could cast three votes. Still, a system that solves
+many hard cases and is outvoted on some of them is exactly the situation in which a user needs more than a
+second opinion.
+
 \subsubsection{Random testing}
 Generate many small random inputs: concepts to a chosen depth, a few role names, inclusions, assertions.
 Small inputs are enough, because most defects concern the interaction of two or three constructs; a
@@ -92,6 +131,21 @@ writing several generators, each forcing a construct, and, after each repaired d
 its shape. Two practical points: fix the random seed, so that a failure can be replayed, and keep the
 distribution interesting. Purely random TBoxes are often trivially unsatisfiable or trivially
 satisfiable, and then nothing is exercised.
+
+\paragraph{Settling a disagreement.} The KM report records every disagreement with a reference system and
+reduces it to a minimal input, and then settles it by a named method: running further reasoners on the
+reduced input, a proof by hand from the semantics, a machine-checked finite model for a claimed
+non-entailment, or applying the reference reasoner's own consistency check to the negation of its answer
+\cite{km}. The last method is worth remembering: if a reasoner says $A\sq B$ does not follow but also says
+that $A\n\neg B$ is unsatisfiable, it has contradicted itself, and no second system is needed. The report
+also notes errors in every reference reasoner it used, and two errors of the comparison script itself
+(local names merged distinct classes; a status string excluded correct answers of a competitor). These are
+the author's claims in a preprint, but the method is sound independently of them.
+
+\paragraph{Coverage of the generator.} The same report describes 27 families of generators, added one after
+another as defects showed what the earlier ones missed, and states that 10,000 random knowledge bases
+without a wrong answer lacked the constructs that exposed 15 defects a week later \cite{km}. A large number
+of passing random cases is evidence only about the distribution they came from.
 
 \subsubsection{Metamorphic testing}
 Compare the answers to two inputs that must agree for logical reasons, without knowing the right answer
@@ -116,11 +170,35 @@ the buggy reasoner, which now reads the definition first, may stop reporting it.
 
 \subsubsection{Shrinking a failure}
 A failing random input is rarely readable and a failing real ontology never. \emph{Delta debugging}
-reduces it automatically: remove half of the axioms, keep the removal if the failure persists, otherwise
-try smaller pieces, until no single axiom can be removed \cite{zeller2002dd}. This is the same structure
-as computing a justification (lecture 15), with ``still disagrees'' in place of ``still entails''. The
-condition is not monotonic, so only a local minimum is guaranteed, which in practice is small.
-The reduced input is what goes into the bug report and into the regression suite.
+reduces it automatically \cite{zeller2002dd}. Split the axioms into $k$ chunks; if the failure persists on
+one chunk, continue with that chunk; else if it persists on the complement of one chunk, continue with the
+complement; else halve the chunk size. Stop when single axioms cannot be removed.
+\begin{verbatim}
+  ddmin(S, fails, k = 2):          # precondition: fails(S)
+      split S into k chunks C_1 ... C_k
+      if fails(C_i) for some i:        return ddmin(C_i, fails, 2)
+      if fails(S \ C_i) for some i:    return ddmin(S \ C_i, fails, max(k-1,2))
+      if k < |S|:                      return ddmin(S, fails, min(2k,|S|))
+      return S
+\end{verbatim}
+\begin{example}
+Eight axioms $1,\dots,8$, and the failure needs exactly $3$ and $7$. With $k=2$ the halves $\{1234\}$ and
+$\{5678\}$ pass, and so do their complements (the same sets). With $k=4$ the chunks
+$\{12\},\{34\},\{56\},\{78\}$ pass; the complement of $\{12\}$, namely $\{345678\}$, fails, so continue
+there with $k=3$: chunks $\{34\},\{56\},\{78\}$. The complement of $\{56\}$, $\{3478\}$, fails; continue
+with $k=2$. Both halves $\{34\}$ and $\{78\}$ pass. With $k=4$ (single axioms) the chunk tests
+$\{3\},\{4\},\{7\},\{8\}$ pass; the complement of $\{4\}$, $\{378\}$, fails, and then $\{37\}$ remains. Every
+removal of one more axiom now passes: the result is $\{3,7\}$.
+\end{example}
+The structure is that of computing a justification (lecture 15), with ``still disagrees'' in place of
+``still entails''. The condition is not monotonic, so only a set from which no single axiom can be removed is
+guaranteed, not a smallest one; in practice it is small. The KM report reduces disagreements to cores of two to
+eight axioms \cite{km}. The reduced input is what goes into the bug report and into the regression suite.
+
+\paragraph{Shrinking more than the number of axioms.} A concept can be shrunk too: replace a subconcept by
+$\top$, $\bot$ or one of its operands and keep the change if the failure persists. Rename the surviving names
+to $A,B,C$ at the end. The smallest reproducers found this way for reasoners often have two or three axioms,
+which is also why random testing over small inputs works.
 
 \subsection{Certifying algorithms}
 
@@ -141,6 +219,31 @@ The checker need not know how $w$ was found.
 The guarantee is precise. If the checker accepts, then $y$ is right for this input, however buggy the
 solver. If it rejects, one learns that something is wrong, not what, and not that the opposite answer
 holds.
+
+\subsubsection{Three examples beyond bipartiteness}
+\paragraph{A matching that is maximum.} For a graph a matching is a set of edges without shared nodes.
+How can one see that a matching $M$ is as large as possible? An \emph{odd-set cover} labels the nodes with
+non-negative integers so that every edge touches a node labeled 1 or joins two nodes with the same label
+$i\ge 2$. If $n_i$ nodes are labeled $i$, then every matching has at most
+$n_1+\sum_{i\ge 2}\lfloor n_i/2\rfloor$ edges: a matching edge inside class $i\ge2$ uses two of its nodes, and
+every other matching edge uses its own node labeled 1. The certifying algorithm returns $M$ together with a
+cover whose bound equals $|M|$, and the checker verifies both and compares two numbers. That such a cover always
+exists is a deep theorem (Edmonds); the checker does not need it \cite{certalg}.
+
+\paragraph{Planarity.} McConnell and co-authors tell how certification became a design principle. A planarity
+test was added to the LEDA library in 1991 and had been tested on a small number of graphs; in 1993 a user
+sent a graph with a planar drawing and reported that the program called it non-planar. The bug took days to
+find, and the lesson drawn was that a yes/no answer to such a question is not enough: a ``yes'' should come
+with a drawing and a ``no'' with a subdivision of $K_5$ or $K_{3,3}$, which is a proof of non-planarity by
+Kuratowski's theorem \cite{certalg}.
+
+\paragraph{How strong a certificate.} The theory distinguishes a \emph{strongly certifying} algorithm, which
+halts on every input and whose witness proves either the postcondition or that the input violated the
+precondition, from weaker variants, the weakest of which only needs to halt on inputs that satisfy the
+precondition. The survey shows that every deterministic program can be made weakly certifying without losing
+asymptotic efficiency, but the witness then contains a formal proof of the program, which is no easier to
+obtain than verification \cite{certalg}. The interesting certificates are the ones whose checking argument is
+simple.
 
 \subsubsection{Certificates for reasoning}
 Reasoning fits the pattern, with an asymmetry.
@@ -189,6 +292,37 @@ of course itself be exponentially large (a TBox can force $2^n$ elements by coun
 satisfiable inputs have no finite model (lecture 2). Then a finite certificate must be something else, such as a
 completion graph with blocking and a proof that it unravels into a model.
 
+\paragraph{A worked check.} Take $\T=\{A\sq\ex rB,\; B\sq\all sC,\; s\equiv r^{-},\; C\sq\neg A\}$ and ask
+whether $A$ is satisfiable. A candidate model has $x\in A$, $y\in B$ with $r(x,y)$ and $s(y,x)$. The checker
+computes the extensions subconcept by subconcept:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\hline
+concept & extension & why\\
+\hline
+$A$, $B$ & $\{x\}$, $\{y\}$ & given\\
+$\ex rB$ & $\{x\}$ & $r(x,y)$ and $y\in B$\\
+$C$ & $\{x\}$ & forced by $B\sq\all sC$\\
+$\all sC$ & $\{x,y\}$ & $y$: its $s$-successor $x$ is in $C$; $x$: no successor\\
+$\neg A$ & $\{y\}$ & complement\\
+\hline
+\end{tabular}
+\end{center}
+The inclusion $C\sq\neg A$ fails at $x$: the candidate is rejected. Rejection does not say that $A$ is
+unsatisfiable; here it is in fact unsatisfiable, which the closed tableau shows: $x:A$ forces $y:B$, then
+$x:C$ through the inverse, then $x:\neg A$.
+
+\paragraph{When there is no finite model.} A model checker needs a finite model. For $A\sq\ex rA$ a single
+element with a loop is enough, although the tableau builds an infinite chain cut off by blocking.
+\begin{center}
+\input{../common/figures/l16-unravel.tex}
+\end{center}
+With an inverse functional role the loop can violate a number restriction: then every model of
+$A\n{\leq}0\,r^{-}.\top$ under $A\sq\ex rA\n{\leq}1\,r^{-}.\top$ is infinite (lecture 2), and no finite
+model certificate exists. The honest answers are then ``unknown'', or a different certificate: the blocked
+completion graph together with a proof that unravelling a graph with these properties gives a model. That
+proof is about all graphs, so it is verification of a part of the reasoner, done once.
+
 \subsubsection{Checking a proof}
 A ``no'' answer needs an argument that no model exists. A closed tableau is one: a tree whose nodes record
 rule applications and whose leaves are clashes. The checker replays each step on the current graph and
@@ -211,11 +345,46 @@ a realization satisfies one disjunct, so it realizes one of the two children, bo
 induction. At the root the graph is $\{x:C\}$, so $C$ is unsatisfiable. The induction uses nothing about
 how the tree was found, so heuristics, blocking decisions and rule order need no proof.
 
+\paragraph{Proofs of real runs.} Practical search does not walk the whole tree: it jumps back over choices
+that played no part in a clash and it remembers conflicts (lecture 9). A proof format must be able to say
+this. A backjump is easy: the refutation of one branch did not use the disjunct, so it is also a refutation of
+the other branch, and the checker replays it there. A learned conflict is a lemma: it has its own
+refutation, checked once on the small graph of the conflict, and later steps cite it. Without the lemma the
+proof would have to be copied at each use and could become much larger than the search that found it.
+
 \paragraph{Cost.} A proof may be exponentially large, and it must be: deciding satisfiability with respect
 to a general TBox is ExpTime-complete already for $\mathcal{ALC}$, so if every ``unsatisfiable'' answer
 had a certificate of polynomial size that is checked in polynomial time, ExpTime would be contained in NP.
 Checking time is proportional to the size of the certificate. Sharing (a proof as a graph, not a tree) and
 only keeping what each clash used are the usual economies.
+
+\subsubsection{A proof object, and forgeries}
+Here is the refutation of $x:A$ under $\{A\sq\ex rB,\; B\sq C\U D,\; C\sq\bot,\; D\sq\bot\}$ as the data a
+checker reads. Each line names a rule and its premise; nothing says why the search chose it.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\hline
+step & premise in the current graph & added\\
+\hline
+absorbed inclusion & $x:A$ & $x:\ex rB$\\
+successor & $x:\ex rB$ & $y$, $r(x,y)$, $y:B$\\
+absorbed inclusion & $y:B$ & $y:C\U D$\\
+split & $y:C\U D$ & branch 1: $y:C$; branch 2: $y:D$\\
+absorbed inclusion, branch 1 & $y:C$ & $y:\bot$ (leaf)\\
+absorbed inclusion, branch 2 & $y:D$ & $y:\bot$ (leaf)\\
+\hline
+\end{tabular}
+\end{center}
+Now forge it. Cite a premise that is not on the node ($y:\ex rB$): the step is refused. Give a split with
+two copies of the branch for $C$: the second child is checked on $G+\{y:D\}$, where its leaf finds no
+clash, so it is refused. Claim a clash $A,\neg A$ where $\neg A$ is absent: refused. Each of these must be a
+test of the checker, because a checker that accepts everything passes every other test on satisfiable and
+unsatisfiable inputs alike.
+
+\paragraph{Where the trusted text is.} In the whole chain, the reader must believe four things: that the
+input read is the input meant, that the checker's rules match the semantics, that the checker was run on
+this proof for this input, and that the machine ran it faithfully. Verifying the checker removes the second
+item from the list of beliefs; nothing removes the first.
 
 \subsubsection{Certificates for classification}
 A class hierarchy is a set of claims, and it can be certified as a whole. For each reported
@@ -249,6 +418,23 @@ run-time cost & checking, plus producing certificates & none\\
 \bottomrule
 \end{tabular}
 \end{center}
+\paragraph{What verification found.} The two errors in the VEL case are instructive because the lemmas had
+been accepted on paper. The first: the completeness proof of the $\mathcal{EL}^{++}$ algorithm uses a relation
+$C\sim D$, meaning $C=D$ or both have the same nominal $\{a\}$ among their derived subsumers, and treats it as
+an equivalence relation. It is not transitive. In the knowledge base
+$\{X\sq\{b\},\; X\sq\{c\},\; A\sq\ex rX\}$ we have $\{b\}\sim X$ and $X\sim\{c\}$, but not
+$\{b\}\sim\{c\}$. Semantically $b$ and $c$ are equal only if $X$ is non-empty, and nothing makes $X$
+non-empty in every model. The authors repair the argument by restricting attention to models in which the
+query class is non-empty. The second error was a lemma about solutions of concrete domain constraints that
+promised less than a later step used \cite{vel}. Neither was found by testing, and the authors leave open
+whether the original algorithm is incomplete.
+
+For the PVS tableau for $\mathcal{ALC}$ the hard part was different. To prove that the algorithm terminates
+one needs a measure that decreases at every expansion step although a step can \emph{add} several concepts;
+the authors extended the PVS library with the well-foundedness of the multiset order and measured
+completion trees with it \cite{verifiedalc}. Termination is also what a certifying design may skip: a search
+that fails to terminate, or stops because its fuel ran out, yields ``unknown'', which is never wrong.
+
 The price of verification is that every optimization must be proved before it can be used, and in the
 listed work the verified logics are far smaller than $\mathcal{SROIQ}$. Certification moves the proof
 effort to the checker, which does not change when the search is improved. The two can be combined: verify
@@ -269,6 +455,16 @@ differed from the Rust code they were meant to model; and releases reported as c
 the checkers in the benchmark. These are the author's own claims, in a preprint. The questions to ask of
 any ``verified'' system are: \emph{which statement}, \emph{about which objects}, and is the proved code the
 code that \emph{runs}?
+
+\subsubsection{Questions to ask about a ``verified'' claim}
+\begin{enumerate}
+\item Which statement is proved: soundness, completeness, termination, or one direction of one of them?
+\item About which objects: ontology files, abstract syntax, axioms after preprocessing, clause sets?
+\item Is the function in the theorem the function that runs, or a model of it?
+\item Which parts run unverified: parser, translation, datatype library, extraction, compiler?
+\item Are the checks enabled in the configuration that produced the published results?
+\item What does the system answer when a check fails?
+\end{enumerate}
 
 \subsection{Implementation traps}
 \begin{itemize}
@@ -369,11 +565,21 @@ that checks it. Then plant a bug in blocking and one in backtracking. Which does
 \begin{exercise} Write a delta-debugging reducer for a disagreement between two reasoners, and apply it
 to a disagreement that you create by planting a bug. How small is the result? \end{exercise}
 
+\begin{exercise} Run \texttt{ddmin} on eight axioms when the failure needs $\{1,8\}$. Count the tests. Compare
+with removing one axiom at a time. \emph{Hint:} count a set only once if you cache results. \end{exercise}
+\begin{exercise} Give a graph with five nodes and a maximum matching, and an odd-set cover that proves it
+maximum. \emph{Hint:} a cycle of five nodes needs a label $i\ge 2$. \end{exercise}
+\begin{exercise} In the VEL example, add an axiom that makes $X$ non-empty in every model. Which new
+subsumptions follow? \emph{Hint:} a nominal can occur in $\ex r\{a\}\sq\dots$. \end{exercise}
 \paragraph{Further reading.}
-McConnell, Mehlhorn, N\"aher and Schweitzer \cite{certalg}, the introduction and the first examples, is the
-source on certifying algorithms; Brodal's short Aarhus lecture slides
-(\url{https://cs.au.dk/~gerth/ae17/slides/certifying.pdf}) give a gentle tour with many graph examples.
-For verification see \cite{verifiedalc} and \cite{vel}; \cite{ore2015} on adjudicating disagreements;
-\cite{leemultireasoner2015} on using justifications for it; Lee, Sattler and Parsia's slides
-(\url{https://ce.ncl.ac.uk/media/sites/conferencewebsites/ukon2016/6-Reasoner_Verification.pdf}) for a
-short version; \cite{zeller2002dd} for delta debugging; \cite{km} as a recent report, read critically.
+\begin{itemize}
+\item McConnell, Mehlhorn, N\"aher and Schweitzer \cite{certalg}: the introduction and the first examples, the source on certifying algorithms.
+\item Brodal's Aarhus lecture slides: a gentle tour with many graph examples (\url{https://cs.au.dk/~gerth/ae17/slides/certifying.pdf}).
+\item Hidalgo-Doblado et al. \cite{verifiedalc}: a verified $\mathcal{ALC}$ reasoner in PVS; read the termination part.
+\item \cite{vel}: a verified $\mathcal{EL}^{+}$ reasoner and what verification found in the textbook proof.
+\item The ORE 2015 report \cite{ore2015}: how disagreements between reasoners were adjudicated.
+\item Lee et al. \cite{leemultireasoner2015}: justifications as evidence in disagreements.
+\item Lee, Sattler and Parsia's slides: a short version of the same (\url{https://ce.ncl.ac.uk/media/sites/conferencewebsites/ukon2016/6-Reasoner_Verification.pdf}).
+\item Zeller and Hildebrandt \cite{zeller2002dd}: delta debugging.
+\item \cite{km}: a recent report, to be read critically.
+\end{itemize}

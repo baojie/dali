@@ -36,6 +36,18 @@
 \item 2004 年 2 月成为 W3C 推荐标准；现用 2009 版的 2012 年第二版。
 \end{itemize}
 \end{frame}
+\begin{frame}{第 2 版增加了什么}
+{\footnotesize\begin{center}
+\begin{tabular}{ll}\toprule 类别 & 特性\\ \midrule
+简写 & 不交并、多元不交、否定断言\\
+属性 & Self、限定计数、(反)自反、非对称、不交、链、键\\
+数据类型 & 新类型、刻面、定义、组合\\
+工具 & punning、公理注解、声明\\
+子语言 & EL、QL、RL\\
+\bottomrule\end{tabular}
+\end{center}}
+简写只花翻译代码；新属性构造要在演算中加规则。
+\end{frame}
 \begin{frame}{两个主人}
 \begin{itemize}
 \item 作者和推理机要清楚、可判定的逻辑。
@@ -87,6 +99,46 @@ Functional、Manchester、Turtle。
 \end{itemize}
 \end{frame}
 \section{声明}
+\begin{frame}[fragile]{更多三元组模式}
+\relax
+{\scriptsize
+\begin{verbatim}
+_:x rdf:type owl:Restriction .  _:x owl:onProperty :r .
+_:x owl:maxQualifiedCardinality "2"^^xsd:nonNegativeInteger .
+_:x owl:onClass :B .
+
+_:y rdf:type owl:AllDisjointClasses .  _:y owl:members ( :A :B :C ) .
+:t owl:propertyChainAxiom ( :r :s ) .
+\end{verbatim}}
+一个表达式或公理，多个三元组。
+\end{frame}
+\begin{frame}{带注解的公理要具体化}
+\begin{itemize}
+\item 公理三元组照常写出，
+\item 另以类型 \texttt{owl:Axiom} 的节点用 \texttt{annotatedSource}、\texttt{annotatedProperty}、\texttt{annotatedTarget} 复述。
+\item 读取器不可把这个节点当作个体或第二条公理。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{任意顺序的图}
+\relax
+{\scriptsize
+\begin{verbatim}
+_:x owl:someValuesFrom :B .
+:A rdfs:subClassOf _:x .
+_:x owl:onProperty :r .
+:r rdf:type owl:ObjectProperty .
+_:x rdf:type owl:Restriction .
+\end{verbatim}}
+先索引：单看第一行，既不知道 \texttt{:r} 是什么，也不知道 \texttt{\_:x} 是什么。
+\end{frame}
+\begin{frame}{倒着读}
+\begin{itemize}
+\item 先读声明：\texttt{:r} 是对象属性。
+\item 从逻辑三元组开始，顺空白节点走。
+\item 一个 \texttt{onProperty}、一个 \texttt{someValuesFrom}：$\ex rB$。标记已用。
+\item 节点上多出三元组：不是 OWL 2 DL 本体。
+\end{itemize}
+\end{frame}
 \begin{frame}{声明与导入}
 \begin{itemize}
 \item 三元组不说 \texttt{:r} 是哪种属性：\texttt{Declaration(ObjectProperty(:r))}。
@@ -104,12 +156,60 @@ Functional、Manchester、Turtle。
 \end{itemize}
 \end{frame}
 \section{语义}
+\begin{frame}{三种记法对照}
+{\footnotesize\begin{center}
+\begin{tabular}{lll}\toprule 描述逻辑 & 函数式 & Manchester\\ \midrule
+$C\n D$ & \texttt{ObjectIntersectionOf} & \texttt{C and D}\\
+$C\U D$ & \texttt{ObjectUnionOf} & \texttt{C or D}\\
+$\neg C$ & \texttt{ObjectComplementOf} & \texttt{not C}\\
+$\ex rC$ & \texttt{ObjectSomeValuesFrom} & \texttt{r some C}\\
+$\all rC$ & \texttt{ObjectAllValuesFrom} & \texttt{r only C}\\
+${\geq}n\,r.C$ & \texttt{ObjectMinCardinality} & \texttt{r min n C}\\
+${\leq}n\,r.C$ & \texttt{ObjectMaxCardinality} & \texttt{r max n C}\\
+$\ex r{\{a\}}$ & \texttt{ObjectHasValue} & \texttt{r value a}\\
+$\ex r{\mathit{Self}}$ & \texttt{ObjectHasSelf} & \texttt{r Self}\\
+\bottomrule\end{tabular}
+\end{center}}
+\end{frame}
+\begin{frame}{“only”不是“some”}
+\begin{itemize}
+\item $\all{\mathit{pet}}{\mathit{Cat}}$ 对没有宠物的人恒成立。
+\item 要说“有宠物且都是猫”：$\ex{\mathit{pet}}{\top}\n\all{\mathit{pet}}{\mathit{Cat}}$。
+\end{itemize}
+\end{frame}
+\begin{frame}{更早的 Lisp 语法（KRSS）}
+{\small\begin{center}
+\begin{tabular}{ll}\toprule 写法 & 含义\\ \midrule
+\texttt{(and C D)}、\texttt{(not C)} & $C\n D$、$\neg C$\\
+\texttt{(all r C)}、\texttt{(some r C)} & $\all rC$、$\ex rC$\\
+\texttt{(at-least n r C)} & ${\geq}n\,r.C$\\
+\texttt{(define-concept A C)} & $A\equiv C$\\
+\texttt{(define-primitive-concept A C)} & $A\sq C$\\
+\texttt{(implies C D)} & $C\sq D$\\
+\bottomrule\end{tabular}
+\end{center}}
+\end{frame}
 \begin{frame}{两种语义}
 \begin{description}
 \item[直接语义] 本体是 $\mathcal{SROIQ}(\mathcal{D})$ 知识库；适用于 OWL 2 DL。
 \item[基于 RDF] 任意 RDF 图有含义（OWL Full）；不可判定。
 \end{description}
 本课程用直接语义。
+\end{frame}
+\begin{frame}{带数据的解释}
+\begin{itemize}
+\item 对象域 $\Delta^\I$ 与不交的数据域 $\Delta_D$。
+\item 数据属性联系个体与值；字面量值固定。
+\item 匿名个体：需存在某种元素选择。
+\item punning：同名的类与个体互不相关。
+\end{itemize}
+\end{frame}
+\begin{frame}{数据类型冲突}
+\begin{itemize}
+\item \texttt{age} 函数性、整数。$\mathit{Adult}$：$\geq 18$。$\mathit{Child}$：$\leq 12$。
+\item 同一个值要兼满足两者：$\mathit{Adult}\n\mathit{Child}$ 不可满足。
+\item 去掉函数性：两个年龄即可满足。
+\end{itemize}
 \end{frame}
 \begin{frame}{构造大多是缩写}
 \begin{tabular}{ll}\toprule functional & 逻辑\\ \midrule
@@ -167,6 +267,54 @@ P(ann),\ C(logic),\ \mathit{teaches}(ann,logic),\\
 \end{itemize}
 \end{frame}
 \section{限制}
+\begin{frame}{角色链：医学需求}
+\begin{itemize}
+\item 位于部分的疾病是整体的疾病。
+\item GALEN：公理 $r\circ s\sq r$；SNOMED RT：\emph{右单位元}。
+\item $\ex{loc}{(\ex{partOf}{H})}\sq\ex{loc}{H}$：主动脉瓣病变是心脏病变。
+\item 仅有 \emph{partOf} 传递得不到。
+\end{itemize}
+\end{frame}
+\begin{frame}{绕开缺失构造子建模}
+\begin{itemize}
+\item SEP 三元组（Hahn 等）：每个解剖实体三个类：结构、实体、部分。
+\item 部分-整体推理变成 $\mathcal{ALC}$ 中的类推理。
+\item 可行但繁琐；OWL 2 链公理在正则性下直接表达。
+\end{itemize}
+\end{frame}
+\begin{frame}[fragile]{例子的 Manchester 写法}
+\relax
+{\scriptsize
+\begin{verbatim}
+Class: Teacher   EquivalentTo: Person and (teaches some Course)
+Class: Student   SubClassOf: Person
+ObjectProperty: attends   Domain: Student
+DisjointClasses: Person, Course
+ObjectProperty: teaches   InverseOf: taughtBy
+Class: Course    SubClassOf: taughtBy max 1
+Individual: ann  Types: Person   Facts: teaches logic
+\end{verbatim}}
+按名字分框架：编辑器显示的形式。
+\end{frame}
+\begin{frame}[fragile]{例子的 Turtle 写法}
+\relax
+{\scriptsize
+\begin{verbatim}
+:Teacher owl:equivalentClass [ a owl:Class ;
+    owl:intersectionOf ( :Person
+      [ a owl:Restriction ; owl:onProperty :teaches ;
+        owl:someValuesFrom :Course ] ) ] .
+:Student rdfs:subClassOf :Person .
+:attends rdfs:domain :Student .
+:Person owl:disjointWith :Course .
+:teaches owl:inverseOf :taughtBy .
+:Course rdfs:subClassOf [ a owl:Restriction ;
+    owl:onProperty :taughtBy ;
+    owl:maxCardinality "1"^^xsd:nonNegativeInteger ] .
+:ann a :Person ; :teaches :logic .
+\end{verbatim}}
+表达式用空白节点，交集用列表。
+\end{frame}
 \begin{frame}{匿名个体}
 \begin{itemize}
 \item 作为数据的空白节点：存在变量，局部于本体。
@@ -254,6 +402,49 @@ $r\equiv s^-$ & 否 & 是 & 是\\ \bottomrule\end{tabular}
 \item 在 RL 之外用 RL 规则：结论正确，可能不全。
 \end{itemize}
 \end{frame}
+\begin{frame}{RL 规则}
+{\small\begin{center}
+\begin{tabular}{lll}\toprule 规则 & 若 & 则\\ \midrule
+\texttt{cax-sco} & $c_1$ 子类于 $c_2$，$x:c_1$ & $x:c_2$\\
+\texttt{prp-trp} & $p$ 传递，$xpy$，$ypz$ & $xpz$\\
+\texttt{cls-svf1} & $c=\ex py$，$upv$，$v:y$ & $u:c$\\
+\texttt{cax-dw} & $c_1,c_2$ 不交，$x$ 兼属 & false\\
+\bottomrule\end{tabular}
+\end{center}}
+左边的存在限制只读个体；右边的要创造个体，因此 RL 禁止。
+\end{frame}
+\begin{frame}{作为本体的数据库模式}
+{\small\begin{center}
+\begin{tabular}{ll}\toprule ER & 描述逻辑\\ \midrule
+实体 & 概念\\
+联系 & 具体化概念、函数角色\\
+参与约束 & 对逆角色计数\\
+IS-A & 包含\\
+不交泛化 & 否定\\
+\bottomrule\end{tabular}
+\end{center}}
+推理机找出空实体与缺失的 IS-A。
+\end{frame}
+\begin{frame}{与数据库的两点差别}
+\begin{itemize}
+\item 数据库状态有限；基数约束带来没有有限模型性质的逻辑。
+\item 于是实体可能只在无限模型中可满足。
+\item 具体化无法禁止两个相同元组，但模式推理没有损失。
+\end{itemize}
+\end{frame}
+\begin{frame}{属于哪个子语言？}
+{\small\begin{center}
+\begin{tabular}{lcc}\toprule 公理 & EL & QL\\ \midrule
+$T\equiv P\n\ex{teaches}{C}$ & 是 & 否\\
+$S\sq P$ & 是 & 是\\
+\emph{attends} 的定义域 & 是 & 是\\
+$P\n C\sq\bot$ & 是 & 是\\
+逆属性 & 否 & 是\\
+$C\sq{\leq}1\,\mathit{taughtBy}$ & 否 & 否\\
+\bottomrule\end{tabular}
+\end{center}}
+在子语言之外，子语言推理机的“否”对整个本体毫无意义。
+\end{frame}
 \begin{frame}[fragile]{读入器骨架}
 \relax
 {\scriptsize
@@ -275,6 +466,14 @@ if some logical triple is unused: report it
 \end{itemize}
 \end{frame}
 \section{Dali}
+\begin{frame}{W3C 测试}
+\begin{itemize}
+\item 一致与不一致测试：一个本体。
+\item 正、负蕴涵：前提与（非）结论。
+\item 子语言识别测试。
+\item 永远回答“蕴涵”的推理机能过全部正测试：需要负测试。
+\end{itemize}
+\end{frame}
 \begin{frame}{五个读入器，两套翻译}
 \begin{center}
 \input{../../common/figures/l03-readers.tex}
@@ -322,10 +521,12 @@ if some logical triple is unused: report it
 \end{frame}
 \begin{frame}{延伸阅读}
 \begin{itemize}
-\item W3C，OWL 2 文档概览；Profiles。
-\item 结构规范；到 RDF 图的映射。
-\item A Description Logic Primer。
-\item 德累斯顿工业大学，\emph{Foundations of Semantic Web Technologies}。
+\item W3C，OWL 2 文档概览：先读。
+\item W3C，OWL 2 Profiles：各自允许什么。
+\item W3C，结构规范：细节与全局限制。
+\item W3C，到 RDF 图的映射：本体即三元组。
+\item Kr\"otzsch 等，A Description Logic Primer：逻辑。
+\item 德累斯顿工业大学，\emph{Foundations of Semantic Web Technologies}：更多例子。
 \end{itemize}
 \end{frame}
 \end{document}

@@ -60,6 +60,70 @@ $\bigsqcap L$ 的一个模型。所以答案只取决于 $L$ 和 TBox。
 命中“不可满足”时没有\emph{为什么}的信息。回跳仍可用整个标记中所有概念依赖的并集，安全但剪枝少
 \cite{thp2007,horrocks-ch9}。所以激进的缓存可能让搜索变大：省了一棵子树，丢了一次跳跃。
 
+\subsubsection{带全部条件的过程}
+手册给出单个节点的方案，其形式显示每个条件在哪里起作用 \cite{horrocks-ch9}。
+\begin{enumerate}
+\item 做完所有局部扩展（需要时回溯），直到只剩存在限制。若没有，节点可满足。
+\item 取一个存在限制，建后继的初始标记 $L$：填充概念加上全称限制送下来的一切。
+\item 若后继被阻塞，其状态来自阻塞条件，既不查也不存。
+\item 若 $L$ 在缓存中：“可满足”则处理下一个限制；“不可满足”则回溯，依赖集取\emph{当前节点}上 $L$ 中各概念依赖集
+之并。
+\item 否则扩展。结果“不可满足”则存下。结果“可满足”，仅当下方没有节点被后继之上的节点阻塞时才存。
+\end{enumerate}
+两处细节容易做错。命中时的依赖集是手头这个节点的，不是建立条目那个节点的：同样的概念可能因不同原因到达。最后一步的
+条件说的是缓存子树\emph{之外}的阻塞者；子树内部两节点之间的阻塞无害。
+
+\subsubsection{记录假设而不是丢弃}
+凡依赖外层阻塞者就拒绝缓存，会在含环 TBox 上丢掉大部分条目，而它们正是需要缓存的。替代办法是第三种状态。
+\begin{verbatim}
+entry(L) = (status, assumes)          -- status: SAT, UNSAT, PENDING
+
+sat(L):
+  if entry(L) is SAT or UNSAT:   return it
+  if L is on the current path:   return (SAT, {L})          -- assumption
+  r, A := expand(L)              -- A: union of assumptions of the successors
+  A := A - {L}
+  if r = UNSAT:                  entry(L) := UNSAT;  drop entries assuming L
+  else if A is empty:            entry(L) := SAT;    discharge L in entries
+  else:                          entry(L) := (PENDING, A)
+  return r, A
+\end{verbatim}
+\emph{解除}（discharge）指从假设集合里去掉 $L$；集合变空的条目转为 SAT。待定条目可以在当前路径内使用并带上它的假设，
+绝不能在路径之外使用。DLP 使用过这种“未知”状态 \cite{horrocks-ch9}。
+\begin{example}
+在例~\ref{ex:cache} 上运行。$\mathsf{sat}(\{A\})$ 调用 $\mathsf{sat}(\{B\})$，后者发现 $\{A\}$ 在路径上，返回
+（SAT，$\{\{A\}\}$）：$\{B\}$ 的条目待定于 $\{A\}$。随后 $\mathsf{sat}(\{D\})$ 不可满足，故 $\{A\}$ 不可满足，假设
+它的 $\{B\}$ 条目被删除。以后的 $\mathsf{sat}(\{B\})$ 重新计算并正确地失败。
+\end{example}
+
+\subsubsection{查子集}
+集合字典树把每个集合按概念号递增存成一条路径，末端打标记。
+\begin{verbatim}
+hasSubsetOf(node, L, i):         -- is a stored set contained in sorted L[i..]?
+  if node is marked:   return true
+  for j = i .. |L|-1:
+      child := node.child[L[j]]
+      if child exists and hasSubsetOf(child, L, j+1):   return true
+  return false
+\end{verbatim}
+查 $L$ 的超集则要允许在 $L$ 的元素之间有额外元素，代价更高。手册评论说更丰富的缓存显著增加复杂度，当时尚不清楚多出的
+命中是否值得 \cite{horrocks-ch9}。
+
+\subsubsection{缓存什么时候划算}
+报告的经验不一，花力气之前值得知道 \cite{horrocks-ch9,hps1999}。
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule 输入 & 可满足性缓存的效果\\ \midrule
+重复性的手工问题（Tableaux'98） & 决定性：指数增长消失\\
+现实的分类 & 较不明显\\
+随机生成的公式 & 几乎没有\\
+\bottomrule
+\end{tabular}
+\end{center}
+在其中一些问题集上，DLP 带缓存时每个实例都在 0.1\,s 内解出，不带则呈指数增长，大实例超过 100\,s 限时
+\cite{horrocks-ch9}。最坏情况下存储是指数的，缓存可能需要清空；DLP 实验提示实践中这很少成问题
+\cite{horrocks-ch9}。
+
 \subsection{陷阱一：阻塞}
 \begin{example}\label{ex:cache}
 设 $\T=\{A\sq\ex rB\n\ex rD,\; B\sq\ex rA,\; D\sq\bot\}$，测试 $A$。根 $x$ 得到带 $B$ 的 $r$-后继 $y$；
@@ -96,6 +160,21 @@ $\all s{\neg A}$ 失败。标记缓存存下后继的整个标记和全部依赖
 作者报告，在 Konclude 上，与标记缓存相比，精确缓存使部分测试用例处理的非确定性分支数最多减少两个数量级
 \cite{slg2012merging}。代价在记账上：追踪要记录每个事实是怎样推出的。依赖若经逆角色或 nominal 离开本节点，
 可能根本造不出条目 \cite{slg2012merging}。
+
+\subsubsection{一次追踪示例}
+论文的贯穿例子有一个个体 $a_0$，断言为 $\ex r{(A\n\ex r{(\ex r{(\all{r^-}B)})})}$、$\all r{\neg B}$ 和
+$C\U D$ \cite{slg2012merging}。第一条造出 $x_1$，它从第二条得到 $\neg B$，又造出 $x_2$ 和再下一层后继，其限制
+$\all{r^-}B$ 把 $B$ 送回上面。
+\begin{center}
+\input{../common/figures/l09-trace.tex}
+\end{center}
+冲突在 $x_1$ 上的 $B$ 与 $\neg B$。回溯追踪：$B$ 来自下面的限制和到它的边，这些来自
+$\ex r{(\ex r{(\all{r^-}B)})}$；$\neg B$ 来自 $a_0$ 处的限制。用到的事实现在都是 $x_1$ 上的概念：集合
+$\{\neg B,\ex r{(\ex r{(\all{r^-}B)})}\}$ 不可满足。$A$ 和 $a_0$ 处的析取 $C\U D$ 不出现：缓存条目很小，依赖集不提
+$C$、$D$ 之间的选择，于是不重试它。标记缓存会存下 $x_1$ 的整个标记，含 $A$ 和合取，永远匹配不上缺它们的节点。
+
+\paragraph{存什么。}只用确定性、非生成规则就能展开出来的条目，重新发现很便宜，只会拖慢查找；涉及析取或后继的条目值得
+保留 \cite{slg2012merging}。
 
 \subsection{复用模型}
 模型比一个“是”更有价值：它告诉我们哪些别的问题已经有答案。若 $\T$ 的某模型里有个元素属于 $A$ 而不属于
@@ -146,6 +225,71 @@ $C=A\n\ex r{C'}$，$\neg D=\neg B\n\ex sE$。文字集合 $\{A\}$ 与 $\{\neg B\
 \paragraph{代价与收益。}每个命名概念需要为自身和否定各做一次测试；合并检查只是几个集合运算。宽而浅的层次里
 大多数概念对是非包含关系，其中大多数能合并 \cite{horrocks-ch9}。
 
+\subsection{缓存扩展树}
+手册把这些当作一个机制：为每个概念缓存无冲突树中能与别的东西相互作用的部分 \cite{horrocks-ch9}。对
+$\mathcal{ALC}$ 是根的三元组：文字 $L_c(C)$、值限制的角色 $L_\forall(C)$、出边的角色 $L_\exists(C)$。不可满足概念
+记 $L_c(C)=\{\bot\}$。
+
+\subsubsection{用缓存判包含}
+判定是否 $A\sq B$：
+\begin{enumerate}
+\item 保证缓存中有 $A$、$\neg A$、$B$、$\neg B$ 的三元组，没有就运行测试。
+\item 若 $A$ 或 $\neg B$ 标为不可满足，则 $A\sq B$。
+\item 合并 $A$ 与 $\neg B$ 的三元组。若各自的 $L_\forall$ 与对方的 $L_\exists$ 不相交，且文字集合没有互补对，则
+$A\not\sq B$。
+\item 否则对 $A\n\neg B$ 运行测试。
+\end{enumerate}
+\begin{example}
+$A\equiv C\n\ex{r_1}{C_1}\n\ex{r_2}{C_2}$，$B\equiv\neg D\U\all{r_3}{\neg C_3}$，故
+$\neg B\equiv D\n\ex{r_3}{C_3}$。三元组为 $(\{C\},\emptyset,\{r_1,r_2\})$ 和 $(\{D\},\emptyset,\{r_3\})$。没有文字
+冲突，没有值限制能看到新边：两棵树在根处接合，$A\not\sq B$。
+\end{example}
+\begin{center}
+\input{../common/figures/l09-join.tex}
+\end{center}
+
+\subsubsection{在一次测试内部接树}
+同样的三元组可以在叶节点扩展之前代为回答。标记为 $\{C_1,\ldots,C_n\}$ 且各成员都已缓存的节点：
+\begin{itemize}
+\item 某个 $C_i$ 标为不可满足，则节点不可满足；
+\item 若对所有 $i<j$，一棵树的值限制不碰另一棵的边，且所有 $C_i$ 的文字合起来一致，则节点可满足；
+\item 否则照常扩展。
+\end{itemize}
+只查成对即可，因为各树唯一的交汇点是根。为使每个成员都有条目，要对预处理产生的所有语法上不同的概念缓存部分树，而不
+只是概念名 \cite{horrocks-ch9}。
+
+\paragraph{有逆角色时}上述检查不再够：节点下方的树可能向节点的\emph{前驱}推东西。若 $x$ 是 $y$ 的 $r$-后继且 $r^-$
+出现在 $L_\forall(C_i)$ 中，接合的树含限制 $\all{r^-}E$，会给 $y$ 加 $E$，不能走捷径 \cite{horrocks-ch9}。
+
+\subsubsection{省什么，花什么}
+在 GALEN 上，缓存把 FaCT 执行的可满足性测试数从 122{,}695 降到 23{,}492，节省的时间比这个比例显示的更多，因为一些最贵
+的测试原本带着小变化反复执行 \cite{horrocks-ch9}。代价是只为填缓存而跑的测试（概念及其否定）、存储、以及失败的合并检查。
+它帮助分类和其他长串相似测试；对单个测试用处很小 \cite{horrocks-ch9}。
+
+\subsubsection{用在分类的哪一段}
+分类（第 11 讲）用自顶向下和自底向上两次搜索安置概念。缓存合并在自顶向下搜索中特别有效：在包含新概念的层次节点上，要对
+每个子节点测试新概念，宽层次中几乎都是非包含。自底向上帮助较小，因为层次节点通常父节点很少；例外是 $\bot$，它可能有
+非常多父节点，缓存树又能打发掉其中大部分 \cite{horrocks-ch9}。
+
+\subsubsection{可靠性证明全文}
+取公理已吸收或内部化的 $\mathcal{ALC}$ TBox，以及 $C_1$、$C_2$ 的两棵完全无冲突树 $T_1$、$T_2$，根为 $x_1,x_2$。
+构造单根 $x$ 的 $T$：$\Lab(x)=\Lab(x_1)\cup\Lab(x_2)$，带两边全部子树。逐条检查规则。
+\begin{itemize}
+\item $x$ 处冲突：被文字条件排除。根之下的冲突本应已在 $T_1$ 或 $T_2$ 里。
+\item $x$ 处合取与析取规则：$\Lab(x)$ 中每个概念来自某个根，那里规则已应用，结果在并集里。
+\item $x$ 处展开与公理规则：同上，\emph{除了}由两个名字合起来触发的公理。$A$ 来自一边、$B$ 来自另一边时的
+$A\n B\sq\bot$ 必须被抓到：要么由合并测试，要么保证没有二元吸收够到这些文字。
+\item 存在规则：$x$ 处每个存在限制在自己的树里已有后继。
+\item 全称规则：$\all rE\in\Lab(x_1)$ 与 $x_2$ 的 $r$-边会要求那个后继带 $E$；被角色条件排除。
+\end{itemize}
+所以 $T$ 完全且无冲突，其根满足 $C_1\n C_2$。第三种情形是实现常忘的：预处理中任何添加“查看节点上两个事实的规则”的
+手段，都必须反映到合并测试里 \cite{horrocks-ch9,binabsorption}。
+
+\subsubsection{知识库改变时}
+编辑者改一条公理再问。哪些条目还有效？加公理保留每个不可满足条目（蕴涵是单调的），可能使任何可满足条目和模型失效。删
+公理相反：模型仍是模型，不可满足集合可能变得可满足，除非记下了每个条目用过哪些公理。这是本课对单调性的归纳；增量推理
+系统把它与模块（第 14 讲）结合，找出条目依赖的知识库部分。
+
 \subsection{一次分类运行的推演}
 取 TBox $A\sq\ex rC$、$B\sq\ex sE$、$D\sq\all r{\neg C}$，问 $A,B,D$ 之间谁包含谁。有六个有序对。每个名字做一次
 测试得到一个模型，根的摘要为：
@@ -168,6 +312,17 @@ $\neg A$ 与 $D$ 的摘要也不冲突。合并不经任何搜索就反驳了所
 
 实际的分类器还会结合 told 包含者和第 11 讲的遍历，使大多数对根本不被考虑。
 
+\subsubsection{让合并更常成功}
+基本测试很粗。追问什么真正相互作用，可得三种改进。
+\begin{itemize}
+\item 比较填充概念而不只是角色：一边的 $\all r{\neg D}$ 与另一边的 $r$-后继，若后继已带 $\neg D$ 就无害。手册指出这
+放行更多接合，代价是存储和比较更多 \cite{horrocks-ch9}。
+\item 把根标记分成确定性与非确定性部分。两个在每个模型中都成立的事实冲突，说明两概念不交；涉及选择的冲突只说明这一对
+模型接不上，别的一对也许可以。这一区分是本课的解释；各实现做法不同。
+\item 做摘要前先展开定义，使摘要提到对方能反驳的原子名。
+\end{itemize}
+所有变体的保证方向相同：成功证明非包含，失败什么也不证明。
+
 \subsection{把饱和结果当缓存}
 基于推论的过程（第 13 讲）不经搜索地算出每个命名概念的推论。Konclude 先在与 tableau 共享的数据结构上运行它，
 并把结果当缓存使用：推出的概念作为确定性推论加进 tableau 标记，已知的冲突立即报告，某些节点的后继不必扩展，
@@ -186,6 +341,52 @@ completion graph & 新断言不扰动它 & 撤销后扩展\\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\subsection{经逆角色得出错误答案}
+\begin{example}\label{ex:invcache}
+设 $\T=\{P\sq\ex r{\all{r^-}B},\; Q\sq\ex r{\all{r^-}B}\n\neg B\}$。测试 $P$ 造出标记为 $\{\all{r^-}B\}$ 的后继，
+顺利展开：它把 $B$ 送给前驱，前驱接受。标记缓存记下“$\{\all{r^-}B\}$ 可满足”，这是真的。后来测试 $Q$。其后继标记
+相同，缓存命中，后继不建，$B$ 从未送回。推理机回答 $Q$ 可满足。其实不然：后继会把 $B$ 放到属于 $\neg B$ 的元素上。
+\end{example}
+作为关于标记的陈述，条目是正确的。错在把“标记可满足”当作“标记在\emph{这个前驱下}可满足”。有三种修法，雄心递增。
+\begin{enumerate}
+\item 当边角色的逆出现在标记的限制里时，不存也不查。
+\item 条目里记下子树向上送什么，命中时加到前驱上。有非确定性时可能送的东西不止一种，缓存要存下或忘掉这些可能。
+\item 用两边作键：后继标记、边、前驱标记。它像二元组阻塞那样可靠，命中少得多。
+\end{enumerate}
+一般情形需要很多机制；文献指出系统往往在有逆角色、或至少有 nominal 时直接关掉缓存 \cite{slg2012merging,thp2007}。
+
+\subsection{复用 ABox 图：一个例子}
+设 ABox 有属于 $A$ 的个体 $a_1,\ldots,a_{1000}$，用 $r$ 连成链，TBox 含 $A\sq\ex sC$。一致性测试建 1000 个个体和
+1000 个后继。接着做 1000 次实例检查“$a_i$ 是否属于 $D$？”。不复用时，每次给 $a_i$ 加 $\neg D$ 并重建全部 2000 个
+节点：两百万次节点扩展。复用时，每次从完成的图出发，在一个节点加 $\neg D$，只应用被这一添加唤醒的规则（第 5 讲）；
+若 $D$ 与其余无关，每次检查是常数工作量。数字是本课自己的，且忽略复制或恢复图的代价——持久数据结构或撤销轨迹使它与
+改动量成正比。
+
+条件是旧图在新断言下仍是部分模型。确定性事实仍真。图中记录的选择现在可能错了，所以冲突要追踪：若它不依赖旧图中的任何
+选择，答案确定；否则重开那些选择，或从输入重做测试。
+
+\subsection{设计缓存的清单}
+给推理机加缓存之前，书面回答五个问题。
+\begin{enumerate}
+\item \emph{断言是什么？}把存下的条目写成关于知识库的逻辑陈述，带全部附加条件。
+\item \emph{键是什么？}断言依赖的一切。标记通常是带预计算散列的有序概念号数组。
+\item \emph{何时可用？}命中处的条件，可能强于键相等（没有回到此前驱的逆、不涉及 nominal）。
+\item \emph{命中欠搜索什么？}回跳用的依赖集、要加到前驱的事实、要带上的假设。
+\item \emph{怎么测试？}关掉缓存的开关，以及照样展开节点并比较的模式。
+\end{enumerate}
+最后一条代价很小，能找出大多数缓存 bug：在“命中时验证”模式下跑随机测试，用它替代的计算核对缓存答案。
+
+\subsection{先做哪种缓存？}
+新推理机引入缓存的顺序可以按出错代价排。首先是用模型复用判非包含：对分类是纯收益，声称的模型可以直接检查。其次是来自
+冲突的不可满足集合：每条自带理由，错误条目可以靠重放发现。最后是标记的可满足性状态。它实现最简单也最容易做错，因为其
+正确性依赖条目没有记录的事实：输入所在的逻辑、存入时的阻塞情况、命中发生的位置。每一步之后在要紧的输入上测量：省掉的
+测试数、命中率、条目占用内存、查找耗时。命中率接近零的缓存只是 bug 来源，可以删掉。这个顺序是本课的建议，不是文献中的
+测量。
+
+区分两种生命期也有帮助。只活一个测试的条目可以假定该测试的状态，例如当前阻塞和分支，随测试一起丢弃。跨测试的条目必须
+只是关于知识库的陈述。把两类混在一张表里，是只在某些测试顺序下出现、因而难复现的错误答案的常见来源；一个有用的回归测试
+是以两种概念名顺序分类同一本体并比较层次。
 
 \subsection{实现中的陷阱}
 \begin{itemize}
@@ -232,6 +433,13 @@ completion graph 复用和饱和，都是复用已知事实的形式。
 \begin{exercise} 为分类实现伪模型合并，报告它省掉的非包含测试比例。\end{exercise}
 \begin{exercise} （较难）证明带 TBox 的 $\mathcal{ALC}$ 上缓存的正确性，说明未决假设如何兑现。\end{exercise}
 \begin{exercise} （较难）有角色层次和逆角色时，写出合并两个伪模型的相互作用条件并论证。\end{exercise}
+\begin{exercise} 在 $\{A\sq\ex rB,\; B\sq\ex rA\}$ 上运行待定条目过程，给出两个条目的最终状态。（提示：根去掉自身后
+没有假设了。）\end{exercise}
+\begin{exercise} 给出 $A\equiv\ex r{C}$ 与 $B\equiv\ex r{D}$ 的三元组，对 $A\sq B$ 走包含测试的四步。哪一步作出
+判断？为什么只按角色做语法合并没法做得更好？\end{exercise}
+\begin{exercise} 在精确缓存追踪示例的 $a_0$ 处加 $\all{r}{E}$。缓存条目变吗？（提示：冲突用到 $E$ 吗？）\end{exercise}
+\begin{exercise} （较难）用例子说明有数量限制时只成对检查缓存树不够。\end{exercise}
+\begin{exercise} 用五点清单检查第 8 讲的阻塞签名缓存。哪一点排除 nominal？\end{exercise}
 
 \subsection{延伸阅读}
 \begin{itemize}

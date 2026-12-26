@@ -39,6 +39,41 @@ $M\models\alpha$.
 safe for a signature, is undecidable already for $\mathcal{ALCIQO}$ \cite{modularity}. So one uses a
 \emph{sufficient} condition.
 
+\begin{example}
+Model against deductive modules. Let $O=\{A\sq\ex rB\}$, $\Sigma=\{A\}$ and $M=\emptyset$. Is the empty set a
+module for $\Sigma$? A model of $M$ is any interpretation; we may change $r$ and $B$ but not $A$, and we can
+always choose $B$ as the whole domain and $r$ as the identity, which satisfies the axiom. So yes: $O$ says
+nothing about $A$ alone. With $O'=\{A\sq\ex rB,\ B\sq\bot\}$ the empty set is no module: a model of $M$ with
+$A$ non-empty cannot be repaired, and indeed $O'\models A\sq\bot$. A change of the names outside $\Sigma$ must
+repair \emph{all} of $O$ at once; checking axioms one by one is not enough, and locality is the device that
+makes one common repair work for all of them.
+\end{example}
+
+\paragraph{Safety: the same notion for reuse.} An ontology $O$ \emph{imports $O'$ safely} if adding $O'$ does
+not change what $O'$ says about its own names; and $O$ is \emph{safe for a signature} $\Sigma$ if it is safe
+for every $O'$ that shares only names of $\Sigma$ with it \cite{modularity}. An engineer who reuses a
+medical vocabulary wants to add axioms about its terms without changing their meaning. Safety and modules are
+two views of one relation: $M$ is a module for $\Sigma$ in $O$ if the rest of $O$ cannot say anything new about
+$\Sigma$ when added to $M$.
+
+\subsubsection{What one asks of a module}
+Applications ask for different guarantees, and they give modules of different sizes.
+\emph{Same entailments over $\Sigma$}: the deductive notion, in a fixed language such as all axioms of the
+logic, only class inclusions between names, or only ground facts. The weaker the language of the preserved
+consequences, the smaller the module may be \cite{armasromero2014modules}. \emph{Same models over $\Sigma$}:
+the model-theoretic notion, the strongest; it preserves consequences in every language, including queries and
+second-order ones. \emph{All subsumers of the names in $\Sigma$}, also outside $\Sigma$: what classification
+needs, stronger than entailment over $\Sigma$ alone. \emph{All justifications}: what debugging needs
+(lecture 15). Locality-based modules give all of these at once, which is why one cheap algorithm serves so many
+purposes, and also why it is larger than any single purpose requires \cite{armasromero2014modules}. Newer
+methods extract smaller modules for a chosen guarantee by running a datalog reasoner over a rewriting of the
+ontology \cite{armasromero2014modules}.
+\begin{example}
+$\T=\{A\sq B\}$ and $\Sigma=\{A\}$. To preserve what can be said with $A$ alone, the empty module is enough:
+the axiom says nothing about $A$ by itself. To preserve the subsumers of $A$, the axiom must be kept. The
+$\bot$-module keeps it, since $A\sq\bot$ is not a tautology.
+\end{example}
+
 \subsection{Locality}
 An axiom is \emph{local} for $\Sigma$ if it becomes a tautology whatever the other names mean, when
 they are interpreted in a fixed simple way, for instance as empty. For \emph{$\bot$-locality} every concept
@@ -66,6 +101,30 @@ empty it reads $A\sq A$, a tautology, so it is semantically local; the syntactic
 $A\U B$, which is not in $F$, so it is not syntactically local \cite{modularity}.
 The test trades precision for speed.
 \end{example}
+
+\subsubsection{Semantic locality and its price}
+Semantic $\bot$-locality asks directly: replace each concept name outside $\Sigma$ by $\bot$ and each role
+outside $\Sigma$ by the empty role; is the resulting axiom a tautology? That is one reasoner call per axiom and
+per change of signature. For an expressive language a call can be expensive, though the axioms are small.
+Syntactic locality replaces the call by a single pass over the axiom. It misses tautologies that need
+reasoning, such as $A\sq A\U B$ above, but such axioms are rare in real ontologies \cite{modularity}, so the
+cheaper test is what implementations use.
+
+\begin{example}
+Evaluate the table on $\Sigma=\{A,r\}$ and the axiom $\ex r{(A\n B)}\sq C\U\all s D$. Inside out: $B\notin
+\Sigma$ is in $E$, so $A\n B$ is in $E$, so $\ex r{(A\n B)}$ is in $E$. The left side is surely empty, so the
+axiom is local and we need not look at the right side. For $\ex rA\sq C\n\ex rB$ the left side is neither:
+$r$ and $A$ are in $\Sigma$. The right side is not in $F$. The axiom is not local, and $C$ and $B$ join the
+signature.
+\end{example}
+
+\subsubsection{The other direction: $\top$-locality}
+Reading all names outside $\Sigma$ as $\top$, and roles as the universal role, gives $\top$-locality. A
+$\bot$-module of a class collects what is needed for its \emph{subsumers}; a $\top$-module collects what is
+needed for its \emph{subsumees}. Extracting one kind from the result of the other, and repeating until nothing
+changes, gives smaller modules that still preserve all consequences over the signature
+\cite{modularity}. Which one to use depends on the question: classification of one class upward needs only
+$\bot$.
 
 \subsection{Extracting a module}
 \begin{quote}\ttfamily\small
@@ -100,6 +159,31 @@ $\{(1),(2),(5)\}$. In the picture, the green nodes are in the module's signature
 \end{center}
 \end{example}
 
+\subsubsection{Extraction in linear time}
+The loop as written rescans all remaining axioms after every change: quadratic. An efficient version keeps,
+for every name, the axioms that mention it, and for every axiom a flag. When a name enters the signature,
+only the axioms mentioning it are re-examined:
+\begin{quote}\ttfamily\small
+queue := names of Sigma\\
+M := axioms not bot-local for Sigma, their names added to queue\\
+while queue is not empty:\\
+\hspace*{1em}take a name s\\
+\hspace*{1em}for each axiom a mentioning s, a not in M:\\
+\hspace*{2em}if a is not local for the current signature:\\
+\hspace*{3em}add a to M, add its new names to queue
+\end{quote}
+Each axiom is examined at most once per name it contains, so the running time is linear in the size of the
+ontology times the cost of one locality test. For pure conjunctive axioms this is the same counting as unit
+propagation on Horn clauses, and the same data structure (a counter of missing names per axiom) applies.
+
+\begin{example}
+The five axioms of the example above with $\Sigma=\{\mathit{owns},\mathit{Cat}\}$: (3) is not local for
+$\mathit{Cat}$, so $\mathit{Mammal}$ joins; (2) follows, then (5), with $\mathit{Animal}$, $\mathit{eats}$ and
+$\mathit{Food}$. Axiom (4) has $\mathit{Dog}$ outside the signature: $\ex{\mathit{owns}}{\bot}$ is empty, local.
+Axiom (1) reads $\bot\sq\mathit{Mammal}$: local. So the module of $\{\mathit{Cat}\}\cup\{\mathit{owns}\}$ is
+(3), (2), (5).
+\end{example}
+
 \paragraph{Why the $\bot$-module is a module.} Let $M$ be the result and $\Sigma'=\Sigma\cup\mathrm{sig}(M)$.
 Every axiom outside $M$ is $\bot$-local for $\Sigma'$. Take a model $\I$ of $M$ and give every name outside
 $\Sigma'$ the empty set. This does not change $\I$ on the names of $M$, so $M$ still holds; and every axiom
@@ -117,6 +201,14 @@ $A$, even those outside $\Sigma$, can be computed in the module of $A$.
 modules had an average size of 0.08\% of NCI, 0.05\% of SNOMED CT and 3.5\% of the large GALEN, with maxima
 of 0.8\%, 0.5\% and 29.8\%; for the small upper ontology DOLCE-Lite the average was 24.6\%
 \cite{modularity}. Cyclic dependencies make modules large: every class in a cycle drags in the whole cycle.
+
+\paragraph{Modules as a preprocessing step.} For classification one takes the module of each class, or better
+of each group of classes, and classifies inside it. That pays only if the modules are small and many classes
+share one: extraction for every one of 100{,}000 classes has its own cost. Two cheaper uses are common:
+extracting the module of the \emph{axioms outside a fragment}, as MORe does, and extracting the module of a
+single hard query, for example to shrink the input of a justification search (lecture 15), where a module
+for the signature of the entailment is guaranteed to contain every justification of it
+\cite{armasromero2014modules}.
 
 \paragraph{When modules do not help.} Locality is an approximation, so a module may be larger than needed.
 An axiom such as $\top\sq C$, or $\neg A\sq B$ (whose left side becomes $\top$ when the names are emptied),
@@ -158,6 +250,36 @@ non-$\mathcal{EL}$ about them. In an ontology where the hard axioms use central 
 small and most of the work returns to the full reasoner. Which names to remove is a choice, and different
 choices give different $\Sigma_L$; finding a largest one is a search, so implementations use a greedy
 heuristic.
+
+\subsubsection{How the signature is reduced}
+The heart of MORe is the choice of $\Sigma_L$ \cite{more}.
+\begin{quote}\ttfamily\small
+Sigma := all names; S := axioms not in L\\
+while S is not empty:\\
+\hspace*{1em}shrink Sigma so that every axiom in S becomes bot-local\\
+\hspace*{1em}if impossible: return the empty signature\\
+\hspace*{1em}S := axioms of module(O, Sigma) using names outside Sigma\\
+return Sigma
+\end{quote}
+The loop terminates because $\Sigma$ only shrinks. The greedy choice of which names to drop prefers to keep
+roles, because an ontology has far fewer roles than classes and each role occurs in many axioms, so losing one
+drags many classes out with it \cite{more}.
+
+\paragraph{Measured.} Selected rows of the published comparison with HermiT alone (seconds)
+\cite{more}.
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule ontology & non-EL axioms & $|\Sigma_L|$ & HermiT & MORe\\ \midrule
+GO & 0 & 100\% & 7.1 & 2.2\\
+NCI & 65 & 94.9\% & 84.1 & 28.6\\
+Protein & 12 & 98.1\% & 11.4 & 2.9\\
+Biomodels & 22{,}079 & 45.2\% & 741.4 & 575.6\\
+NCI+CHEBI & 65 & 95.6\% & 116.6 & 34.0\\
+\bottomrule
+\end{tabular}
+\end{center}
+The gain follows the size of $\Sigma_L$. On the Cell Cycle ontology, with a single axiom outside the profile,
+HermiT ran out of memory and MORe finished in 13.9\,s \cite{more}.
 
 \subsection{Incremental reasoning}
 Ontologies are edited: a class is added, an axiom corrected, and the editor wants the new hierarchy at once.
@@ -210,10 +332,86 @@ pure additions both behave like semi-naive evaluation \cite{dred}. For DL reason
 with the derivations of saturation (lecture 13): each conclusion records which premises it used, and a
 deletion walks the same graph.
 
+\subsubsection{Counting, DRed and FBF compared}
+Each algorithm pays in a different currency. Counting pays memory and bookkeeping on every derivation, DRed
+pays with work done twice, FBF with a backward search that may wander. Measured on datalog programs from
+ontology applications, deleting 1{,}000 random facts (seconds, rows from the authors' table) \cite{dred}:
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule data set and program & counting & DRed & FBF\\ \midrule
+ClarosL & 3.17 & 0.36 & 0.06\\
+ReactomeR & 15.84 & 40.37 & 0.81\\
+UniProtL & 6.47 & 0.02 & 0.02\\
+ClarosLE & 26.15 & 5{,}450 & 582.89\\
+\bottomrule
+\end{tabular}
+\end{center}
+DRed and FBF are often faster by orders of magnitude than counting, and FBF is fastest on average; but there
+are inputs, the last row, where both collapse, because most deleted facts have alternative proofs and much is
+deleted only to be restored \cite{dred}. Rematerialization from scratch remains the fallback when a change is
+large.
+
+\begin{example}
+Counting with recursion, the numbers: in the reachability example above, the counts are
+$\mathit{reach}(a)\!:1$, $\mathit{reach}(b)\!:2$, $\mathit{reach}(c)\!:1$. After deleting $\mathit{edge}(a,b)$,
+counting removes one derivation of $\mathit{reach}(b)$, leaving 1: the derivation through $c$. A correct
+counting method for recursion has to track the round in which each derivation was made, so that a fact cannot
+support itself through a later one; the recursive counting algorithm of the same paper keeps one count per round for this reason \cite{dred}.
+\end{example}
+
+\subsubsection{Incremental reasoning in DL systems}
+The early description logic systems already had to handle edits. CLASSIC kept data structures recording which
+knowledge affects which, deliberately short of full truth maintenance, to make additions fast and retractions
+somewhat cheaper \cite{dlhb-ch7}. For expressive systems the handbook noted in 2003 that algorithms for adding
+to a knowledge base after the first query were not yet known, since the preprocessed internal form is hard to
+update \cite{dlhb-ch8}. Since then the situation has split by technique. In consequence-based reasoners,
+adding axioms means adding index entries and continuing saturation; ELK can update its index incrementally
+without reloading the ontology \cite{elk}. In tableau reasoners, what is stored is models and unsatisfiable
+cores, and their validity has to be checked, as described next.
+
+\begin{example}
+DRed and FBF side by side on a diamond. Facts $\mathit{start}(a)$ and edges $a\to b$, $a\to c$, $b\to d$,
+$c\to d$, $d\to e$, with the reachability rules. Delete $b\to d$.
+
+DRed overdeletes every fact with a derivation through the deleted edge: $\mathit{reach}(d)$, then
+$\mathit{reach}(e)$, which was derived from it. Rederivation finds $\mathit{reach}(d)$ again from
+$\mathit{reach}(c)$ and $c\to d$, and then $\mathit{reach}(e)$. Two facts removed, two added, no net change.
+
+FBF, before deleting $\mathit{reach}(d)$, asks backwards whether it has another proof: a rule instance with head
+$\mathit{reach}(d)$ is $\mathit{reach}(c),\mathit{edge}(c,d)$; $\mathit{reach}(c)$ follows from
+$\mathit{reach}(a),\mathit{edge}(a,c)$, and $\mathit{reach}(a)$ from $\mathit{start}(a)$. Proved: nothing is
+deleted, and $\mathit{reach}(e)$ is never looked at. The saving grows with the size of what hangs below the fact;
+the risk is a long backward search that ends in failure \cite{dred}.
+\end{example}
+The backward search must guard against cycles: a fact that is being proved may not be used in its own proof,
+otherwise it reproduces the error of counting.
+
 \paragraph{Caches and tableaux.} A tableau reasoner stores models and unsatisfiable cores (lecture 9). After
 adding axioms, an unsatisfiable core stays unsatisfiable; a cached \emph{model} may violate the new axioms and
 must be rechecked. After deleting axioms it is the other way round. Keeping the justification of each core
 (lecture 15) tells which cores survive a deletion.
+
+\subsubsection{A worked incremental classification}
+\begin{example}
+Start from the five axioms with the taxonomy $\mathit{Dog},\mathit{Cat}\sq\mathit{Mammal}\sq\mathit{Animal}$.
+The editor adds (7) $\mathit{Puppy}\sq\mathit{Dog}$ and (8) $\ex{\mathit{eats}}{\mathit{Food}}\sq
+\mathit{Consumer}$.
+
+\emph{With modules}: for each old class, is an added axiom local for the signature of its module? (7) has the
+new name $\mathit{Puppy}$ on the left: $\bot\sq\mathit{Dog}$ is local for every old module. (8) is not local
+for any module that contains $\mathit{eats}$ and $\mathit{Food}$, that is, the modules of $\mathit{Animal}$,
+$\mathit{Mammal}$, $\mathit{Dog}$, $\mathit{Cat}$: these must be rechecked, and they all gain the subsumer
+$\mathit{Consumer}$. The module of $\mathit{Owner}$ does not mention $\mathit{eats}$: untouched. The new
+classes $\mathit{Puppy}$ and $\mathit{Consumer}$ are classified as usual.
+
+\emph{With stored consequences}: semi-naive saturation starts from the two new axioms. (8) joins the stored
+links into $\mathit{Food}$ with label $\mathit{eats}$, deriving $\mathit{Animal}\sq\mathit{Consumer}$ and then,
+by the stored $\mathit{Mammal}\sq\mathit{Animal}$ and the rest, the other three. No old conclusion is derived
+again.
+\end{example}
+Both find the same new pairs. The module method needs no stored state but repeats work inside a touched
+module; the consequence method repeats nothing but must keep every derived fact, and its derivations, in
+memory between edits.
 
 \subsection{Parallelism}
 \paragraph{What is independent.} Classification is many satisfiability tests; inside one test the branches of
@@ -225,6 +423,23 @@ shared closed set become the bottleneck. ELK splits the conclusions into \emph{c
 all premises of an inference meet in one context, each context has its own queue and set, and one worker owns
 it at a time. Then only the queues must be thread-safe \cite{elk}. On a machine with 4 physical cores,
 8 workers gave a speedup of 3.8 on SNOMED CT and about 1.5 on several small ontologies \cite{elk}.
+
+\paragraph{The worker loop.} The structure, in outline \cite{elk}:
+\begin{quote}\ttfamily\small
+add(c, conclusion):\\
+\hspace*{1em}put conclusion into todo(c)\\
+\hspace*{1em}if c was not active: mark it active, put c into activeQueue\\[3pt]
+worker:\\
+\hspace*{1em}while some context c can be taken from activeQueue:\\
+\hspace*{2em}while todo(c) is not empty:\\
+\hspace*{3em}process one conclusion with closed(c); send results with add\\
+\hspace*{2em}mark c inactive\\
+\hspace*{2em}if todo(c) became non-empty meanwhile: activate c again
+\end{quote}
+The last line is the subtle one: another thread may add to the queue between the emptiness test and the reset of
+the flag, and without the recheck that conclusion is lost --- a race that shows up as a missing subsumption
+once in many runs. The activation must be an atomic test-and-set, so that a context is never in the hands of
+two workers \cite{elk}.
 
 \paragraph{Materialization.} Datalog materialization is PTime-complete in the data, so no general large
 speedup is expected in theory. In practice RDFox lets each thread take one new fact at a time and evaluate the
@@ -238,6 +453,72 @@ were still sequential \cite{konclude}. The catch for classification is that the 
 Amdahl's law bounds the rest: if a fraction $s$ of the time is sequential, $p$ workers give at most
 $1/(s+(1-s)/p)$. With $s=0.5$, even infinitely many workers give a factor of 2.
 
+\subsubsection{Where the parallelism can be}
+It helps to list the grain sizes.
+\begin{description}
+\item[Between ontologies or queries] independent processes; perfect scaling, limited by memory.
+\item[Between tests] many satisfiability tests; they share the caches and the pruning.
+\item[Inside a test, between branches] the disjuncts of a choice point can be explored in parallel; if the
+first is satisfiable the rest is wasted, so this pays mainly on unsatisfiable tests.
+\item[Inside saturation] per context or per fact.
+\item[Portfolio] the same test with different heuristics, first answer wins (lecture 18); it helps when run
+times vary a lot between configurations.
+\end{description}
+\begin{example}
+Amdahl's law in numbers, the fraction $s$ sequential:
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule workers $p$ & $s=0.05$ & $s=0.2$ & $s=0.5$\\ \midrule
+4 & 3.48 & 2.50 & 1.60\\
+16 & 9.14 & 4.00 & 1.88\\
+128 & 17.41 & 4.85 & 1.98\\
+\bottomrule
+\end{tabular}
+\end{center}
+With a fifth of the time sequential, 128 cores give less than five times the speed. Before parallelizing,
+measure $s$; a profile of a sequential run tells it.
+\end{example}
+
+\paragraph{RDFox in more detail.} The system stores triples with indexes designed so that threads can insert
+almost without locks. Each thread repeatedly takes one fact that has not yet been processed, matches it against
+every rule body atom it unifies with, and joins the rest of the body with index nested loops; the facts it
+derives are appended to the shared store \cite{motik2014parallel}. There is no central scheduling of rules,
+so no thread waits for a round to end. The reported speedup of up to 13.9 with 16 physical cores rose to 19.3
+with 32 threads including hyperthreads \cite{motik2014parallel}.
+
+\subsubsection{Deterministic results from parallel runs}
+A certifying or debugging user wants the same answer and, ideally, the same evidence on every run. Answers are
+the same whenever every shortcut is sound and complete; \emph{evidence} --- which model refuted a pair, which
+proof was recorded, which justification was returned --- depends on the order in which threads finish. Three
+remedies: fix the order in which results are committed, although they are computed in parallel; give each
+worker its own cache and merge at fixed points; or accept the variation and test only the answers. The first
+costs speed, the second memory, the third is what most systems do. Whatever is chosen, a parallel reasoner
+needs tests that run many times, since a race shows up only now and then.
+
+\subsubsection{Distributing over machines}
+Beyond one machine, the data or the rules are partitioned over a cluster, typically in the MapReduce style or
+with peers that exchange derived facts; the surveyed systems mostly handle RDFS and the OWL 2 RL or EL rules
+over very large data \cite{largescale}. The limiting cost is communication: a join needs both sides on the same
+node, so facts are shipped or replicated, and the number of rounds grows with the length of derivation chains.
+For schema classification of one ontology, which fits in one machine's memory, distribution is rarely worth it.
+
+\subsubsection{Parallel classification, sketched}
+\begin{quote}\ttfamily\small
+shared: K (proved pairs), R (refuted pairs), models\\
+repeat in each worker:\\
+\hspace*{1em}pick an open pair (A, B) not being tested, preferring the top\\
+\hspace*{1em}if K or R already decides it: continue\\
+\hspace*{1em}if some shared model has an element in A and not B: add to R; continue\\
+\hspace*{1em}run the test A and not B with a private tableau\\
+\hspace*{1em}publish the answer, and the model if there is one
+\end{quote}
+Correctness is easy, since every entry of $K$ and $R$ is justified on its own. Efficiency is not: the order
+that maximizes pruning is a sequential one, and two workers may test $A\sq B$ and $A\sq B'$ with $B'\sq B$
+although one answer would have settled both. Reserving whole subtrees of the hierarchy for a worker reduces
+the waste; so does testing many unrelated names at once, whose answers cannot help each other. Cached models
+are the most valuable shared object, and also the one that costs the most to share: they are large, and
+reading them from many threads stresses memory.
+
 \subsection{What GPUs can and cannot do}
 A GPU applies the same operation to very many data items at once; it wants dense arrays and little branching.
 Set-oriented joins fit: a GPU datalog engine reports up to 45 times the speed of a CPU engine on a program
@@ -245,6 +526,45 @@ analysis task \cite{sun2024gpulog}. Transfer and memory are the limits: an earli
 shorter kernel time on the GPU but a longer total time, because data had to be copied \cite{largescale}.
 A tableau search, with irregular graphs, pointers and backtracking, fits badly. We know of no GPU reasoner
 for an expressive description logic; our search was not exhaustive.
+
+\paragraph{Where the GPU helps and where it does not.} A join of two large sorted relations is a data-parallel
+operation and maps well. Saturation of EL is such joins, so it is the natural candidate; the price is that
+the relations and their indexes have to fit in device memory, and that duplicate elimination, which
+dominates materialization, needs its own parallel data structure \cite{sun2024gpulog}. A tableau's work is the
+opposite: small, irregular, with frequent backtracking, and each step depends on the previous one. One could
+send many \emph{independent} tests to the device, but their lengths differ by orders of magnitude, so most
+lanes would wait for the slowest. These are the course's own arguments from the structure of the algorithms,
+not measurements.
+
+\subsection{Choosing among the three}
+\begin{center}
+\begin{tabular}{@{}p{0.27\textwidth}p{0.3\textwidth}p{0.32\textwidth}@{}}
+\toprule situation & first technique & what to measure first\\ \midrule
+large ontology, one narrow question & $\bot$-module & size of the module\\
+mostly EL, a few hard axioms & modular combination or coupling & how many names survive in $\Sigma_L$\\
+frequent small edits & stored consequences or per-module recomputation & memory of the stored state\\
+data changes, rules fixed & semi-naive addition, DRed or FBF & fraction of facts with several derivations\\
+many independent inputs & one process each & memory per process\\
+one huge saturation & context-based concurrency & memory bandwidth, speedup at 2, 4, 8 threads\\
+one hard tableau test & better search, not more cores & where the branches are\\
+\bottomrule
+\end{tabular}
+\end{center}
+All three ideas of this lecture rest on the same property, \emph{locality of dependence}: a module says that
+some axioms cannot matter, incremental maintenance that most conclusions do not depend on the change,
+parallelism that two computations do not depend on each other. Where an ontology is one tightly connected
+knot --- every axiom about a few central roles, every class in one cycle --- all three lose at once. A quick
+diagnostic is therefore to draw the dependency graph between names and look at its strongly connected
+components: one component holding most of the ontology predicts large modules, wide re-computation and
+little independent work. This is the course's own rule of thumb.
+\begin{example}
+Five axioms of the earlier example: the dependency graph has edges $\mathit{Dog}\to\mathit{Mammal}\to
+\mathit{Animal}\to\mathit{eats},\mathit{Food}$, $\mathit{Cat}\to\mathit{Mammal}$, and
+$\mathit{owns},\mathit{Dog}\to\mathit{Owner}$; no cycles, so modules are chains. Add
+$\mathit{Food}\sq\ex{\mathit{from}}{\mathit{Animal}}$: now $\mathit{Animal}$ and $\mathit{Food}$ form a cycle,
+and every module that reaches $\mathit{Animal}$ contains both axioms. An edit to the food chain now touches the
+modules of all animals.
+\end{example}
 
 \subsection{Implementation traps}
 \begin{itemize}
@@ -305,10 +625,22 @@ local makes the syntactic module strictly larger. \end{exercise}
 parallel processes. How many more tests are run than sequentially with pruning, and what is the net gain?
 \end{exercise}
 
+\begin{exercise} (easy) Fill in the Amdahl table for $s=0.1$ and 64 workers. \end{exercise}
+\begin{exercise} (medium) Compute the $\top$-module of $\{\mathit{Animal}\}$ in the five-axiom example. Which
+question does it answer that the $\bot$-module does not? \end{exercise}
+\begin{exercise} (medium) Implement the queue-based extraction and count how often each axiom is examined on a
+chain $A_1\sq A_2\sq\cdots\sq A_n$ listed in reverse order; compare with the naive loop. \end{exercise}
+\begin{exercise} (harder) Give a signature reduction example where dropping a role rather than a class makes
+$\Sigma_L$ much smaller. \end{exercise}
+
 \subsection{Further reading}
 \begin{itemize}
 \item \cite{modularity}: conservative extensions, safety, locality, extraction, with experiments.
-\item \cite{more}: the modular combination of reasoners, short.
-\item \cite{dred}: a survey of the maintenance problem and three algorithms.
-\item \cite{elk}, section 6: concurrency; \cite{motik2014parallel}; \cite{largescale}.
+\item \cite{more}: the modular combination of reasoners.
+\item \cite{dred}: the view maintenance problem and three algorithms.
+\item \cite{elk}: section 6, concurrent saturation.
+\item \cite{motik2014parallel}: parallel datalog materialization.
+\item \cite{largescale}: a survey of large-scale reasoning, including GPUs.
+\item \cite{armasromero2014modules}: what modules can guarantee, and smaller modules by datalog.
+\item \cite{dlhb-ch7}: dependency records and retraction in early systems.
 \end{itemize}

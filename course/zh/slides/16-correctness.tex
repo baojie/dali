@@ -47,6 +47,16 @@
 \item[崩溃] 动静大，因而危害最小。
 \end{description}
 \end{frame}
+\begin{frame}{不完备何以变成不可靠}
+Loom 封闭角色时，数出它能确认的填充值个数。
+\begin{itemize}
+\item $i:\ex RA\n\ex RB\n\ex RC$，$R(i,j)$；$A$ 与 $B$、$C$ 不相交。
+\item 至少两个填充值。漏掉一个不相交：只数出一个，加入 ${\leq}1\,R$。
+\item 加入的限制推出并不成立的结论。
+\item 同样的危险：失败即否定、封闭世界查询、按“没推出”剪枝。
+\end{itemize}
+（手册第 8 章。）
+\end{frame}
 \begin{frame}{一个看上去正常的错误答案}
 TBox $\{A\equiv\neg B,\ A\sq\bot\}$：则 $\neg B$（即 $A$）不可满足。
 \begin{itemize}
@@ -81,6 +91,24 @@ TBox $\{A\equiv\neg B,\ A\sq\bot\}$：则 $\neg B$（即 $A$）不可满足。
 \item 组织者认为此法不令人满意。
 \end{itemize}
 \end{frame}
+\begin{frame}{ORE 2015：分歧的实测}
+DL 分类赛道，306 个本体。
+\begin{center}
+{\small
+\begin{tabular}{lrrrr}
+推理机 & 解出 & 超时 & 出错 & 错误\\ \hline
+Konclude & 288 & 7 & 1 & 10\\
+MORe & 247 & 41 & 2 & 16\\
+HermiT & 236 & 67 & 2 & 1\\
+FaCT++ & 200 & 87 & 17 & 2\\
+JFact & 128 & 106 & 59 & 13\\
+Racer & 164 & 86 & 2 & 54\\
+TrOWL & 201 & 0 & 35 & 70\\
+\end{tabular}
+}
+\end{center}
+“错误”指与多数不同。TrOWL 有意做近似；算上 MORe，HermiT 投了三票。
+\end{frame}
 \begin{frame}{justification 当裁判}
 \begin{itemize}
 \item 请断言 $A\sq B$ 的推理机给出 justification。
@@ -96,6 +124,25 @@ TBox $\{A\equiv\neg B,\ A\sq\bot\}$：则 $\neg B$（即 $A$）不可满足。
 \item 局限：生成器造不出的永远测不到。
 \item 强制包含构造；固定种子；避免平凡分布。
 \end{itemize}
+\end{frame}
+\begin{frame}{生成器及其局限}
+KM 推理机作者的报告（预印本）：
+\begin{itemize}
+\item 33 行的随机 TBox 生成器在约八分之一的本体上发现错误答案；真实语料一个也没暴露。
+\item 27 类生成器，随缺陷暴露出的盲区逐步增加。
+\item 10{,}000 个通过的用例缺少某些构造，一周后这些构造暴露出 15 个缺陷。
+\end{itemize}
+通过随机测试只说明它所采分布上的情况。
+\end{frame}
+\begin{frame}{裁决一个分歧}
+缩减为最小输入，再用有名有姓的方法裁决：
+\begin{itemize}
+\item 更多的推理机；
+\item 按语义手工证明；
+\item 对声称的“不蕴涵”给出机器检查过的有限模型；
+\item 用参照推理机自己的一致性检查：说 $A\sq B$ 不成立却说 $A\n\neg B$ 不可满足，就是自相矛盾。
+\end{itemize}
+比较脚本也要查：名字被合并、状态字符串读错都会造成假警报。
 \end{frame}
 \begin{frame}{蜕变测试}
 两个逻辑上必须一致的输入：
@@ -122,6 +169,35 @@ TBox $\{A\equiv\neg B,\ A\sq\bot\}$：则 $\neg B$（即 $A$）不可满足。
 \item 缩减结果进缺陷报告和回归集。
 \end{itemize}
 \end{frame}
+\begin{frame}[fragile]{ddmin 算法}
+\relax
+{\small
+\begin{verbatim}
+ddmin(S, fails, k = 2):        # fails(S) holds
+    split S into k chunks C1 ... Ck
+    if fails(Ci) for some i:       ddmin(Ci, fails, 2)
+    if fails(S \ Ci) for some i:   ddmin(S \ Ci, fails, max(k-1,2))
+    if k < |S|:                    ddmin(S, fails, min(2k,|S|))
+    return S
+\end{verbatim}
+}
+结果：去掉任何单个元素都不再失败；不一定是最小的。
+\end{frame}
+\begin{frame}{ddmin 的一次运行}
+八条公理；失败需要 $\{3,7\}$。
+\begin{center}
+\begin{tabular}{lll}
+$k$ & 测试集合 & 结果\\ \hline
+2 & $\{1234\}$, $\{5678\}$ & 通过\\
+4 & 分块 $\{12\},\{34\},\{56\},\{78\}$ & 通过\\
+4 & 补集 $\{345678\}$ & 失败\\
+3 & 补集 $\{3478\}$ & 失败\\
+4 & 补集 $\{378\}$ & 失败\\
+3 & 补集 $\{37\}$ & 失败\\
+\end{tabular}
+\end{center}
+去掉 3 或 7 失败就消失：答案是 $\{3,7\}$。
+\end{frame}
 \section{带证书的算法}
 \begin{frame}{思想}
 \textbf{带证书的算法}给每个答案附一个见证，由小\textbf{检查器}验证。
@@ -136,6 +212,31 @@ TBox $\{A\equiv\neg B,\ A\sq\bot\}$：则 $\neg B$（即 $A$）不可满足。
 \input{../../common/figures/l16-certify.tex}
 \end{center}
 信任检查器而非求解器。拒绝只表示“未确立”，不表示“相反成立”。
+\end{frame}
+\begin{frame}{给最大匹配开证书}
+奇集覆盖给顶点标号，使每条边要么碰到标号 1，要么两端同为某个 $i\ge2$。
+\[|M|\le n_1+\sum_{i\ge2}\lfloor n_i/2\rfloor\]
+\begin{itemize}
+\item 求解器返回 $M$ 和一个上界恰为 $|M|$ 的覆盖。
+\item 检查器验证两者并比较两个数。
+\item 这样的覆盖总存在是 Edmonds 的深刻定理；检查器用不到它。
+\end{itemize}
+\end{frame}
+\begin{frame}{证书如何成为设计原则}
+\begin{itemize}
+\item 1991：LEDA 库加入平面性测试，只在少量图上测过。
+\item 1993：用户寄来一张图的平面画法，程序却说它非平面；查错花了数天。
+\item 教训：“是”要附画法，“否”要附 $K_5$ 或 $K_{3,3}$ 的细分。
+\end{itemize}
+对复杂问题只答是否是不够的。
+\end{frame}
+\begin{frame}{证书有多强？}
+\begin{itemize}
+\item \textbf{强证书算法}：对任何输入都停机；见证要么证明结果，要么证明前置条件不成立。
+\item \textbf{弱证书算法}：只需在满足前置条件的输入上停机。
+\item 任何确定性程序都能不增加渐近代价地改成弱证书算法，但见证里要包含程序的证明。
+\item 有用的证书是检查理由简单的那种。
+\end{itemize}
 \end{frame}
 \begin{frame}{推理的证书}
 \begin{tabular}{lll}\toprule 答案 & 见证 & 检查\\ \midrule
@@ -166,12 +267,33 @@ check: for each C sq D in K, ext(C) is a subset of ext(D)
 }
 没有搜索、没有选择：$n$ 个元素、$m$ 对关系时 $O(|K|\cdot(n+m))$。
 \end{frame}
+\begin{frame}{模型检查的逐步计算}
+$\{A\sq\ex rB,\ B\sq\all sC,\ s\equiv r^{-},\ C\sq\neg A\}$；候选：$r(x,y)$、$s(y,x)$。
+\begin{center}
+\begin{tabular}{lll}
+概念 & 外延 & 理由\\ \hline
+$A$, $B$ & $\{x\}$, $\{y\}$ & 给定\\
+$\ex rB$ & $\{x\}$ & $r(x,y)$, $y\in B$\\
+$C$ & $\{x\}$ & 由 $B\sq\all sC$\\
+$\all sC$ & $\{x,y\}$ & $s(y,x)$, $x\in C$\\
+$\neg A$ & $\{y\}$ & 补集\\
+\end{tabular}
+\end{center}
+$C\sq\neg A$ 在 $x$ 处不成立：拒绝。（这里 $A$ 确实不可满足。）
+\end{frame}
 \begin{frame}{模型证书的局限}
 \begin{itemize}
 \item TBox 可迫使模型有 $2^n$ 个元素（二进制计数）。
 \item 有些可满足输入没有有限模型（第 2 讲）。
 \item 证书须另寻：阻塞图加可展开性证明。
 \end{itemize}
+\end{frame}
+\begin{frame}{阻塞链还是有限模型？}
+对 $A\sq\ex rA$，一个自环就是 tableau 展开结果的有限模型：
+\begin{center}
+\input{../../common/figures/l16-unravel.tex}
+\end{center}
+对 $A\sq\ex rA\n{\leq}1\,r^{-}.\top$ 且起点满足 ${\leq}0\,r^{-}.\top$，任何模型都是无限的：要么证书是阻塞图加上经验证的展开定理，要么回答“未知”。
 \end{frame}
 \begin{frame}[fragile]{检查证明}
 \relax
@@ -204,6 +326,14 @@ verify(G, tree):
 \item 节省：共享子证明；只保留 clash 用到的。
 \end{itemize}
 \end{frame}
+\begin{frame}{真实搜索过程的证明}
+\begin{itemize}
+\item \textbf{回跳}：没有用到析取支的 refutation 同样反驳另一个分支；检查器在那里重放。
+\item \textbf{学到的冲突}：带自身 refutation 的引理，在小图上检查一次，之后引用。
+\item 没有引理，证明可能远大于找到它的搜索。
+\item Dali：重放失败的学习冲突不可使用，搜索回退。
+\end{itemize}
+\end{frame}
 \begin{frame}{为整个层次做证书}
 \begin{itemize}
 \item 每个报告的 $A\sq B$：$A\n\neg B$ 的 refutation。
@@ -225,6 +355,24 @@ verify(G, tree):
 \item $\mathcal{ALC}$ tableau 在 PVS 中验证；终止性最难。
 \item VEL：Coq 中的 $\mathcal{EL}^{++}$；作者称发现某已发表完备性证明的两处错误（预印本）。
 \item 原算法是否不完备，留作开放。
+\end{itemize}
+\end{frame}
+\begin{frame}{验证发现了什么}
+VEL（Coq 中的 $\mathcal{EL}^{++}$）。纸面证明把 $C\sim D$（“相等，或包含者中有公共 nominal”）当作等价关系。
+\[\{X\sq\{b\},\ X\sq\{c\},\ A\sq\ex rX\}\]
+\begin{itemize}
+\item $\{b\}\sim X$ 且 $X\sim\{c\}$，却没有 $\{b\}\sim\{c\}$：不传递。
+\item 只有 $X$ 非空时 $b=c$，而没有公理迫使它非空。
+\item 另一条关于具体域的引理，保证的比后面用到的少。
+\end{itemize}
+测试两者都没发现。
+\end{frame}
+\begin{frame}{终止性才是难点}
+\begin{itemize}
+\item $\mathcal{ALC}$ tableau 的 PVS 验证，经精化得到可执行版本。
+\item 一步可能\emph{增加}多个概念，却仍要有某个度量下降。
+\item 作者为 PVS 库补充了多重集序的良基性。
+\item 带证书的设计可以跳过终止性：燃料用尽就是“未知”，绝不会错。
 \end{itemize}
 \end{frame}
 \begin{frame}{带证书与形式验证}
@@ -251,6 +399,16 @@ verify(G, tree):
 \item 部分 Lean 定义与所刻画的 Rust 代码不一致。
 \item 声称已认证的版本在基准测试中未启用检查器。
 \end{itemize}
+\end{frame}
+\begin{frame}{对“经过验证”要问什么}
+\begin{enumerate}
+\item 证了哪个命题：可靠性、完备性、终止性，还是某个方向？
+\item 关于哪些对象：文件、公理、子句集？
+\item 被证明的函数就是实际运行的函数吗？
+\item 哪些部分未经验证就运行？
+\item 测得结果时检查是否开启？
+\item 检查失败时回答什么？
+\end{enumerate}
 \end{frame}
 \begin{frame}{实现陷阱}
 \begin{itemize}
@@ -343,11 +501,17 @@ anywhere 阻塞复制过多边 & 模型失败\\ \bottomrule\end{tabular}
 \end{enumerate}
 \end{frame}
 \begin{frame}{阅读}
+\relax
+{\small
 \begin{itemize}
-\item McConnell 等，\emph{Certifying algorithms}；Brodal 的 Aarhus 讲稿。
-\item 验证：Hidalgo-Doblado 等；VEL。
-\item ORE 2015 报告；Lee 等用 justification 检验正确性。
-\item Zeller 与 Hildebrandt 的 delta debugging。
+\item McConnell 等，\emph{Certifying algorithms}：引言与最初几个例子。
+\item Brodal 的 Aarhus 讲稿：图问题的证书。
+\item Hidalgo-Doblado 等：PVS 中经验证的 $\mathcal{ALC}$。
+\item VEL：Coq 中经验证的 $\mathcal{EL}^{+}$。
+\item ORE 2015 报告：分歧的裁决。
+\item Lee 等：用 justification 作正确性证据。
+\item Zeller 与 Hildebrandt：delta debugging。
 \end{itemize}
+}
 \end{frame}
 \end{document}

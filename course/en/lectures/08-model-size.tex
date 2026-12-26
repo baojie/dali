@@ -83,7 +83,7 @@ With inverses, the blocked node $y$ has a predecessor that was not there for $w$
 may require something of it, or $w$'s label may contain concepts that constrain a predecessor. A
 superset label is not enough.
 
-\begin{example}\label{ex:subset}
+\begin{example}\label{ex:subset08}
 Let $\T=\{A\sq\ex s{\all{s^-}X},\; X\sq\all{r^-}\bot\}$. The concept $A\n\ex rA$ is unsatisfiable:
 an element of $A$ has an $s$-successor that forces it into $X$; its $r$-successor is in $A$, hence
 in $X$, and then may have no $r$-predecessor. In the tableau, expand the root $x$ by $\exists s$
@@ -136,6 +136,101 @@ classified only with it; on many ontologies the difference was negligible \cite{
 Blocked status has to be recomputed, or maintained carefully, after labels change and after merges.
 An index from a hash of the blocking data to candidate blockers avoids comparing each node with all
 earlier ones.
+
+\subsection{Unraveling: what a blocked graph stands for}
+A completion graph with blocking is not a model; it is a \emph{description} of one. The standard way to
+read it is \emph{unraveling}. The elements of the model are paths: start at the root; extend a path by
+a successor of its last node; if that successor is directly blocked, continue from its blocker while
+remembering that the step was taken through the blocked node. A concept name holds of a path if it is
+in the label of the path's last node, and a role connects a path with its one-step extensions.
+\begin{verbatim}
+paths:   p0 = [x0]
+extend:  p.[y]   if y is an unblocked successor of tail(p)
+         p.[w]   if a successor y of tail(p) is blocked by w
+A^I      = { p : A in L(tail(p)) }
+r^I      = { (p, p.[y]) : edge tail(p)--y is labeled r }   (+ inverses)
+\end{verbatim}
+If the graph has a cycle through blocking, the paths are unbounded and the model is infinite, but it is
+a tree. This is why many description logics have the \emph{tree model property}: a satisfiable concept
+has a tree-shaped model, and a tableau only ever needs to build a representation of a tree
+\cite{glimmkazakov,horrocks-ch9}. Unraveling also shows where each blocking condition is used. The
+blocker's successors are copied below the path that ends in the blocked node, so whatever the blocker's
+successors demand of \emph{their} predecessor must be satisfied by the blocked node's position: with
+inverses that means equal labels, and with counting equal pairs.
+
+\subsubsection{Inputs that have no finite model}
+The alternative, \emph{folding} the edge back to the blocker, gives a finite structure. It is not always
+a model, because some satisfiable concepts have only infinite models.
+\begin{example}\label{ex:infinite08}
+Let $f\sq r$, let $r$ be transitive and $f$ functional, and take
+$\neg C\n\ex{f^-}C\n\all{r^-}{(\ex{f^-}C)}$. An element $x$ has an $f$-predecessor $y_1$ in $C$. Since
+$f\sq r$, $y_1$ is an $r^-$-neighbor of $x$ and so has an $f$-predecessor $y_2$ in $C$; since $r$ is
+transitive, $y_2$ is again an $r^-$-neighbor of $x$, and so on. No $y_i$ equals $x$, because $x$ is not
+in $C$. Could $y_j=y_k$ with $j<k$? Each $y_i$ has one $f$-successor, $y_{i-1}$. So $y_j=y_k$ implies
+$y_{j-1}=y_{k-1}$, and repeating this gives $x=y_{k-j}$, which is impossible. The elements are all
+different: every model is infinite.
+\end{example}
+\begin{center}
+\input{../common/figures/l08-chain.tex}
+\end{center}
+A tableau with pairwise blocking handles this input: it stops after a few elements, and unraveling gives
+the infinite model. But a reasoner whose certificate for ``satisfiable'' is a finite model cannot
+produce one. It must answer something else. The logics with inverse roles and number restrictions lack
+the \emph{finite model property}, and reasoning restricted to finite models is a different problem.
+
+\subsection{Termination of anywhere blocking, in detail}
+Let $k$ be the number of concepts in the closure of the input (the subconcepts and their negations) and
+$m$ the number of role names. A node label is a subset of the closure, so there are at most $2^k$
+labels. A pairwise blocking signature is (label, parent label, edge label), so there are at most
+$2^k\cdot 2^k\cdot 2^{2m}$ of them, the factor $2^{2m}$ counting each role and its inverse.
+
+Two different unblocked, blockable nodes cannot have the same signature: the later one in $\prec$ would
+be blocked by the earlier. So the number of unblocked nodes is at most the number of signatures. Every
+created node is a child of an unblocked node, and a node gets at most one child per existential
+restriction, or $n$ for ${\geq}n$: a bounded number $d$. Hence at most $1+d$ times the number of
+signatures nodes exist. The bound is singly exponential in $k$ and $m$, for a single branch.
+
+Two complications make the general argument longer. Labels change after a node has been compared, so a
+block may be withdrawn: the argument needs that labels only grow within a branch, so that each node can
+change status a bounded number of times. Merging and pruning remove nodes: one must show that the same
+node is not created and removed for ever, which is what the ``do not apply ${\geq}$ again'' bookkeeping
+and the ordering of merges do \cite{msh2009}.
+
+\subsection{More precise blocking conditions}
+Equality of labels and pairs is sufficient, not necessary. Horrocks and Sattler's \emph{optimized
+blocking} replaces it by the conditions that the unraveling argument actually uses; the statement below
+follows the summary in \cite{thp2007}. Let $w$ with predecessor $v$ be a candidate to be blocked by
+$w'$. Instead of equal labels, require:
+\begin{itemize}
+\item $\Lab(w)\subseteq\Lab(w')$: a subset is enough for the concepts that hold of $w$ itself;
+\item for every $\all sC$ in $\Lab(w')$ for which $w$ is an $\mathsf{Inv}(s)$-successor of $v$: $C$ is
+already in $\Lab(v)$, with the corresponding condition for transitive subroles;
+\item for every $({\leq}n\,t.E)$ in $\Lab(w')$: the edge from $w$ back to $v$ does not count, or $v$ is
+not in $E$, or $v$ is in $E$ and $w'$ has at most $n-1$ other $t$-successors in $E$;
+\item for every $({\geq}m\,u.F)$ or $\ex uF$ in $\Lab(w')$: either $w'$ has enough successors for it,
+or $v$ serves as one.
+\end{itemize}
+\begin{example}
+Let $w'$ have the label $\{A,B,\all{r^-}D\}$ and $w$ the label $\{A,B\}$, with $w$ an $r$-successor of
+$v$. Equality blocking does not apply. Optimized blocking does, provided $D\in\Lab(v)$: in the model,
+$w$ behaves like $w'$, the extra restriction points back to $v$, and $v$ already satisfies it.
+\end{example}
+Each condition says: the predecessor I really have can stand in for what my blocker expects. The price
+is a test that reads several labels and edges, and a subtler invalidation: a change to $v$ can now
+block or unblock $w$. The reported gain on cyclic TBoxes is large, up to two or three orders of
+magnitude \cite{thp2007}; Steigmiller's thesis surveys further refinements \cite{steigmiller-phd}.
+
+\subsection{Reusing blocking information across tests}
+A classification runs very many tests against one TBox. Anywhere blocking suggests a cheap form of
+reuse: after a test has produced a clash-free graph, remember the blocking signature of every unblocked
+node. In a later test, a node whose signature is in this global table is blocked at once, by a node of
+an earlier model. HermiT calls this \emph{blocking signature caching} \cite{hermit}: the old model
+fragment is not copied, only its signatures are kept in a hash table. The effect in its evaluation was
+that in some ontologies only the first test is hard and later ones are easy \cite{hermit}. The
+limitation is soundness: with nominals, a node of one model may be connected to named individuals in a
+way that does not carry over, so HermiT cannot use the cache on ontologies with nominals
+\cite{msh2009,hermit}. Saturation (lecture 13) offers a related service: Konclude uses a saturated
+representative of concepts to block earlier in tableau tests \cite{konclude}.
 
 \subsection{A worked comparison and an implementation}
 \begin{example}\label{ex:count}
@@ -190,6 +285,65 @@ variant; on the Wine ontology, where hardly anything is blocked, it made no usef
 \cite{coreblocking}. The variant with the smallest models was not the fastest there: validation of its
 many invalid blocks took two thirds of the test time \cite{coreblocking}.
 
+\subsubsection{Which facts are core}
+The quality of core blocking depends on the \emph{policy} that chooses the core \cite{coreblocking}.
+\begin{itemize}
+\item \emph{Simple core}: only the concept for which the node was created (by an existential or
+${\geq}n$), plus what merging adds from such facts. Two nodes created for the same filler $B$ are
+candidates at once. The idea comes from $\mathcal{EL}$, where the label of a new node depends only on
+$B$.
+\item \emph{Complex core}: additionally, facts derived by a clause with several head atoms, and concepts
+sent from a node to its successor. The idea comes from deterministic logics with inverses, where what a
+parent sends down determines the child's label.
+\end{itemize}
+The first gives very small models and many invalid blocks; the second is a compromise.
+\begin{example}
+Axioms: $A\sq\ex r{C}$, $B\sq\ex s{C}$, $C\sq\ex t{D}$, $\ex t{D}\sq E$, $B\n\ex sE\sq\bot$, with
+individuals $a$ in $A$ and $a'$ in $B$. The successors $b$ of $a$ and $b'$ of $a'$ have the same core
+$\{C\}$, so $b'$ is blocked by $b$ before anything is derived at $b'$. But $b'$ unraveled from $b$
+would have $E$, and then $a'$ would be in $\ex sE$: a clause would fire. Validation finds this, breaks
+the block, expands $b'$, and reaches the clash that shows the input unsatisfiable. The authors give
+this example to show that even $\mathcal{EL}$-like input does not make simple core blocking exact
+\cite{coreblocking}.
+\end{example}
+\begin{center}
+\input{../common/figures/l08-core.tex}
+\end{center}
+
+\subsubsection{Making validation affordable}
+Validation builds, for each blocked node $s$, the facts that the unraveled model would have around $s$:
+those of its real predecessor, those of the blocker's label and successors moved to $s$, and then asks
+whether any rule applies. Checking every block after every change would cost more than it saves, so a
+dirty flag marks the nodes whose surroundings changed since the last check.
+\begin{verbatim}
+S := {}                                    -- blocks known to be valid
+repeat
+    expand, allowing a block (s,t) only if (s,t) in S or s or t changed
+    S := the blocks of the result that validate
+    mark all nodes unchanged
+until every block of the result is in S
+\end{verbatim}
+This guarantees that a rejected pair is not proposed again until something relevant happens, which is
+what makes the loop terminate \cite{coreblocking}.
+
+\subsubsection{Measured}
+On DOLCE (209 concepts, 1{,}537 axioms) the authors report these averages over all concept tests
+\cite{coreblocking}:
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule blocking & model size & time (ms) & validation & classification\\ \midrule
+standard pairwise & 28{,}310 & 41{,}821 & -- & 1:18:32\\
+complex pairwise core & 13{,}583 & 5{,}970 & 2\% & 24:03\\
+complex single core & 5{,}942 & 1{,}663 & 4\% & 8:43\\
+simple pairwise core & 1{,}634 & 511 & 49\% & 3:45\\
+simple single core & 1{,}426 & 601 & 66\% & 5:29\\
+\bottomrule
+\end{tabular}
+\end{center}
+Read the columns together. Smaller models do not mean less time: the last row has the smallest model and
+is not the fastest, because two thirds of its time is validation. The experiment is from 2010, on a
+2.6\,GHz desktop with a 1\,GB Java heap; the ratios are what matters, and they hold for this ontology.
+
 \subsection{Individual reuse}
 Blocking cuts a path only after it has repeated. \emph{Individual reuse} avoids creating the node:
 to satisfy $\ex rA$, first try an existing individual that stands for $A$ \cite{individualreuse}.
@@ -200,6 +354,26 @@ failed is not reused again. A ``satisfiable'' answer needs no care, a model is a
 $\mathcal{ELOH}$ the reuse is deterministic and gives a polynomial procedure \cite{individualreuse}.
 The authors report that it was ineffective on GALEN, mainly because inverse roles there constrain the
 models heavily \cite{individualreuse}: reuse needs models that are not tree-like in essential ways.
+
+\subsubsection{Why reuse is attractive}
+The tableau assumes that each existential needs a fresh successor, because tree-shaped models suffice
+for soundness. Real structures are not trees: the reuse paper's example is anatomy, where the left
+ventricle, the mitral valve and the left side of the heart are related in several ways. A tree model
+repeats the mitral valve once for every path that reaches it; the intended model has one
+\cite{individualreuse}. With $2n$ axioms of the shape $A_i\sq\ex r{B_i}\n\ex s{C_i}$,
+$B_i\sq\ex t{A_{i+1}}$ and $C_i\sq\ex t{A_{i+1}}$ a tree model is exponential in $n$ and a model that
+shares the $A_{i+1}$ is linear. Blocking finds the sharing only after both copies have been started and
+only if nothing distinguishes them; reuse introduces the sharing before any copy is made.
+\begin{verbatim}
+exists r.A at node s:
+    choose:  (a) add r(s, n_A) to the node n_A that stands for A   -- reuse
+             (b) create a fresh successor t with r(s,t), A(t)      -- standard rule
+    on a clash that depends on (a): mark A as not to be reused
+\end{verbatim}
+The shared node has many predecessors, so it is not a node of a tree; in the calculus it is treated like
+a named individual, which is never blocked \cite{individualreuse}. That is also why reuse and anywhere
+blocking do not combine well: with reuse most individuals are root individuals and cannot be blockers,
+and HermiT's blocking signature cache becomes useless \cite{hermit}.
 
 \subsection{Hypertableau}
 The hypertableau calculus attacks or-branching and, with anywhere pairwise blocking, and-branching
@@ -244,6 +418,66 @@ inverses \cite{msh2009}. Clause-based reasoning removes much nondeterminism but 
 models small: in the same evaluation, HermiT was much faster than FaCT++ and Pellet on some ontologies
 and much slower on others, among them ontologies with nominals, where its blocking cache cannot be used
 \cite{msh2009}.
+
+\subsubsection{Translation, step by step}
+Take $A\sq\ex r{(B\U C)}\n\all{s}{(\neg D\U\all rE)}$.
+\begin{enumerate}
+\item Split the conjunction: two axioms, $A\sq\ex r{(B\U C)}$ and $A\sq\all s{(\neg D\U\all rE)}$.
+\item Name the complex filler $Q$ and add $Q\sq B\U C$, giving the clauses $A(x)\to(\exists r.Q)(x)$
+and $Q(x)\to B(x)\lor C(x)$.
+\item Unfold the second: its negated subconcepts move to the body, one variable per quantifier level:
+\[A(x)\land s(x,y)\land D(y)\land r(y,z)\to E(z).\]
+\end{enumerate}
+The body of the last clause is a path. The tableau would instead add $\neg D\U\all rE$ to every
+$s$-successor of an element of $A$, and choose.
+
+\subsubsection{A derivation}
+Facts $A(a)$, and the clauses above with $B(x)\to\bot$ and $C(x)\land D(x)\to\bot$.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule step & rule & new facts\\ \midrule
+1 & clause 1 & $(\exists r.Q)(a)$\\
+2 & ${\geq}$-rule & $r(a,t)$, $Q(t)$\\
+3 & clause 2 & $B(t)$ (first disjunct)\\
+4 & $B(x)\to\bot$ & clash; backtrack to step 3\\
+5 & clause 2 & $C(t)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+No further clause matches: $D(t)$ is not derived, and there is no $s$-edge. The result is a model with
+two elements. The clause for $s$ was never instantiated, and no disjunction about $D$ was ever created.
+
+\subsubsection{Equality and termination}
+Number restrictions produce atoms $y_i\approx y_j$ in heads; deriving one \emph{merges} two
+individuals and prunes the subtree of the one removed, as in the tableau. With nominals, inverse roles
+and number restrictions together, a named individual can get an unbounded number of predecessors; the
+NI-rule then promotes a bounded number of new named individuals \cite{msh2009}. Named individuals are
+never blocked, so this is a place where models can grow large.
+
+\subsubsection{What matching costs}
+Applying a clause is evaluating a conjunctive query over the facts: find all assignments of the
+variables that satisfy the body. Bodies are tree-shaped, so matching can proceed from the variable $x$
+outwards, using an index of edges by node and role. A new fact should be used to start the matching
+(semi-naive evaluation), otherwise old matches are found again after every step.
+
+\subsection{Where the reasoners stand}
+\begin{center}
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule system & calculus & control of model size\\ \midrule
+FaCT++, Pellet & tableau & double blocking with optimized conditions; cached satisfiability results\\
+HermiT & hypertableau & anywhere (pairwise) blocking, signature caching, core blocking, individual
+reuse\\
+Konclude & tableau, coupled with saturation & anywhere blocking, completion graph caching and reuse,
+earlier blocking from saturation\\
+ELK & consequence-based & no tableau models: one context per concept (lecture 13)\\
+\bottomrule
+\end{tabular}
+\end{center}
+The entries come from the system descriptions \cite{factpp2006,pellet2007,hermit,konclude} and describe
+the versions published there. The last row shows the far end of the spectrum: a procedure for a logic
+without disjunction that shares all elements with the same description from the start. Pellet also picks its completion strategy by the logic used: subset blocking where
+there are no inverses, optimized double blocking when there are no nominals, and a more complex dynamic
+double blocking for $\mathcal{SHOIN}$ \cite{pellet2007}.
 
 \subsection{Which technique for which symptom}
 Before choosing a technique, find out why the model is large. The counters of lecture 5 are enough:
@@ -313,7 +547,7 @@ change which inputs are feasible.
 \subsection{Exercises}
 \begin{exercise} (warm-up) For $\T=\{A\sq\ex rA\}$, draw the completion graph for $A$ with subset
 blocking and give the finite model. \end{exercise}
-\begin{exercise} In Example~\ref{ex:subset}, expand $\ex rA$ before $\exists s$. Does subset
+\begin{exercise} In Example~\ref{ex:subset08}, expand $\ex rA$ before $\exists s$. Does subset
 blocking still answer wrongly? When can a blocked node become unblocked? \end{exercise}
 \begin{exercise} Give two nodes that would block each other under anywhere blocking without an order,
 and say which successor is missing from the model. \end{exercise}
@@ -326,6 +560,16 @@ TBox with several cyclic existentials. Check every ``satisfiable'' answer on the
 $\mathcal{ALC}$ with a TBox. Where does the argument use the absence of inverses? \end{exercise}
 \begin{exercise} (harder) Show that anywhere blocking with a strict order terminates, and bound the
 number of unblocked nodes. \end{exercise}
+\begin{exercise} In Example~\ref{ex:infinite08} replace the functionality of $f$ by nothing. Give a finite
+model. (Hint: loop on $y_1$.) \end{exercise}
+\begin{exercise} Compute the bound on the number of unblocked nodes for a knowledge base with a closure
+of 20 concepts and 3 roles, and compare it with the number of nodes your prover creates. (Hint: the
+bound is astronomically loose.) \end{exercise}
+\begin{exercise} In the example of optimized blocking, let $D\notin\Lab(v)$. Which rule would fire in
+the unraveled model? \end{exercise}
+\begin{exercise} (harder) Show that in the core blocking example complex core blocking finds the clash
+without a validation failure, or explain why not. (Hint: check which facts are sent to a successor.)
+\end{exercise}
 
 \subsection{Further reading}
 \begin{itemize}

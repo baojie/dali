@@ -500,6 +500,251 @@ The two certificates are not symmetric. A model is a single object that shows sa
 for unsatisfiability must cover all ways a model could be built, so for concepts with disjunctions it is a
 whole tree of cases (lecture 4); the single clash of our miniature is one leaf of such a tree.
 
+\subsection{Negation normal form, proved}
+The tableau of lecture 4 assumes that negation stands only in front of names. Transforming a concept into
+this form is a small program, and proving that it preserves the meaning is a good exercise in induction.
+\begin{verbatim}
+def nnf : Bool -> Concept -> Concept
+  | false, .atom a  => .atom a
+  | true,  .atom a  => .not (.atom a)
+  | s,     .not c   => nnf (!s) c
+  | false, .and c d => .and (nnf false c) (nnf false d)
+  | true,  .and c d => .or (nnf true c) (nnf true d)
+  | false, .or c d  => .or (nnf false c) (nnf false d)
+  | true,  .or c d  => .and (nnf true c) (nnf true d)
+  | false, .ex c    => .ex (nnf false c)
+  | true,  .ex c    => .all (nnf true c)
+  | false, .all c   => .all (nnf false c)
+  | true,  .all c   => .ex (nnf true c)
+
+open Classical in
+theorem nnf_sem (I : Interp) (c : Concept) : forall (s : Bool) (x : I.D),
+    (nnf s c).sem I x <-> (if s then Not (c.sem I x) else c.sem I x) := by
+  induction c with
+  | atom a => intro s x; cases s <;> simp [nnf, Concept.sem]
+  | not c ih => intro s x; cases s <;> simp [nnf, Concept.sem, ih]
+  | and c d ihc ihd =>
+    intro s x; cases s <;> simp [nnf, Concept.sem, ihc, ihd]
+    exact Decidable.imp_iff_not_or.symm
+  | or c d ihc ihd => intro s x; cases s <;> simp [nnf, Concept.sem, ihc, ihd]
+  | ex c ih =>
+    intro s x; cases s <;> simp [nnf, Concept.sem, ih]
+  | all c ih =>
+    intro s x; cases s <;> simp [nnf, Concept.sem, ih]
+\end{verbatim}
+\texttt{nnf} takes a sign as its first argument: \texttt{nnf false c} is the normal form of $C$ and
+\texttt{nnf true c} that of $\neg C$. Computing both at once avoids a second function and makes the recursion
+structural: each call is on a part of the concept. The line for \texttt{.not c} flips the sign, and that is
+where negations disappear; under the sign \texttt{true}, a conjunction becomes a disjunction and $\exists$
+becomes $\forall$ (De Morgan and duality).
+
+The theorem \texttt{nnf\_sem} says: under the sign \texttt{false} the result means what $C$ means, and under
+\texttt{true} it means the negation. It is proved by induction on \texttt{c}, for both signs at once, since
+the case of $\neg$ needs the hypothesis for the other sign; therefore \texttt{s} and \texttt{x} stay inside
+the statement that is proved by induction (\texttt{forall (s : Bool) (x : I.D)}). The tactic
+\texttt{cases s} splits on the two signs, and \texttt{simp} unfolds the definitions and uses the induction
+hypotheses. In the conjunction case one more classical fact is needed,
+$\neg(p\wedge q)$ as $p\to\neg q$ versus $\neg p\vee\neg q$, which is why the theorem is stated with
+\texttt{open Classical}.
+
+\subsection{A certificate that is a tree}
+The pair certificate above handles one node. A real tableau proof splits conjunctions and disjunctions and
+moves to successors, so the certificate is a tree of these steps.
+\begin{verbatim}
+inductive Proof where
+  | clash (i j : Nat)                 -- an atom and its negation
+  | and (i : Nat) (p : Proof)         -- split the conjunction at i
+  | or (i : Nat) (p q : Proof)        -- both cases of the disjunction at i
+  | succ (i : Nat) (p : Proof)        -- go to the successor asked for at i
+
+/-- What every successor must satisfy -/
+def universals : List Concept -> List Concept
+  | [] => []
+  | .all c :: rest => c :: universals rest
+  | _ :: rest => universals rest
+
+def checkProof : List Concept -> Proof -> Bool
+  | l, .clash i j => check l { pos := i, neg := j }
+  | l, .and i p =>
+    match l[i]? with
+    | some (.and c d) => checkProof (c :: d :: l) p
+    | _ => false
+  | l, .or i p q =>
+    match l[i]? with
+    | some (.or c d) => checkProof (c :: l) p && checkProof (d :: l) q
+    | _ => false
+  | l, .succ i p =>
+    match l[i]? with
+    | some (.ex c) => checkProof (c :: universals l) p
+    | _ => false
+\end{verbatim}
+A \texttt{Proof} says what to do with a \texttt{label}, the list of concepts a node is known to satisfy.
+\texttt{clash i j} points at a name and its negation; \texttt{and i p} takes the conjunction at position
+\texttt{i} and continues with both parts added; \texttt{or i p q} needs a proof for each of the two cases;
+\texttt{succ i p} takes an existential $\exists C$ and continues at the successor, whose label is $C$ together
+with the bodies of all value restrictions of the current label. \texttt{universals} collects those bodies.
+\texttt{checkProof} follows the tree and checks at each step that the position holds what the step claims; a
+wrong index or a wrong constructor makes it answer \texttt{false}. It never searches.
+
+Soundness needs one fact about successors.
+\begin{verbatim}
+theorem universals_sem (I : Interp) (x y : I.D) (r : I.role x y) (l : List Concept)
+    (h : forall c, c ∈ l -> c.sem I x) : forall c, c ∈ universals l -> c.sem I y := by
+  induction l with
+  | nil => intro c hc; simp [universals] at hc
+  | cons a rest ih =>
+    have hrest : forall c, c ∈ rest -> c.sem I x :=
+      fun c hc => h c (List.mem_cons_of_mem _ hc)
+    have ha : a.sem I x := h a List.mem_cons_self
+    intro c hc
+    cases a <;> simp only [universals] at hc <;> try exact ih hrest c hc
+    cases hc with
+    | head => exact ha y r
+    | tail _ hc => exact ih hrest c hc
+\end{verbatim}
+{\sloppy If $y$ is a successor of $x$ and $x$ satisfies every concept of \texttt{l}, then $y$ satisfies every
+concept of \texttt{universals l}. The proof is induction over the list: \texttt{ha} and \texttt{hrest} name the
+facts about the head and the tail; \texttt{cases a} asks which constructor the head is, and only for
+\texttt{.all} does \texttt{universals} add something, which is then either the new head or in the rest.
+\texttt{<;>} applies the following tactic to every case produced by \texttt{cases}.\par}
+
+The main theorem says that an accepted proof shows that no element satisfies the whole label.
+\begin{verbatim}
+theorem checkProof_sound (I : Interp) (p : Proof) :
+    forall (l : List Concept) (x : I.D),
+    checkProof l p = true -> Not (forall c, c ∈ l -> c.sem I x) := by
+  induction p with
+  | clash i j => intro l x h; exact check_sound l _ h I x
+  | and i p ih =>
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =>
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      refine ih _ x h ?_
+      simp only [List.forall_mem_cons]
+      exact ⟨hcd.1, hcd.2, hall⟩
+    next => contradiction
+  | or i p q ihp ihq =>
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c d hi =>
+      rw [Bool.and_eq_true] at h
+      have hcd := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hcd
+      cases hcd with
+      | inl hc => exact ihp _ x h.1 (List.forall_mem_cons.2 ⟨hc, hall⟩)
+      | inr hd => exact ihq _ x h.2 (List.forall_mem_cons.2 ⟨hd, hall⟩)
+    next => contradiction
+  | succ i p ih =>
+    intro l x h hall
+    simp only [checkProof] at h
+    split at h
+    next c hi =>
+      have hex := hall _ (List.mem_of_getElem? hi)
+      simp only [Concept.sem] at hex
+      obtain ⟨y, r, hc⟩ := hex
+      exact ih _ y h
+        (List.forall_mem_cons.2 ⟨hc, universals_sem I x y r l hall⟩)
+    next => contradiction
+\end{verbatim}
+{\sloppy Read it case by case; the induction is on the proof tree, and the label and the element are universally
+quantified, because the steps change both. The case \texttt{clash} repeats the old proof of \texttt{check\_sound}. In
+\texttt{and}, \texttt{split at h} opens the \texttt{match} inside the checker, giving the two parts
+\texttt{c}, \texttt{d} and the lookup fact \texttt{hi}; the element satisfies the conjunction, so it satisfies
+both parts and the old label, and the induction hypothesis applies. In \texttt{or}, the element satisfies one of
+the two disjuncts, and the corresponding sub-proof refutes it: this is why the checker demands both. In
+\texttt{succ}, the existential gives a successor \texttt{y} that satisfies the body, and by
+\texttt{universals\_sem} also the value restrictions, so the sub-proof refutes \texttt{y}. Nothing about how the
+proof was found appears anywhere.\par}
+
+\subsection{A search that produces certificates}
+The search is the other half: any program that returns a \texttt{Proof} will do.
+\begin{verbatim}
+def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =>
+    match (l[i]? : Option Concept) with
+    | some (.and c d) => if l.contains c && l.contains d then none else some (i, c, d)
+    | _ => none
+
+def findOr (l : List Concept) : Option (Nat × Concept × Concept) :=
+  (List.range l.length).findSome? fun i =>
+    match (l[i]? : Option Concept) with
+    | some (.or c d) => if l.contains c || l.contains d then none else some (i, c, d)
+    | _ => none
+
+def search : Nat -> List Concept -> Option Proof
+  | 0, _ => none
+  | fuel + 1, l =>
+    match findClash l with
+    | some k => some (.clash k.pos k.neg)
+    | none =>
+      match findAnd l with
+      | some (i, c, d) => (search fuel (c :: d :: l)).map (.and i)
+      | none =>
+        match findOr l with
+        | some (i, c, d) => do
+          let p <- search fuel (c :: l)
+          let q <- search fuel (d :: l)
+          return .or i p q
+        | none =>
+          (List.range l.length).findSome? fun i =>
+            match (l[i]? : Option Concept) with
+            | some (.ex c) => (search fuel (c :: universals l)).map (.succ i)
+            | _ => none
+\end{verbatim}
+\texttt{findAnd} returns the first conjunction whose parts are not both in the label; \texttt{findSome?} stops
+at the first index for which the function answers \texttt{some}. \texttt{findOr} does the same for a
+disjunction with neither part present. \texttt{search} then follows the order of lecture 4: a clash if there is
+one, else a conjunction, else a disjunction (with both branches, written with \texttt{do}, so that a failure of
+either makes the whole result \texttt{none}), else some existential. The first argument is \emph{fuel}: every
+call uses one unit, so the recursion is structural, and running out of fuel gives \texttt{none}, which the
+caller must read as ``no proof found'', not as ``satisfiable''.
+
+Now the theorem for $\ex{}{A}\n\all{}{\neg A}$.
+\begin{verbatim}
+/-- ∃r.A ⊓ ∀r.¬A -/
+def bad : Concept := .and (.ex (.atom 0)) (.all (.not (.atom 0)))
+
+#eval (search 10 [bad]).isSome
+#eval match search 10 [bad] with
+  | some p => checkProof [bad] p
+  | none => false
+
+theorem bad_unsat (I : Interp) (x : I.D) : Not (bad.sem I x) := by
+  intro h
+  refine checkProof_sound I (.and 0 (.succ 0 (.clash 0 1))) [bad] x (by decide) ?_
+  simpa using h
+\end{verbatim}
+The two \texttt{\#eval} lines run the search and check its result: both print \texttt{true}. The theorem
+\texttt{bad\_unsat} gives the checker a proof tree written by hand, the one the search finds: split the
+conjunction, go to the successor of the first part, clash at positions 0 and 1. \texttt{by decide} lets the
+kernel run \texttt{checkProof}; \texttt{simpa using h} turns the assumption on the single concept into the
+assumption on the label. \texttt{\#print axioms bad\_unsat} shows only \texttt{propext},
+\texttt{Classical.choice} and \texttt{Quot.sound}. This is, in forty lines, the architecture of a certifying
+reasoner: a search that may be as clever as it likes, and a checker small enough to prove correct.
+
+\subsection{Reading Dali's theorems}
+The same shape appears in Dali at full size \cite{certalg}. Its main soundness theorem for the graph engine is
+\begin{verbatim}
+theorem run_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I)
+    (hT : T.Sound I) (find : CG → Act) :
+    ∀ n g, run K T find n g = .unsat → ¬ g.Inv I
+\end{verbatim}
+Read it as: for every model \texttt{I} of the knowledge base, every sound table of inclusions, and
+\emph{every} rule finder \texttt{find}, if \texttt{run} answers \texttt{unsat} on a graph \texttt{g}, then
+\texttt{I} does not satisfy the invariant of \texttt{g}. The arbitrary function \texttt{find} plays the role of
+the untrusted search: the theorem holds however it picks rules. For the other answer,
+\begin{verbatim}
+theorem check_sound (K : KB) (g : Graph) (h : check K g = true) :
+    K.Models (interp K.rbox g)
+\end{verbatim}
+says that a graph that passes the check is, read as an interpretation, a model. The proof of the first is by
+induction on the fuel \texttt{n}, just as \texttt{checkProof\_sound} is by induction on the tree; the second
+unfolds the conjunction of tests that \texttt{check} performs, one for each kind of axiom.
+
 \subsection{What is trusted}
 The command
 \texttt{\#print axioms check\_sound} lists the axioms a theorem rests on; here the three standard
@@ -549,18 +794,17 @@ theorems, a clash-based reason for ``unsatisfiable'' and a finite model for ``sa
 \texttt{sem} and \texttt{size\_mirror}. Which further functions stop compiling? \end{exercise}
 \begin{exercise} Prove \texttt{(mirror c).sem I x <-> c.sem I x}. Which cases need the induction hypothesis
 for every element? \end{exercise}
-\begin{exercise} Write a negation normal form function and prove that it preserves the semantics. Hint:
-compute the normal form of $C$ and of $\neg C$ together. \end{exercise}
+\begin{exercise} Prove that in the result of \texttt{nnf}, negation stands only in front of names. Write the property as a function \texttt{isNNF : Concept -> Bool} and prove \texttt{isNNF (nnf s c) = true}. \end{exercise}
 \begin{exercise} Give a \texttt{FinModel} for $\ex r{(A\n\ex rA)}\n\neg A$ and prove satisfiability with
 \texttt{sat\_of\_holds}. Then find a satisfiable concept of the miniature that no \texttt{FinModel} with
 one element satisfies. \end{exercise}
-\begin{exercise} Extend the certificate so that it can split a conjunction before finding the clash, and
-prove the new checker sound. \end{exercise}
-\begin{exercise} (Harder.) Define certificates as a tree that splits disjunctions and ends in clashes,
-write its checker, and prove it sound. \end{exercise}
+\begin{exercise} Give a concept on which \texttt{search} returns \texttt{none} although it is unsatisfiable, because the fuel is too small. How much fuel does it need? \end{exercise}
+\begin{exercise} (Harder.) Add a general inclusion axiom: a concept $C_{\mathcal T}$ that every element satisfies. Extend \texttt{Proof} with a step that adds $C_{\mathcal T}$ to the label, prove the extended checker sound under that assumption, and add the step to \texttt{search}. What happens to termination? \end{exercise}
 
-\paragraph{Further reading.} \emph{Theorem Proving in Lean 4} \cite{tpil} is the standard introduction to
-proofs; \emph{Functional Programming in Lean}, linked from \url{https://lean-lang.org}, to programming.
-\emph{The Hitchhiker's Guide to Logical Verification} \cite{hitchhiker} is a university course on proof
-assistants using Lean, with chapters on semantics that are close in spirit to this lecture.
-\cite{certalg} is a long survey of certifying algorithms.
+\paragraph{Further reading.}
+\begin{itemize}
+\item \cite{tpil}, \emph{Theorem Proving in Lean 4}: the standard introduction to proofs; read the chapters on propositions, tactics and induction.
+\item \emph{Functional Programming in Lean}, linked from \url{https://lean-lang.org}: the programming side.
+\item \cite{hitchhiker}: a university course on proof assistants using Lean; its chapters on semantics are close in spirit to this lecture.
+\item \cite{certalg}: a long survey of certifying algorithms; read the introduction for the pattern and its limits.
+\end{itemize}

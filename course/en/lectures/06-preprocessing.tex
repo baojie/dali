@@ -35,7 +35,8 @@ mentions $A_1$ or $A_2$, yet a clash found anywhere below will be searched for i
 backjumping (lecture 7) cuts it off.
 
 \subsubsection{Who met it}
-The KL-ONE family of systems used structural subsumption and restricted languages, and did not face
+The KL-ONE family of systems used structural subsumption, with restricted languages or incomplete
+algorithms \cite{nardi2003intro}, and did not face
 the problem in this form. The tableau systems of the early 1990s handled \emph{terminologies}, lists
 of definitions of names, and expanded a definition only when the name appeared (\emph{lazy
 unfolding}) \cite{baader1994}. Realistic ontologies, above all medical ones, contain axioms that are
@@ -88,6 +89,32 @@ Eagerly converting everything to NNF can hide clashes, since $(A\n B)\n(\neg A\U
 looks like a concept and its negation \cite{thp2007}. Some rules are cheap and always useful; others,
 such as rewriting $A\n B$ to $A$ when $A\sq B$ is known, are worth it only where simplicity matters,
 in general and absorbed axioms \cite{thp2007}.
+
+\subsection{Normalization step by step}
+Take the concept $C=\ex r{(B\n A)}\n\neg\ex r{(A\n B)}\n(D\U\neg D)$ and apply the functions from the
+bottom up. The handbook gives them in this recursive form \cite{horrocks-ch9}.
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule step & result\\ \midrule
+rewrite $\ex r{E}$ as $\neg\all r{\neg E}$ & $\neg\all r{\neg(B\n A)}$ and $\neg\neg\all r{\neg(A\n B)}$\\
+conjunctions as sorted sets & $\{B,A\}$ and $\{A,B\}$ become one set $\n\{A,B\}$\\
+double negation & the second conjunct is $\all r{\neg\n\{A,B\}}$\\
+disjunction as negated conjunction & $D\U\neg D=\neg(\n\{\neg D,D\})$\\
+contradiction in a set & $\n\{\neg D,D\}=\bot$, so the disjunction is $\top$\\
+drop $\top$ & $\n\{\neg\all r{\neg\n\{A,B\}},\;\all r{\neg\n\{A,B\}}\}$\\
+complementary pair & $\bot$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The whole concept is unsatisfiable, and no tableau rule was needed. Note that the two existential
+restrictions were matched only because the conjuncts were sorted: without that, $B\n A$ and $A\n B$
+have different numbers and the clash is found by expansion, after the successor has been built.
+
+\paragraph{What normalization costs.} The overhead is small, but for a knowledge base with little
+repeated structure there may be no benefit, and it can even grow slightly \cite{horrocks-ch9}. Where
+complex concepts are shared by giving them names, those \emph{system names} must be kept apart from the
+user's names: they need not be classified, and showing them in an answer would confuse the user. Using
+internal identifiers instead of new names avoids the problem \cite{horrocks-ch9}.
 
 \subsection{Lazy unfolding}
 \subsubsection{The technique}
@@ -146,6 +173,32 @@ The cost is an index lookup per label entry. Lazy unfolding does nothing for axi
 not a name, and definitions $A\equiv C$ with a complex $C$ are half general: the direction $C\sq A$ is
 handled only through $\neg A$, which appears only when somebody asserts it.
 
+\subsubsection{Several inclusions, fresh names and the cost of expansion}
+One name may have several primitive inclusions; they merge into one, since $A\sq C_1,\ldots,A\sq C_n$
+says the same as $A\sq C_1\n\cdots\n C_n$ \cite{horrocks-ch9}. What a name may not have, in
+$\T_u$, is a definition together with any other axiom: that would amount to a general axiom in
+disguise.
+
+There is also a clean way to see that inclusions add nothing to terminologies. Replace each primitive
+inclusion $A\sq C$ by the definition $A\equiv A'\n C$ with a new primitive name $A'$, which stands for
+whatever distinguishes an $A$ among the $C$s. Every model of the new TBox is a model of the old one,
+and every model of the old one extends to a model of the new one with the same domain and the same
+extensions of the old names, by $A'^{\I}=A^{\I}$ \cite{baadernutt2003}. This is what a \emph{conservative}
+rewriting means: no question about the old names changes its answer.
+
+Lazy unfolding also avoids a blow-up that eager expansion would pay. Replacing every defined name by its
+definition terminates for acyclic terminologies, but the result can be exponentially larger than the
+TBox, a blow-up shown to be unavoidable in general \cite{baadernutt2003} (the handbook credits Nebel). Unfolding
+on demand builds only what some node needs, and keeps the name, so that two occurrences of $A$ and
+$\neg A$ clash before anything is expanded \cite{horrocks-ch9}.
+
+\paragraph{The rules.} In the handbook's form, for $A\equiv C$ in $\T_u$: if $A\in\Lab(x)$ add $C$
+(rule U1), if $\neg A\in\Lab(x)$ add $\neg C$ (rule U2); for $A\sq C$: if $A\in\Lab(x)$ add $C$ (rule
+U3). U1 and U2 reflect the symmetry of $\equiv$, U3 the one-sidedness of $\sq$ \cite{horrocks-ch9}. A
+simple way to build $\T_u$ is to add the axioms one by one and put an axiom into $\T_g$ whenever adding
+it to $\T_u$ would break unfoldability; the result depends on the order in which the axioms are
+processed \cite{horrocks-ch9}.
+
 \subsection{Absorption}
 \subsubsection{The idea}
 \emph{Absorption} moves axioms from $\T_g$ into $\T_u$ \cite{horrocks-ch9,thp2007}. Read a general
@@ -191,6 +244,28 @@ $\T_u=\{A\equiv\neg B\}$ and absorb $A\sq\bot$ into $A$ as well. Testing $\neg B
 $A$, so the answer is ``satisfiable''. But every element outside $B$ is in $A$, and $A$ is empty:
 $\neg B$ is unsatisfiable. The two equivalences were right; the lazy rules simply never looked.
 
+\subsubsection{The procedure in the handbook}
+The handbook states concept absorption as a loop over the general axioms, with $G=\{\neg D,C\}$ for
+$C\sq D$, read as ``no element has all members of $\neg G$'s complement'', or simply as
+$\top\sq\neg\bigsqcap\{C,\neg D\}$ \cite{horrocks-ch9}: (1) if some member of the set is a name with a
+primitive definition in $\T_u$, absorb into it and stop; (2) if a member is a defined name or its
+negation, replace it by the definition and go back; (3) flatten a conjunction; (4) if a member is a
+negated conjunction, try to absorb each of the resulting smaller sets; (5) otherwise put the axiom into
+$\T_g$. The procedure can absorb \emph{part} of an axiom: with $A\sq D_1\in\T_u$ and
+$A\n\ex RC\sq D_2$, a piece goes to $A$ and a smaller general axiom remains. The handbook calls this
+\emph{partly absorbed}.
+
+\paragraph{A naming clash.} ``Partial absorption'' also names a much later technique of Konclude,
+which absorbs parts of concepts into triggers, including parts that contain more expressive
+constructors such as at-most restrictions \cite{konclude}. The two are related in spirit and different
+in detail; say which one you mean.
+
+The procedure is nondeterministic twice: in the split of the TBox into $\T_u$ and $\T_g$, for instance
+when a name has two definitions, and in the choice of the name to absorb into. For $G=\{A_1,A_2\}$ the
+axiom can become $A_1\sq C\U\neg A_2$ or $A_2\sq D\U\neg A_1$. Keeping as many definitions as
+possible unfoldable and preferring the most specific primitive name are the usual heuristics, and the
+second only helps if the two names are related by subsumption \cite{horrocks-ch9}.
+
 \subsubsection{Role and domain absorption}
 An axiom $\ex r\top\sq D$ is a \emph{domain} constraint: add $D$ to a node when it gets an $r$-edge,
 with no disjunction. A range axiom $\top\sq\all rC$ is applied along edges. Axioms of the shapes
@@ -234,6 +309,211 @@ keep as many definitions as possible unfoldable \cite{horrocks-ch9}.
 $A\n B\sq C$ can be absorbed as $A\sq\neg B\U C$ or $B\sq\neg A\U C$. If $A$ is the general name
 \emph{Person} and $B$ a rare one, the second choice creates far fewer disjunctions.
 \end{example}
+
+\subsection{The theory of correct absorption}
+Horrocks and Tobies separated what must be proved from how the algorithm searches
+\cite{absorbtheory}. Their framework is small enough to reproduce, and it covers every absorption in
+this lecture.
+
+\subsubsection{Witnesses}
+A \emph{witness} for a concept $C$ is what a model-building procedure produces: a nonempty set of
+elements, an interpretation of the roles, and for each element $x$ a set $\Lab(x)$ of concepts, such
+that $C\in\Lab(x)$ for some $x$ and some interpretation \emph{stemming} from it (same elements and
+roles, and names interpreted so that $A\in\Lab(x)$ implies $x\in A^\I$ and $\neg A\in\Lab(x)$ implies
+$x\notin A^\I$) satisfies every label: $D\in\Lab(x)$ implies $x\in D^\I$. A witness is
+\emph{admissible} with respect to $\T$ if one of the interpretations stemming from it is a model of
+$\T$. Then $C$ is satisfiable with respect to $\T$ exactly if it has an admissible witness: from a model
+take the canonical witness that labels each element with everything true of it.
+
+A witness leaves names open: if neither $A$ nor $\neg A$ is in $\Lab(x)$, the stemming interpretations
+may differ on whether $x\in A$. That freedom is what lazy unfolding lives on.
+
+\subsubsection{Correct absorptions}
+An \emph{absorption} of $\T$ is a pair $(\T_u,\T_g)$ equivalent to $\T$ in which $\T_u$ has only
+axioms $A\sq D$ and $\neg A\sq D$ with a name $A$. A witness is \emph{unfolded} if
+\begin{itemize}
+\item $A\sq D\in\T_u$ and $A\in\Lab(x)$ imply $D\in\Lab(x)$;
+\item $\neg A\sq D\in\T_u$ and $\neg A\in\Lab(x)$ imply $D\in\Lab(x)$;
+\item every axiom of $\T_g$ appears, internalized, in every label.
+\end{itemize}
+The absorption is \emph{correct} if every unfolded witness is admissible. Then $C$ is satisfiable with
+respect to $\T$ exactly if it has an unfolded witness: one direction is correctness, the other holds
+because a canonical witness is unfolded. So a procedure may search for unfolded witnesses only.
+
+\subsubsection{Building correct absorptions step by step}
+Two lemmas make correctness modular. (1) Adding a general axiom to $\T_g$ preserves correctness.
+(2) If $(\T_u,\T_g)$ is correct and $A$ is defined in $\T_u$ by no axiom with $A$ or $\neg A$ on the
+left, then adding $A\sq D$ to $\T_u$ preserves correctness \cite{absorbtheory}.
+
+\paragraph{Why (2) holds, sketched.} Take a witness unfolded for the larger pair. It is unfolded for
+the smaller one, so some stemming model $\I$ satisfies $\T_u\cup\T_g$ for the smaller pair. Change $\I$
+on $A$ only: put $x$ in $A$ exactly if $A\in\Lab(x)$. The new $A\sq D$ then holds, because
+$A\in\Lab(x)$ implies $D\in\Lab(x)$. The condition on $A$ guarantees that no earlier axiom of $\T_u$
+depended on the old extension in a way that breaks; the precise statement in \cite{absorbtheory} is
+phrased so that the concepts mentioning $A$ still hold. $\square$
+
+\begin{example}
+Why may both polarities not be absorbed freely? Take $\T_u=\{A\sq\bot,\;\neg A\sq\bot\}$. No element
+can be in $A$ and none outside it, so there is no model. But a label with neither $A$ nor $\neg A$
+triggers nothing, and the procedure reports $\top$ satisfiable. Negative absorption is correct only
+when the name has no other axiom in the opposite polarity.
+\end{example}
+
+\subsubsection{Acyclic definitions}
+For definitions $A\equiv D$ the same method needs the dependency order of the defined names, as in
+lazy unfolding above. The acyclicity condition can be relaxed: cycles in which every name is used
+positively (stratification) do not break the construction \cite{thp2007,absorbtheory}. A cycle through
+negation is where it breaks.
+
+\subsection{A complete absorption run}
+We absorb a small TBox by hand and count what is left. Let
+\begin{center}
+\begin{tabular}{@{}rl@{}}
+\toprule 1 & $\mathit{Pneu}\equiv\mathit{Infl}\n\ex{\mathit{loc}}{\mathit{Lung}}$\\
+2 & $\mathit{Infl}\sq\mathit{Disease}$\\
+3 & $\ex{\mathit{loc}}{\mathit{Lung}}\n\mathit{Disease}\sq\mathit{Severe}$\\
+4 & $\ex{\mathit{loc}}{\top}\sq\mathit{Localized}$\\
+5 & $\mathit{Infl}\n\mathit{Acute}\sq\mathit{Urgent}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Axiom 1 is a definition of a name that has no other axiom: it stays whole in $\T_u$. Axiom 2 is already
+a primitive inclusion. Axiom 3 is general; its set is
+$S=\{\ex{\mathit{loc}}{\mathit{Lung}},\mathit{Disease},\neg\mathit{Severe}\}$. A primitive name is
+present, $\mathit{Disease}$, so we absorb
+\[
+\mathit{Disease}\sq\all{\mathit{loc}}{\neg\mathit{Lung}}\U\mathit{Severe}.
+\]
+This leaves a disjunction, but only on diseases. Axiom 4 is a domain constraint, deterministic.
+Axiom 5 has two names; ordinary absorption gives $\mathit{Infl}\sq\neg\mathit{Acute}\U\mathit{Urgent}$,
+a disjunction on every inflammation, while binary absorption waits for both names and adds
+$\mathit{Urgent}$ with no choice.
+
+\paragraph{Counting.} Test $\mathit{Pneu}\n\mathit{Acute}$. With internalization, five axioms give a
+disjunction or two on every node: the root and its $\mathit{loc}$-successor see about ten
+disjunctions. After absorption the root unfolds $\mathit{Pneu}$ into $\mathit{Infl}$ and
+$\ex{\mathit{loc}}{\mathit{Lung}}$; $\mathit{Infl}$ adds $\mathit{Disease}$; $\mathit{Disease}$ adds
+one disjunction; the domain axiom adds $\mathit{Localized}$; the binary rule adds $\mathit{Urgent}$.
+The only disjunction is $\all{\mathit{loc}}{\neg\mathit{Lung}}\U\mathit{Severe}$, and
+$\all{\mathit{loc}}{\neg\mathit{Lung}}$ clashes at once with the successor, so $\mathit{Severe}$ is
+forced by propagation (lecture 7). The successor $\mathit{Lung}$ node triggers nothing.
+\begin{center}
+\input{../common/figures/l06-run.tex}
+\end{center}
+
+\paragraph{A second choice.} In axiom 3 the trigger could have been moved to the other end of the role
+if the set had no name at the source: with inverses,
+$\mathit{Lung}\sq\all{\mathit{loc}^-}{(\neg\mathit{Disease}\U\mathit{Severe})}$ is equivalent. It
+puts the work on lung nodes, which are many in anatomy ontologies, instead of disease nodes. Neither is
+better in general.
+
+\subsection{How FaCT++ does it}
+The description of FaCT++ gives the rules in an implementable form \cite{thp2007}. All general axioms
+are first written as $\top\sq C$ and simplified: $\top\sq\top$ is dropped, $\top\sq\bot$ means the TBox
+is inconsistent. The TBox is then split into three parts, unfoldable $\T_u$, range and domain $\T_r$,
+and general $\T_g$, and rules are applied until none fits:
+\begin{itemize}
+\item \emph{unfold}: if $\top\sq A\U C$ and $A\equiv D\in\T_u$, rewrite it to $\top\sq D\U C$, and
+dually for $\neg A$;
+\item \emph{split}: $\top\sq(D_1\n D_2)\U C$ becomes $\top\sq D_1\U C$ and $\top\sq D_2\U C$;
+\item \emph{concept absorption}: $\top\sq\neg A\U C$ with $A$ primitive moves to $A\sq C$ in $\T_u$;
+\item \emph{role absorption}: $\top\sq(\all RC)\U D$ becomes a range axiom
+$\top\sq\all{R^-}{((\all RC)\U D)}$, and similarly for at-most restrictions;
+\item \emph{nominal absorption}: $\top\sq\neg(o_1\U\cdots\U o_n)\U D$ adds $o_i\sq D$.
+\end{itemize}
+Absorbing domains and ranges has a second benefit besides removing disjunctions. Ontologies often state
+a domain and a range for every role; unfolding them lazily keeps the labels small, which keeps saving
+and restoring cheap \cite{thp2007}.
+
+Two rules of engineering come with this. Rewritings are divided into cheap ones, applied everywhere,
+and expensive ones (such as replacing $A\n B$ by $A$ when $A\sq B$ is known), applied only in the
+general and absorbed axioms, where simple concepts matter most. And the order of passes matters: told
+cycles must be eliminated before absorption, or the rewriting may not terminate. Synonym replacement
+must also check that it does not leave two definitions of one name in $\T_u$; one then has to move to
+$\T_g$ as a pair of inclusions \cite{thp2007}.
+
+\subsubsection{Told subsumers}
+A concept $D$ \emph{appears} in $C$ if $C=D$ or $C$ is a conjunction with a conjunct in which $D$
+appears. $B$ is an immediate told subsumer of $A$ if $B$ appears in the right hand side of an axiom for
+$A$, or in a range of a role used existentially there; the transitive closure gives the told subsumers
+\cite{thp2007}. They cost almost nothing to compute and are used to detect cycles here and to skip
+tests in classification (lecture 11).
+
+\subsection{Binary absorption in practice}
+A binary rule $A\n B\sq C$ is stored under a pair of concept numbers. When $A$ is added to a label the
+implementation looks up all pairs with first member $A$ and checks whether the partner is present; the
+symmetric lookup runs when $B$ arrives. The index therefore maps a name to a list of
+$(\text{partner},\text{conclusion})$ pairs, stored under \emph{both} names. Longer bodies
+$A_1\n\cdots\n A_k\sq C$ can be chained through auxiliary names, $A_1\n A_2\sq N$, $N\n A_3\sq C$,
+or matched as a whole, which is the hypertableau view. The auxiliary names must not appear in answers,
+and an at-most or negated literal in a body cannot be matched deterministically.
+
+\subsection{Structural transformation}
+A general axiom with nested concepts can be flattened by naming subconcepts:
+$\ex r{(B\n\ex sC)}\sq D$ becomes $B\n\ex sC\sq N$ and $\ex rN\sq D$. The one-sided axiom is enough
+when the subconcept occurs positively (on the right of the implication read as a clause head) or only
+negatively on the left, and each occurrence polarity decides which direction must be added. This is the
+normal form of consequence-based reasoners (lecture 13) and the preprocessing step before DL-clauses
+\cite{msh2009}: it does not itself remove nondeterminism, but it gives absorption many more names to
+work with.
+
+\subsection{The same test before and after absorption}
+Take $\T=\{\ex rB\sq C,\;\; C\n D\sq E,\;\; E\sq\bot\}$ and test $D\n\ex rB$, which is unsatisfiable:
+the root has an $r$-successor in $B$, so it is in $C$; it is also in $D$, so in $E$, and $E$ is empty.
+
+\paragraph{Without absorption.} Internalization puts three disjunctions on every node:
+$\all r{\neg B}\U C$, $\neg C\U\neg D\U E$ and $\neg E\U\bot$. The root has $D$ and $\ex rB$ and the
+three disjunctions. A search that splits them in the order given proceeds as follows.
+\begin{enumerate}
+\item Choose $\all r{\neg B}$ for the first. The successor gets $B$ and $\neg B$: clash. Choose $C$.
+\item Choose $\neg C$ for the second: clash with $C$. Choose $\neg D$: clash with $D$. Choose $E$.
+\item Choose $\neg E$ for the third: clash. Choose $\bot$: clash.
+\end{enumerate}
+Six alternatives fail on the root alone, and the successor carries the same three disjunctions, which
+have to be expanded each time it is built.
+
+\paragraph{With absorption.} The first axiom is a domain-like constraint through an inverse:
+$\ex rB\sq C$ is equivalent to $B\sq\all{r^-}C$, absorbed into $B$. The second is binary:
+$C\n D\sq E$. The third is primitive: $E\sq\bot$. The test is now
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule step & node & trigger & adds\\ \midrule
+1 & $x$ & input & $D$, $\ex rB$\\
+2 & $x$ & $\exists$ & $r$-successor $y$ with $B$\\
+3 & $y$ & $B\sq\all{r^-}C$ & $\all{r^-}C$\\
+4 & $y$ & $\forall$ & $C$ to $x$\\
+5 & $x$ & $C\n D\sq E$ & $E$\\
+6 & $x$ & $E\sq\bot$ & $\bot$: clash\\
+\bottomrule
+\end{tabular}
+\end{center}
+No choice point at all: the answer ``unsatisfiable'' is read off a single deterministic derivation,
+which is also its explanation (lecture 15). The difference between the two runs is not a constant
+factor: with $n$ such axioms the first grows exponentially and the second linearly.
+
+\paragraph{When there is no inverse.} In a logic without inverses the same axiom cannot be moved to $B$.
+It can only stay a disjunction on every node, or become a domain constraint: $\ex rB\sq C$ implies that
+every node with an $r$-edge gets $\all r{\neg B}\U C$. That is still a disjunction, but only on nodes
+with successors. The language decides which rewritings exist.
+
+\subsection{Building the trigger index}
+The absorbed TBox is read far more often than it is written, so it is compiled once into indexes:
+\begin{verbatim}
+build(Tu):
+  for each axiom "A sub C":        onPos[A] += C
+  for each definition "A == C":    onPos[A] += C;  onNeg[A] += not C
+  for each binary "A and B sub C": pair[A] += (B, C);  pair[B] += (A, C)
+  for each domain "exists r.top sub C":  for s with r below s:  dom[s] += C
+  for each nominal "{o} sub C":    onNode[o] += C
+
+trigger(x, L):                   -- L added to the label of x
+  if L is a name A:  add onPos[A] to x
+                     for (B, C) in pair[A]:  if B in label(x): add C
+  if L is not-A:     add onNeg[A] to x
+\end{verbatim}
+Triggering costs time proportional to the number of axioms about the concept that arrived, independent
+of the size of the TBox. Note the role closure in the domain line: an edge labeled with a subrole of
+$r$ is also an $r$-edge, so the constraint must be registered for every role below it.
 
 \subsection{Other rewritings of the TBox}
 \begin{itemize}
@@ -328,9 +608,20 @@ TBox with a cyclic definition and a complete clash-free graph whose induced inte
 model. \end{exercise}
 \begin{exercise} (harder) Prove the equivalence $X\n\ex rC\sq\bot\Leftrightarrow C\n\ex{r^-}X\sq\bot$,
 and show that it fails if $r^-$ is replaced by a proper subrole of $r^-$. \end{exercise}
+\begin{exercise} Prove lemma (1): adding a general axiom to $\T_g$ preserves correctness. (Hint: an
+unfolded witness for the larger pair is unfolded for the smaller one, and every label contains the
+internalized axiom.) \end{exercise}
+\begin{exercise} Absorb $\{\ex r\top\sq A,\; A\n B\sq\all sC,\; C\sq\neg B\}$ and test $\ex rB$ by hand,
+listing each triggered rule. (Hint: two of the axioms need no choice.) \end{exercise}
+\begin{exercise} Give an ontology in which binary absorption creates fewer disjunctions but more
+index lookups than ordinary absorption, and say when each wins. \end{exercise}
+\begin{exercise} (harder) Show by a counterexample that negative absorption $\neg A\sq D$ is incorrect
+when $A\sq E$ is also in $\T_u$. (Hint: choose $D$ and $E$ so that both polarities of $A$ are
+forbidden.) \end{exercise}
 
 \subsection{Further reading}
 \begin{itemize}
+\item \cite{baadernutt2003}: terminologies, expansion, and the normalization of inclusions into definitions.
 \item \cite{horrocks-ch9}: normalization, lazy unfolding and the absorption procedure, with the
 Galen story.
 \item \cite{absorbtheory}: the correctness criterion for absorption, proofs included; short and

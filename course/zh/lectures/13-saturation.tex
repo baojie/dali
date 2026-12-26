@@ -23,6 +23,36 @@ tableau 推理机一次回答一个问题：$C$ 可满足吗？对 $n$ 个名字
 Horn-$\mathcal{SHIQ}$ \cite{kazakov2009horn}；之后的工作走出 Horn 逻辑，直到 $\mathcal{SROIQ}$
 \cite{simancik2011alch,sroiqcb,tenacucala2021sroiq}。这类方法叫\emph{基于后果的}（consequence-based）推理。
 
+\subsubsection{补全之前：结构包含}
+从语法读出包含关系的想法比 tableau 更早。对只有 $\n$ 和 $\all rC$ 的语言 $\mathcal{FL}_0$，每个概念都能写成范式
+$A_1\n\cdots\n A_m\n\all{r_1}{C_1}\n\cdots\n\all{r_n}{C_n}$，名字 $A_i$ 两两不同，角色 $r_j$ 两两不同，$C_j$ 仍为正规
+形，用到 $\all r{(C\n D)}\equiv\all rC\n\all rD$。于是 $C\sq D$ 成立当且仅当 $D$ 的每个名字都在 $C$ 中，且对 $D$ 中每个
+$\all rD'$，$C$ 中有 $\all rC'$ 使 $C'\sq D'$ \cite{baadernutt2003}。
+\begin{example}
+$C=A\n\all r{(B\n\all sA)}\n\all rD$ 范式化为 $A\n\all r{(B\n D\n\all sA)}$。它在 $\all r{(D\n\all s\top)}$ 之下吗？$r$ 的
+唯一值限制是 $B\n D\n\all sA$，含 $D$，其 $s$-限制 $A$ 在 $\top$ 之下：是。
+\end{example}
+算法是多项式的，对这个语言可靠且完全；在范式化中加入冲突检查即可扩展到 $\bot$、否定名字和数量限制。语言再大它就失效，
+简单的语法比较会漏掉后承 \cite{baadernutt2003}。$\mathcal{EL}$ 的补全规则是它的后代：同样从输入语法推出包含关系，但沿公理把
+推导串起来，所以结构比较处理不了的一般概念包含不成问题。
+
+\subsubsection{为什么是这个语言}
+“小”不等于“易处理”。逻辑 $\mathcal{AL}$ 有值限制、仅形如 $\ex r\top$ 的存在限制、合取和名字否定，很小；但带一般概念
+包含和两个角色时，判定可满足性是 ExpTime 难的 \cite{donini2003complexity}。带一般包含的 $\mathcal{EL}$ 是多项式的
+\cite{baader2005el}。差别恰在两个特性。值限制谈论\emph{全部}后继，所以一个元素的类型由所有施加于它的东西决定，类型可以
+有指数多个。名字否定让 TBox 能表达分情况。$\mathcal{EL}$ 两者都没有：存在限制只要一个具有给定性质的后继，典范模型每个
+名字一个元素即可。下一小节说明扩展怎样按这条线分类。
+
+\subsubsection{凸性与片段的边界}
+保持 $\mathcal{EL}$ 多项式的扩展汇集为 $\mathcal{EL}^{++}$：底概念、角色包含与链、nominal、类似值域的限制和具体域，
+条件是域是 \emph{p-可纳的}（p-admissible）\cite{baader2005el}。可纳指两件事：原子合取的可满足性与蕴含在多项式时间内
+可判定；域是\emph{凸的}，即若原子合取蕴含原子析取，则它已蕴含其中某一个 \cite{baader2005el}。
+\begin{example}
+取带谓词 $=0$、$>0$、$\geq0$ 的数。原子 $f\geq0$ 蕴含析取 $f=0\lor f>0$，却不蕴含任何一支。用公理 $\ex rA\sq B$ 和这两种
+情况可以编码析取 $X\sq Y_1\U Y_2$；域不凸，扩展后的逻辑不再多项式。只有与常量相等 $f=n$ 的域是凸的。
+\end{example}
+凸性正是使 Horn 逻辑简单的那个性质：没有结论依赖分情况。
+
 \subsection{范式}
 许多教科书先把 TBox 化成只含以下形状的范式
 \[A_1\n A_2\sq B,\qquad A\sq\ex rB,\qquad \ex rA\sq B,\qquad A\sq B,\]
@@ -80,6 +110,47 @@ $\mathit{Valve}\sq\ex p{\mathit{Body}}$，第三条公理给出 $\mathit{Valve}\
 $\bot$，$\mathit{Heart}$ 和 $\mathit{Valve}$ 都变得不可满足。
 \end{example}
 
+\subsubsection{沿队列走一遍}
+\begin{example}
+公理：(1) $A\sq B\n\ex rC$，(2) $C\sq D$，(3) $\ex rD\sq E$，(4) $B\n E\sq F$。负出现的概念：$\ex rD$ 和 $B\n E$。从
+$\mathrm{init}(A)$ 开始；表中列出每个结论从队列取出的时刻。
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule 取出 & 上下文 & 放入队列\\ \midrule
+$\mathrm{init}(A)$ & $A$ & $A\sq A$\\
+$A\sq A$ & $A$ & $A\sq B\n\ex rC$（告知）\\
+$A\sq B\n\ex rC$ & $A$ & $A\sq B$、$A\sq\ex rC$\\
+$A\sq B$ & $A$ & （等待：$B\n E$ 需要 $E$）\\
+$A\sq\ex rC$ & $A$ & $A\stackrel{r}{\to}C$\\
+$A\stackrel{r}{\to}C$ & $C$ & $\mathrm{init}(C)$\\
+$\mathrm{init}(C)$ & $C$ & $C\sq C$\\
+$C\sq C$ & $C$ & $C\sq D$（告知）\\
+$C\sq D$ & $C$ & $A\sq\ex rD$（$\exists^+$，来自 $A$ 的链接）\\
+$A\sq\ex rD$ & $A$ & $A\sq E$（告知）\\
+$A\sq E$ & $A$ & $A\sq B\n E$（$\n^+$）\\
+$A\sq B\n E$ & $A$ & $A\sq F$（告知）\\
+$A\sq F$ & $A$ & 无\\
+\bottomrule
+\end{tabular}
+\end{center}
+两点值得注意。$\exists^+$ 在\emph{第二个}前提到达时触发，发生在上下文 $C$ 中，把结论送到上下文 $A$：这是上下文之间唯一的
+通信方式。合取 $B\n E$ 恰好构造一次，在两半都出现之后，而且只因为它出现在左边。
+\end{example}
+
+\subsubsection{高效连接前提}
+对新结论 $C\sq A_1$，合取规则需要所有另一半已是 $C$ 的包含者的负出现合取 $A_1\n A_2$。可以有两种循环：遍历含 $A_1$ 的合取
+并检查 $C\sq A_2$ 是否存在，或遍历 $C$ 的包含者检查 $A_1\n A_2$ 是否出现。ELK 在运行时选较小集合上的循环 \cite{elk}。较旧
+的设计为每个概念和公理保存一个还缺几个合取项的计数器；ELK 报告在某一实现中简单的重新检查胜过计数器，大概因为维护它们的
+代价超过了短合取的收益 \cite{elk}。这是连接的常见道理：合适的索引取决于数据，测量胜过猜测。
+
+第二个技巧处理大的不交声明。把“$C_1,\ldots,C_n$ 两两不交”写成 $C_i\n C_j\sq\bot$ 需要 $n(n-1)/2$ 条公理。改为引入一个
+标记 $M$，对所有 $i$ 令 $C_i\sq M$；当 $X\sq M$ 第二次（因另一个 $i$）被推出时得出 $X\sq\bot$ \cite{elk}。
+
+\subsubsection{目标导向}
+饱和计算每个已初始化概念的后承。对单个问题 $F\sq G$，只有沿已推出链接从 $F$ 可达的概念才重要：$F\sq G$ 的任何推导只用到
+关于从 $F$ 可达概念的结论，其他可以跳过 \cite{elk}。$\mathrm{init}$ 标记就为此而设。分类器初始化每个名字；编辑器询问
+一个类、或 tableau 想要一个标记集的后承时，只初始化那一个。
+
 \subsection{规则为什么正确}
 \paragraph{可靠性。}每条规则的结论在其前提与公理成立的每个模型中都成立。例如 $\exists^+$：若每个 $C$ 都有一个
 $D$ 的 $r$-后继，每个 $D$ 都是 $E$，且 $r\sq s$，则每个 $C$ 都有一个是 $E$ 的 $s$-后继。对推导做归纳即得所有结论
@@ -108,6 +179,53 @@ start 得 $E\sq E$，故 $x_E\in E^\I$）；
 \paragraph{什么时候不对。}典范模型之所以存在，是因为没有规则需要做选择。超出 $\mathcal{EL}$ 时可靠性仍在，完备性
 没有了。取 $A\sq\ex rB$、$A\sq\all rC$、$\ex rC\sq D$。则 $A\sq D$ 成立，因为 $B$ 中的后继也在 $C$ 中；跳过带
 $\forall$ 公理的规则永远推不出它。只对本体“EL 部分”做饱和的推理机，可以相信推出的东西，不能相信没推出的。
+
+\paragraph{可靠性，逐条规则。}设 $\I$ 是公理的模型。\emph{起始}和\emph{告知}是直接的，后者用包含的传递性。$\n^-$ 和
+$\n^+$ 用 $(D_1\n D_2)^\I=D_1^\I\cap D_2^\I$。$\exists^-$ 的结论只是重述前提。$\exists^+$：从 $x\in C^\I$，链接给出
+$r$-后继 $y\in D^\I$；于是 $y\in E^\I$，而 $r\sq^*s$ 使 $y$ 是 $s$-后继，故 $x\in(\ex sE)^\I$。$\bot$：空概念中的后继不可
+能存在。\emph{链}：两个相继后继由角色链公理复合成一个 $s$-后继。对推导长度归纳，每个结论在每个模型中成立。论证完全不依赖
+规则怎样调度，所以它也覆盖所有只删掉规则应用的优化。
+
+\paragraph{完全性的两个归纳。}事实 1 对 $D$ 归纳。$D=A$ 或 $\top$：由 $\I$ 的定义。$D=D_1\n D_2$：$\n^-$ 推出了
+$C\sq D_1$、$C\sq D_2$，用归纳。$D=\ex rE$：$\exists^-$ 与可达给出到 $E$ 的链接和 $\mathrm{init}(E)$，起始给出
+$E\sq E$，归纳得 $x_E\in E^\I$，且 $(x_C,x_E)\in r^\I$。事实 2 同样对 $D$ 归纳。$D=A$：由定义。负出现的 $D_1\n D_2$：
+两部分也负出现，归纳加 $\n^+$。$\ex sE$：有后继 $x_F\in E^\I$ 和已推出链接 $C\stackrel{r}{\to}F$（$r\sq^*s$）；归纳得
+$F\sq E$，$\exists^+$ 推出 $C\sq\ex sE$。“负出现”条件恰是归纳所需、不多不少：事实 2 只用于公理的左部。
+
+\subsubsection{作为 datalog 程序的规则}
+补全规则本身就是一个小 datalog 程序，运行在描述范式 TBox 的表上：$\mathtt{incl}(A,B)$ 表 $A\sq B$，
+$\mathtt{conj}(A_1,A_2,B)$ 表 $A_1\n A_2\sq B$，$\mathtt{some\_right}(A,r,B)$ 表 $A\sq\ex rB$，
+$\mathtt{some\_left}(r,A,B)$ 表 $\ex rA\sq B$。这里略去底概念。
+\begin{quote}\ttfamily\small
+sub(X,X) :- name(X).\\
+sub(X,B) :- sub(X,A), incl(A,B).\\
+sub(X,B) :- sub(X,A1), sub(X,A2), conj(A1,A2,B).\\
+link(X,R,Y) :- sub(X,A), some\_right(A,R,Y).\\
+sub(X,B) :- link(X,R,Y), sub(Y,A), some\_left(R,A,B).\\
+link(X,S,Y) :- link(X,R,Y), role(R,S).\\
+link(X,T,Z) :- link(X,R,Y), link(Y,S,Z), chain(R,S,T).
+\end{quote}
+这里只有 TBox 是数据；程序固定，所以求值是多项式的，这是复杂度上界的另一种证明。通用 datalog 引擎因此可以分类
+$\mathcal{EL}$ 本体，这样做是很好的第一版原型和测试基准。专用推理机更快，因为它们知道规则的形状：专门化连接、按上下文
+分组、不需要通用合一。
+
+\subsubsection{证书}
+每个推出的事实记录它由哪条规则从哪些前提得出。这些记录构成无环图；$A\sq B$ 的\emph{证书}就是事实 $A\sq B$ 之下的部分。
+检查器只需对照规则验证每个节点，比带索引和队列的饱和器简单得多。每个事实存一个推导，每个结论只多几个字；另一办法是按需
+只用相关上下文重新推导，由于目标导向代价很小。把同一张图扩展到每个事实的\emph{全部}推导，就是 justification 服务
+（第 15 讲）和增量推理中的删除（第 14 讲）所依赖的东西。这是本课程对设计空间的归纳。
+
+\subsubsection{典范模型作为否定侧的证书}
+典范模型每个上下文一个元素，所以对 $n$ 个名字它是大小约 $n$ 的有限解释，链接作角色边。检查它满足每条公理是直接求值：
+对每个元素和每条公理。这一检查同时证明名字间的全部非包含关系，完全不依赖完全性定理——饱和器里丢掉结论的 bug 会表现为某条
+公理被违反。两个细节要紧。角色链与传递性要求模型的边关系封闭，闭包可能远大于推出的链接集合，所以检查器可能宁愿直接在边上
+检查公理 $r\circ s\sq t$。而且若不用与饱和器同样的索引，检查时间与元素数乘公理数成正比：只在满足公理左部的元素处检查它。
+\begin{example}
+对 $A\sq\ex rB$、$B\sq C$、$\ex rC\sq D$、$D\n A\sq E$，典范模型有 $x_A\in\{A,D,E\}$、$x_B\in\{B,C\}$、$x_C\in\{C\}$、
+$x_D\in\{D\}$、$x_E\in\{E\}$ 和边 $(x_A,x_B)\in r$。逐条检查：$x_A$ 有 $B$ 中的 $r$-后继；$x_B$ 在 $C$ 中；$x_A$ 有
+$C$ 中的 $r$-后继且在 $D$ 中；$x_A$ 在 $D$ 和 $A$ 中，也在 $E$ 中。于是 $x_B$ 说明 $B\not\sq A$，$x_D$ 说明
+$D\not\sq A$、$D\not\sq E$，对每个未证的对都如此。
+\end{example}
 
 \subsection{实现饱和}
 规则没有规定应用次序。标准做法是一次处理一个结论：
@@ -152,6 +270,28 @@ FMA & 1.0 & 16.4 & 7.1 & 5.6 & 20.7 & 736.4\\
 \end{center}
 （time 与 mem 表示超过时间或内存限制。）在小而简单的本体上 tableau 推理机有竞争力；差距随规模和循环而拉开。
 
+\subsection{片段的来源：医学术语}
+对 $\mathcal{EL}$ 的兴趣由术语系统推动。医学词汇需要约 250{,}000 个概念，有的由十几个以上合取项和深层嵌套定义，而且一切与
+一切相连 \cite{rector2003medical}。它们主要用合取和存在限制：按手册该章写作时的情况，GALEN 和 SNOMED-RT 在本体本身中都不用
+否定——部分原因是病历必须区分“假”与“未做”和“未知” \cite{rector2003medical}。GALEN 确实需要一种受限形状的一般包含公理，
+其中包含方是存在限制的合取，例如说某类结构应视为病理性的 \cite{rector2003medical}。两者还都需要让性质沿部分—整体关系
+传递，使心脏瓣膜的疾病是心脏的疾病：GALEN 用特化公理，SNOMED-RT 用角色上的“右单位元”，都是角色链 $r\circ s\sq r$ 的形式
+\cite{rector2003medical}。
+
+\subsubsection{SEP 三元组}
+语言没有传递角色时，建模者可以模拟部分—整体的传递。手册描述的、由 Hahn 等提出的“SEP 三元组”编码中，每个解剖实体 $X$ 有
+三个名字：结构 $X_s$，其下两个名字，$X_e$ 表示整体本身、$X_p$ 表示它的部分，$X_e\sq X_s$、$X_p\sq X_s$、
+$X_p\sq\ex{\mathit{partOf}}{X_e}$。说 $Y$ 是 $X$ 的部分就写 $Y_s\sq X_p$ \cite{rector2003medical}。
+\begin{example}
+心脏与主动脉瓣：$\mathit{Valve}_s\sq\mathit{Heart}_p$。位于“心脏或其部分”的疾病建模为位于 $\mathit{Heart}_s$，位于心脏本身
+的建模为位于 $\mathit{Heart}_e$。由 $\mathit{Valve}_s\sq\mathit{Heart}_p\sq\mathit{Heart}_s$，瓣膜疾病被分类到心脏结构
+疾病之下，而不在整个心脏的疾病之下。传递性由包含关系的传递性免费得到：满足 $\mathit{Cusp}_s\sq\mathit{Valve}_p$ 的瓣叶
+经 $\mathit{Valve}_s$ 位于 $\mathit{Heart}_p$ 之下。
+\end{example}
+编码停留在普通 $\mathcal{ALC}$ 内，并让建模者逐句选择某性质是否从部分继承（部分的疾病）还是不继承（部分的表面不是整体的
+表面）\cite{rector2003medical}。代价是每个实体三个名字和使用时的纪律。$\mathcal{EL}^{++}$ 中有角色链时由推理机完成传递；
+两种风格在现有本体中都有，推理机应当对两者都快。
+
 \subsection{超越 Horn}
 \emph{Horn} 逻辑中每个上下文有一个典范模型，从来不需要分裂析取。Kazakov 把方法推广到有逆角色和函数性、没有
 析取的 Horn-$\mathcal{SHIQ}$，并分类了一个大型 GALEN 版本——据他所知当时没有别的推理机做得到
@@ -185,6 +325,42 @@ $A\sq B$ 要饱和上下文 $A\n\neg B$。最坏情况指数时间，这与 ExpT
 推理 \cite{sroiqcb}；nominal 与逆角色、计数一起使问题 NExpTime-hard；\cite{tenacucala2021sroiq} 给出覆盖除数据类型
 外的 OWL 2 DL 的演算。
 
+\subsubsection{一个 Horn 例子，逐步走}
+\begin{example}
+$\mathit{Hand}\sq\ex{\mathit{has}}{\mathit{Finger}}$、$\mathit{Hand}\sq\all{\mathit{has}}{\mathit{Part}}$、
+$\mathit{Finger}\n\mathit{Part}\sq\ex{\mathit{has}}{\mathit{Nail}}$、$\ex{\mathit{has}}{\mathit{Part}}\sq
+\mathit{Composite}$。上下文 $\mathit{Hand}$ 中第一条公理造出链接 $\mathit{Hand}\stackrel{\mathit{has}}{\to}\mathit{Finger}$。
+第二条适用于所有后继，所以链接得到更强的目标 $\mathit{Finger}\n\mathit{Part}$，一个新上下文。在那里第三条公理造出到
+$\mathit{Nail}$ 的链接，$\mathit{Finger}\n\mathit{Part}\sq\mathit{Part}$ 使 $\exists^+$ 推出
+$\mathit{Hand}\sq\ex{\mathit{has}}{\mathit{Part}}$，从而 $\mathit{Hand}\sq\mathit{Composite}$。指向单独 $\mathit{Finger}$
+的旧链接现在冗余：它支持的结论更强的链接都支持。实现会删除或忽略这类链接，实践中上下文数接近名字数，尽管它可能是指数的。
+\end{example}
+
+\subsubsection{为什么析取需要排序}
+对子句 $H\sq A_1\U\cdots\U A_n$，若对每个名字归结每一对，即使几条就够也会推出指数多条子句。办法来自一阶定理证明的有序归结：
+固定名字上的次序，只对子句的极大文字归结。演算仍是反驳完全的——上下文不可满足时推出空子句——而推理次数大幅下降
+\cite{simancik2011alch,cb15}。次序是对性能影响很大的启发式参数，就像 tableau 中分支文字的选择（第 7 讲）。
+\begin{example}
+$A\sq B\U C$、$B\sq D$、$C\sq D$，上下文 $A$。取次序 $C\succ B\succ D$：对极大的 $C$ 归结 $A\sq B\U C$ 与 $C\sq D$，得
+$A\sq B\U D$；再与 $B\sq D$ 对 $B$ 归结，得 $A\sq D$。两步推理。没有次序时还会先对 $B$ 归结，得 $A\sq D\U C$，再沿第二条
+路径重新得到 $A\sq D$。
+\end{example}
+
+\subsubsection{小输入上的上下文演算}
+\begin{example}
+$A\sq B\U C$、$B\sq\ex rD$、$C\sq\ex rD$、$\ex rD\sq E$。$A\sq E$ 吗？上下文 $A$ 中演算由公理推出 $A\sq B\U C$。与
+$B\sq\ex rD$ 归结得 $A\sq\ex rD\U C$，再与 $C\sq\ex rD$ 归结得 $A\sq\ex rD$：两种情况合并了。存在限制打开后继上下文
+$D$，那里学不到什么，$\ex rD\sq E$ 给出 $A\sq E$。tableau 会对每个析取支各建一次模型尝试并都关闭。饱和则共享了公共后承。
+\end{example}
+这个例子显示了取舍。归结能在各情况间共享工作，而搜索会重复；但它也推出任何证明都不需要的子句，数目可能爆炸，而 tableau
+做几次选择就找到模型。所以两者组合或紧耦合在混合输入上胜过任何一个单独使用。
+
+\subsubsection{基于推论的推理机仍须做的事}
+规则写完后还剩三件事。\emph{不可满足类}：$\bot$ 规则沿链接向后传播，所以链接须按目标建索引。\emph{实例数据}：
+$\mathcal{EL}^{++}$ 中个体可当 nominal 处理，但多数饱和器只分类 TBox，把 ABox 交给 datalog 引擎（第 12 讲）。
+\emph{完全性声明}：推理机必须扫描输入，报告哪些公理落在其规则片段之外；默默忽略一条公理是这类系统给出错误“否”的最常见
+方式。
+
 \subsection{饱和与 tableau 对照}
 \begin{center}
 \begin{tabular}{@{}lll@{}}
@@ -212,6 +388,37 @@ $A\sq B$ 要饱和上下文 $A\n\neg B$。最坏情况指数时间，这与 ExpT
 饱和在 $\mathcal{EL}$ 上是多项式的，但并非免费：包含关系本身可以是平方量级，内存要装下全部。在 Horn 之外子句数
 可能指数增长，这时搜索的 tableau 可能胜出。少量昂贵的非 $\mathcal{EL}$ 公理，在要求完备时能毁掉优势；耦合与模块
 （第 14 讲）正是应对这一点。
+
+\subsubsection{时间花在哪里：实测}
+ELK 的优化在 SNOMED CT 上单线程测量 \cite{elk}。
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule 配置 & 秒 & 推出的包含 & 推出的链接\\ \midrule
+无优化 & 26.31 & 47{,}435{,}318 & 3{,}969{,}744\\
+跳过分解已构造的合取 & 25.48 & 41{,}770{,}050 & 3{,}969{,}744\\
+跳过分解已构造的存在 & 19.75 & 28{,}438{,}072 & 984{,}775\\
+全部开启 & 18.71 & 22{,}772{,}804 & 984{,}775\\
+\bottomrule
+\end{tabular}
+\end{center}
+推出的包含数含重复推导；不同结论数 13{,}840{,}227 在各行相同：优化改变结论被找到多少次，不改变找到什么。四核机器上 8 个
+工作线程时同一本体用 4.85\,s，单线程 18.62\,s，加速 3.84 倍，较小本体收益少得多 \cite{elk}。时间主要花在查上下文表上，
+所以内存局部性比规则数目更重要。
+
+\subsubsection{没有陷阱的传递约简}
+饱和后每个名字 $A$ 有它的包含者集合。直接包含者通过只保留目前见到的极小候选来找：
+\begin{quote}\ttfamily\small
+for C in subs(A):\\
+\hspace*{1em}if C subsumes back to A: add C to equivalent(A); continue\\
+\hspace*{1em}direct := true\\
+\hspace*{1em}for B in directSubs(A):\\
+\hspace*{2em}if B below C: direct := false; break\\
+\hspace*{2em}if C below B: remove B from directSubs(A)\\
+\hspace*{1em}if direct: add C to directSubs(A)
+\end{quote}
+内层循环只遍历当前直接包含者，通常一两个，而不是全部包含者，而且名字之间独立，所以这一步无锁并行 \cite{elk}。对等价的直接
+包含者，判断“$B$ 在 $C$ 之下”须保证留下一个代表：比较前先为每个等价类选代表。不可满足名字等价于 $\bot$、被一切名字包含；
+把它排除在循环外，放在底部。
 
 \subsection{实现中的陷阱}
 \begin{itemize}
@@ -249,13 +456,26 @@ tableau 结合。
 \begin{exercise}（项目）用待办队列和索引实现 $\n$ 与 $\exists$ 的规则。在由链 $A_i\sq\ex r{A_{i+1}}$ 构成的 TBox 上与
 你的 tableau 证明器比较分类时间。\end{exercise}
 
+\begin{exercise}（容易）范式化 $\all r{(A\n\all sB)}\n\all rC$，结构地判断它是否在 $\all r{(C\n\all sB)}$ 之下。
+\end{exercise}
+\begin{exercise}（中等）在心脏、瓣膜、瓣叶的 SEP 编码中，下列哪些被推出：$\mathit{Cusp}_e\sq\mathit{Heart}_s$、
+$\mathit{Cusp}_e\sq\mathit{Heart}_e$、$\mathit{Cusp}_e\sq\ex{\mathit{partOf}}{\mathit{Heart}_e}$？
+\emph{提示：}这里只有包含链是传递的。\end{exercise}
+\begin{exercise}（中等）证明带 $=0$、$>0$、$\geq0$ 的数域不凸，并用它编码 $X\sq Y\U Z$。\end{exercise}
+\begin{exercise}（较难）证明限制到从 $F$ 可达的上下文的目标导向不丢失 $F$ 的任何包含关系。\emph{提示：}对推导归纳：结论
+关于可达概念的规则，其每个前提也关于可达概念。\end{exercise}
+
 \subsection{延伸阅读}
 \begin{itemize}
-\item \cite{elk} 第 3--5 节：规则、证明与实现，很好读。
+\item \cite{elk}：第 3--5 节：规则、证明与实现。
 \item \cite{baader2005el}：多项式片段及其界限。
-\item \cite{kazakov2009horn}、\cite{simancik2011alch}：超越 $\mathcal{EL}$；\cite{cb15} 综述 15 年的基于后果推理。
-\item \cite{coupling} 第 3 节：与 tableau 耦合。
-\item 课件：M. Bourgaux 与 M. Thomazo 的 \emph{Reasoning in EL}
-（\url{https://www.di.ens.fr/~mthomazo/3-EL.pdf}），逐步讲范式化和典范模型；M. Bienvenu 的两页规则讲义
-（\url{https://www.labri.fr/perso/meghyn/teaching/enseirb2022/handout-el.pdf}）。
+\item \cite{kazakov2009horn}：Horn-$\mathcal{SHIQ}$ 的基于后果推理。
+\item \cite{simancik2011alch}：带上下文与子句的 $\mathcal{ALCH}$ 演算。
+\item \cite{cb15}：15 年基于后果推理的综述。
+\item \cite{coupling}：第 3 节：饱和与 tableau 耦合。
+\item \cite{baadernutt2003}：结构包含。
+\item \cite{donini2003complexity}：一般包含为何使小语言变难。
+\item \cite{rector2003medical}：$\mathcal{EL}$ 背后的医学术语，SEP 三元组。
+\item M. Bourgaux and M. Thomazo, \emph{Reasoning in EL} (\url{https://www.di.ens.fr/~mthomazo/3-EL.pdf})：逐步讲范式化与典范模型。
+\item M. Bienvenu, two-page handout (\url{https://www.labri.fr/perso/meghyn/teaching/enseirb2022/handout-el.pdf})：两页纸的饱和规则。
 \end{itemize}

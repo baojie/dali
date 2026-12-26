@@ -36,6 +36,23 @@ which blocking condition (lecture 4); which of several classification algorithms
 saturate first (lecture 13); whether to extract a module (lecture 14). Some are pure heuristics; some are
 valid only under conditions, and choosing them wrongly gives wrong answers.
 
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule choice & changes answers? & basis for choosing\\ \midrule
+disjunct order, rules & no & syntax, past clashes\\
+absorption variant & not if equivalent & shape of the axiom\\
+model merging & outside its conditions & constructors present\\
+blocking condition & yes & constructors present\\
+saturation only & outside its fragment & syntactic membership\\
+module extraction & no & the query\\
+classification method & no & told hierarchy\\
+memory, cache size & no & size of the input\\
+\bottomrule
+\end{tabular}
+\end{center}
+The middle column separates two kinds of decision that must not be mixed in the code.
+
 \subsubsection{Background}
 The problem was formulated by Rice in 1976 as the \emph{algorithm selection problem}: given a space of
 problem instances, features of them, a space of algorithms and a performance measure, find a mapping from
@@ -47,6 +64,77 @@ instance from computed features, performed strongly in competitions \cite{satzil
 reasoners have followed with prediction of classification time and learned heuristics
 \cite{kang2014howlong,mehri2018preprint}.
 
+\subsubsection{The formal statement}
+Let $P$ be a set of problem instances, $f(x)$ a vector of features of $x\in P$, $A=\{a_1,\dots,a_k\}$ a set of
+algorithms and $m(a,x)$ the cost of running $a$ on $x$. A \emph{selector} is a function $s$ from feature
+vectors to $A$, and the problem is to find one that minimizes $\sum_{x} m(s(f(x)),x)$ over instances drawn
+from the distribution of interest \cite{rice1976,kotthoff2014}. Then
+\[
+\mathrm{VBS}=\sum_x\min_{a\in A}m(a,x),\qquad \mathrm{SBS}=\min_{a\in A}\sum_x m(a,x),
+\]
+and $\mathrm{VBS}\le\mathrm{SBS}$ always, with equality exactly when one algorithm is best on every instance.
+Three remarks matter in practice. The cost $m$ must be defined on failures, so a time limit and a rule such
+as PAR-$k$ (lecture 17) are part of the problem, and changing $k$ can change which selector is optimal. The
+distribution is never available; a corpus stands in for it. And the cost of computing $f$ belongs to
+$m(s(f(x)),x)$: a feature that takes as long as solving is worthless however informative it is.
+
+The problem has further variants \cite{kotthoff2014}. Selection can happen once, before solving, or
+repeatedly while solving, when a run is monitored and may be abandoned. It can choose one algorithm, or a
+schedule over several. It can be learned \emph{offline} from a training set, or updated \emph{online} from the
+inputs that arrive. For a reasoner embedded in an editor, where the same ontology is classified again and
+again with small changes, the last is attractive: the history of this one ontology says more than any corpus.
+
+\subsection{Heuristics inside one run}
+Before choosing between whole configurations, a tableau reasoner makes thousands of small choices: which
+disjunction to expand, which disjunct to try first, which successor to work on. The answer does not depend on
+them, the time can depend on them by orders of magnitude \cite{thp2007}.
+
+\subsubsection{Static orders}
+FaCT++ orders the disjuncts of a disjunction by one syntactic measure, size, maximum quantifier depth or
+frequency of use, ascending or descending. The statistics are collected once, when the knowledge base is
+loaded, so that the order costs almost nothing at run time \cite{thp2007}. Six orders from three measures
+and two directions are six strategies, and that is a portfolio already.
+
+\paragraph{Occurrences in small clauses.} Propositional solvers of the DPLL family used to branch on the
+variable with the maximum number of occurrences in clauses of minimum size (MOMS), to make as much unit
+propagation as possible follow. The idea transfers to tableaux by counting how often a concept or its negation
+occurs in the smallest disjunctions. There is little evidence that it helps with concepts, and some that it
+hurts: it interferes with backjumping \cite{thp2007}. A heuristic is not evaluated alone but together with the
+optimizations it runs beside.
+
+\paragraph{Helping the backjumper.} Following that observation, another heuristic prefers concepts whose
+dependency sets point to early branching points, so that a clash, if it comes, can jump far; it can also order
+the successors to expand \cite{thp2007}.
+
+\subsubsection{Learning from clashes}
+A heuristic can learn during the run. In the method of Sirin and co-authors, described in the same survey,
+every disjunct starts with the same penalty; disjuncts are tried in order of increasing penalty, and when a
+clash occurs, the disjuncts responsible for it have their penalties increased \cite{thp2007}.
+\begin{verbatim}
+  expand(node, disjunction):
+      for d in disjunction sorted by penalty[d]:
+          try adding d to node
+          if the branch closes with clash set S:
+              for each disjunct e in S: penalty[e] += 1
+              if the branching point of this node is not in S: backjump
+          else: return satisfiable
+\end{verbatim}
+The clash sets are those that backjumping computes anyway, so the information is free. It is most useful on
+nominal nodes, which all branches share: what was learned about a disjunct there is likely to hold the next
+time the same disjunction is met \cite{thp2007}. SAT solvers took the same idea much further, raising the
+\emph{activity} of the variables in each learned clause and branching on the most active (lecture 7). It does
+not help when clashes are rare, as in a satisfiable input with few constraints, and it makes a run depend on
+its history, which complicates reproducing a timing.
+
+\begin{example}
+A node holds $(A_1\sqcup B_1)\sqcap(A_2\sqcup B_2)\sqcap(A_3\sqcup B_3)$, and $A_3$ and $B_3$ each lead to a
+clash together with $A_1$, but not with $B_1$. With the written order and chronological backtracking the
+search tries $A_1$, then both choices of the second disjunction, each followed by both disjuncts of the third:
+four clashes before $B_1$ is tried. With penalties, the first two clashes raise $A_1$; with backjumping, the
+branch over the second disjunction is skipped, since no clash depends on it. The next time the same
+disjunctions meet, on another node, $B_1$ is tried first and no clash occurs at all.
+\end{example}
+
 \subsection{Three ways to use several strategies}
 \subsubsection{Fixed rules}
 Choose from visible properties of the input: a fragment reasoner for an EL ontology, or for the EL module
@@ -55,6 +143,31 @@ of an ontology (lecture 14) \cite{more}; saturation that hands over to the table
 cheap and understandable. Some are not heuristics at all but conditions of correctness, and those are not
 free to change. Their weakness is that thresholds are guesses; a threshold fitted to the few ontologies
 that motivated it is rarely right for others.
+
+\paragraph{An early selector.} Choosing from visible properties is as old as optimized DL reasoners: RACER
+selected its optimization techniques by a static analysis of the input TBox, ABox and query \cite{dlhb-ch8}.
+Note the third item. The same knowledge base can deserve different treatment for a single instance check and
+for a classification.
+
+\paragraph{Fixed combinations.} MORe computes, by syntactic module extraction, the part of an ontology that
+an EL reasoner can classify completely, and gives the expensive reasoner only what remains \cite{more}. The
+decision rule is a theorem about modules, not a measurement. Konclude couples saturation and tableau inside
+one system: the saturation procedure uses the data structures of the tableau, delivers subsumptions and
+non-subsumptions that can be read off directly, and lets the tableau block earlier; where the input leaves the
+fragment on which saturation is complete, the tableau finishes \cite{konclude,coupling}. Here the ``selection''
+is made node by node, which no portfolio of whole reasoners can do.
+
+\paragraph{How rules go wrong.} A description of the reasoner KM, written largely by coding agents, records
+what happens when rules are fitted to a benchmark. Rules over counts of axioms, classes and constructs
+accumulated; a typical one selected the tableau for inputs with 1{,}500 to 1{,}800 logical axioms, 600 to
+750 classes and several further bounds. An inventory found that five of the seven bands of one routing
+predicate each admitted exactly one ontology of the sample, and the rules had hidden defects: with a general
+policy the same binary gave two wrong answers that the fitted rule had masked. The project then listed the
+admissible grounds for a routing decision (membership in a fragment with a complete procedure, presence of a
+construct, a proved certificate, and size only for resource decisions with one one-sided threshold), required
+every rule to apply to at least 0.5\% of the corpus, rejected numeric thresholds by an audit test, required
+the route to survive renaming and reordering of axioms, and held out half of the corpus \cite{km}. Each of
+these is a cheap check that a student project can copy.
 
 \subsubsection{Portfolios}
 Run several strategies and take the first answer.
@@ -74,6 +187,18 @@ $k\,t^\ast$: at most $k$ times the VBS, whatever the input. In the table that is
 seconds, far better than either strategy alone on its bad input. Idealized, this needs the ability to
 suspend and resume a search, or several processes, and memory for all of them.
 
+\paragraph{Nothing does better without information.} The factor $k$ cannot be improved by any clever
+schedule that knows nothing about the input. Take any way of sharing one processor among $k$ strategies
+that sees only whether a run has finished, any factor $c<k$ and any time $t$. After wall time $ct$, some
+strategy has received at most $ct/k<t$ of the processor, by the pigeonhole principle. Now consider an input
+on which that strategy needs exactly $t$ and all others never finish. Up to time $ct$ the scheduler has seen
+nothing finish, so it behaves as before, and it has not solved the input, although the virtual best time is
+$t$. To do better than $k$ one needs information about the input: features, or partial progress of the runs.
+
+\paragraph{Quanta.} With turns of length $q$, strategy $i^\ast$ finishes in its turn number $\lceil
+t^\ast/q\rceil$, so the answer arrives by $k\lceil t^\ast/q\rceil q\le k(t^\ast+q)$. A large quantum hurts
+easy inputs, a small one costs switching overhead and, between processes, destroys cache locality.
+
 \paragraph{Restart schedules.} If a strategy cannot be suspended, run all of them with limit 1, then all
 with limit 2, then 4, and so on, restarting each time. Let $t^\ast\ge1$ be the VBS time. The round with
 limit $2^J$, $J=\lceil\log_2 t^\ast\rceil$, succeeds at the latest, and the total time is at most
@@ -83,6 +208,19 @@ k(1+2+4+\dots+2^J) < k\,2^{J+1} < 4k\,t^\ast .
 So without any knowledge of the input one is within a constant factor, $4k$, of the oracle, for the price
 of repeated work. For a single randomized strategy a similar universal restart sequence is within a
 logarithmic factor of the best restart strategy \cite{luby1993}.
+
+\paragraph{Restarts of a single strategy.} Restarts pay even without a second strategy when the run time of a
+randomized one is very uneven. Suppose an input is solved within one second with probability $0.1$ and takes
+1000 seconds otherwise. Running to the end costs about 900 seconds on average; cutting off after one second
+and starting again costs at most 10 seconds on average, since ten attempts are expected. Heavy-tailed run
+times of this kind occur in backtracking search \cite{gomes2001portfolios}. When the right cutoff is unknown,
+the sequence of Luby, Sinclair and Zuckerman runs limits $1,1,2,1,1,2,4,1,1,2,1,1,2,4,8,\dots$: the $i$-th
+limit is $2^{j-1}$ if $i=2^j-1$, and otherwise it repeats the sequence from the start,
+$t_i=t_{i-2^{j-1}+1}$ for $2^{j-1}\le i<2^j-1$. Its expected time is within a logarithmic factor of that of
+the best restart strategy for the unknown distribution, and no universal strategy does better up to a
+constant \cite{luby1993}. A tableau search restarted with a random disjunct order, keeping learned conflicts,
+is the natural use in a reasoner; restarted with the same deterministic order and nothing learned, it would
+repeat itself exactly.
 
 \paragraph{Sequential schedules with data.} A better schedule uses measurements. Given run times of the
 strategies on a training set, build a list of pairs (strategy, limit) greedily: always append the pair
@@ -109,6 +247,13 @@ $1+5+12=18\le20$. The schedule solves all five inputs, although A alone solves t
 ($x_1,x_2,x_5$) and B alone two.
 \end{example}
 
+\paragraph{Sharing between members.} Members of a portfolio may help each other: a subsumption or a
+non-subsumption proved by one can be handed to the rest, and so can a learned conflict or a module. Sharing
+is safe when the item is a consequence of the knowledge base, which a proof or a model can certify, and unsafe
+when it is only a consequence relative to the assumptions of one member's branch or to a fragment the others
+do not share. With sharing, the time of the portfolio is no longer the minimum of the members' times; it can
+be better, and the runs stop being reproducible unless the exchange is logged.
+
 \subsubsection{Prediction}
 Compute \emph{features} of the ontology and learn which strategy to use. Features must be cheap compared
 with solving: counts of names, axioms and constructors are linear, but features that run a search are not.
@@ -123,6 +268,34 @@ seconds, which settles the easy instances without computing features; then compu
 by the model; and if feature computation fails or times out it falls back to a \emph{backup solver}
 \cite{satzilla2008}. Each part answers a practical problem: prediction costs more than easy instances are
 worth, and features can be hard to compute on the instances that are hardest to solve.
+
+\paragraph{How SATzilla is built.} The published construction is a good template \cite{satzilla2008}.
+Offline:
+\begin{enumerate}
+\item choose instances representative of the intended use;
+\item choose solvers whose run times are rather uncorrelated, each good on some instances;
+\item choose features that relate to hardness and are cheap;
+\item compute the features and run every solver on the training set;
+\item pick pre-solvers, to be run briefly before any feature is computed;
+\item pick the backup solver, for instances where feature computation fails;
+\item fit, for each solver, a model predicting its run time from the features;
+\item choose the best \emph{subset} of solvers for the portfolio on a validation set.
+\end{enumerate}
+Online, run the pre-solvers for their cutoff; compute the features, falling back to the backup solver on
+failure; predict; run the solver predicted best, and if it crashes, the next one. Step 8 is instructive:
+because predictions are imperfect, removing a solver from the portfolio can improve the portfolio.
+
+The models in that paper are deliberately simple: ridge regression on the \emph{logarithm} of the run time,
+with features chosen by forward selection, adding one at a time while the cross-validation error falls, then
+extended by products of pairs of features \cite{satzilla2008}. The logarithm matters. On raw times, the fit
+is decided by the few largest values, and a model can be accurate in seconds on slow inputs and wrong by
+factors on all the others.
+
+\paragraph{Features of an ontology.} Cheap candidates are counts and ratios: axioms by kind, classes,
+properties, individuals; the fraction of the ontology inside EL; occurrences of disjunction, inverse and
+number restrictions; depth and fan-out of the told hierarchy; how many inclusions remain general after
+absorption. Features computed by running part of the reasoner, such as the size of the first completion graph,
+are informative and belong to the pre-solving budget.
 
 \subsubsection{A worked selector}
 Six training inputs, one feature $d$ (the number of disjunctive inclusions left after absorption), and
@@ -156,6 +329,21 @@ contributes to a portfolio, compare the VBS with and without it: a strategy that
 be valuable if it is the only one that solves some inputs, and a strong one can contribute nothing if
 another is always at least as good \cite{satzilla2008}.
 
+\paragraph{What a member contributes.} Take three strategies on three inputs, in seconds: $A=(1,100,2)$,
+$B=(100,1,3)$, $C=(2,2,4)$. The totals are $103$, $104$ and $8$, so $C$ is by far the single best solver.
+The virtual best of all three is $1+1+2=4$. Without $C$ it is still $4$: the single best contributes nothing
+to the oracle. Without $A$ it is $2+1+3=6$, without $B$ it is $1+2+2=5$. Yet with a selector that errs, or
+with time slicing, $C$ may be exactly what one wants, since it is never bad. Contribution to the virtual best
+measures potential; contribution to the actual portfolio measures what is delivered.
+
+\paragraph{Splitting the data.} A model must be evaluated on inputs that played no part in building it,
+including the choice of features and thresholds. In $k$-fold \emph{cross-validation} the data is cut into $k$
+parts, and each part in turn is predicted by a model fitted on the others. For ontologies the parts must
+respect families. Suppose a corpus holds ten releases of each of twenty ontologies, and releases of one
+ontology have nearly equal features and run times. With a random split, almost every test input has nine
+near-copies in the training set, and a model that only memorizes scores well. Splitting by ontology asks the
+question one cares about: what happens on an ontology never seen.
+
 \subsubsection{Tuning parameters}
 Selection chooses among fixed strategies; \emph{configuration} searches the space of parameter settings for
 one that performs well on a training set, by local search (ParamILS \cite{paramils2009}) or by modeling
@@ -176,6 +364,40 @@ Reading such results: an error on a logarithmic scale is a factor, not a few sec
 five orders of magnitude, a large $R^2$ is compatible with errors of a factor of two or more; and the
 cases excluded for timing out are the ones a user most wants predicted.
 
+\subsubsection{The numbers, and what they leave open}
+The data of Kang and co-authors show how skewed classification times are. Median and mean in seconds, and the
+number of ontologies that did not finish \cite{kang2014howlong}:
+\begin{center}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule reasoner & timeouts & finished & median & mean & $R^2$ test & RMSE test\\ \midrule
+FaCT++ & 9 & 349 & 0.01 & 77.10 & 0.905 & 0.810\\
+HermiT & 7 & 414 & 0.05 & 11.02 & 0.913 & 0.918\\
+JFact & 1 & 387 & 0.02 & 39.05 & 0.922 & 0.786\\
+MORe & 0 & 423 & 0.05 & 9.98 & 0.833 & 0.986\\
+Pellet & 8 & 419 & 0.04 & 5.96 & 0.904 & 0.913\\
+TrOWL & 1 & 424 & 0.03 & 157.2 & 0.934 & 0.909\\
+\bottomrule
+\end{tabular}
+\end{center}
+The median ontology takes a few hundredths of a second, the mean up to thousands of times more: a handful of
+inputs carries the total. The 91 metrics come in four groups, 24 about the ontology as a whole, 15 about
+classes, 22 about anonymous class expressions and 30 about properties; strongly correlated and nearly constant
+ones are removed before fitting, leaving between 46 and 55 per reasoner, and times and widely spread metrics
+are log-transformed. The split is 80\% for training, with tenfold cross-validation, and 20\% for testing
+\cite{kang2014howlong}.
+
+Three questions are worth asking. How much of the $R^2$ comes from telling apart small ontologies, which take
+milliseconds anyway, from large ones? A predictor that says ``large means slow'' would already do well over
+five orders of magnitude. What is the error on the slow inputs alone, which are the ones that matter? And what
+happens with a new release of a reasoner: the model describes one program, and every optimization changes the
+function being learned.
+
+\paragraph{Hotspots.} The same models are used to search for small sets of axioms that cause most of the
+time. The direct method classifies the ontology, measures the satisfiability time of every class, extracts a
+module around the slowest, removes it and classifies the rest again, which is very expensive. Predicting the
+time of the remainder instead of measuring it makes the search cheap, at the price of acting on an estimate
+\cite{kang2014howlong}.
+
 \subsection{Learned heuristics}
 Instead of choosing a whole reasoner, one can learn a single decision inside it. Mehri, Haarslev and
 Chinaei learn the order of rule priorities in the to-do list of JFact \cite{mehri2018preprint}. There are
@@ -193,6 +415,23 @@ This is a useful case to practice reading. The questions to ask of any selector 
 (the worst choice, the default, the single best, the virtual best)? on which inputs (which were removed)?
 with the cost of features included? on data that was not used to fit?
 
+\subsubsection{Inside the pipeline of the rule-order study}
+The details of the preprint by Mehri and co-authors reward a careful reading \cite{mehri2018preprint}. From
+ORE 2014 about 1{,}840 OWL files were collected, those containing at least one rule of each category being
+ordered. Every file was classified three times with each of the seven orders. Files on which the fastest and
+the slowest order differed by less than two seconds were dropped, and so were files that timed out, at
+500 seconds, with all seven. This left 159 files, a quarter of them for testing. Instead of one seven-way
+classifier, for which there was too little data, seven binary classifiers were trained, one per order,
+answering whether the order finishes under 117{,}187 milliseconds, a threshold taken from the mean and
+standard deviation of the training times. Cross-validation accuracies lie between 71\% and 85\%, and ties
+between several ``good'' predictions are broken by a fixed priority given by that accuracy.
+
+The filtering decides what the result means. The learned order was never compared on inputs where the choice
+matters little, so the reported factor cannot be read as a speed-up on a corpus. The label ``good'' does not
+say which of two good orders is faster. And with 159 files, a few families of ontologies could account for
+much of the accuracy. None of this makes the idea wrong; it says what the next experiment should be: compare
+with the default order and with the virtual best, on all inputs, with families kept together.
+
 \subsection{What keeps it correct}
 A selector among sound and complete strategies cannot change an answer, only the time. This holds only if
 each member really is complete on each input it is given: an EL saturation selected for a non-EL ontology
@@ -202,6 +441,16 @@ heuristic part (whether $a$ is faster there). Never let a learned model decide t
 certifying reasoner the situation is better still: a learned or random heuristic may propose anything,
 because every proof and every model is checked; a bad choice of the selector costs time, never a wrong
 answer.
+
+\subsubsection{Certificates make bold heuristics safe}
+The last point deserves to be stated as a design rule, because it is what lets one experiment freely. Divide
+the system into a part that \emph{proposes} and a part that \emph{checks}. Everything discussed in this
+lecture belongs to the first: orders, schedules, selectors, restarts, learned penalties. If every reported
+subsumption comes with a derivation that is replayed, and every reported non-subsumption with a finite model
+that is evaluated, then a defect in a heuristic, even a learned model that behaves absurdly on an unfamiliar
+input, can only make the system slow or leave it without an answer. Without the checker, each new heuristic
+must be argued complete: that it only reorders and never discards. Restarts with learned conflicts, penalty
+orders and pruning are all places where such arguments have subtle cases.
 
 \subsection{Implementation traps}
 \begin{itemize}
@@ -215,6 +464,31 @@ prediction look easy.
 it.
 \item A selector ages: every new optimization changes which strategy wins. Retrain and re-measure.
 \end{itemize}
+
+\subsection{Which optimizations to build first}
+Choosing also happens at design time: which techniques to implement at all. The Description Logic Handbook
+ranked the classic tableau optimizations as follows, a view of about 2002 \cite{horrocks-ch9}.
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule techniques & effect & risk\\ \midrule
+absorption, backjumping & large & hardly ever harmful\\
+normalization, lazy unfolding & smaller & rarely harmful\\
+semantic branching, simplification & smaller & rarely harmful\\
+enhanced traversal & smaller & rarely harmful\\
+caching & can be large & memory; can harm\\
+heuristics & weak & often harmful\\
+\bottomrule
+\end{tabular}
+\end{center}
+The first line holds up well: absorption and backjumping are among the switches whose removal costs Dali
+most on the DL'98 set (factors $5.69$ and $1.60$, with inputs lost). Other lines need care. Semantic branching
+was tried in Dali and left off because no new ontology finished. The verdict on heuristics was measured on
+the ordering heuristics of that time, before orders driven by conflicts and learning had been studied for DL
+reasoners, and it should be quoted only with its date. And the list cannot mention what did not exist:
+pruning classification with models, the largest effect in Dali's table. For a new prover the handbook's order
+is still a sensible plan: first what is cheap and never harms, then what needs memory, and heuristics when
+there is a measurement to judge them by.
 
 \subsection{Case study: Dali}
 Dali has no portfolio, no prediction and no learned heuristic. It has a few fixed rules and one retry: if
@@ -280,8 +554,23 @@ see. (3) Before implementing, state why it keeps the prover sound and complete, 
 it does nothing or harm, and whether a rule or a portfolio is worth it. A negative result, properly
 measured, is a complete project.
 
-\paragraph{Further reading.} \cite{thp2007}, the discussion of heuristics; Kotthoff's survey of algorithm
-selection \cite{kotthoff2014} (\url{https://arxiv.org/abs/1210.7959}); SATzilla \cite{satzilla2008}
-(\url{https://arxiv.org/abs/1111.2249}); Hoos and Hutter's IJCAI-13 tutorial slides, which cover selection,
-time slicing and sequential schedules (\url{https://www.cs.ubc.ca/~hoos/PbO/Tutorials/IJCAI-13/ijcai-13-t-slides.pdf});
-for reasoners, \cite{kang2014howlong}, \cite{mehri2018preprint} and \cite{mlheuristics}.
+\begin{exercise} Prove that for two strategies no deterministic sharing scheme beats a factor of 2. Then
+suppose a feature names the faster strategy, and the named one gets a share $p$ of the processor. What factor
+results when the feature is right, and when it is wrong? Which $p$ would you choose if it is wrong one time
+in ten? \end{exercise}
+\begin{exercise} Compute the first 31 limits of the Luby sequence. What fraction of the total time is spent
+in runs with limit 1? \end{exercise}
+\begin{exercise} Add penalty-based disjunct ordering to your tableau. Which information does your clash
+detection have to return? Measure it with and without backjumping. \end{exercise}
+\begin{exercise} In the three-strategy example, find the best subset of two strategies for time slicing, and
+for running in parallel on two cores. \end{exercise}
+\paragraph{Further reading.}
+\begin{itemize}
+\item Tsarkov, Horrocks and Patel-Schneider \cite{thp2007}: the discussion of ordering heuristics in FaCT++.
+\item Kotthoff's survey of algorithm selection \cite{kotthoff2014} (\url{https://arxiv.org/abs/1210.7959}).
+\item Xu et al. on SATzilla \cite{satzilla2008}: a complete portfolio pipeline (\url{https://arxiv.org/abs/1111.2249}).
+\item Hoos and Hutter's IJCAI-13 tutorial: selection, time slicing and sequential schedules (\url{https://www.cs.ubc.ca/~hoos/PbO/Tutorials/IJCAI-13/ijcai-13-t-slides.pdf}).
+\item Kang et al. \cite{kang2014howlong}: predicting the classification time of reasoners.
+\item Mehri et al. \cite{mehri2018preprint}: learning expansion orders for a reasoner.
+\item \cite{mlheuristics}: machine learning for reasoner heuristics.
+\end{itemize}

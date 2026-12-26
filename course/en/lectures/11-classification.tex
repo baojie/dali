@@ -46,6 +46,17 @@ aside.
 \paragraph{The naive method} tests every ordered pair: $n(n-1)$ tests. The rest of this lecture brings
 this number down, ideally close to the number of \emph{edges} in the taxonomy.
 
+\subsubsection{Why the taxonomy is well defined}
+Subsumption with respect to $\T$ is a \emph{preorder} on names: reflexive and transitive, but not
+antisymmetric, since two names can subsume each other. Call $A$ and $B$ equivalent if $A\sq B$ and
+$B\sq A$. On equivalence classes the preorder becomes a partial order with greatest element the class of
+$\top$ and least element the class of $\bot$. A finite partial order has exactly one smallest relation whose
+reflexive-transitive closure is the order: its \emph{covering relation}, the pairs $X<Y$ with nothing strictly
+between. That relation is the taxonomy. Two consequences matter for implementations. The answer is unique, so
+two classifiers can be compared edge by edge, which is how competitions check correctness \cite{ore2015}. And
+the taxonomy determines all subsumptions, so a classifier that has the right edges needs no other output;
+conversely, one wrong ``no'' can remove many implied subsumptions at once.
+
 \subsection{Told subsumers}
 Some answers can be read from the axioms, before any reasoning. From the axiom $A\sq C_1\n C_2$ (or
 $A\equiv C_1\n C_2$) the names $C_1$, $C_2$ are \emph{told subsumers} of $A$, and so are their told
@@ -99,6 +110,60 @@ hierarchy already shows). So the insertion costs 2 tests, against 10 for the nai
 both directions), and 5 for top search without told subsumers ($X\sq C,B,D,A,F$).
 \end{example}
 
+\subsubsection{A larger insertion, step by step}
+\begin{example}
+The hierarchy already holds $\mathit{Animal}$, below it $\mathit{Mammal}$, $\mathit{Bird}$ and $\mathit{Pet}$
+(defined as $\mathit{Animal}\n\ex{\mathit{ownedBy}}{\mathit{Person}}$), and below $\mathit{Mammal}$ the names
+$\mathit{Dog}$ and $\mathit{Cat}$; $\mathit{Person}$ is a direct child of $\top$. We insert
+$\mathit{GuideDog}\sq\mathit{Dog}\n\ex{\mathit{serves}}{\mathit{Person}}$, with the general axiom
+$\mathit{Dog}\n\ex{\mathit{serves}}{\mathit{Person}}\sq\ex{\mathit{ownedBy}}{\mathit{Person}}$.
+
+Told subsumers: $\mathit{Dog}$, hence $\mathit{Mammal}$ and $\mathit{Animal}$. Top search visits:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule node (parent marked) & how decided & result\\ \midrule
+$\mathit{Animal}$ & told & marked\\
+$\mathit{Person}$ & test & no\\
+$\mathit{Mammal}$ & told & marked\\
+$\mathit{Bird}$ & test & no\\
+$\mathit{Pet}$ & test & yes: marked\\
+$\mathit{Dog}$ & told & marked\\
+$\mathit{Cat}$ & test & no\\
+\bottomrule
+\end{tabular}
+\end{center}
+The marked nodes without a marked child are $\mathit{Dog}$ and $\mathit{Pet}$: these are the parents of
+$\mathit{GuideDog}$. The edge to $\mathit{Pet}$ was never written; it follows from the general axiom. The
+bottom search looks for names below both parents and finds none. Cost: 4 tests, against 12 for the naive
+method with six names already in place. A name deeper in a larger hierarchy saves far more, because a failed
+test on an inner node discards a whole subtree.
+\end{example}
+
+\subsubsection{The traversal in detail, and its invariant}
+\begin{quote}\ttfamily\small
+subs(X, Y):   // does Y subsume X? memoized\\
+\hspace*{1em}if Y is a told subsumer of X: return yes\\
+\hspace*{1em}if some Z known to subsume X has Z told below Y: return yes\\
+\hspace*{1em}if some parent P of Y has subs(X, P) = no: return no\\
+\hspace*{1em}return test(X and not Y is unsatisfiable)\\[3pt]
+insert(X):\\
+\hspace*{1em}P := top\_search(X); C := bottom\_search(X, P)\\
+\hspace*{1em}if P = C = \{Y\}: merge X into the node of Y\\
+\hspace*{1em}else remove the edges from C to P that X now lies between\\
+\hspace*{2em}link X below every node of P and above every node of C
+\end{quote}
+\paragraph{Invariant.} After each insertion the graph is the taxonomy of the names inserted so far: an edge
+for each covering pair, and nothing else. \emph{Parents are correct}: the marked set is exactly the set of
+inserted names that subsume $X$. Every marked node passed a test or is told; and every subsumer is reached,
+since all its ancestors subsume $X$ too, so by induction on depth all of its parents get marked and it is
+visited. \emph{Children are correct} by the dual argument. \emph{Edges are correct}: an edge between a child
+and a parent of $X$ is now implied through $X$ and must be removed; no other edge changes, since adding a
+name creates no subsumption between old names. The last point is what makes incremental insertion possible.
+
+\paragraph{Equivalence.} If $X$ is equivalent to an inserted name $Y$, then $Y$ is both a marked node
+without marked child and a node found by the bottom search. The step ``$P=C=\{Y\}$'' detects it. Forgetting
+this step leaves two nodes with edges in both directions, and a later transitive reduction loses both.
+
 \subsubsection{Insertion order}
 The order of insertion changes the cost. Insert in \emph{definition order}: a name after the names its
 definition uses, told subsumers first. Then when $X$ arrives, what it is built from is already in place.
@@ -113,6 +178,27 @@ order'') lets more bottom searches be skipped, but it is unsound with inverse ro
 $C\sq D$ and $D\sq\ex r{\all{r^-}{C}}$ follows $D\sq C$, so $C\equiv D$, while the order would place $D$
 strictly above $C$ \cite{thp2007}. (An element of $D$ has an $r$-successor $y$ with $y\in\all{r^-}C$, and
 the element is an $r^-$-successor of $y$, so it is in $C$.)
+
+\subsubsection{Extracting more told information}
+The told closure can be made stronger at the cost of more syntax. All of these are sound because each follows
+from one or two axioms:
+\begin{itemize}
+\item \emph{Synonyms}: $A\equiv B$ for names makes them one node before classification starts.
+\item \emph{Conjunctions in definitions}: $A\equiv B\n\ex rC$ gives $A\sq B$.
+\item \emph{Disjunctions on the left}: $B\U C\sq D$ gives $B\sq D$ and $C\sq D$.
+\item \emph{Told cycles}: a strongly connected component of the told graph is a set of equivalent names; find
+the components with a linear-time graph algorithm and collapse each, before ordering the names
+\cite{horrocks-ch9}.
+\end{itemize}
+Preprocessing changes what is told. Normalization and absorption (lecture 6) can turn a general axiom into a
+definition-like one, and more told subsumers appear \cite{horrocks-ch9}; a rewriting that introduces
+auxiliary names can also hide them. It is worth measuring the number of told pairs before and after each
+preprocessing step.
+
+\paragraph{Told disjoints.} From $A\sq\neg B$ follows that $A$ and $B$ share no element. If $A$ is
+satisfiable, then $A\not\sq B$ and also $B\not\sq A$ when $B$ is satisfiable, and every subsumee of $B$ is
+ruled out as well \cite{thp2007}. In a hierarchy of disjoint siblings --- the usual way to model
+``a human is not a dog'' --- this closes most of the wide levels without one test.
 
 \subsubsection{Wide hierarchies and completely defined names}
 Flat hierarchies defeat traversal: a node with hundreds of children costs hundreds of failed tests.
@@ -138,6 +224,25 @@ GALEN & 546 & 2{,}201 & 102.44 & 101.56\\
 The effect depends entirely on the shape of the ontology: a factor of 20 on NCI, nothing on GALEN. The
 same paper notes that for NCI all subsumption tests are answered cheaply from cached models.
 
+\begin{example}
+Clustering on a flat level. A node has 100 primitive children $D_1,\ldots,D_{100}$, and $X$ is below at most
+one of them. Plain top search needs 100 tests. With ten virtual classes of ten children each, $X$ is first
+tested against the ten classes $D_1\U\cdots\U D_{10}$, \ldots: at most one succeeds, and only its ten members
+are tested: 20 tests instead of 100. When none succeeds, 10 tests settle all 100 children. A test against a
+disjunction of primitive names is especially cheap with model summaries, since the root of the model for the
+negation is just $\{\neg D_1,\ldots,\neg D_{10}\}$ \cite{thp2007}. The clusters are invisible in the output.
+\end{example}
+
+\paragraph{Loosening the completely-defined condition.} As stated, a CD name is very restricted, but the
+same paper shows how to weaken it \cite{thp2007}. A \emph{primitive synonym} $C\equiv D$ with $D$ primitive
+needs no separate work: it takes the place of $D$. A definition with a non-minimal parent can be accepted
+if the non-minimal parents are filtered at classification time, which is a cheap check already present in the
+standard algorithm. And an ontology is split into a CD part, classified first and without tests, and a rest,
+which is inserted into the result; this is sound because the CD definitions only mention CD names. A name
+whose definition uses a defined name is not CD: with $C\sq C_1\n C_2\n C_3$ and $C'\equiv C_1\n C_2$ the CD
+method would put $C$ directly under $C_1$, $C_2$, $C_3$, while it belongs under $C'$ and $C_3$
+\cite{thp2007}.
+
 \subsection{Using models}
 A satisfiability test that succeeds has built (a representation of) a model. It answers far more than the
 question asked.
@@ -158,6 +263,26 @@ fails. A failed merge says \emph{nothing}: the two particular models may be unsu
 exist. With nominals the two models can also interact through a named node, and the test must give up:
 FaCT++ abandons it if more than one of the models used a nominal \cite{thp2007}. The test costs time linear
 in the two summaries, against a tableau run.
+
+\paragraph{Why merging is sound.} We prove the case of an unfoldable $\mathcal{ALC}$ TBox. Let $\I_1$, $\I_2$
+be the tree models read from the two graphs, with roots $x_1$, $x_2$, and suppose the two root labels contain
+no complementary pair, and no $\ex rD$ of one side meets an $\all sE$ of the other with $r\sq^* s$. Form
+$\I$ from the disjoint union of $\I_1$ and $\I_2$ by identifying $x_1$ and $x_2$ into $x$. Primitive names
+true at $x$ are those true at $x_1$ or $x_2$. Now check by induction that every concept of either root label
+holds at $x$: a name or negated primitive name by construction and the clash condition; a conjunction or
+disjunction by induction; $\ex rD$ because the successor from its own side is still there; $\all sE$ because
+the successors of $x$ are those of its own side, which satisfied $E$, plus those from the other side, which
+come from existentials of the other side and, by the condition, are not $s$-successors. Elements other than $x$
+are unchanged, so their axioms hold. A primitive inclusion $B\sq F$ with $B$ at $x$ holds because $F$ was added
+to the label on the side that had $B$, and a defined name is interpreted by its definition. Hence
+$x\in(A\n\neg B)^\I$. With general axioms, inverse roles or nominals one step of this argument fails, and the
+implementation must give up or check more.
+
+\paragraph{Cheap to store, cheap to use.} A pseudo-model has a handful of entries: the root's names,
+negated names, and the roles of its restrictions. Compatibility is a few set intersections. It is produced
+for free by the satisfiability test of each name; for negations it is computed on demand and kept
+\cite{thp2007}. A reasoner that keeps one per name spends memory linear in the number of names and can reject
+most pairs without any tableau run.
 
 \subsubsection{Known and possible subsumers}
 Instead of building the hierarchy top down, keep a set $K$ of proved pairs and a set $P$ of pairs still
@@ -207,6 +332,87 @@ of tests fell from 49{,}851 to 11{,}001 and the time from 6{,}786\,s to 659\,s, 
 unsatisfiable classes again and again \cite{glimm2012}. When models are very non-deterministic, $P$ can
 stay close to quadratic in size, and traversal may then be better \cite{steigmiller-phd}.
 
+\subsubsection{The algorithm of HermiT, in outline}
+The published algorithm has two phases \cite{glimm2012}.
+\begin{enumerate}
+\item \emph{Initialization.} Put the told and syntactically derivable pairs into $K$ and build the hierarchy of
+$K$. Test names for satisfiability, \emph{starting from the leaves} of that hierarchy: a model for a name low
+in the hierarchy is large and rich, and witnesses many other names as satisfiable, so they are never tested
+on their own. Each pre-model adds to $K$ the deterministically derived root names and prunes $P$ by the
+elements of the model. If a name is unsatisfiable, so is everything below it in $K$; its parents are put back
+on the work list, so that their models can still be used.
+\item \emph{Classification of the rest.} While some $C$ has possible subsumers $D_1,\ldots,D_n$, first test
+\emph{all at once}: is $C\n\neg(D_1\U\cdots\U D_n)$ satisfiable? If yes, a single model refutes every $D_i$.
+If no, the deterministic names of the proof attempt are added to $K$, and the $D_i$ are ordered into a small
+hierarchy and walked top down, pruning on the way.
+\end{enumerate}
+There is no bottom search: the algorithm computes subsumers of each class, which simplifies the data
+structures, since predecessors in $K$ and $P$ are never needed \cite{glimm2012}. The single big test in step 2
+is worth a second look: it asks the \emph{opposite} question to enhanced traversal, and it pays off when the
+answer is mostly negative.
+
+\begin{example}
+A run of the two phases. The names are $A,B,C,D,E$ with $A\sq B$, $C\sq B\n D$, $E\equiv B\n D$ and
+$B\sq D\U\ex r\top$. Told information gives $K=\{A\sq B,\ C\sq B,\ C\sq D,\ E\sq B,\ E\sq D\}$ and the reflexive
+pairs. The leaves of the told hierarchy are $A$, $C$ and $E$, so they are tested first.
+
+The model for $C$ has a root with $\{C,B,D,E\}$: $E$ is there deterministically, because the definition
+of $E$ is satisfied, so $C\sq E$ joins $K$; and $B$ and $D$ are thereby known to be satisfiable. The model
+for $A$ has a root with $\{A,B\}$, to which $D$ or $\ex r\top$ must be added. Say the tableau picks $D$: then
+the definition of $E$ fires and the root is $\{A,B,D,E\}$, with $D$ and $E$ marked as guessed. The model for
+$E$ has the root $\{E,B,D\}$. What is still open after these three tests? $A\sq D$ and $A\sq E$; $B\sq D$
+and $B\sq E$, since every element in $B$ so far is also in $D$; and $D\sq B$, $D\sq E$ for the converse reason.
+
+In the second phase, one test $A\n\neg(D\U E)$ asks for an $A$ that is in neither. The tableau adds
+$\neg D$ and $\neg E$, is forced to $\ex r\top$, and finds a model; its root is in $A$ and $B$ only, so it
+refutes four pairs at once, those of $A$ and of $B$. A second test $D\n\neg(B\U E)$ settles $D$. Three
+satisfiability tests and two further tests have answered twenty non-reflexive pairs. Had the first model for
+$A$ chosen $\ex r\top$, the pairs of $B$ would have been closed for free. The order of choices inside the
+tableau changes the cost of classification, never its result.
+\end{example}
+
+\paragraph{Measured.} Selected rows from the evaluation of HermiT 1.2.2a (enhanced traversal) and 1.3.5 (the
+new algorithm) on class classification: number of subsumption and satisfiability tests, and seconds
+\cite{glimm2012}.
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule ontology & tests (old) & time (old) & tests (new) & time (new)\\ \midrule
+NCI & 27{,}651 & 56.2 & 21{,}377 & 5.1\\
+GO XP & 27{,}879 & 92.3 & 19{,}972 & 9.1\\
+PRO & 33{,}820 & 553.0 & 23{,}705 & 6.2\\
+UBERON & 13{,}361 & 69.7 & 3{,}594 & 11.8\\
+FMA 2.0-CNS & 49{,}851 & 6{,}785.6 & 11{,}001 & 659.3\\
+FMA 3.0-noCNS & 107{,}280 & 10{,}200.0 & 23{,}653 & 2{,}243.5\\
+\bottomrule
+\end{tabular}
+\end{center}
+The test counts drop by far less than the times in several rows (NCI: a quarter fewer tests, eleven times
+faster): the implementation of the bookkeeping is part of the gain, and counting tests alone would
+understate it.
+
+\subsubsection{Incremental classification}
+Ontology editors classify again after every change. A classifier that records, for each proved pair, the
+axioms it used, and for each refuted pair the model, can keep much of its work: after \emph{adding} axioms all
+positive answers stay, since the logic is monotonic, and a negative answer stays if its model satisfies the
+new axioms; after \emph{removing} axioms all negative answers stay, and a positive answer stays if its
+recorded axioms are still there. This is the course's own summary of what monotonicity gives for free.
+Module-based methods that sharpen it are the subject of lecture 14.
+
+\subsubsection{Which pairs to test first}
+When some pairs are still open, their order matters. A positive answer high in the hierarchy adds many
+implied pairs to $K$; a negative answer low in the hierarchy removes many possible pairs by the propagation
+rule above. A counter-model removes pairs that nobody asked about. Practical choices are: most general
+possible subsumer first (a ``no'' there kills its whole subtree of candidates), names with few candidates
+first (their rows close early and can be used for propagation), and reuse of one model for many pairs. No
+order is best for all ontologies, and it is cheap to make it a configuration option and measure it.
+
+\subsubsection{Parallel classification}
+Tests for different pairs are independent in logic but not in pruning: a test run too early may be one that
+another answer would have made unnecessary. Konclude runs tests in parallel as tasks that share results
+through caches \cite{konclude}; lecture 14 discusses the trade-off. The data structures for $K$ and $P$ must
+then be updated atomically, or a ``pruned'' pair may be tested again by another worker --- which is only a
+waste of time, never a wrong answer, if every insertion into $K$ is proved.
+
 \subsection{Realization and properties}
 Realization uses the same pattern. One consistency check yields a model of the whole knowledge base. The
 types of each individual that were added deterministically are known, types absent from the node are
@@ -218,6 +424,26 @@ Property hierarchies are not just the closure of the asserted inclusions: existe
 can imply more. They can be reduced to class classification with a fresh name $X$: $r\sq s$ iff
 $\ex rX\sq\ex sX$ \cite{glimm2012}. (If some model has $r(a,b)$ but not $s(a,b)$, interpreting the fresh
 $X$ as $\{b\}$ gives a counterexample.)
+
+\begin{example}
+Realization. The data is $\mathit{owns}(\mathit{ann},\mathit{rex})$, $\mathit{Dog}(\mathit{rex})$, and the
+TBox has $\mathit{Dog}\sq\mathit{Animal}$ and $\mathit{PetOwner}\equiv\ex{\mathit{owns}}{\mathit{Animal}}$.
+The consistency model has both individuals; $\mathit{rex}$ is deterministically a $\mathit{Dog}$ and
+$\mathit{Animal}$; $\mathit{ann}$ has an $\mathit{owns}$-neighbor that is deterministically an
+$\mathit{Animal}$, so $\mathit{PetOwner}$ is true of $\mathit{ann}$ in every model. Is $\mathit{ann}$ a
+$\mathit{Dog}$? The model does not put her there, so no. The most specific types of $\mathit{rex}$ are
+$\{\mathit{Dog}\}$, of $\mathit{ann}$ $\{\mathit{PetOwner}\}$: two individuals, one consistency check, no
+entailment test.
+\end{example}
+
+\begin{example}
+A property hierarchy that is not the closure of the asserted inclusions. Let $\mathit{hasChild}\sq
+\mathit{hasDescendant}$, $\mathit{hasSon}\sq\mathit{hasChild}$, $\top\sq{\leq}1\,\mathit{hasChild}.\top$, and
+$\top\sq\ex{\mathit{hasChild}}{\top}\sq\ex{\mathit{hasSon}}{\top}$ (read as: whoever has a child has a son).
+Then the one child of an individual is its son, so $\mathit{hasChild}\sq\mathit{hasSon}$ holds, and the two
+are equivalent although only one inclusion was stated. The reduction to class classification finds it:
+$\ex{\mathit{hasChild}}X\sq\ex{\mathit{hasSon}}X$ \cite{glimm2012}.
+\end{example}
 
 \subsection{A classifier, end to end}
 Putting the pieces together gives the outline that most classifiers follow, whatever engine does the
@@ -238,6 +464,70 @@ the hierarchy saves more tests than one low down), how much to cache from each m
 tests), and what to do with a test that runs out of time. The last one is a matter of honesty, not only of
 speed: a classifier that stops waiting and reports ``not a subsumer'' produces a hierarchy with missing
 edges that no user can distinguish from a correct one.
+
+\subsection{From answers to a taxonomy}
+\subsubsection{Data structures}
+During classification the known and the possible pairs are two $n\times n$ boolean relations, usually one bit
+set per name. Most operations of this lecture are then word operations: a model with a node where the set of
+true names is $T$ updates $P_A := P_A\cap T$ for every $A\in T$; propagating ``yes'' from $B$ to $A$ is
+$K_A := K_A\cup K_B$; a name is finished when $P_A$ is empty. For $n=100{,}000$ a full table has $10^{10}$
+bits, more than a gigabyte, and real subsumer sets are tiny, so large classifiers use sparse sets or keep the
+hierarchy itself as the only representation of $K$. The choice is an engineering one and changes running
+time by constant factors that can dominate.
+
+\subsubsection{Building the hierarchy}
+At the end the answer is a preorder, and the taxonomy is its transitive reduction on equivalence classes. A
+direct construction:
+\begin{quote}\ttfamily\small
+for every satisfiable name A, with S(A) its set of subsumers:\\
+\hspace*{1em}E(A) := \{B in S(A) | A in S(B)\}   // the node of A\\
+\hspace*{1em}U(A) := S(A) minus E(A)              // strict subsumers\\
+\hspace*{1em}parents(A) := U(A)\\
+\hspace*{1em}for B in U(A):\\
+\hspace*{2em}parents(A) := parents(A) minus (S(B) minus E(B))
+\end{quote}
+Equivalent names must be merged \emph{before} the reduction, as the third line does; otherwise two equivalent
+superclasses eliminate each other. The cost is the number of pairs $(B,D)$ with $B\in U(A)$ and $D$ above $B$,
+small when hierarchies are shallow. An EL saturator computes the sets $S(A)$ directly and needs exactly this
+step, which ELK also parallelizes (lecture 13).
+
+\subsubsection{How much evidence does a taxonomy need?}
+\label{sec:certify}
+This part is the course's own argument. A taxonomy makes $n^2$ claims: each pair is a subsumption or is not.
+A certifying classifier need not store $n^2$ certificates. For the positive claims, one proof per edge of
+the Hasse diagram (and per equivalence) is enough, because subsumption is transitive and a checker can
+compose proofs. For the negative claims, one finite model refutes all pairs $(A,B)$ such that some element is
+in $A$ and not in $B$; a handful of large models usually covers most pairs, and what remains is checked
+pair by pair. Verification of the negative side is then: check each model once against $\T$, and for each
+pair find a model and an element, which is again a bit operation. So the certificate of a whole taxonomy can
+be far smaller than the number of claims it supports --- the same observation that makes model-based pruning
+fast makes it cheap to check.
+
+\begin{example}
+Take the four names with $\mathit{Dog}\sq\mathit{Mammal}\sq\mathit{Animal}$ and
+$\mathit{Bird}\sq\mathit{Animal}$. Of the 16 ordered pairs, 8 hold: four reflexive ones, the three direct
+edges, and $\mathit{Dog}\sq\mathit{Animal}$. Proofs are needed for the three edges only. All 8 other pairs are
+refuted by one interpretation with three elements: a dog $\{\mathit{Dog},\mathit{Mammal},\mathit{Animal}\}$,
+a bird $\{\mathit{Bird},\mathit{Animal}\}$ and a plain mammal $\{\mathit{Mammal},\mathit{Animal}\}$; a fourth
+element that is only an animal adds nothing.
+\end{example}
+
+\subsubsection{How other systems organize the work}
+The same few ingredients are arranged differently in the systems discussed in this course.
+\begin{itemize}
+\item FaCT and FaCT++ follow the enhanced traversal line of KRIS, inserting names in definition order, with
+told subsumers, completely defined names and pseudo-model merging in front of the tableau
+\cite{horrocks-ch9,thp2007}.
+\item HermiT computes known and possible subsumers from hypertableau pre-models and then decides the open
+pairs, as outlined above \cite{glimm2012}.
+\item Konclude couples a tableau with a saturation procedure: saturation derives subsumers for large parts of
+an ontology and detects the names for which its results are complete; only the rest goes to the tableau
+\cite{coupling,konclude} (lecture 13).
+\item ELK and other consequence-based reasoners do not test pairs at all: saturation yields all subsumers
+together, and classification is that computation followed by transitive reduction \cite{elk}.
+\end{itemize}
+The first three answer pairs one at a time and work to avoid asking; the last derives positives and treats
+everything underived as negative, which is correct only because its calculus is complete for its language.
 
 \subsection{Cost, and when it does not help}
 Traversal pays off on deep, narrow hierarchies and does little on flat ones; CD names help taxonomies
@@ -308,16 +598,32 @@ in $\mathcal{ALCH}$. \end{exercise}
 \begin{exercise} (project) Add model-based pruning to your prover. Report the number of tests on an
 ontology of your choice, before and after. \end{exercise}
 
+\begin{exercise} (medium) Redo the guide dog insertion without the general axiom. Which tests are run, and
+what are the parents? \emph{Hint:} only one answer changes. \end{exercise}
+\begin{exercise} (medium) A level has $k$ children and $X$ is below exactly one. Which cluster size minimizes
+the worst-case number of tests? What if the clusters are nested? \emph{Hint:} minimize $k/s+s$. \end{exercise}
+\begin{exercise} (harder) Show where the merging proof fails with inverse roles: give two satisfiable concepts
+whose root summaries pass the test but whose union is not a model. \emph{Hint:} let a successor on one side
+talk about its predecessor. \end{exercise}
+\begin{exercise} (harder) Prove the invariant of insertion when $X$ is equivalent to an inserted name. Why must
+the bottom search not stop at the parents? \end{exercise}
+\begin{exercise} (project) Implement the one-big-test strategy of HermiT, $C\n\neg(D_1\U\cdots\U D_n)$, and
+compare the number of tests with one test per pair. When is it worse? \emph{Hint:} consider deep
+hierarchies. \end{exercise}
+
+\begin{exercise} (medium) Count, for the four names of the last example, the pairs that hold and give the
+smallest set of model elements that refutes all others. \emph{Hint:} an element is a set of names closed
+under the subsumptions. \end{exercise}
+\begin{exercise} (harder) Show that the number of elements needed to refute all non-subsumptions is at most
+the number of satisfiable names, when there are no unions or cardinality restrictions that force choices.
+\emph{Hint:} one most general instance per name. \end{exercise}
+
 \subsection{Further reading}
 \begin{itemize}
 \item \cite{baader1994}: the origin of enhanced traversal, with measurements.
-\item \cite{thp2007}, section 5: taxonomy order, told information, pseudo-models, clustering and completely
-defined names, with the table above.
-\item \cite{glimm2012}: known and possible subsumers; read it for the proofs of the pruning conditions.
-\item \cite{steigmiller-phd}, section 3.1.3: a comparison of the strategies in Konclude.
-\item B. Parsia's ESSLLI 2013 slides on classification
-(\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2013/Parsia13EssliClassification.pdf})
-and the University of Freiburg lecture on semantic networks and description logics
-(\url{https://gki.informatik.uni-freiburg.de/teaching/ws0506/krr/krr15.pdf}), which draws the traversal
-step by step and also describes insertion into chains.
+\item \cite{thp2007}: section 5, taxonomy order, told information, pseudo-models, clustering, completely defined names.
+\item \cite{glimm2012}: known and possible subsumers, with proofs of the pruning conditions.
+\item \cite{steigmiller-phd}: section 3.1.3, the strategies compared in Konclude.
+\item B. Parsia, ESSLLI 2013 slides on classification (\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2013/Parsia13EssliClassification.pdf}): an overview of the algorithms.
+\item University of Freiburg, lecture on semantic networks and description logics (\url{https://gki.informatik.uni-freiburg.de/teaching/ws0506/krr/krr15.pdf}): the traversal step by step, and insertion into chains.
 \end{itemize}

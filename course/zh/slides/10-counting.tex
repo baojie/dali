@@ -87,6 +87,7 @@ $\top\sq{\leq}1\,f.\top$，\quad $C\sq\ex{f^-}{C}$，\quad 求 $\neg C\n\ex{f^-}
 \input{../../common/figures/l10-infinite.tex}
 \end{center}
 若链在第一次重复 $x_k=x_j$ 处闭合：$j>0$ 时函数性给出 $x_{k-1}=x_{j-1}$；$j=0$ 时 $x_k\in C$ 而 $x_0\notin C$。
+传递闭包加逆和计数同样失去有限模型。
 \end{frame}
 \begin{frame}{推论：阻塞代表无限}
 \begin{itemize}
@@ -133,6 +134,20 @@ $\top\sq{\leq}1\,f.\top$，\quad $C\sq\ex{f^-}{C}$，\quad 求 $\neg C\n\ex{f^-}
 \item 代价：每个邻居都多了析取 $C\U\neg C$，不管有没有东西依赖它。
 \end{itemize}
 \end{frame}
+\begin{frame}[fragile]{不合并地计数（Tobies）}
+\begin{verbatim}
+sat(x): expand; counters := 0
+  while (>=n r.D) at x lacks witnesses:
+    new y with D; choose E or not-E for EVERY restriction E
+    increment counters
+    if some (<=m r.E) is exceeded: fail
+    if not sat(y): fail
+    forget y
+\end{verbatim}
+\begin{itemize}
+\item 内存里只有一条路径：即使二进制数字也是 PSpace。
+\end{itemize}
+\end{frame}
 \begin{frame}{例子}
 $\ex r{(A\n B)}\n\ex r{(A\n\neg B)}\n\ex rC\n{\leq}2\,r.A$
 \begin{itemize}
@@ -148,6 +163,24 @@ $y_3$ 带 $A$ 时有三个 $A$ 邻居，只许两个。
 \item 合并 $y_1,y_3$ 或 $y_2,y_3$：成功。
 \end{itemize}
 好的次序先试 $\neg A$，根本不用合并。
+\end{frame}
+\begin{frame}{追踪：每个合并都失败}
+\begin{center}\small
+\begin{tabular}{lll}\toprule 步 & 规则 & 效果\\ \midrule
+1--3 & $\geq$ & $y_1,y_2:\{A\}$, $y_3,y_4:\{B\}$\\
+4 & TBox $A\n B\sq\bot$ & $y_1,y_2:\neg B$; $y_3,y_4:\neg A$\\
+5--8 & $\leq$ & $y_3\to y_1$, $y_4\to y_1$, $y_3\to y_2$, $y_4\to y_2$: 全部冲突\\
+9 & clash & 四个两两不同，多于 3\\ \bottomrule\end{tabular}
+\end{center}
+${\geq}2\,r.A\n{\geq}2\,r.B\n{\leq}3\,r.\top$ 不可满足。
+\end{frame}
+\begin{frame}{计数规则的完备性}
+完备且无冲突的图：以节点为模型。
+\begin{itemize}
+\item ${\geq}n$：$\geq$ 规则已做，故有 $n$ 个不同邻居，皆在 $C$。
+\item ${\leq}n$：每个邻居已决定（$C$ 或 $\neg C$）；多于 $n$ 个在 $C$ 会两两 $\neq$：冲突。
+\item 有逆角色时展开；副本与原节点计数相同。
+\end{itemize}
 \end{frame}
 \begin{frame}{委员会，数一数}
 \begin{itemize}
@@ -165,12 +198,21 @@ $y_3$ 带 $A$ 时有三个 $A$ 邻居，只许两个。
 \item 剪掉被删节点的后继可以制止它，代价是丢掉可能还要重做的工作。
 \end{itemize}
 \end{frame}
+\begin{frame}{为什么需要 choose 规则}
+$({\geq}3\,r.A)\n({\leq}1\,r.B)\n({\leq}1\,r.\neg B)$ 不可满足。
+\begin{itemize}
+\item 没有 choose，后继不标 $B$ 或 $\neg B$：什么都不计，没有冲突。
+\item 从图读出的模型违反 ${\leq}1\,r.\neg B$。
+\item 一个已发表的分级模态演算就犯了此错（Tobies）。
+\end{itemize}
+\end{frame}
 \section{合并策略}
 \begin{frame}{逐对尝试很浪费}
 四个节点分成两组：
 \begin{itemize}
 \item 两次两两合并有 $6\cdot3=18$ 种序列，
 \item 但非空两组的分法只有 $7$ 种。
+\item ${\leq}n$ 是隐藏的析取；${\leq}1$ 没有选择。
 \end{itemize}
 同一结果沿多条路径到达，每个死胡同反复探索。
 \end{frame}
@@ -215,6 +257,13 @@ place(queue, pools):
 \item $n=500$：第一个选择之前就有 500 个节点、多达 $124{,}750$ 个不等式。
 \end{itemize}
 \end{frame}
+\begin{frame}{实测：池对比按对合并}
+\begin{itemize}
+\item Konclude 两种方法对比：池处理的选项少得多。
+\item 一些带逆角色的可满足测试只有用池才能一分钟内解出。
+\item 数字大得多时，RacerPro 的代数方法超过。
+\end{itemize}
+\end{frame}
 \section{不建节点地计数}
 \begin{frame}{算术冲突}
 \begin{itemize}
@@ -223,11 +272,19 @@ place(queue, pools):
 \item 漏掉 ${\geq}3\,r.A\n{\geq}3\,r.B\n{\leq}5\,r.\top$ 与 $A\n B\sq\bot$ 的冲突。
 \end{itemize}
 \end{frame}
+\begin{frame}{搜索前化简}
+\begin{itemize}
+\item ${\geq}0\,r.C$ 即 $\top$；${\geq}1\,r.C$ 即 $\ex rC$；${\leq}0\,r.C$ 即 $\all r{\neg C}$。
+\item 函数角色：第二个邻居一出现就合并。
+\item 超 tableau 中 ${\leq}n$ 是含 $n(n+1)/2$ 个等式的子句：$n$ 大时太大。
+\end{itemize}
+\end{frame}
 \begin{frame}{原子分解}
 ${\geq}500\,r.C\n{\geq}500\,r.D\n{\leq}700\,r.\top$。每\emph{类}后继一个变量：
 \[x_{CD}+x_{C\bar D}\ge500,\quad x_{CD}+x_{\bar CD}\ge500,\quad x_{CD}+x_{C\bar D}+x_{\bar CD}+x_{\bar C\bar D}\le700\]
 \begin{itemize}
 \item 例如 $300,200,200,0$；让总数最小则 $x_{CD}=500$。
+\item 同样的未知数也用于判定有限模型推理。
 \end{itemize}
 \end{frame}
 \begin{frame}{加上不相交}
@@ -251,6 +308,14 @@ ${\geq}500\,r.C\n{\geq}500\,r.D\n{\leq}700\,r.\top$。每\emph{类}后继一个�
 \item 有理数不可行：非负乘数把不等式组合成 $0\le-1$（Farkas）。
 \item 两者都容易检查，求解器不必受信任。
 \item 整数系统可能不可行而有理数系统可行。
+\end{itemize}
+\end{frame}
+\begin{frame}{例题：七类后继}
+$({\geq}5\,s.C)\n({\geq}5\,s.\neg D)\n({\leq}2\,s.(C\n\neg D))$
+\begin{align*}v_1+v_{12}+v_{13}+v_{123}&\ge5, & v_2+v_{12}+v_{23}+v_{123}&\ge5,\\ v_3+v_{13}+v_{23}+v_{123}&\le2\end{align*}
+\begin{itemize}
+\item $v_{12}$ 逻辑上不可能；故 $v_1,v_2\ge3$。
+\item 极小解：$v_{123}=2$、$v_1=v_2=3$：八个后继而非十个。
 \end{itemize}
 \end{frame}
 \section{Nominal}
@@ -298,6 +363,22 @@ $x_1,x_2,x_3$ 的其他分组是另外的分支。
 \item $\mathcal{SHOIQ}$ 是 NExpTime 完全的，没有此交互时是 ExpTime。
 \end{itemize}
 \end{frame}
+\begin{frame}{NN 规则运行}
+$\{o\}\sq{\leq}2\,u^-.F$；$x_1:\{F,B\}$、$x_2:\{F,\neg B\}$、$x_3:\{F,C\}$ 指向 $o$。
+\begin{itemize}
+\item $m=1$：全并入 $n_1$：$B$ 与 $\neg B$ 冲突。
+\item $m=2$：$x_1\to n_1$、$x_2\to n_2$、$x_3$ 任一：得模型。
+\item 先猜小的 $m$；利用依赖。
+\end{itemize}
+\end{frame}
+\begin{frame}{一个丢答案的捷径}
+把概念中的每个个体翻译成自己的名字，名字两两不相交。
+\begin{itemize}
+\item 丢失：$\mathit{Person}\n\all{\mathit{residence}}{\{\mathit{Italy}\}}\sq{\leq}1\,\mathit{residence}.\top$。
+\item 作为概念，$\mathit{Italy}$ 可以容纳两个居住地。
+\item 早期系统这样做；对 nominal 不是可靠且完备的。
+\end{itemize}
+\end{frame}
 \section{数据值域}
 \begin{frame}{数据类型检查器}
 tableau 建数据节点，把约束交给检查器：
@@ -306,6 +387,20 @@ tableau 建数据节点，把约束交给检查器：
 \item 操作：值域是否至少有 $k$ 个值、枚举有限值域、判断成员、比较两值。
 \item tableau 不懂算术，检查器不懂描述逻辑。
 \end{itemize}
+\end{frame}
+\begin{frame}{concrete domain}
+\begin{itemize}
+\item 带命名谓词的集合。\emph{可容许}：名字对否定封闭、有表示全集的名字、合取可判定。
+\item 自然数、实数：可容许。带多项式等式的整数：不是（Hilbert 第十问题）。
+\item 联系不同后继的值很危险：带一般公理时对丰富的域不可判定。OWL 值域一次只约束一个值。
+\end{itemize}
+\end{frame}
+\begin{frame}{每个类型四个操作}
+\begin{center}
+\begin{tabular}{ll}\toprule 操作 & 含义\\ \midrule
+$\mathit{minc}(d,n)$ & 至少 $n$ 个值？\\ $\mathit{enu}(d)$ & 列出有限值域\\ $\mathit{in}(c,d)$ & 常量在值域中？\\ $\mathit{eq}(c_1,c_2)$ & 同一值？\\ \bottomrule\end{tabular}
+\end{center}
+假定类型两两不交；数据域可含更多值。
 \end{frame}
 \begin{frame}{删掉容易的节点}
 $\mathit{int}[{>}12,{<}15]=\{13,14\}$：要 3 个值就是冲突。
@@ -377,11 +472,17 @@ $a,b,c$ 值域 $\{1,2,3\}$，$d$ 值域 $\{1\}$，$a\neq b\neq c\neq d$。
 \end{enumerate}
 \end{frame}
 \begin{frame}{延伸阅读}
+\small
 \begin{itemize}
-\item Horrocks 与 Sattler 的 $\mathcal{SHOIQ}$ tableau；Tsarkov 等第 2 节。
-\item Steigmiller 等的基于池合并；Faddoul 等的代数方法。
-\item Motik 与 Horrocks 的 OWL 数据类型；Steigmiller 博士论文第 2、3 章。
-\item Hitzler 的 tableau 课件：\url{https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf}
+\item Horrocks and Sattler, $\mathcal{SHOIQ}$ tableau：NN 规则、剪枝
+\item Tsarkov et al.\ (2007), section 2：计数规则
+\item Steigmiller et al.\ (2012)：基于池的合并与测量
+\item Faddoul et al.\ (2008)：代数方法
+\item Motik and Horrocks (2008)：OWL 数据类型检查
+\item Tobies, JAIR (2000) and thesis (2001)：复杂度、不合并的计数
+\item Steigmiller's thesis, chapters 2 and 3：完整演算
+\item Hitzler's tableau slides: \url{https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf}：例题
+\item Handbook 第 3、5、6、14 章：复杂度、有限模型、concrete domain、早期语言
 \end{itemize}
 \end{frame}
 \end{document}

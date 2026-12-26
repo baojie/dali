@@ -21,6 +21,22 @@ Schema 增加类、属性、子类和定义域声明。这还不足以定义一�
 设计要服侍两个主人。本体作者和推理机要的是语义清楚、推理可判定的逻辑；Web 要的是每个本体都是一张 RDF 图，
 任何 RDF 工具都能存储和合并。结果是一种有抽象结构、几种具体语法、与 RDF 的双向映射、以及两种语义的语言。
 
+\subsubsection{第 2 版增加了什么}
+2009 年的规范沿用第一版的设计，增加了用户和工具开发者要求的特性 \cite{owl2new}，可归为几组。
+\begin{center}
+\begin{tabular}{@{}p{3.6cm}p{10cm}@{}}
+\toprule 类别 & 特性\\ \midrule
+简写 & \texttt{DisjointUnion}、多参数 \texttt{DisjointClasses}、否定属性断言\\
+新的属性构造 & $\mathit{Self}$、限定基数限制、自反/反自反/非对称属性、不交属性、属性链、键\\
+数据类型 & 更多数据类型与刻面限制、数据类型定义、数据范围的组合\\
+建模与工具 & punning、公理上的注解、声明、顶与底属性、IRI、导入与版本\\
+子语言 & EL、QL、RL\\
+\bottomrule
+\end{tabular}
+\end{center}
+对实现者来说第一组与第二组的区别很重要。简写在翻译中只需几行代码；新的属性构造则要在演算里加新规则：参见第 4 讲中
+$\mathit{Self}$、角色链和不交性的规则。
+
 \subsection{一条公理，几种语法}
 包含公理 $A\sq\ex r{B}$ 在 OWL 三种语法中的写法：functional、Manchester 和 Turtle。
 \begin{verbatim}
@@ -56,6 +72,80 @@ OWL 常用的语法有五种 \cite{owl2}。只有 RDF/XML 是每个符合标准�
 永远不会产生的东西，例如成环的列表或共享尾部的两个列表；所有模式匹配完还剩下的三元组，说明这张图不是
 OWL~2~DL 本体。带注释的公理又有另一种\emph{具体化}（reified）写法，用一个节点代表那个三元组。
 
+还有三种模式值得了解，它们都是一条公理或一个表达式摊在若干三元组上 \cite{owl2mapping}。限定基数限制是带三个属性的
+空白节点：
+\begin{verbatim}
+_:x rdf:type owl:Restriction .        _:x owl:onProperty :r .
+_:x owl:maxQualifiedCardinality "2"^^xsd:nonNegativeInteger .
+_:x owl:onClass :B .
+\end{verbatim}
+多元不交把操作数放在列表里，属性链则是挂在上位属性上的一个列表：
+\begin{verbatim}
+_:y rdf:type owl:AllDisjointClasses .   _:y owl:members ( :A :B :C ) .
+:t owl:propertyChainAxiom ( :r :s ) .
+\end{verbatim}
+带注解的公理要写两次：一次照常，一次具体化——一个类型为 \texttt{owl:Axiom} 的节点，用
+\texttt{owl:annotatedSource}、\texttt{owl:annotatedProperty}、\texttt{owl:annotatedTarget} 重复该三元组并携带注解。
+把这个具体化节点当作第二条公理或一个个体的读取器，会把本体读错。
+
+\subsubsection{对照表}
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule 描述逻辑 & 函数式 & Manchester\\ \midrule
+$C\n D$ & \texttt{ObjectIntersectionOf(C D)} & \texttt{C and D}\\
+$C\U D$ & \texttt{ObjectUnionOf(C D)} & \texttt{C or D}\\
+$\neg C$ & \texttt{ObjectComplementOf(C)} & \texttt{not C}\\
+$\ex rC$ & \texttt{ObjectSomeValuesFrom(r C)} & \texttt{r some C}\\
+$\all rC$ & \texttt{ObjectAllValuesFrom(r C)} & \texttt{r only C}\\
+${\geq}n\,r.C$ & \texttt{ObjectMinCardinality(n r C)} & \texttt{r min n C}\\
+${\leq}n\,r.C$ & \texttt{ObjectMaxCardinality(n r C)} & \texttt{r max n C}\\
+$\ex r{\{a\}}$ & \texttt{ObjectHasValue(r a)} & \texttt{r value a}\\
+$\ex r{\mathit{Self}}$ & \texttt{ObjectHasSelf(r)} & \texttt{r Self}\\
+$\{a\}\U\{b\}$ & \texttt{ObjectOneOf(a b)} & \texttt{\{a, b\}}\\
+\bottomrule
+\end{tabular}
+\end{center}
+Manchester 语法读起来像受限英语，本体编辑器显示的就是它；其中的 \emph{only} 长期是错误来源，因为对一只宠物都没有的人，
+“只养猫”也是真的。
+
+\subsubsection{更早的 Lisp 语法}
+Web 语法之前，描述逻辑系统使用 Lisp 风格的记法，以 KRSS 之名标准化，在较老的系统和测试文件中常见
+\cite{nardi2003intro,baader2003terminology}。
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule 写法 & 含义\\ \midrule
+\texttt{(and C D)}、\texttt{(or C D)}、\texttt{(not C)} & $C\n D$、$C\U D$、$\neg C$\\
+\texttt{(all r C)}、\texttt{(some r C)} & $\all rC$、$\ex rC$\\
+\texttt{(at-least n r C)}、\texttt{(at-most n r C)} & ${\geq}n\,r.C$、${\leq}n\,r.C$\\
+\texttt{(one-of a b)}、\texttt{(inverse r)} & $\{a\}\U\{b\}$、$r^-$\\
+\texttt{(define-concept A C)} & $A\equiv C$\\
+\texttt{(define-primitive-concept A C)} & $A\sq C$\\
+\texttt{(implies C D)} & $C\sq D$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection{一步步倒着读图}
+取 $A\sq\ex r{B}$ 的三元组，顺序任意。
+\begin{verbatim}
+_:x owl:someValuesFrom :B .
+:A rdfs:subClassOf _:x .
+_:x owl:onProperty :r .
+:r rdf:type owl:ObjectProperty .
+_:x rdf:type owl:Restriction .
+\end{verbatim}
+\begin{enumerate}
+\item 按主语索引这五条。到达时什么都无法解释：读第一行时，\texttt{:r} 和 \texttt{\_:x} 的种类都还不知道。
+\item 收集声明：\texttt{:r} 是对象属性。于是它上面的限制是关于个体的类表达式，\texttt{:B} 必须是类而非数据类型。
+\item 从逻辑三元组 \texttt{:A rdfs:subClassOf \_:x} 出发。主语是名字；宾语是空白节点，查它的三元组。
+\item 该节点类型为 \texttt{owl:Restriction}，有一个 \texttt{onProperty} 和一个 \texttt{someValuesFrom}：即
+$\ex r{B}$。把这三条标记为已用。
+\item 输出 $A\sq\ex r{B}$。除第 2 步消费的声明外，全部用过。
+\end{enumerate}
+若 \texttt{\_:x} 上还挂着第二个 \texttt{owl:someValuesFrom}，图就匹配不上映射的任何模式，输入不是 OWL~2~DL 本体；挑其中
+一个的读取器，回答的是作者没有写过的本体。
+
 \subsubsection{声明、导入与规范解析}
 三元组本身说不清 \texttt{:r} 是哪种属性，因此 OWL 有\emph{声明}：
 \texttt{Declaration(ObjectProperty(:r))}。声明可以出现在实体使用之后，也可以放在\emph{导入}的本体中。本体可以
@@ -76,6 +166,13 @@ Dali 的命令行工具不跟随导入，并且明说；它的一致性测试脚
 \cite{owl2direct}，适用于 \emph{OWL~2~DL}，即满足全局限制（简单角色、正则角色链、无环的数据类型定义、
 树形的匿名个体）和类型约束的本体 \cite{owl2syntax}。\emph{基于 RDF 的语义}给任意 RDF 图赋义，非正式地称为
 OWL~Full，其推理问题不可判定 \cite{owl2profiles}。本课程用直接语义。
+
+\subsubsection{带数据的解释}
+直接语义给第 2 讲的解释加上第二个域 \cite{owl2direct}。一个解释有个体的\emph{对象域} $\Delta^\I$ 和与之不交、由数据类型
+固定的\emph{数据域} $\Delta_D$：整数、字符串等。类是 $\Delta^\I$ 的子集，数据范围是 $\Delta_D$ 的子集，对象属性联系
+个体与个体，数据属性联系个体与值。像 \texttt{"3"\^{}\^{}xsd:integer} 这样的字面量在所有解释中取同一值，而个体名可指任何
+东西。匿名个体读作存在变量：只要能为它们\emph{选}到元素使公理成立，解释就是模型。语义还记录本体中哪些元素是具名的，
+供键使用（见下）。因为词汇表是分开的，同一名字既作类又作个体（punning）就得到两个互不相关的含义。
 
 \subsection{从构造到逻辑}
 \begin{center}
@@ -135,6 +232,47 @@ $ann\not\approx carl$，本体就不一致。
 断言 $\mathit{hasWing}(x,y)$，推理机会推出 $\mathit{Bird}(x)$。一个名字可以既是类又是个体（\emph{punning}）；
 在直接语义下二者毫无关系 \cite{owl2syntax}。标签、评论等注释没有逻辑含义，但带注释的公理仍然是公理。
 
+\subsubsection{语言里为什么有属性链}
+需求来自医学。“股骨颈骨折是股骨骨折”和“位于部分的疾病是整体的疾病”是术语体系必须得出的推断
+\cite{rector2003medical}。GALEN 的术语语言有 $r\circ s\sq r$ 形式的公理（\emph{specialised by}），SNOMED RT 为同一目的
+在语法中加入了\emph{右单位元}：对 \texttt{hasLocation} 和 \texttt{isPartOf}，
+\[ \ex{hasLocation}{(\ex{isPartOf}{\mathit{Heart}})}\sq\ex{hasLocation}{\mathit{Heart}}, \]
+于是由 $\mathit{AorticValve}\sq\ex{isPartOf}{\mathit{Heart}}$ 可推出主动脉瓣的病变是心脏的病变。让 $\mathit{isPartOf}$
+传递得不到这一点，因为两个角色不同。在链出现之前，人们\emph{绕开}缺口建模：Hahn 等人用三个类（结构、实体、部分）表示
+每个解剖实体，使部分-整体推理变成 $\mathcal{ALC}$ 里的普通类推理 \cite{rector2003medical}。这种编码可行但繁琐；OWL 2
+的链公理在正则性条件下直接说出它。
+
+\subsubsection{同一本体的另两种语法}
+下面是例~\ref{ex:uni} 的大部分，用 Manchester 语法写（省略前缀和其余断言）：
+\begin{verbatim}
+Class: Teacher   EquivalentTo: Person and (teaches some Course)
+Class: Student   SubClassOf: Person
+ObjectProperty: attends   Domain: Student
+DisjointClasses: Person, Course
+ObjectProperty: teaches   InverseOf: taughtBy
+Class: Course    SubClassOf: taughtBy max 1
+Individual: ann  Types: Person   Facts: teaches logic
+\end{verbatim}
+用 Turtle 写：
+\begin{verbatim}
+:Teacher owl:equivalentClass [ a owl:Class ;
+    owl:intersectionOf ( :Person
+      [ a owl:Restriction ; owl:onProperty :teaches ;
+        owl:someValuesFrom :Course ] ) ] .
+:Student rdfs:subClassOf :Person .
+:attends rdfs:domain :Student .
+:Person owl:disjointWith :Course .
+:teaches owl:inverseOf :taughtBy .
+:Course rdfs:subClassOf [ a owl:Restriction ;
+    owl:onProperty :taughtBy ;
+    owl:maxCardinality "1"^^xsd:nonNegativeInteger ] .
+:ann a :Person ; :teaches :logic .
+\end{verbatim}
+比较三者。Manchester 把关于一个名字的内容聚在一个框架里，适合人读；函数式语法一行一条公理，适合程序；Turtle
+展示图里实际存的东西，每个复杂表达式有一个空白节点，交集有一个列表。最后一种需要声明（如
+\texttt{:teaches a owl:ObjectProperty}），这里省略了。还要注意：两个类不交是一条三元组，而 $k$ 个类需要带列表的
+\texttt{owl:AllDisjointClasses} 节点。
+
 \subsection{匿名个体}
 空白节点也可以是数据：“Ann 教某个是课程的东西”，而这门课没有名字。\emph{匿名个体}局部于它所在的本体，合并本体时
 相同的标签必须区分开。语义上它是一个存在量化的变量。全局限制要求匿名个体之间的属性断言构成\emph{树}（每条边至多
@@ -170,6 +308,11 @@ OWL~2 的\emph{数据类型映射}固定了数据论域：实数与有理数、�
 \texttt{double}、字符串、布尔、二进制数据、URI、带时间的日期、XML 字面量 \cite{owl2syntax}。
 \emph{facet} 对类型加限制，如“0 到 150 的整数”或“匹配某模式的字符串”。注意 \texttt{float} 与小数的值空间
 不相交；值的个数也有影响：需要三个不同布尔值的属性没有模型。
+
+\paragraph{一个数据类型冲突的例子。}设 \texttt{age} 是值域为 \texttt{xsd:integer} 的函数数据属性，$\mathit{Adult}$ 要求
+\texttt{age} 带刻面 $\geq 18$，$\mathit{Child}$ 要求带刻面 $\leq 12$。同属两类的个体为每个限制需要一个 \texttt{age} 值；
+属性是函数的，故两值相同，而没有整数既不小于 18 又不大于 12。于是尽管没有公理说两类不交，$\mathit{Adult}\n\mathit{Child}$
+不可满足。去掉函数性就可满足，有两个不同的年龄。推理机只需判定数据范围的合取是否有值、有几个；第 10 讲再谈。
 
 \subsection{Profile（子语言）}
 \emph{profile} 是一种语法子集，用表达力换更便宜的算法 \cite{owl2profiles}。三者互不包含。
@@ -211,6 +354,59 @@ $\mathit{Professor}\sq\mathit{Teacher}$ 和 $\mathit{Teacher}\sq\ex{teaches}{\to
 事实”，前向链接在产生多项式数量的事实后到达不动点（第 12 讲）。例~\ref{ex:uni} 的小本体哪个都不属于：逆属性和
 基数限制超出 EL，基数限制超出 QL，而右侧的存在限制超出 RL——$T$ 的等价公理恰恰需要它。
 
+\paragraph{RL 规则的样子。}RL 子语言以三元组上的规则给出 \cite{owl2profiles}。其中四条（$?$ 标记变量，$T$ 为三元组）：
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule 规则 & 若 & 则\\ \midrule
+\texttt{cax-sco} & $T(?c_1,\textit{subClassOf},?c_2)$、$T(?x,\textit{type},?c_1)$ & $T(?x,\textit{type},?c_2)$\\
+\texttt{prp-trp} & $p$ 传递、$T(?x,?p,?y)$、$T(?y,?p,?z)$ & $T(?x,?p,?z)$\\
+\texttt{cls-svf1} & $?x$ 是 $\ex{?p}{?y}$、$T(?u,?p,?v)$、$T(?v,\textit{type},?y)$ & $T(?u,\textit{type},?x)$\\
+\texttt{cax-dw} & $?c_1$、$?c_2$ 不交、$?x$ 同属两者 & false\\
+\bottomrule
+\end{tabular}
+\end{center}
+注意 \texttt{cls-svf1}：包含公理\emph{左边}的存在限制只读已有个体；右边的存在限制需要创造一个，而没有规则这么做——这正是
+RL 禁止它的原因。在三元组库上把这些规则跑到不动点是 datalog 计算，因此数据库技术适用（第 12 讲）。
+
+\subsection{作为本体的数据库模式}
+数据库的建模语言可以读作描述逻辑，从而得到一个推理机 \cite{sattler2003relationships,borgida2003databases}。实体-联系
+模式的翻译是直接的：
+\begin{center}
+\begin{tabular}{@{}p{5.2cm}p{9cm}@{}}
+\toprule ER 概念 & 描述逻辑\\ \midrule
+实体 & 概念名\\
+联系（任意元数） & 概念名（\emph{具体化}），每个参与者一个函数角色\\
+参与约束 & 对该角色之逆的数目限制\\
+IS-A & 概念包含\\
+不交泛化 & 带否定的包含\\
+必填单值属性 & $\all{\mathit{name}}{\mathit{String}}\n{=}1\,\mathit{name}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+推理机由此找出永远无法有实例的实体、由其他约束蕴涵的约束，以及没画出来的 IS-A 连线。仍有两点差别。数据库状态是
+\emph{有限}的，而带基数约束的模式翻译到没有有限模型性质的逻辑，因此一个实体可能只在无限模型中可满足；检查数据库需要
+有限模型推理（第 2 讲）。另外，具体化联系的两个实例可能连接相同的参与者；逻辑无法排除这一点，但可以证明对上述推理任务
+没有损失 \cite{sattler2003relationships}。
+
+\paragraph{本体属于哪个子语言？}子语言成员资格逐条公理判定。对例~\ref{ex:uni}：
+\begin{center}
+\small
+\begin{tabular}{@{}lccl@{}}
+\toprule 公理 & EL & QL & 理由\\ \midrule
+$T\equiv P\n\ex{teaches}{C}$ & 是 & 否 & QL 左侧不许合取或限定存在\\
+$S\sq P$ & 是 & 是 & \\
+$\ex{attends}{\top}\sq S$（定义域） & 是 & 是 & \\
+$P\n C\sq\bot$ & 是 & 是 & \\
+$\mathit{taughtBy}\equiv\mathit{teaches}^-$ & 否 & 是 & EL 没有逆属性\\
+$C\sq{\leq}1\,\mathit{taughtBy}$ & 否 & 否 & 数目限制\\
+断言 & 是 & 是 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+两条公理在 EL 之外，EL 推理机只能用于其余部分，这时它的“否”对整体毫无意义。去掉逆属性公理和基数公理得到一个 EL 本体，
+其中不再蕴涵 $ann\approx carl$：子语言的边界在答案里看得见。
+
 \subsection{写一个读入器并测试它}
 OWL 的 RDF 读入器是一个在建了索引的图上工作的模式匹配器。骨架如下：
 \begin{verbatim}
@@ -231,6 +427,10 @@ if some logical triple is unused: report it
 配对。\emph{跨语法的差分测试}：同一本体渲染成几种语法，必须得到相同的语法树和答案。在真实本体上\emph{与其他系统
 比较}：分歧就是某一方的缺陷，并可从中裁出一个小例子（第 16 讲）。它们都不能证明读入器正确，各自发现不同类型的
 错误。
+
+\paragraph{W3C 测试集。}OWL~2 一致性测试套件中每个用例有一个类型 \cite{owl2conformance}：\emph{一致}或\emph{不一致}
+测试给一个本体并说明它有无模型；\emph{正}或\emph{负蕴涵}测试给前提本体和结论（或非结论）本体；\emph{子语言识别}测试说明
+输入属于哪些子语言。负测试与正测试同样重要：永远回答“蕴涵”的推理机能通过全部正测试。
 
 \subsection{案例：Dali}
 Dali 读全部五种语法。读入器是 Python 程序，翻译只有两套：一套从 RDF 三元组出发，一套从 functional 语法的
@@ -273,6 +473,22 @@ profile 用表达力换多项式或数据库式的算法。读入器是推理机
 
 \begin{exercise} 例~\ref{ex:uni} 的公理逐条看，哪些属于 RL？ \end{exercise}
 
-\paragraph{延伸阅读。}先读 \cite{owl2}，再读 \cite{owl2profiles}；细节查结构规范 \cite{owl2syntax}，到 RDF 图的映射见
-\cite{owl2mapping}；与逻辑的联系见 \cite{dlprimer}。德累斯顿工业大学关于 OWL 语法与语义的讲义
-\cite{fswttableau} 用更多例子讲同样的内容。
+\begin{exercise} 写出带注解公理 \texttt{SubClassOf(Annotation(rdfs:comment "x") :A :B)} 的三元组。读取器如何知道类型为
+\texttt{owl:Axiom} 的节点不是个体？\end{exercise}
+\begin{exercise} 翻译一个实体-联系模式：实体 Student、Course，带成绩的联系 Enrolled，以及“学生至多选五门课”的约束。哪些
+公理需要逆角色？\end{exercise}
+\begin{exercise} 若把链 $\mathit{loc}\circ\mathit{partOf}\sq\mathit{loc}$ 换成 $\mathit{partOf}$ 的传递性，
+$\ex{loc}{\mathit{AorticValve}}\sq\ex{loc}{\mathit{Heart}}$ 是否仍被蕴涵？给出证明或模型。\end{exercise}
+
+\paragraph{延伸阅读。}
+\begin{itemize}
+\item \cite{owl2}：概览，先读它。
+\item \cite{owl2profiles}：各 profile 允许什么以及为什么。
+\item \cite{owl2syntax}：结构规范，细节与全局限制。
+\item \cite{owl2mapping}：本体如何变成 RDF 图再变回来。
+\item \cite{dlprimer}：与描述逻辑的联系。
+\item \cite{fswttableau}：OWL 语法与语义的讲义，例子更多。
+\item \cite{owl2new}：OWL 2 增加了什么及其理由。
+\item \cite{rector2003medical}：角色链背后的医学需求。
+\item \cite{sattler2003relationships}：作为描述逻辑的数据库与对象模型。
+\end{itemize}

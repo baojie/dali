@@ -20,7 +20,7 @@
 完备图。朴素的\emph{时序回溯}（chronological backtracking）按固定的嵌套顺序深度优先地探索它，不管这些决定
 和冲突有没有关系。
 
-\begin{example}\label{ex:thrash}
+\begin{example}\label{ex:thrash07}
 设某节点带有 $(C_1\U D_1),\ldots,(C_n\U D_n)$、$\ex r{(A\n B)}$ 和 $\all r{\neg A}$。这个标记不可满足，
 原因只在最后两个概念。如果先展开析取，朴素回溯会在 $2^n$ 种组合的每一种下面，都到后继节点里发现一次同样的
 冲突 \cite{horrocks-ch9}。
@@ -106,7 +106,7 @@ search(state, b):
 $S_i$ 失败时，返回 $(S_1\cup\cdots\cup S_n\cup D_d)\setminus\{b\}$。空集传到根即不可满足。
 
 \begin{example}
-例~\ref{ex:thrash} 取 $n=2$：$C_1$ 带 $\{1\}$，$C_2$ 带 $\{2\}$。后继的标记来自 $\ex r{(A\n B)}$ 和
+例~\ref{ex:thrash07} 取 $n=2$：$C_1$ 带 $\{1\}$，$C_2$ 带 $\{2\}$。后继的标记来自 $\ex r{(A\n B)}$ 和
 $\all r{\neg A}$，二者都是 $\emptyset$，所以 $A$、$\neg A$ 和边都是 $\emptyset$。冲突返回 $\emptyset$；
 $2\notin\emptyset$，不试 $D_2$；$1\notin\emptyset$，不试 $D_1$。只建一个后继而不是四个，一般地是一个而不是
 $2^n$ 个。
@@ -197,6 +197,202 @@ $\all r{\neg A}$ 带 $\{1,3\}$ 被迫加入。冲突返回 $\{1,3\}$。
 第 5 步背后的事实值得注意：在这些析取之下，$P$ 是不可能的。回跳搜索用它一次就忘；会学习的推理机把涉及的概念
 连同 $P$ 存下来，在任何其他选择之下都不再尝试。
 
+\subsection{语义分支与回跳的结合}
+语义分支与依赖集只需为第二个分支加一条规则就能配合。选择点 $b$ 对析取项 $D$ 分支。第一个分支以集合 $\{b\}$ 加入
+$D$。若它返回的冲突集 $S_1$ 满足 $b\notin S_1$，该选择点无关：返回 $S_1$。否则以集合 $S_1\setminus\{b\}$ 加入
+$\neg D$：这时它是 $S_1$ 中其他决定的\emph{推论}，不是新的选择 \cite{horrocks-ch9}。所以第二个分支不开新的选择点，
+以后用到 $\neg D$ 的冲突恰好指回那些否定了 $D$ 的决定。
+
+\begin{example}
+标记 $\{A\U B,\;\neg A\U C,\;\neg C\U E,\;\ex r{F},\;\all r{\neg F}\U\neg E\}$。选择点 1 对 $A$ 分支：$A$ 得
+$\{1\}$；$\neg A\U C$ 上传播得 $C$ 带 $\{1\}$，再得 $E$ 带 $\{1\}$；最后一个析取因 $\neg E$ 被否定而给出带
+$\{1\}$ 的 $\all r{\neg F}$；后继以 $\{1\}$ 冲突。因 $1\in\{1\}$，以 $\emptyset$ 加入 $\neg A$：它在任何解中成立。
+传播随即以 $\emptyset$ 给出 $B$。选择点 1 再不需要第二次分支，节点其余部分在知道 $\neg A$ 的情况下搜索。
+\end{example}
+
+\subsubsection{保留哪个集合}
+一个事实可能被推出两次，依赖集不同。两者都是充分理由。应保留使回跳更远的那个，通常是最大值较小者；后来的推导
+绝不能扩大已记录的集合。设想 $D$ 一次由 $\{2\}$ 推出、一次由 $\{1,5\}$ 推出：前者经得起回溯过选择点 5，后者经
+不起。只保留一个集合会丢失关于别的途径的信息；保留多个则费内存并使冲突分析复杂。
+
+\subsubsection{数据结构}
+选择点至多几百时，依赖集就是位向量：并集是几个机器字，最大值是最高置位，$b\in S$ 是一次测试。许多事实的集合相同，
+推理机用指针共享：传播一个集合只复制一个指针 \cite{horrocks-ch9}。只存最大的选择点更简单，但丢失信息、剪枝更少，
+而且一个整数表达不了返回规则需要的“去掉 $b$” \cite{horrocks-ch9}。
+
+\subsection{后继的顺序}
+要排顺序的不只是析取。节点通常有多个存在限制，每个后继是独立子问题。若某后继里的冲突只依赖早先的选择，先发现它
+就能远跳。手册的建议是先造出全部后继，再按依赖最老者的顺序扩展：按其标记中依赖集最大值的最小值
+\cite{horrocks-ch9}。
+\begin{center}
+\input{../common/figures/l07-succ.tex}
+\end{center}
+图中 $y_2$ 只依赖选择点 1。若它不可满足，先扩展它返回 $\{1\}$，立刻跳过选择点 2、3；先扩展 $y_1$ 可能建起一棵
+大的可满足子树，随后丢掉。
+
+\begin{example}
+析取也有同样的经验法则：“最老优先”启发式先只看依赖集最大值最小的析取，再在其中选析取项，例如用 Jeroslow--Wang
+权重 \cite{horrocks-ch9}。
+\end{example}
+
+\subsection{超越回跳}
+回跳丢掉跳跃目标之后做的一切，包括与冲突无关的工作。原则上可以保留：Ginsberg 为约束满足提出的\emph{动态回溯}把
+肇事决定挪到末尾，而不是撤销其后的一切。手册把它作为有前途的方向提出，并非描述逻辑推理机的成熟技术
+\cite{horrocks-ch9}。在 tableau 中的难处是决定会造节点，决定之后造的节点可能以许多间接方式依赖它；依赖记录必须对
+每个节点和边说明需要哪些决定。
+
+\subsection{从冲突到小原因}
+回跳只需要选择点集合。精确缓存需要\emph{事实}：哪个节点上的哪些概念真正被用到。Konclude 为每个事实记录它由什么
+推出，并沿记录追踪冲突 \cite{slg2012merging}。
+\begin{enumerate}
+\item 从冲突事实开始。
+\item 把确定性推出的事实换成推出它的事实；先处理更深节点上的事实，使集合向树的同一层爬升。
+\item 当所有事实都是同一节点（无 nominal 时同一深度）上的概念事实时，它们构成不可满足集合：存下来。
+\item 追踪到非确定性决定时，等该选择点所有分支都失败；然后合并各分支追到的事实继续。
+\end{enumerate}
+\begin{center}
+\input{../common/figures/l07-trace.tex}
+\end{center}
+例中 $y$ 上的冲突 $A,\neg A$ 追到 $x$ 上的 $\ex r{(A\n B)}$ 和 $\all r{\neg A}$：$x$ 处两个概念的不可满足集合，与
+那里的 $n$ 个析取无关。边和概念 $B$ 因未用到而掉出。
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule & SAT 子句学习 & tableau 学习\\ \midrule
+学到什么 & 变量上的子句 & 一个节点上的概念集合\\
+适用处 & 处处 & 任何包含该集合的节点\\
+如何发现 & 蕴涵图 & 依赖回溯追踪\\
+障碍 & 子句库大小 & 事实散在多个节点（逆角色、nominal）\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{启发式及其限度}
+手册关于排序还有三点 \cite{horrocks-ch9}。第一，Jeroslow--Wang 之类的权重也可用来排一次分支的两边：分别算 $C$ 和
+$\neg C$ 对权重的贡献，先试贡献小的一边，使传播更多的另一边成为失败后剩下的。第二，启发式可能提高坏情形出现的
+频率：在析取很多但约束不足的输入上，选约束性强的析取项会迫使回溯，而几乎任何随机选择都能很快找到模型。第三，命题
+搜索的启发式假定子句多、变量少；概念可满足性里不同概念数通常比析取数多，分数往往都相等。三条观察都来自 FaCT 时代
+的实验；描述逻辑推理机的冲突驱动排序与学习是后来研究的 \cite{slg2012merging}，应理解为关于经典启发式的论断。
+
+FaCT++ 对输入依赖性的回应是提供选择：按大小、最大量词深度或使用频率排序，升序或降序，统计量装载时算一次，启发式
+通过分析输入选定 \cite{thp2007,factpp2006}。报告称某些输入上不同顺序相差超过三个数量级，且没有已知办法选出最好的
+\cite{thp2007}。
+
+\subsection{不是析取的选择}
+表达力强的逻辑有三条规则不经任何 $\U$ 就分支，各自需要依赖集。
+\begin{itemize}
+\item \emph{合并}规则：$({\leq}n\,r.C)$ 在 $C$ 中有超过 $n$ 个邻居时，选哪两个等同起来。
+\item \emph{选择}（choose）规则：关于 $C$ 未知的邻居得到 $C$ 或 $\neg C$。
+\item $\mathcal{SHOIQ}$ 的 nominal 引入规则选择有多少个命名个体（第 10 讲）。
+\end{itemize}
+\begin{example}\label{ex:merge}
+节点 $x$ 带依赖集 $\emptyset$ 的 $(\leq 1\,r.\top)$，有两个 $r$-后继：以 $\emptyset$ 建立、带 $A$ 的 $y$，和在
+选择点 1 下建立、带 $\neg A$ 的 $z$。规则必须合并；只有一对，没什么可选，但结果仍取决于两个后继为什么存在。合并把
+$\neg A$ 移到 $y$，冲突依赖限制的集合、两条边的集合和 $A$、$\neg A$ 的集合：合起来 $\{1\}$。所以回跳到选择点 1
+试那里的另一个析取项。
+\end{example}
+陷阱是只给合并来的事实记上合并决定的集合：两个邻居为什么存在、为什么算作不同的理由消失了，回跳会跳过一个活着的
+备选。由 ${\geq}n$ 断言的邻居间不等关系也是带集合的事实。
+
+三个邻居且 $n=1$ 时有三对，合并一对后规则又对剩下两个触发：合并上的搜索也是树，只涉及三个邻居中两个的冲突让
+回跳跳过无关的对。
+
+\subsection{怎样测试一个搜索优化}
+搜索优化改变探索的内容，它的 bug 只在用到它的输入上出现。一套实用做法：
+\begin{enumerate}
+\item 保留带开关的未优化搜索。在随机输入上比较答案。
+\item 生成让该优化有事可做的输入：很多析取、几个后继、名字很少使冲突常见。全都不经任何选择就可满足的输入什么
+也没测。
+\item 改变输入公理和析取项的顺序：随顺序改变的答案是 bug。
+\item 给事件计数（跳跃、学到的条目、传播）。这些计数一直为零的测试对它们什么也没证明。
+\item 可满足答案按语义检查；可能的话用独立反驳检查不可满足答案（第 16 讲）。
+\end{enumerate}
+另一套做法是检查理由而不只是答案：每次冲突后，从输入事实出发只带返回集合里的决定重启，传播，确认冲突出现。它恰好
+测试回跳所依赖的引理，代价是运行变慢。
+
+\subsection{一个完整的搜索过程：FaCT}
+Horrocks 的学位论文把各部件合成节点上的一个过程 \cite{horrocks-phd}。
+\begin{enumerate}
+\item 应用全部确定性扩展。
+\item 传播：找一个除一项外其余析取项的否定都在标记里的析取；若那一项也被否定，报冲突，否则加入它并回到第 1 步。
+\item 若还有未扩展的析取，用 MOMS 选一个析取项，用 Jeroslow--Wang 权重打破平局，对它及其否定分支。先探索使传播
+有更多事可做的一边：若其否定出现次数多于它本身，先试它，否则先试否定。
+\item 否则生成后继。
+\end{enumerate}
+第 3 步说明选分支方向与选变量是两回事。（论文报告第 3 步的启发式默认关闭，原因见下。）
+
+\subsubsection{剪枝后树的大小}
+对例~\ref{ex:thrash07} 的抖动标记，论文算出朴素回溯探索 $2^n+2^{n+1}-1$ 个节点，回跳只探索 $n+2$ 个
+\cite{horrocks-phd}：
+\begin{center}
+\begin{tabular}{@{}rrr@{}}
+\toprule $n$ & 时间序回溯 & 回跳\\ \midrule
+2 & 11 & 4\\
+5 & 95 & 7\\
+10 & 3{,}071 & 12\\
+20 & 3{,}145{,}727 & 22\\
+\bottomrule
+\end{tabular}
+\end{center}
+差距不是常数：每多一个析取，第一列翻倍，第二列加一。
+
+\subsubsection{在 Galen 上开关的效果}
+论文对一个源自 Galen 的术语做分类，逐个关掉优化 \cite{horrocks-phd}。关掉吸收，一个概念都分类不出来。关掉回跳，
+分类了约 150 个概念，在某一个概念（\emph{BodyCavity}）上花了 100 小时 CPU 后放弃。关掉编码中的词法匹配，总时间
+约乘 158。\emph{打开} MOMS 启发式使总时间约乘 4，最坏单个概念从 14.7\,s 升到 159.2\,s，主要因为搜索空间变大。这些
+数字出自 1997 年的机器和老系统；它们说明各效应的量级，以及一个看似合理的启发式可能是退步。
+
+\subsection{给析取建索引}
+传播必须便宜，因为每次添加之后都要跑。SAT 求解器的两种方案可以移植过来，下面是建议而非来源中的报告。
+\begin{verbatim}
+-- occurrence lists
+when concept E is added to label(x):
+  for d in occurs[negation(E)]:          -- disjunctions of x containing not-E
+    d.open := d.open - 1
+    if d.open = 0 and d not satisfied:   clash
+    if d.open = 1 and d not satisfied:   propagate the open disjunct
+
+-- two watched disjuncts
+each disjunction watches two disjuncts not refuted;
+when a watched disjunct is refuted, look for another;
+if none, the other watched disjunct is forced
+\end{verbatim}
+出现列表需要计数器，回溯时要恢复；监视析取项不需要恢复，因为跳跃前有效的监视跳跃后仍有效。tableau 中每个节点有
+自己的标记，所以监视按节点设置，被强制析取项的依赖集是所有其他项被否定的依赖集之并，方案得能列出它们。
+
+\subsection{把部件装起来}
+下面的过程把本讲技术合在一个节点上。它返回成功或一个选择点集合，写自己的证明器时可以从这个形状起步。
+\begin{verbatim}
+solve(x, level):
+  loop:                                            -- deterministic part
+    apply and/forall/unfolding to x
+    if cache knows a subset K of label(x) as unsatisfiable:  return CLASH(deps(K))
+    if x has a clash:  return CLASH(deps of both sides)
+    find a disjunction with at most one open disjunct
+      none open:  return CLASH(deps of the disjunction and all negations)
+      one open:   add it with those deps; continue
+    break
+  if an unexpanded disjunction remains:
+    D := pick(x)                                   -- oldest set, then weight
+    r1 := solve(x + D with {level}, level+1)
+    if r1 = SAT or level not in r1:  return r1
+    r2 := solve(x + not-D with r1 - {level}, level+1)
+    if r2 = SAT:  return SAT
+    return r2
+  for each successor y of x, oldest dependencies first:
+    r := solve(y, level); if r is CLASH:  store(cause(r)); return r
+  return SAT
+\end{verbatim}
+有三点值得再看。第二个分支用同一套机制调用，但所带集合不含 \texttt{level}，结果可原样返回。后继循环立刻上传冲突：
+只要一个后继不可满足，它的兄弟无关紧要。\texttt{store} 在冲突首次被知道与以后的选择无关处调用；把 \texttt{x} 的整个
+标记而不是原因存下来，在 $\mathcal{ALC}$ 中正确但用处小得多。这里略去了阻塞；有阻塞时成功结果可能依赖某个祖先，不
+带这个条件就不能缓存（第 9 讲）。
+
+\subsection{搜索解决不了什么}
+本讲的技术都让最坏情况仍是指数的：带一般公理的 $\mathcal{ALC}$ 概念可满足性是 ExpTime 完全的，启发式改变不了。它们
+对没有任何选择也很大的模型（第 8 讲）、对分类要问的测试次数（第 11 讲）也无能为力。调搜索之前先弄清时间是否花在搜索
+上：数每个测试的选择点和冲突。冲突很少而模型巨大的测试，与数百万次冲突而模型很小的测试，需要不同的药。
+
 \subsection{实现中的陷阱}
 \begin{itemize}
 \item 推出两次的事实有两个依赖集；保留能跳得更远的那个，决不让后来的推导把它扩大。
@@ -243,7 +439,7 @@ tableau 的搜索树由析取和其他非确定性规则构成。语义分支消
 慢。顺序启发式对时间影响很大，并与剪枝技术相互作用。
 
 \subsection{练习}
-\begin{exercise} （热身）在例~\ref{ex:thrash} 上取 $n=2$，写出每个事实的依赖集。搜索跳过了哪些选择点？
+\begin{exercise} （热身）在例~\ref{ex:thrash07} 上取 $n=2$，写出每个事实的依赖集。搜索跳过了哪些选择点？
 \end{exercise}
 \begin{exercise} （热身）给出一个标记，使语法分支把一个不可满足的子问题解两次，语义分支只解一次。
 \end{exercise}
@@ -255,10 +451,18 @@ $\{4\}$。它返回什么？搜索从哪里继续？\end{exercise}
 \begin{exercise} （较难）对 $\forall$、合并和数量冲突，精确表述依赖集引理并证明它。\end{exercise}
 \begin{exercise} （较难）设计一个单元测试，在随机输入上比较回跳与时序搜索。随机生成器需要具备什么性质，
 才能真正触发跳跃？\end{exercise}
+\begin{exercise} 用语法分支重做语义分支一节中 $\{A\U B,\ldots\}$ 的追踪。找到几次冲突？（提示：语法分支缺的正是
+$\neg A$ 的依赖集。）\end{exercise}
+\begin{exercise} 某节点的后继依赖最大值为 7、2、5。第二个不可满足，其余庞大且可满足。各种扩展顺序分别做多少
+工作？（提示：数在发现冲突之前建了哪些后继。）\end{exercise}
+\begin{exercise} 在回溯追踪例中让 $x$ 带 $(C\U D)$，其中 $C=\all r{\neg A}$ 取代直接给出的概念。追踪冲突，说明
+何时能存下不可满足集合。（提示：等第二个分支。）\end{exercise}
+\begin{exercise} （较难）找一个输入，使最老优先扩展的节点数比随机顺序指数多。说明机制。\end{exercise}
 
 \subsection{延伸阅读}
 \begin{itemize}
 \item \cite{horrocks-ch9} 中可满足性测试的优化：分支、传播、回跳和启发式，附依赖集计算实例。
+\item \cite{horrocks-phd}：FaCT 搜索过程全文，以及各优化的测量。
 \item \cite{thp2007} 第 4.2--4.4 节：FaCT++ 中的回跳与顺序。
 \item \cite{slg2012merging}：$\mathcal{SROIQ}$ 上精确的不可满足缓存与回跳。
 \item \cite{steigmiller-phd}：Konclude 背后的依赖管理。

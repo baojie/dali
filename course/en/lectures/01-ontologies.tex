@@ -40,6 +40,32 @@ consistent by hand: an author states what a term means, and a program computes w
 The second need came from the Web, where data from many sources must be combined; this led to OWL as a
 W3C standard (lecture 3).
 
+\subsubsection{Three generations of systems}
+The step from pictures to logic was taken in stages. Hayes observed in 1979 that frames, at least in their
+core, can be read in first-order logic: a frame is a unary predicate, a slot a binary one. Later work by
+Brachman and Levesque added that the typical structures need only a fragment of that logic, and that each
+choice of constructs gives a different fragment with its own complexity \cite{nardi2003intro}. Nardi and
+Brachman then describe three generations of systems \cite{nardi2003intro}.
+\begin{description}
+\item[Before description logics] \textsc{kl-one} and its relatives introduced concepts, roles, value and
+number restrictions, and the two inferences that still define the field, subsumption and classification.
+\item[The first description logic systems] After the complexity results of the mid-1980s it was clear that
+expressiveness and efficient complete reasoning pull apart, and builders chose one of three answers.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule choice & idea & examples\\ \midrule
+limited, complete & restrict the language so that subsumption is cheap & \textsc{Classic}\\
+expressive, incomplete & keep the language, accept missed consequences & \textsc{Loom}, \textsc{Back}\\
+expressive, complete & keep both, pay in running time & \textsc{Kris}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\item[Current generation] Complete reasoning for expressive languages, made usable by optimization, starting
+with FaCT.
+\end{description}
+The middle row is worth remembering: incompleteness was once a deliberate design decision, not a bug. Today
+it survives in reasoners that are used outside their profile (lecture 16 asks how to notice it).
+
 \subsection{An ontology says more than it states}
 \begin{example}\label{ex:heart}
 In description logic notation ($\n$: and; $\exists r.C$: has an $r$-successor in $C$):
@@ -203,6 +229,195 @@ usually refutes many other pairs at once: the element $a$ above is in $P$ and $R
 $M$, so it witnesses $R\not\sq W$, $R\not\sq M$, $P\not\sq W$ and $P\not\sq M$. Exploiting such facts is
 the subject of lecture 11.
 
+\subsubsection{One model for many ``no''s}
+Take the five names of Example~\ref{ex:family} and ask all twenty questions ``$X\sq Y$?'' for $X\neq Y$. Six
+are entailed: $W\sq P$, $R\sq P$, $M\sq P$, $M\sq W$, $M\sq R$ and $N\sq P$. The other fourteen need a
+counterexample each, but one interpretation can serve them all. Describe an element by the set of names it
+belongs to. The axioms allow exactly the following kinds: a person is either a woman or not, and has either a
+child who is a person, or no child at all, or only children who are not persons; anything that is not a
+person is in none of the names.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule element & its names & what it has\\ \midrule
+$e_1$ & $P,R$ & a person child\\
+$e_2$ & $P,R,W,M$ & a person child, is a woman\\
+$e_3$ & $P,N$ & no child\\
+$e_4$ & $P,W,N$ & no child, is a woman\\
+$e_5$ & $P$ & only a child who is not a person\\
+$e_6$ & $P,W$ & as $e_5$, a woman\\
+$e_7$ & none & not a person\\
+\bottomrule
+\end{tabular}
+\end{center}
+Put all seven, with suitable children, into one interpretation; it is a model. Now $X\sq Y$ is refuted as
+soon as some row contains $X$ and not $Y$: $R\not\sq W$ by $e_1$, $W\not\sq R$ by $e_4$, $P\not\sq R$ by
+$e_3$, and so on for all fourteen. Conversely, a pair that no row refutes is entailed, because every element
+of every model is of one of these kinds. Two ideas follow. Classification does not need one test per pair:
+a single model refutes many pairs at once (lecture 11). And for a small ontology one can decide everything
+from the finitely many \emph{types} of elements, which is what filtration in lecture 2 does in general, at
+exponential cost.
+
+\subsection{Modeling with a reasoner}
+A reasoner draws exactly the consequences of what was written, so modeling choices change the answers. Four
+come up again and again \cite{borgida2003conceptual}.
+
+\paragraph{Definition or mere property?} Let $B$ be ``book on loan'', meaning a book that has been lent to
+someone, and suppose only hardcover books may be lent. Two ways to write it:
+\[ B\equiv\mathit{Book}\sqcap\ex{lentTo}{\top}\sqcap\mathit{Hardcover}
+\qquad\text{or}\qquad B\equiv\mathit{Book}\sqcap\ex{lentTo}{\top},\;\; B\sqsubseteq\mathit{Hardcover}. \]
+In the first, hardcover is part of the meaning: a reasoner can recognize a book as being on loan only if it
+already knows that the book is hardcover. In the second it can recognize the loan from the lending alone, and
+then \emph{deduce} that the book is hardcover. So put a property that all members have, but that should not
+take part in recognizing them, in a separate inclusion. The same choice decides which classes the classifier
+can place under $B$. (The separate inclusion costs more: it is a general axiom that absorption, lecture 6,
+has to treat.)
+
+\paragraph{Disjointness and covering are not implied.} Two subclasses may overlap until you say they are
+disjoint ($\mathit{Book}\sqsubseteq\neg\mathit{Journal}$), and a class may have members outside its named
+subclasses until you say that they cover it ($C\sqsubseteq A\sqcup B$). Together they make a partition.
+Forgetting disjointness is the most common reason why an expected inconsistency does not show.
+
+\paragraph{Objects and values, individuals and references.} A date or a string is a value: two copies of
+``1925-12-20'' are the same. If dates are modeled as individuals with a year, a month and a day, two of them
+with equal parts are still \emph{different} objects unless something says otherwise, and counting goes wrong:
+a person can then have two birthdays that look identical. Likewise ``Gianni'' and ``the holder of card
+32245'' are references; relating a book to a card number loses the link when the card is replaced. OWL has
+datatypes for values (lecture 3); for individuals, relate the individuals.
+
+\paragraph{Relations with more than two places.} A description logic has only unary and binary predicates. A
+loan with a borrower, a book, a date and a due date is modeled as an \emph{object} of a class
+$\mathit{Loan}$ with one role to each participant (\emph{reification}). The modeler must then say which of
+these identify the loan. Similar patterns are \emph{materialization}: the play \emph{Hamlet}, a staging of it
+and tonight's performance are three things, and only performances sell tickets; and \emph{part--whole},
+where one has to decide which properties pass from parts to wholes or back (a disease of a part is a disease
+of the whole, but the surface of a part is not the surface of the whole \cite{rector2003medical}).
+
+A practical loop: write the axioms, classify, look at every unexpected subsumption and every unsatisfiable
+class, and ask for a justification of each (lecture 15). Unexpected \emph{absences} are as informative: they
+usually mean a missing disjointness, a missing definition, or the open world.
+
+\subsubsection{Classifying by insertion}
+The double loop asks about every pair. A classifier does better by building the hierarchy one name at a time
+and asking only what the hierarchy so far leaves open \cite{baader1994}. To insert $X$, a \emph{top search}
+starts at $\top$ and walks downward: it asks whether $X\sq Y$ for a child $Y$, and only if the answer is
+yes does it look at the children of $Y$. A \emph{bottom search} does the same upward from the leaves, asking
+which names are below $X$. Insert the names of Example~\ref{ex:family} in the order $P,W,R,M,N$:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule insert & top search asks & bottom search asks & placed under\\ \midrule
+$P$ & nothing & nothing & $\top$\\
+$W$ & $W\sq P$: yes & $P\sq W$: no & $P$\\
+$R$ & $R\sq P$: yes; $R\sq W$: no & $W\sq R$: no & $P$\\
+$M$ & $M\sq P$, $M\sq W$, $M\sq R$: all yes & nothing: no name is below both & $W$, $R$\\
+$N$ & $N\sq P$: yes; $N\sq W$, $N\sq R$: no & $M\sq N$: no & $P$\\
+\bottomrule
+\end{tabular}
+\end{center}
+That is 12 subsumption tests instead of 20. The saving comes from transitivity: once $N\not\sq W$ is known,
+nothing below $W$ can be above $N$, so $N\sq M$ is never asked. For large hierarchies that are broad and
+shallow the saving is far larger than in this toy, and lecture 11 adds further sources: subsumptions that can
+be read off the axioms, and non-subsumptions read off the models already built.
+
+\subsubsection{Asking why: a justification by deletion}
+Why is every mother a parent? A \emph{justification} of $M\sq R$ is a smallest set of axioms that already
+entails it. A simple way to find one is to start with all the axioms and try to delete them one at a time,
+keeping an axiom only if the consequence is lost without it:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule try to delete & is $M\sq R$ still entailed? & decision\\ \midrule
+$N\equiv P\n\all c\bot$ & yes & delete\\
+$W\sq P$ & no: a woman with a child need not be a person & keep\\
+$M\equiv W\n\ex cP$ & no: $M$ is then unconstrained & keep\\
+$R\equiv P\n\ex cP$ & no: $R$ is then unconstrained & keep\\
+\bottomrule
+\end{tabular}
+\end{center}
+The result is $\{W\sq P,\ M\equiv W\n\ex cP,\ R\equiv P\n\ex cP\}$. Each test is one call of the reasoner, and
+each ``no'' comes with a small model. The method finds \emph{one} justification; there can be several, and
+finding all of them is a search of its own (lecture 15).
+
+\subsubsection{Answering a query over data: two ways}
+Take the TBox of Example~\ref{ex:family}, the data of the ABox above, and the query ``all parents''. There
+are two ways to answer it, and both show up again in lecture 12. \emph{Materialization} adds what follows to
+the data until nothing new appears: from $W(\mathit{ann})$ it adds $P(\mathit{ann})$; from
+$P(\mathit{ann})$, $c(\mathit{ann},\mathit{bob})$ and $P(\mathit{bob})$ it adds $R(\mathit{ann})$, and also
+$M(\mathit{ann})$; from $c(\mathit{carl},\mathit{ann})$ it adds $R(\mathit{carl})$. Then the query is a
+lookup. \emph{Query rewriting} leaves the data alone and unfolds the query with the axioms:
+\[ q(x)\;=\;R(x)\ \vee\ M(x)\ \vee\ \exists y\,\bigl(\mathit{person}(x)\wedge c(x,y)\wedge\mathit{person}(y)\bigr), \]
+where $\mathit{person}(x)$ stands for $P(x)\vee W(x)\vee M(x)\vee R(x)\vee N(x)$, all names below $P$. Run on
+the original data, $q$ returns Ann and Carl. Materialization pays when the data change rarely and are asked
+about often; rewriting pays when the data are large or live in a database that may not be written to. Neither
+is complete for every ontology language: with an existential on the right of an inclusion, materialization
+would have to invent individuals, and with recursion the rewriting need not be finite (lecture 12).
+
+\subsubsection{What a reasoner does not do}
+Four expectations are worth correcting early. A reasoner does not \emph{learn}: its conclusions are those of
+the axioms, however many data support a different rule. It does not apply \emph{defaults}: from ``birds fly''
+written as $\mathit{Bird}\sq\mathit{Flies}$ and ``penguins are birds that do not fly'' it concludes that there
+are no penguins, not that penguins are an exception. It does not \emph{check constraints}: an axiom such as
+``every person has a birth date'' does not report a person without one, it concludes that one exists. And it
+does not \emph{rank} answers: a consequence holds in all models or it does not. Each of these can be useful,
+and each belongs to another technology or to an extension of the logic.
+
+\subsubsection{Debugging an incoherent ontology}
+The tasks of this lecture are what an author uses to debug. Suppose the family ontology grows by three axioms,
+written by a second author who thinks of childless people who adopt:
+\[ N\sq R,\qquad A\sq N\n W,\qquad A(\mathit{dora}), \]
+with $A$ a new class. Run the tasks in order.
+\begin{enumerate}
+\item \emph{Consistency.} The ontology is inconsistent: $\mathit{dora}$ is in $A$, so in $N$ and therefore in
+$R$; being in $R$ she has a child, being in $N$ she has none.
+\item Without the assertion the ontology is consistent again, since a model may leave $A$ and $N$ empty.
+\item \emph{Satisfiability} of each name then finds that $N$ and $A$ are unsatisfiable: the ontology is
+\emph{incoherent}. $A$ is unsatisfiable only because $N$ is.
+\item \emph{Justification.} For ``$N$ is unsatisfiable'' the deletion method returns
+$\{N\sq R,\ R\equiv P\n\ex cP,\ N\equiv P\n\all c\bot\}$. $W\sq P$ is not needed.
+\end{enumerate}
+The author should look at the \emph{root} unsatisfiability, $N$, and not at $A$, which is derived from it. In
+large ontologies a single wrong axiom can make hundreds of classes unsatisfiable, so sorting roots from
+consequences is the first thing a debugging tool does (lecture 15). Note the difference between the three
+situations: incoherence is visible without any data, inconsistency appears only when data populate the empty
+class, and once the ontology is inconsistent no other answer is informative.
+
+\subsubsection{Comparing two versions of an ontology}
+The same services answer the question ``what did my change do?''. Classify the old and the new version and
+compare: subsumptions that appeared, subsumptions that disappeared, and classes that became unsatisfiable.
+By monotonicity, adding axioms can only make subsumptions appear; only deleting or weakening an axiom makes one
+disappear. This is why an editor can keep the old hierarchy and recheck little after an addition, and why
+deletion is the harder case for incremental reasoning (lecture 14). A change that adds no new subsumption
+between old names may still matter: it may change which individuals are instances, or make a later axiom
+contradictory.
+
+\subsubsection{Realization and the cost of each task}
+\emph{Realization} assigns to every individual the most specific named classes it is known to belong to. For
+the data of Example~\ref{ex:family}:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule individual & entailed classes & most specific\\ \midrule
+Ann & $P,W,R,M$ & $M$\\
+Bob & $P$ & $P$\\
+Carl & $P,R$ & $R$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Ann is in four classes, but naming $M$ suffices: the hierarchy supplies the others. A realizer therefore
+classifies first, and then tests each individual from the top of the hierarchy downward, descending only below
+a class that the individual is in. The tasks differ widely in how many satisfiability tests they need in the
+worst naive case. With $n$ class names and $m$ individuals:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule task & naive number of tests\\ \midrule
+consistency & 1\\
+all class satisfiability & $n$\\
+classification & $n(n-1)$\\
+retrieval of one class & $m$\\
+realization & $m\cdot n$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Realization over a million individuals and a thousand classes would be $10^9$ tests, each of which involves the
+whole ABox. This is why no system does it that way (lecture 12).
+
 \subsection{Why it is expensive}
 Three factors multiply.
 
@@ -247,6 +462,18 @@ A reasoner reads a file into an ontology $\mathcal{O}$ (lecture 3), rewrites it 
 friendlier $\mathcal{O}'$ (lecture 6), and then answers questions of entailment, many of them for
 classification (lecture 11), using the results of one test to save others. The dashed arrow stands for
 that reuse. Each lecture of this course improves one of these arrows.
+
+\subsubsection{What applications ask of a reasoner}
+Description logic systems were applied early \cite{nardi2003intro}. In software engineering, \textsc{lassie}
+let developers query a description of a large code base. In configuration, the \textsc{prose} family of
+systems checked that an order for telecommunications equipment was consistent and filled in what followed
+from the customer's choices. In medicine the knowledge bases are large, shallow, and use few constructors
+\cite{rector2003medical}, which is the observation behind the tractable language $\mathcal{EL}$ (lecture 13).
+In databases, a description logic serves as a language for conceptual schemas, in which a reasoner finds
+classes that can never be populated and views that contain one another \cite{borgida2003databases}. The
+tasks differ: configuration needs instance checking on small data and explanations for each decision,
+terminology work needs classification of hundreds of thousands of names, data access needs query answering
+over large data. No single procedure is best for all of them.
 
 \subsection{Benchmarks and what they measure}
 Correctness is tested with conformance suites such as the W3C OWL~2 test cases; speed with corpora of real
@@ -308,7 +535,23 @@ does the naive method need, and how many if you insert the classes one by one wi
 \begin{exercise} (Discussion.) Give one example from a domain you know where the open-world reading is
 wrong, and say how one would close the world with axioms. \end{exercise}
 
-\paragraph{Further reading.} \cite{dlintro}, the opening chapters; \cite{glimmkazakov}, sections 1 and 2;
-\cite{keet}, a free textbook on ontology engineering whose first chapters cover what ontologies are for;
-\cite{elk} on the reasoner ELK, whose introduction explains the cost of classification; \cite{ore2015} for
-the state of reasoners and how they are compared.
+\begin{exercise} In the table of element kinds, give for each of the fourteen non-subsumptions one row that
+refutes it. Which of the seven rows could be dropped with no pair losing its counterexample? \end{exercise}
+\begin{exercise} Add the axiom $N\sq R$ by mistake to Example~\ref{ex:family}. Which class becomes
+unsatisfiable? Give a smallest set of axioms from which this follows, and show that removing any one of them
+removes the consequence. \end{exercise}
+\begin{exercise} Model ``every course has exactly one lecturer, a lecturer is a person, and a course with a
+guest lecture is still a course''. Which of these belong in a definition, and which are mere properties?
+\end{exercise}
+
+\paragraph{Further reading.}
+\begin{itemize}
+\item \cite{dlintro}: the opening chapters, for what description logics are for.
+\item \cite{glimmkazakov}: sections 1 and 2, for the reasoning tasks and reductions.
+\item \cite{keet}: a free textbook on ontology engineering; the first chapters cover what ontologies are for.
+\item \cite{elk}: the reasoner ELK; the introduction explains the cost of classification.
+\item \cite{ore2015}: the state of reasoners and how they are compared.
+\item \cite{nardi2003intro}: the history of systems and applications (sections 1.4 and 1.5).
+\item \cite{borgida2003conceptual}: modeling with a description logic, the source of the four modeling questions.
+\item \cite{rector2003medical}: what large medical terminologies need.
+\end{itemize}

@@ -45,11 +45,111 @@ is not an answer just because $\mathit{Prof}(\mathit{bob})$ is absent.
 \item \emph{No unique names.} In OWL, two names may denote one element unless stated otherwise.
 \end{itemize}
 
+\paragraph{Databases and ABoxes.} A database instance describes exactly one finite interpretation: what is
+not stored is false. An ABox describes all its models: what is not stated is unknown. Answering a query over a
+database is checking a formula in a given finite structure; answering it over an ABox is logical entailment
+\cite{baadernutt2003}. If the only fact about Peter is $\mathit{hasChild}(\mathit{peter},\mathit{harry})$, a
+database says that Harry is his only child. An ABox does not, so from $\mathit{Male}(\mathit{harry})$ it does
+not follow that all of Peter's children are male; to say so one has to add
+$({\leq}1\,\mathit{hasChild}.\top)(\mathit{peter})$ \cite{baadernutt2003}.
+
+\begin{example}
+The Oedipus ABox is the classic demonstration that open-world answers may need a case distinction on real
+data, with no disjunction in sight \cite{baadernutt2003}.
+\[\begin{array}{ll}
+\mathit{hasChild}(\mathit{jocasta},\mathit{oedipus}) & \mathit{hasChild}(\mathit{jocasta},\mathit{polyneikes})\\
+\mathit{hasChild}(\mathit{oedipus},\mathit{polyneikes}) & \mathit{hasChild}(\mathit{polyneikes},\mathit{thersandros})\\
+\mathit{Patricide}(\mathit{oedipus}) & \neg\mathit{Patricide}(\mathit{thersandros})
+\end{array}\]
+Does Jocasta have a child who is a patricide and who has a child that is not one, that is, is
+$\ex{\mathit{hasChild}}{(\mathit{Patricide}\n\ex{\mathit{hasChild}}{\neg\mathit{Patricide}})}$ true of her?
+Looking child by child, neither Oedipus nor Polyneikes can be shown to qualify, and it is tempting to answer
+no. The answer is yes. In a model where Polyneikes is a patricide, Polyneikes is the child in question
+(Thersandros is its child); in a model where he is not, Oedipus is (Polyneikes is its child). Every model is
+of one of the two kinds, so the assertion is entailed, although \emph{which} child witnesses it differs from
+model to model \cite{baadernutt2003}.
+\end{example}
+
+\subsubsection{Why instance checking is not subsumption}
+A natural idea is to collect everything the data says about $a$ into one concept, its \emph{most specific
+concept}, and to answer $\mathcal K\models D(a)$ by the subsumption $\mathrm{msc}(a)\sq D$. It fails twice
+\cite{donini2003complexity}.
+
+First, the concept may not exist. For the ABox $\{r(a,a)\}$ every one of $\ex r\top$, $\ex r{\ex r\top}$,
+$\ex r{\ex r{\ex r\top}}$, \ldots is true of $a$, each stronger than the one before; no finite concept without
+nominals or cyclic definitions captures them all \cite{donini2003complexity,dlhb-ch6}.
+
+Second, even when the data is a tree-like description, a shared individual is lost.
+
+\begin{example}
+Let the data be $r(f,c_1)$, $r(f,c_2)$, $p(c_1,x)$, $A(x)$, $n(c_1,y)$, $p(c_2,y)$, $n(c_2,z)$, $\neg A(z)$,
+and the query $\ex r{(\ex pA\n\ex n{\neg A})}$ about $f$. No disjunction occurs in the data or in the query.
+The query is entailed: if $y\in A$ then $c_2$ has a $p$-successor in $A$ and an $n$-successor outside it; if
+$y\notin A$ then $c_1$ does. But the description read off the paths from $f$,
+$\ex r{(\ex pA\n\ex n\top)}\n\ex r{(\ex p\top\n\ex n{\neg A})}$, forgets that the $y$ reached from $c_1$
+and from $c_2$ is one element, and it is not subsumed by the query \cite{donini2003complexity}.
+\end{example}
+
+The observation gives a lower bound. In $\mathcal{ALE}$, a logic without disjunction, concept satisfiability
+is NP-complete, but instance checking is coNP-hard \emph{in the size of the ABox alone}, with a fixed query
+\cite{donini2003complexity}. The reduction is from 2+2-SAT, the clauses with two positive and two negative literals. The
+ABox has an individual per variable and per clause, roles from the formula to its clauses and from each clause
+to its four literal variables, and $A(\mathit{true})$, $\neg A(\mathit{false})$; membership in $A$ plays the
+truth value. The fixed query asks for a clause whose two positive variables are outside $A$ and whose two
+negative ones are inside $A$, that is, a falsified clause. It is entailed exactly if every assignment
+falsifies some clause, that is, if the formula is unsatisfiable. The hardness does not even need negation in
+the query language: two concepts that together cover everything, such as $\ex r\top$ and $\all rB$, can
+replace $A$ and $\neg A$ \cite{donini2003complexity}. So removing negation and disjunction from the syntax does not make
+data access cheap; what matters is whether the combination of constructors can express a case distinction.
+
 \paragraph{Complexity.} For expressive logics the interesting measure is \emph{data complexity}, the cost
 as a function of the ABox with the TBox and query fixed. For $\mathcal{SHIQ}$ instance checking is coNP-complete
 in the size of the data, and P-complete for its Horn fragment \cite{kaon2}. For DL-Lite it is as low as
 for SQL queries \cite{dllite}. These numbers explain the split of the field. Combined complexity (with TBox
 and query as input too) is higher still \cite{omqa}.
+
+\subsubsection{Data, query and combined complexity}
+Three measures differ by what is counted as input \cite{donini2003complexity,omqa}. \emph{Data complexity} counts the
+ABox only; TBox and query are constants. \emph{Query complexity} counts the query only. \emph{Combined
+complexity} counts everything. The distinction matters because the inputs have very different sizes in
+practice: a query has a handful of atoms, an ontology thousands of axioms, the data may have billions of
+facts. A method with cost $2^{|q|}\cdot|\mathcal A|$ is excellent; one with cost $2^{|\mathcal A|}$ is
+unusable, even though both are ``exponential''. For instance checking in $\mathcal{ALE}$ the combined
+complexity is PSpace-complete, while the data complexity is coNP-hard \cite{donini2003complexity}.
+
+\subsubsection{Consistency of an ABox with a tableau}
+The tableau of lecture 4 decides ABox consistency after small changes: the graph starts with one node per
+individual, carrying the asserted concepts, with the asserted edges between them, and with inequalities where
+names must differ; the rules run on this graph, which is no longer a tree in its initial part. Blocking
+applies only to the nodes the rules create, not to the individuals. Rule order matters for termination: if
+new successors are created before older obligations are merged away, a cycle in the data can be unfolded for
+ever, so generating rules get the lowest priority \cite{baadernutt2003}. A basic optimization due to Hollunder,
+\emph{precompletion}, applies the rules to the named individuals only, and then forgets the role edges and
+tests each individual's collected concept by itself \cite{baadernutt2003}. The expensive part, the generation of
+unnamed successors, is thereby cut into independent pieces, one per individual, which can be cached: two
+individuals with the same collected concept need one test. With inverse roles or nominals the pieces are no
+longer independent, since a successor can push constraints back.
+
+\subsubsection{From queries to instance checks: rolling up}
+A tableau reasoner answers instance questions, not arbitrary conjunctive queries. Some queries can be turned
+into concepts. If the existential variables of a query with one answer variable form a tree rooted at that
+variable, \emph{roll up} the tree from the leaves: a leaf variable with atoms $A(z),B(z)$ and an edge $r(y,z)$
+contributes $\ex r{(A\n B)}$ to $y$, and so on to the root \cite{pagoda}. Then the certain answers of the
+query are the instances of the resulting concept.
+
+\begin{example}
+$q(x)=\exists y,z,w\; \mathit{teaches}(x,y)\wedge\mathit{Course}(y)\wedge\mathit{attends}(z,y)\wedge
+\mathit{Student}(z)\wedge\mathit{about}(y,w)$ is tree shaped around $y$. Rolling up gives the concept
+$\ex{\mathit{teaches}}{(\mathit{Course}\n\ex{\mathit{attends}^-}{\mathit{Student}}\n
+\ex{\mathit{about}}{\top})}$, using an inverse role for the edge that points towards the parent.
+\end{example}
+Two things break the method. A \emph{cycle} among existential variables, as in
+$r(y,z)\wedge s(z,y)$, cannot be expressed by a concept, because concepts cannot refer back to the same
+element; and two answer variables need a different treatment, usually testing pairs of individuals with one
+of them turned into a nominal. Cyclic queries over unnamed elements are what makes conjunctive query
+answering harder than instance checking in expressive logics \cite{omqa}. In practice many systems answer
+cyclic queries only over \emph{named} values of the existential variables, which is a different and weaker
+question; say which semantics a system uses before comparing answers.
 
 \subsection{Making tableau retrieval cheaper}
 The plain method: for every individual $a$, test whether $\mathcal K\cup\{\neg C(a)\}$ is inconsistent. With
@@ -78,6 +178,16 @@ says little, and the candidates have to be tested one by one, which is where the
 non-answers, because one consistent run refutes all of them; when it is inconsistent the group has to be
 split, for instance in halves (SHER's refinement below splits along the clash instead). The order of the
 candidates matters too: individuals with few neighbors and no nominals are cheap and can settle quickly.
+
+\paragraph{Partitioning the data.} Without nominals, assertions about individuals that are not connected by
+role assertions do not influence each other: the consistency of $\mathcal K$ reduces to the consistency of
+each connected component with $\T$, by the disjoint union argument of the last section. An instance check of
+$a$ then needs only the component of $a$. In data about many independent records --- one patient, one order,
+one document per component --- this alone turns one huge problem into many small ones. In highly connected
+data, such as social networks, there is a single giant component and nothing is gained. Finer partitions cut
+role edges along which the TBox cannot propagate anything; they need an analysis of the universal
+restrictions and number restrictions that mention the role. This is the course's own summary of a standard
+idea; the Instance Store and summarization systems use more refined forms \cite{sher}.
 
 \subsubsection{Summarization and refinement}
 SHER \cite{sher} merges individuals that have the same asserted classes into one and keeps their edges,
@@ -110,6 +220,25 @@ published method covers $\mathcal{SHIN}$, without nominals and datatypes, and it
 experiments on the UOBM benchmark with ABoxes of millions of assertions \cite{sher}. It depends on the
 summary being much smaller than the data; data in which every individual has a different set of assertions
 does not summarize.
+
+\paragraph{Measured.} The published experiment answers instance queries for all 112 concepts of a version of
+UOBM restricted to $\mathcal{SHIN}$, over data for 1, 10 and 30 universities \cite{sher}.
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule data set & type assertions & role assertions\\ \midrule
+UOBM-1 & 25{,}453 & 214{,}177\\
+UOBM-10 & 224{,}879 & 1{,}816{,}153\\
+UOBM-30 & 709{,}159 & 6{,}494{,}950\\
+\bottomrule
+\end{tabular}
+\end{center}
+The average query times were 4.2\,s, 15.4\,s and 34.7\,s for SHER, against 20.7\,s and 447.6\,s for KAON2 on
+the first two sets; KAON2 ran out of memory on the third, and Pellet did not scale to one university
+\cite{sher}. These are numbers of 2007 on a machine with 8\,GB, with preprocessing not counted. The point that
+survives the hardware is the growth: between UOBM-1 and UOBM-10 the data grows about ninefold, KAON2's time
+about twentyfold and SHER's less than fourfold. The same paper compares its refinement with the
+divide-and-conquer ``binary instance retrieval'' of tableau reasoners, which tests groups of individuals and
+halves a group that is inconsistent \cite{sher}.
 
 \subsection{Query rewriting: DL-Lite}
 If the ontology language is weak enough, the TBox can be compiled \emph{into the query}. In the core of the
@@ -170,6 +299,60 @@ database. The language is deliberately weak. DL-Lite cannot say $\ex rA\sq A$: t
 everything that reaches an $A$ along $r$, and reachability is not expressible in first-order logic, hence
 not in SQL without recursion \cite{dllite}.
 
+\paragraph{PerfectRef as a program.} The fixpoint is short enough to write down.
+\begin{quote}\ttfamily\small
+PR := \{q\}\\
+repeat\\
+\hspace*{1em}PR' := PR\\
+\hspace*{1em}for each query p in PR':\\
+\hspace*{2em}for each atom g of p, each positive inclusion I applicable to g:\\
+\hspace*{3em}add p with g replaced by gr(g, I) to PR\\
+\hspace*{2em}for each pair g1, g2 of atoms of p that unify:\\
+\hspace*{3em}add reduce(p, g1, g2), with unbound variables renamed to \_, to PR\\
+until PR = PR'\\
+return the union of PR
+\end{quote}
+An inclusion $I$ is applicable to $A(x)$ if $A$ is its right side; to $p(x,\_)$ if its right side is
+$\exists p$; to $p(\_,x)$ if its right side is $\exists p^-$ \cite{dllite}. The condition on $\_$ is the whole
+subtlety: an existential axiom promises \emph{some} successor, not the particular one a shared variable
+refers to.
+
+\begin{example}
+With $\mathit{Manager}\sq\exists\mathit{worksOn}$ and $\mathit{Project}$ unconstrained, the query
+$q(x)=\mathit{worksOn}(x,y)\wedge\mathit{Project}(y)$ cannot use the inclusion: $y$ also occurs in
+$\mathit{Project}(y)$, and nothing says that the promised successor is a project. Adding
+$\exists\mathit{worksOn}^-\sq\mathit{Project}$ changes that: $\mathit{Project}(y)$ is first rewritten to
+$\mathit{worksOn}(\_,y)$, the two $\mathit{worksOn}$ atoms unify, $y$ becomes unbound, and
+$\mathit{Manager}(x)$ is produced.
+\end{example}
+
+\paragraph{Correctness in two lemmas.} Write $\mathit{can}(\mathcal K)$ for the chase. \emph{Lemma 1}: every
+model of $\mathcal K$ receives a homomorphism from $\mathit{can}(\mathcal K)$ that fixes the individuals; this
+is built element by element, since whenever the chase adds a successor to satisfy an existential, the model
+has some successor to map it to. Because conjunctive queries are preserved under homomorphisms, an answer over
+$\mathit{can}(\mathcal K)$ is an answer in every model, and the converse holds because
+$\mathit{can}(\mathcal K)$ is itself a model when no disjointness is violated. \emph{Lemma 2}: an answer found
+in the chase uses finitely many facts; undoing the chase steps one at a time, latest first, corresponds to
+applying inclusions backwards, with a reduction step whenever two atoms were matched to the same fact. So some
+rewritten query matches the data itself \cite{dllite}.
+
+\subsubsection{Ontology-based data access and its ancestors}
+The idea of leaving the data where it is predates DL-Lite. Borgida and Brachman proposed in 1993 to attach to
+each primitive concept a unary database view and to each role a binary one, to translate complex concept
+descriptions into SQL over these views, and to create description logic individuals only for the few values
+that need reasoning: one benefits from the database optimizer, and the reasoner never sees the hundreds of
+thousands of uninteresting rows \cite{borgida2003databases}. In today's terms the views are \emph{mappings},
+and the difference is that rewriting also takes the TBox into account, so that no individual needs to be
+created at all. Mappings raise their own problem: database rows have keys, ontologies have individuals, and
+the mapping has to construct identifiers consistently \cite{borgida2003databases,obda}.
+
+A related early use of classification is in query optimization. If queries are themselves concept
+descriptions, they can be classified among the schema concepts and earlier queries: a query below a concept
+$C$ only needs to check instances of $C$, and if answers of earlier queries are cached, only the instances of
+the most specific cached queries above it; a query found unsatisfiable returns nothing without touching the
+data \cite{borgida2003databases}. The method is ``answering queries using views'' with the subsumption test
+of lecture 4 as the view matcher.
+
 \subsection{Materialization: datalog}
 The opposite choice is to compile the TBox into rules and \emph{saturate the data}. A datalog rule is
 $H\leftarrow B_1,\ldots,B_k$ without new variables in $H$; the axiom $\exists\mathit{teaches}\sq\mathit{Teacher}$
@@ -200,6 +383,90 @@ database techniques such as magic sets, which restrict the computation to what t
 \cite{kaon2}. The reduced program can be exponentially large \cite{kaon2}. Updates to materialized data need
 incremental maintenance (lecture 14).
 
+\paragraph{Semi-naive evaluation.} For a program $P$ with facts $D$:
+\begin{quote}\ttfamily\small
+I := D; Delta := D\\
+while Delta is not empty:\\
+\hspace*{1em}New := \{\}\\
+\hspace*{1em}for each rule H <- B1,...,Bk and each i in 1..k:\\
+\hspace*{2em}match Bi against Delta, the other Bj against I\\
+\hspace*{2em}add the instances of H not in I to New\\
+\hspace*{1em}I := I + New; Delta := New\\
+return I
+\end{quote}
+Each rule instance that fires in a round uses at least one fact of the previous round, so no instance is
+evaluated in two rounds. The engineering is in the joins: indexes on the bound argument positions, an order
+of body atoms that starts from the small $\Delta$, and parallel evaluation of different rules and different
+parts of $\Delta$ \cite{motik2014parallel} (lecture 14).
+
+\paragraph{Magic sets by example.} Saturation computes everything, a query usually wants little. Take
+$\mathit{path}(x,y)\leftarrow e(x,y)$ and $\mathit{path}(x,y)\leftarrow e(x,z),\mathit{path}(z,y)$, and the
+query $\mathit{path}(a,Y)$. The rewritten program first computes which starting points are relevant,
+$m(a)$ and $m(z)\leftarrow m(x),e(x,z)$, and guards the two original rules with $m(x)$. It derives paths only
+from nodes reachable from $a$. The answers are the same; on a graph of many unrelated components the work
+drops from all pairs to those of one component. This is goal direction obtained by rewriting a bottom-up
+program, and it is why a disjunctive datalog translation can reuse database technology \cite{kaon2}.
+
+\subsubsection{Rules are not inclusions}
+Some knowledge bases also allow \emph{trigger rules} $C\Rightarrow D$: if an individual is \emph{known} to be
+a $C$, add that it is a $D$. CLASSIC and LOOM had them \cite{baadernutt2003}. A trigger rule is weaker than the
+inclusion $C\sq D$: it has no contrapositive ($\neg D(a)$ does not give $\neg C(a)$), it does no case
+analysis, and it applies only to named individuals. The pair $C\sq D$, $\neg C\sq D$ makes every object a
+$D$; the pair of rules $C\Rightarrow D$, $\neg C\Rightarrow D$ adds nothing about an individual for which
+neither $C$ nor $\neg C$ can be proved \cite{baadernutt2003}. A declarative reading uses an operator $\mathbf K$
+(``known'') from epistemic description logics: the rule is the inclusion $\mathbf KC\sq D$
+\cite{baadernutt2003,dlhb-ch6}. Datalog materialization of an ontology fragment is correct only because, for that
+fragment, firing rules forwards on named individuals happens to give all the ground consequences of the
+axioms; for axioms with disjunction on the right or existentials it does not.
+
+\paragraph{Integrity constraints.} Database users ask for the opposite of open-world inference: ``every course
+in the data must be marked as undergraduate or graduate''. The axiom
+$\mathit{Course}\sq\mathit{Undergraduate}\U\mathit{Graduate}$ does not say that: a course with neither mark is
+perfectly consistent, it is one of the two in each model. A constraint speaks about what is known,
+$\mathbf K\mathit{Course}\sq\mathbf K\mathit{Undergraduate}\U\mathbf K\mathit{Graduate}$, and is checked as a
+query against the knowledge base, not added to it \cite{dlhb-ch6}. In the RDF world today validation of data
+graphs against such conditions is the task of the W3C Shapes Constraint Language, SHACL \cite{shacl}, which is
+a separate language and not part of OWL. Keep the two apart: an axiom adds consequences, a constraint rejects
+data.
+
+\subsubsection{Disjunctive datalog}
+Rules with disjunctive heads, $H_1\lor H_2\leftarrow B_1,\ldots,B_k$, can express what plain datalog cannot.
+A program has in general several minimal models, and a fact is certain if it is in all of them, so evaluation
+involves search again, as in a tableau, but over ground facts only.
+\begin{example}
+Facts $P(\mathit{ann})$; rules $A(x)\lor C(x)\leftarrow P(x)$, $Q(x)\leftarrow A(x)$, $Q(x)\leftarrow C(x)$.
+The two minimal models are $\{P,A,Q\}$ and $\{P,C,Q\}$ applied to $\mathit{ann}$. $Q(\mathit{ann})$ holds in
+both and is a certain answer; $A(\mathit{ann})$ does not. A database engine could get the same answer by
+resolution: resolving the three rules derives $Q(x)\leftarrow P(x)$, a plain rule.
+\end{example}
+KAON2 goes this way for $\mathcal{SHIQ}$: the TBox is first saturated by resolution-based inference rules
+until all consequences involving function symbols have been derived; the function symbols can then be
+dropped, and what remains is a disjunctive datalog program that agrees with the knowledge base on all ground
+consequences. Its size can be exponential in the size of the TBox, but the TBox is small and the program is
+independent of the data \cite{kaon2}. After that, data is processed by database techniques alone:
+join ordering, magic sets, and set-at-a-time evaluation, which is why such a system can beat a tableau
+reasoner on large ABoxes with simple TBoxes and lose on the schema side \cite{sher,kaon2}.
+
+\subsubsection{Existential rules: the chase beyond DL-Lite}
+The chase of the rewriting section terminates for some rule sets and not for others. With
+$\mathit{Person}\sq\ex{\mathit{parent}}{\mathit{Person}}$ it creates a parent, then the parent's parent, and
+so on for ever. Rewriting avoids building this structure; saturation-based methods replace the infinite chain
+by a finite one, typically by creating one representative successor per axiom, and then filter out the answers
+that depend on the artificial identification. PAGOdA's upper bound is exactly this over-approximation: it
+reuses one constant per existential axiom, so the program terminates and may derive too much \cite{pagoda}.
+The canonical model of $\mathcal{EL}$ in lecture 13 is built in the same way, where the identification is
+harmless for classification but not for queries.
+
+\begin{example}
+With $\mathit{Person}\sq\ex{\mathit{parent}}{\mathit{Person}}$ and data $\mathit{Person}(\mathit{ann})$,
+$\mathit{Person}(\mathit{bob})$, the shared representative $o$ gets $\mathit{parent}(\mathit{ann},o)$,
+$\mathit{parent}(\mathit{bob},o)$, $\mathit{parent}(o,o)$. The query
+$q=\exists y\,\mathit{parent}(\mathit{ann},y)\wedge\mathit{parent}(\mathit{bob},y)$ (``do they share a
+parent?'') and the query $\exists y\,\mathit{parent}(y,y)$ are both true in this finite structure and both
+false as certain answers: in the infinite chase nobody is his own parent and $\mathit{ann}$ and
+$\mathit{bob}$ have different ancestors. This is why the upper bound is only an upper bound.
+\end{example}
+
 \subsection{Lower and upper bounds}
 PAGOdA combines the two worlds \cite{pagoda}. For a query over an OWL 2 ontology:
 \begin{enumerate}
@@ -221,6 +488,15 @@ In the authors' tests, more than 99\% of over 4,000 queries on 8 ontologies outs
 reached the full reasoner \cite{pagoda}. The pattern is general: a cheap sound method and a cheap complete
 method leave only the difference to the expensive one. Strengthening must be a \emph{complete}
 over-approximation and weakening a sound under-approximation; mixing the two up gives wrong answers.
+
+\paragraph{How the bounds are built.} For the lower bound, the simplest choice drops every rule that datalog
+cannot express; better ones use a combined approach that handles some existentials with fresh constants and
+then filters. For the upper bound, a disjunction in a head is turned into a conjunction, and an existential
+into a single constant per axiom, so that the program over-derives but terminates; the upper bound also tells
+where the knowledge base may be inconsistent \cite{pagoda}. Because both programs are ordinary datalog, one
+engine computes both, and the difference is usually small: the rules that separate the two bounds fire on few
+facts. The subset handed to the full reasoner is found by tracing, again in datalog, which facts and rules
+took part in deriving a gap tuple in the upper bound \cite{pagoda}.
 
 \subsection{Which method when}
 \begin{center}
@@ -311,13 +587,28 @@ counterexample with nominals. \end{exercise}
 \begin{exercise} (project) Write semi-naive evaluation for the rules of a transitive role and compare it with
 naive evaluation on a long chain. \end{exercise}
 
+\begin{exercise} (easy) In the Oedipus ABox, give a model in which Oedipus is not a witness and one in which
+Polyneikes is not. \end{exercise}
+\begin{exercise} (medium) Write the 2+2-SAT ABox for $(X\lor Y\lor\neg Z\lor\neg Z)$ and state the query. Why
+do two variables $\mathit{true}$ and $\mathit{false}$ suffice to encode constants? \end{exercise}
+\begin{exercise} (medium) Give a data set on which the trigger rules $A\Rightarrow B$, $\neg B\Rightarrow C$
+derive less than the inclusions $A\sq B$, $\neg B\sq C$. \end{exercise}
+\begin{exercise} (medium) Apply magic sets to the query $\mathit{path}(X,b)$. Why is the left-recursive
+version of the program better here? \emph{Hint:} which argument is bound? \end{exercise}
+\begin{exercise} (harder) Prove Lemma 1 for inclusions of the forms $A\sq B$ and $A\sq\exists r$, by
+induction on the chase. \end{exercise}
+
 \subsection{Further reading}
 \begin{itemize}
 \item \cite{omqa}: the field of ontology-mediated query answering, with complexity.
-\item \cite{dllite}: DL-Lite, PerfectRef and the proofs. \cite{obda}: a survey of systems.
-\item \cite{kaon2}; \cite{pagoda}; \cite{sher}.
-\item Lecture slides with worked rewriting examples: D. Calvanese, Ontology and Database Systems, part 4
-(\url{https://www.inf.unibz.it/~calvanese/teaching/13-14-odbs/lecture-notes/ODBS-2.4-obda.pdf}), and
-\"O. \"Oz\c{c}ep's lecture on OBDA at L\"ubeck
-(\href{https://www.ifis.uni-luebeck.de/~oezcep/teaching/SoSe2020/Informationssysteme/09-OBDA-02-Informationssysteme-SoSe2020.pdf}{slides, University of L\"ubeck, summer 2020}).
+\item \cite{dllite}: DL-Lite, PerfectRef and the proofs.
+\item \cite{obda}: a survey of ontology-based data access systems.
+\item \cite{kaon2}: reduction of $\mathcal{SHIQ}$ to disjunctive datalog.
+\item \cite{pagoda}: lower and upper bounds, with the experiments.
+\item \cite{sher}: summarization and refinement.
+\item \cite{baadernutt2003}: ABoxes, the open world, the Oedipus example, rules.
+\item \cite{donini2003complexity}: why instance checking is harder than subsumption.
+\item \cite{borgida2003databases}: description logics and databases before DL-Lite.
+\item D. Calvanese, Ontology and Database Systems, part 4 (\url{https://www.inf.unibz.it/~calvanese/teaching/13-14-odbs/lecture-notes/ODBS-2.4-obda.pdf}): slides with worked rewriting examples.
+\item \"O. \"Oz\c{c}ep, lecture on OBDA (\href{https://www.ifis.uni-luebeck.de/~oezcep/teaching/SoSe2020/Informationssysteme/09-OBDA-02-Informationssysteme-SoSe2020.pdf}{slides, University of L\"ubeck, summer 2020}): PerfectRef slides.
 \end{itemize}

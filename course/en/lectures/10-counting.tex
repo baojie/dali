@@ -71,6 +71,25 @@ with blocking that \emph{stands for} an infinite model. With inverse roles and n
 blocking condition must compare a node \emph{and} its predecessor with another such pair (pairwise
 blocking, lecture 4) \cite{shoiq}.
 
+\paragraph{Which role constructors do this.} Inverse and counting are not the only constructors that matter.
+Roles can also be built by intersection and composition, and each addition has its own price; with transitive
+closure, inverse and number restrictions together the finite model property is lost as well, although
+satisfiability is still decidable in exponential time when only names and their inverses are counted
+\cite{baadernutt2003}.
+
+\subsubsection{Why blocking must look at two nodes}
+The infinite-model example shows what goes wrong with simple blocking. The tableau starts with $x_0$ labeled
+$\{\neg C,\ex{f^-}C\}$ and the axioms make it add $\leq1\,f.\top$ everywhere. It creates $x_1$ with $C$ and
+$\ex{f^-}C$, then $x_2$ with the same label. Blocking $x_2$ by $x_1$ because their labels are equal would
+suggest building the model by looping: $x_2$ is identified with $x_1$, so $f(x_1,x_1)$, and then $x_1$ has the
+two $f$-successors $x_0$ and $x_1$, violating functionality. The loop must be \emph{unraveled} into a new copy
+instead, and the copy is only safe if the blocked node's \emph{surroundings} are like the blocker's. Pairwise
+blocking therefore requires equal labels of the node, of its predecessor, and of the edge between them: $x_2$
+is not blocked, because $x_1$ (with $C$) differs from $x_0$ (with $\neg C$), while $x_3$ is blocked by $x_2$:
+the pairs $(x_2,x_3)$ and $(x_1,x_2)$ look alike. The price is larger graphs, since blocking happens later;
+the hypertableau calculus and later reasoners weaken the condition where the ontology allows it
+\cite{msh2009}.
+
 \subsection{The counting rules}
 The completion graph gets one new ingredient: a symmetric \emph{inequality} relation $\neq$ on nodes. For
 ${\leq}n\,r.C$ in the label of $x$, the tableau needs three rules \cite{thp2007}:
@@ -113,6 +132,96 @@ $(y_1,y_2)$, which clashes after merging ($B,\neg B$), and $(y_1,y_3)$ or $(y_2,
 succeed. A good rule order tries the cheap branch first: adding $\neg A$ avoids the merge entirely.
 \end{example}
 
+\subsubsection{A trace: when every merge fails}
+Take ${\geq}2\,r.A\n{\geq}2\,r.B\n{\leq}3\,r.\top$ with the TBox $A\n B\sq\bot$. Intuitively it needs four
+successors and allows three. The trace shows how the calculus finds this.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule step & rule & effect\\ \midrule
+1 & $\n$ & three restrictions in $\Lab(x)$\\
+2 & $\geq$ for $A$ & $y_1,y_2:\{A\}$, $y_1\neq y_2$\\
+3 & $\geq$ for $B$ & $y_3,y_4:\{B\}$, $y_3\neq y_4$\\
+4 & TBox & each $y_i$ receives $\neg A\U\neg B$; $y_1,y_2$ get $\neg B$, $y_3,y_4$ get $\neg A$\\
+5 & $\leq$, branch 1 & merge $y_3$ into $y_1$: $A$ and $\neg A$, clash\\
+6 & $\leq$, branch 2 & record $y_1\neq y_3$; merge $y_4$ into $y_1$: clash\\
+7 & $\leq$, branch 3 & record $y_1\neq y_4$; merge $y_3$ into $y_2$: clash\\
+8 & $\leq$, branch 4 & record $y_2\neq y_3$; merge $y_4$ into $y_2$: clash\\
+9 & clash & record $y_2\neq y_4$: four pairwise different neighbors, more than 3\\
+\bottomrule
+\end{tabular}
+\end{center}
+Step 9 is not a new merge: with the failed pairs remembered, the last branch holds no candidate pair, and the
+clash rule closes it. Two points are worth noticing. First, the branch structure is linear (one chain of
+``equal'' or ``different'' decisions), not a tree of sequences of merges. Second, all four merge branches fail
+for the same reason, $A$ against $\neg A$; a reasoner that analyzes the dependencies of the clash (lecture 7)
+still has to visit them, since each uses a different pair. Only an argument about \emph{kinds} of successors,
+below, sees the contradiction at once: there are two $A$s and two non-$A$s.
+
+\subsubsection{Why the choose-rule is needed: an instructive mistake}
+Consider $C=({\geq}3\,r.A)\n({\leq}1\,r.B)\n({\leq}1\,r.\neg B)$. It is unsatisfiable: of three successors, two
+agree on $B$. A calculus without the choose-rule creates three successors in $A$; none of them is labeled $B$
+or $\neg B$, so neither at-most restriction counts anything, no rule applies, and there is no clash. Reading a
+model off this graph puts the successors outside $B$, hence inside $\neg B$, and violates
+${\leq}1\,r.\neg B$. Tobies points out that a published graded modal logic calculus made exactly this mistake
+\cite{tobies2001thesis}. The lesson is general: in a clash-free graph, every concept that a restriction counts
+must be \emph{decided} at every neighbor, because the model decides it anyway.
+
+\subsubsection{Completeness of the counting rules}
+We prove completeness for $\mathcal{ALCQ}$ concepts without a TBox; blocking and inverse roles change the
+model construction, not the idea. Let $G$ be a graph to which no rule applies and which has no clash. Define
+$\I$: elements are the nodes, $x\in A^\I$ iff $A\in\Lab(x)$, and $(x,y)\in r^\I$ iff $y$ is an $r$-successor of
+$x$. We show $D\in\Lab(x)\Rightarrow x\in D^\I$ by induction on the size of $D$, for all $x$ at once. The cases
+for names, negated names, $\n$ and $\U$ are as in $\mathcal{ALC}$.
+\begin{itemize}
+\item $D={\geq}n\,r.C$: the $\geq$-rule is not applicable, so $x$ has $n$ pairwise different neighbors with $C$.
+They are different nodes, hence different elements, and by induction each is in $C^\I$.
+\item $D={\leq}n\,r.C$: suppose $x$ had $n+1$ neighbors in $C^\I$. The choose-rule is not applicable, so each is
+labeled $C$ or $\neg C$ (in negation normal form). One labeled $\neg C$ is, by induction, in $(\neg C)^\I$ and
+so not in $C^\I$. So all $n+1$ are labeled $C$. The $\leq$-rule is not applicable, so they are pairwise
+$\neq$; that is a clash, which $G$ does not have. Hence at most $n$ neighbors are in $C^\I$.
+\end{itemize}
+The second case uses the choose-rule exactly where the counterexample above needed it. With inverse roles the
+elements of the model are \emph{paths} through the graph (unraveling), so that a blocked node is replaced by a
+fresh copy of the subtree at its blocker, and the counting at each copy is the counting at the original node.
+This is why pairwise blocking compares predecessors too.
+
+\subsubsection{Complexity, and a calculus that never merges}
+Without a TBox, satisfiability of $\mathcal{ALCQ}$ concepts is PSpace-complete, and stays so when numbers are
+written in \emph{binary} \cite{tobies2000cardinality,tobies2001thesis}. This is surprising: a satisfiable
+${\geq}n\,r.A$ needs $n$ successors, exponential in the length of $n$. The algorithm of
+\cite{tobies2001thesis} keeps only one path in memory and \emph{counts} successors instead of storing them.
+It also never merges:
+\begin{quote}\ttfamily\small
+sat(x):\\
+\hspace*{1em}expand conjunctions and disjunctions at x; if clash: fail\\
+\hspace*{1em}counter[r,E] := 0 for each E used in a restriction on r\\
+\hspace*{1em}while some ({\textgreater}=n r.D) at x has counter[r,D] < n:\\
+\hspace*{2em}new successor y with D; for EVERY E of a restriction on r,\\
+\hspace*{3em}choose E or not-E for y\\
+\hspace*{2em}increment the counters of all E chosen\\
+\hspace*{2em}if some ({\textless}=m r.E) at x has counter[r,E] > m: fail\\
+\hspace*{2em}if not sat(y): fail\\
+\hspace*{2em}forget y (keep only the counters)\\
+\hspace*{1em}succeed
+\end{quote}
+The trick is that a successor is created only while some at-least restriction still lacks witnesses, and that
+it decides \emph{all} counted concepts when it is born. One successor chosen to be in $A$ and in $B$ then
+serves ${\geq}1\,r.A$ and ${\geq}1\,r.B$ together, so no merge is needed. The space is polynomial because the
+path has at most linear length and each counter fits in polynomially many bits \cite{tobies2001thesis}. The
+time is still exponential: a practical system would not guess types blindly. But the two ideas, counting and
+deciding the type at birth, are the germ of the algebraic methods below.
+
+With general axioms the problem becomes ExpTime-complete; adding inverses \emph{and} nominals gives NExpTime
+already for concept satisfiability \cite{tobies2000cardinality}:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule & $\mathcal{ALCQ}$ & $\mathcal{ALCQI}$ & $\mathcal{ALCQIO}$\\ \midrule
+concept satisfiability & PSpace & PSpace & NExpTime\\
+with general axioms & ExpTime & ExpTime & NExpTime\\
+\bottomrule
+\end{tabular}
+\end{center}
+
 \paragraph{The cost of the committee.} In the committee concept, the three $W$-successors are pairwise
 different, and so are the three $S$-successors. To get from six to four nodes, two merges are needed,
 each between one $W$ node and one $S$ node. The number of ways to choose the two pairs is
@@ -134,6 +243,11 @@ The $\leq$-rule asks for a choice of a pair, and the plain tableau tries all pai
 wasteful. Merging four nodes $w,x,y,z$ into two can be done in $6\cdot3=18$ sequences of two pairwise
 merges, but there are only $7$ ways to split four nodes into two non-empty groups: the same result is
 reached along several paths, and every dead end is explored again and again.
+
+\paragraph{Disjunction without a union.} An at-most restriction is a hidden disjunction: with three
+successors and ${\leq}2$, one of three pairs must be equal, and the logic needs no $\U$ to force the choice.
+The special case ${\leq}1$, a \emph{functional} restriction, leaves no choice at all --- all successors are
+collapsed into one --- and this is why languages limited to it can remain tractable \cite{donini2003complexity}.
 
 \paragraph{Record the failed pair.} Branch on ``$a$ and $b$ are equal'' or ``$a$ and $b$ are different'',
 and keep the inequality $a\neq b$ in the second branch. The two cases exclude each other, so no final
@@ -170,6 +284,35 @@ already share the relevant labels are good candidates for the first try.
 \paragraph{When merging does not help.} All these methods still build the successors before merging them.
 If $n$ is 500, the graph has 500 nodes and up to $124{,}750$ inequalities before the first choice.
 
+\paragraph{Measured effect.} The authors of pool-based merging compared it with pair-based merging inside
+Konclude: on their test cases the pool-based method processed far fewer non-deterministic alternatives, some
+satisfiable tests with inverse roles could be solved within a one-minute limit only with pools, and Konclude
+was ahead of HermiT, FaCT++, Pellet and RacerPro on these merging tests. They also report that RacerPro, which
+can use algebraic methods on some of them, overtakes the others when the numbers in those tests are made much
+larger \cite{slg2012merging}. The two techniques attack different costs: pools remove repeated search,
+arithmetic removes the dependence on the size of the numbers.
+
+\subsubsection{At-most restrictions as clauses}
+A hypertableau reasoner does not have a $\leq$-rule. During preprocessing, ${\leq}n\,r.B$ becomes a clause
+\[r(x,y_1)\wedge B(y_1)\wedge\cdots\wedge r(x,y_{n+1})\wedge B(y_{n+1})\;\rightarrow\;\bigvee_{1\le i<j\le n+1} y_i\approx y_j,\]
+and merging is the treatment of the equalities in the consequent \cite{msh2009}. The rule fires only when the
+whole antecedent matches, which is a join over the successors of $x$, and the disjunction has $n(n+1)/2$
+disjuncts: for large $n$ the clause itself is too big. For nominals, inverses and counting together, the
+equalities carry an annotation that records which restriction produced them, and an extra rule, the NI-rule,
+introduces new root individuals, playing the part of the NN rule below \cite{msh2009}.
+
+\subsubsection{Simplifications before any search}
+Some number restrictions disappear in preprocessing (lecture 6):
+\begin{itemize}
+\item ${\geq}0\,r.C$ is $\top$; ${\geq}1\,r.C$ is $\ex rC$; ${\leq}0\,r.C$ is $\all r{\neg C}$. Negated
+restrictions are rewritten into the dual ones, so that syntactically equal concepts are recognized
+\cite{horrocks-ch9}.
+\item $\top\sq{\leq}1\,r.\top$ (a functional role) needs no number restriction in node labels: the tableau can
+merge two $r$-neighbors as soon as the second appears.
+\item ${\geq}m\,r.C$ and ${\leq}n\,r.D$ with $m>n$ and $C\sq D$ known from the axioms clash without any
+successor.
+\end{itemize}
+
 \subsection{Counting without building}
 \paragraph{Arithmetic clashes.} ${\geq}5\,r.C$ and ${\leq}3\,r.C$ on one node clash at once; no successor
 is needed. The test is cheap and should always run, but it sees only direct conflicts: it misses
@@ -191,6 +334,34 @@ element; keeping one representative per non-empty kind would be enough for the l
 authors name as further work \cite{faddoul2008alcq}. The price: with $k$ overlapping restrictions there
 are up to $2^k$ kinds and variables, and inverse roles, nominals and blocking need their own treatment; the
 cited calculus covers $\mathcal{ALCQ}$ without a TBox only.
+
+\begin{example}
+A worked run of the cited calculus on $({\geq}5\,s.C)\n({\geq}5\,s.\neg D)\n({\leq}2\,s.(C\n\neg D))$
+\cite{faddoul2008alcq}. First each restriction gets its own sub-role, so that the arithmetic speaks only about
+roles: ${\geq}5\,s_1$ with $\all{s_1}C$; ${\geq}5\,s_2$ with $\all{s_2}{\neg D}$; ${\leq}2\,s_3$ with
+$\all{s_3}{(C\n\neg D)}$; and, so that the at-most restriction cannot be dodged, every successor outside $s_3$
+must satisfy $\neg C\U D$. The kinds of successor are the non-empty subsets of $\{s_1,s_2,s_3\}$, seven
+variables $v_1,v_2,v_3,v_{12},v_{13},v_{23},v_{123}$:
+\begin{align*}
+v_1+v_{12}+v_{13}+v_{123}&\ge5,\\
+v_2+v_{12}+v_{23}+v_{123}&\ge5,\\
+v_3+v_{13}+v_{23}+v_{123}&\le2.
+\end{align*}
+A kind in $s_1$ and $s_2$ but not in $s_3$ would need $C$, $\neg D$ and $\neg C\U D$: impossible, so
+$v_{12}=0$. Then $v_1+v_{13}+v_{123}\ge5$ and $v_2+v_{23}+v_{123}\ge5$, with $v_{13}+v_{23}+v_{123}\le2$. So
+$v_1\ge3$ and $v_2\ge3$, and a minimal solution uses $v_{123}=2$, $v_1=3$, $v_2=3$: eight successors instead
+of ten. No pair of nodes was ever compared.
+\end{example}
+The calculus in that paper keeps the solver ``on'' while the tableau adds restrictions, gives each kind a
+second choice, $v\le0$ or $v\ge1$, so that logical clashes can be reported back to the arithmetic, and creates
+successors only after all restrictions of a node are encoded; a created node is never merged or removed
+\cite{faddoul2008alcq}. The exponential number of variables is the obvious price. Note that the choice ``empty
+or not'' is again a search, now over kinds rather than over pairs.
+
+\paragraph{One idea, two uses.} The same move, taking one unknown for every consistent combination of names
+(\emph{compound concepts}) and writing the number restrictions as linear inequalities between the unknowns,
+also decides reasoning over \emph{finite} models, where counting arguments matter most
+\cite{calvanese2003expressive}.
 
 \paragraph{A certificate view.} Both outcomes of the arithmetic are easy to check. A model needs one
 representative per kind and a count; a refutation of the linear system over the rationals is a set of
@@ -236,6 +407,47 @@ deterministic for ${\leq}1$, and it never fires unless nominals, inverse roles a
 \cite{shoiq}: an implementation pays for it only on such ontologies. The consistency problem for
 $\mathcal{SHOIQ}$ is NExpTime-complete, against ExpTime without this interaction \cite{shoiq}.
 
+\begin{example}
+The NN rule at work. Let $\{o\}\sq{\leq}2\,u^-.F$, and let $x$ have three tree successors
+$x_1:\{F,B\}$, $x_2:\{F,\neg B\}$, $x_3:\{F,C\}$, each with $\ex u{\{o\}}$. The $\exists$-rule gives each an
+edge to the node $o$. Now $o$ has three blockable $u^-$-neighbors in $F$ that it did not generate.
+\begin{enumerate}
+\item The NN rule guesses $m=1$: one new nominal node $n_1$; all of $x_1,x_2,x_3$ must merge into it, and
+$B,\neg B$ clash. Backtrack.
+\item It guesses $m=2$: new nominal nodes $n_1\neq n_2$ and ${\leq}2\,u^-.F$ on $o$. Each $x_i$ is merged into
+$n_1$ or $n_2$. Putting $x_1$ into $n_1$ and $x_2$ into $n_1$ clashes; so $x_1\to n_1$, $x_2\to n_2$.
+\item $x_3$ goes to either. No rule applies and there is no clash.
+\end{enumerate}
+The result is a model in which the three elements of $F$ are two: the concept $C$ sits on the element that is
+also $B$ or on the one that is not. Note the order: were the $\leq$-rule applied to the blockable $x_i$
+first, they would be merged among themselves and stay blockable tree nodes, so the pruning and unraveling
+arguments would fail \cite{shoiq}. The NN rule's guess is what makes the merge targets permanent.
+\end{example}
+
+\paragraph{What makes this expensive in practice.} The NN rule multiplies two searches: over $m$ and, for each
+$m$, over the groupings of the blockable nodes into $m$ new ones. It is worth ordering the guesses upward,
+since small $m$ are cheap to refute or to satisfy, and to take dependencies into account so that a clash that
+does not involve the guess does not revisit all values of $m$. Reasoners that keep the \emph{named} part of
+a model separate, or saturate the nominal-free part first (lecture 13), shrink the input of this search.
+
+\paragraph{The yo-yo, on an example.} Suppose a node $x$ with $\ex r{A}$ and ${\leq}1\,r.\top$, and the
+successor $y$ must have $\ex r{B}$ and be merged upward into $x$ by another restriction. If merging simply
+deleted the merged node but kept its generated descendants, they would be orphans that still carry
+obligations; if merging deleted them but the merged labels allowed them to be generated again, the calculus
+could create, merge and re-create forever. Pruning removes exactly the generated descendants of the removed
+node and lets the surviving node generate its own, which is why the order ``merge, then generate'' matters in
+the strategy \cite{shoiq,msh2009}.
+
+\paragraph{A shortcut that loses answers.} Some early systems had no individuals in their reasoner and
+translated each individual named in a concept into its own concept name, the names being declared disjoint
+\cite{dlhb-ch14}. The translation loses inferences. From a nominal reading,
+$\mathit{Person}\n\all{\mathit{residence}}{\{\mathit{Italy}\}}\sq{\leq}1\,\mathit{residence}.\top$ follows,
+since $\{\mathit{Italy}\}$ has exactly one element; if $\mathit{Italy}$ is an ordinary concept, two
+different residences can both belong to it. Reasoning with individuals is then not sound and complete for
+the language \cite{dlhb-ch14}. In addition (the course's remark) the added disjointness assumes that
+different names denote different things, so without that assumption the translation can also report a
+clash that is not there.
+
 \subsection{Data ranges and concrete domains}
 Data values are not arbitrary elements: they come from datatypes with a fixed meaning. OWL keeps them
 apart from individuals, with \emph{data properties} pointing from individuals to values. A tableau then
@@ -261,6 +473,101 @@ has one inequality and three values: remove it. Then $b$ has one inequality: rem
 remove it. What remains is $d$, which has a value. So the answer is ``yes'' without any search; a solution
 is built backwards: $d=1$, $c\in\{2,3\}$, $b\ne c$, $a\ne b$.
 \end{example}
+
+\subsubsection{Concrete domains, formally}
+The theory behind datatype checking is older than OWL. A \emph{concrete domain} $\mathcal D$ is a set
+together with predicate names, each interpreted as a relation over the set. It is \emph{admissible} if the
+predicate names are closed under negation, one name denotes the whole set, and satisfiability of finite
+conjunctions of predicate atoms is decidable \cite{dlhb-ch6}. The first two conditions let the tableau build
+negation normal forms; the third is exactly what the checker is asked to do. The natural numbers with
+comparisons and the real numbers with polynomial equations and inequalities are admissible; the integers with
+polynomial equations are not, because that would solve Hilbert's tenth problem \cite{dlhb-ch6}.
+
+The concrete-domain languages go further than OWL data ranges: a restriction may relate the values reached by
+several chains of functional roles, as in ``older than the spouse''. That power is dangerous. A tableau for
+$\mathcal{ALC}(\mathcal D)$ works for any admissible $\mathcal D$ without a TBox, but with acyclic TBoxes the
+complexity can rise to NExpTime-hard even for simple domains, and with general inclusion axioms reasoning is
+undecidable for rich domains, by reduction from Post's correspondence problem; rational numbers with equality
+and inequality are a notable exception \cite{dlhb-ch6}. One technical reason is that blocking looks at one
+node's label, while predicates relate values at different nodes \cite{dlhb-ch6}. A data range in OWL
+constrains one value at a time, which keeps the checker local to the successors of one node; reading this as a
+consequence of the results above is the course's own.
+
+\subsubsection{The data domain and datatype handlers}
+The set of data values of an interpretation is \emph{not fixed}: it contains at least the values of all
+datatypes, and may contain more. Otherwise the consequences of an ontology could depend on datatypes it never
+mentions: if the data domain were exactly the reals, $\top\sq\all u{(<5)}\U\ex u{\mathit{real}}$ would be a
+tautology, and adding strings to the implementation would destroy it \cite{mh2008datatypes}. The same choice
+fixes the meaning of complement: the complement of $\mathit{real}[<18]$ contains the reals $\ge18$ \emph{and}
+every non-number.
+
+One may assume that different datatypes are disjoint (overlapping ones are merged into one datatype with
+facets, such as integers inside reals). Then each datatype needs only four operations \cite{mh2008datatypes}:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule operation & meaning\\ \midrule
+$\mathit{minc}(d,n)$ & does the range $d$ have at least $n$ values?\\
+$\mathit{enu}(d)$ & list the values of a finite range\\
+$\mathit{in}(c,d)$ & does constant $c$ lie in $d$?\\
+$\mathit{eq}(c_1,c_2)$ & do two constants denote the same value?\\
+\bottomrule
+\end{tabular}
+\end{center}
+The checker then normalizes and reduces before it searches:
+\begin{quote}\ttfamily\small
+satisfiable(G):   // assertions d(t) and t != t'\\
+\hspace*{1em}replace a negated enumeration on t by inequalities\\
+\hspace*{1em}for each variable x:\\
+\hspace*{2em}D := the conjunction of its ranges, normalized\\
+\hspace*{2em}if D has at least (number of x's inequalities)+1 values:\\
+\hspace*{3em}remove x from G\\
+\hspace*{2em}else enumerate D; empty: fail; one value: substitute it\\
+\hspace*{1em}check the assertions that contain no variable\\
+\hspace*{1em}repeat the removal test on the enumerated variables\\
+\hspace*{1em}split G into parts without common variables\\
+\hspace*{1em}search for an assignment in each part
+\end{quote}
+Why is removal right? A solution of the rest gives the neighbors of $x$ some values; at most as many values are
+blocked as $x$ has inequalities, so one of its range is free, and the solution extends. The same argument is
+used in graph coloring: a vertex with fewer neighbors than colors can be colored last. Splitting into
+independent parts is the other cheap win: a search over two independent parts of size $k$ costs the sum, not
+the product.
+
+\paragraph{Choosing datatypes.} The design of the language matters for the checker. Motik and Horrocks
+argued against several XML Schema types for OWL: decimals are not closed under division, floating point types
+have a very large finite number of values with surprising behavior, and recurring dates have irregular
+semantics; they proposed a single type of real numbers with integers as a facet \cite{mh2008datatypes}. A
+checker for numbers then works with unions of intervals, and can answer $\mathit{minc}$ by counting integers
+in an interval, or ``infinitely many'' for a non-empty interval of reals.
+
+\begin{example}
+Full run of the checker. Variables $x,y,z$ with $x\neq y$, $y\neq z$, $x\neq z$, and ranges
+$x:\mathit{int}[{>}0,{<}4]$, $y:\{1,2\}$, $z:\{2,3\}$. Variable $x$ has two inequalities and three values, so
+the removal test ($\ge 3$) succeeds: $x$ goes. Now $y$ has one inequality and two values: remove it. Then $z$
+is alone and has a value. Satisfiable, with no search; reading the removals backwards gives $z=2$, $y=1$,
+$x=3$. If $x$ had range $\{1,2\}$ instead, nothing could be removed ($x$ has two values, needs three), and the
+search assigns $y$ and $z$ and finds that $x$ cannot be assigned in the case $y=1$, $z=2$ but can for $y=2$,
+$z=3$ with $x=1$. The removal test never changes the answer, only the work.
+\end{example}
+The interface to the tableau is just as important. The tableau calls the checker only on data nodes whose
+ranges changed; a clash reported by the checker must name the assertions involved, so that backjumping can
+undo the right choice; and data values must count against number restrictions, since ${\geq}4\,p$ over a range
+with three values is as unsatisfiable as ${\geq}4$ distinct individuals where only three can exist.
+
+\subsubsection{Where the counting cost goes: a summary of techniques}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule technique & attacks & limit\\ \midrule
+early merging for ${\leq}1$ & needless branching & only cardinality 1\\
+remembering failed pairs, pools & repeated search & successors still built\\
+kind counting, trace method & storing successors & guessing types\\
+atomic decomposition and a solver & size of numbers & $2^k$ kinds; narrow logic\\
+pre-checks and saturation & obvious conflicts & incomplete\\
+\bottomrule
+\end{tabular}
+\end{center}
+A serious reasoner combines the rows: it saturates first, checks bounds, merges cardinality-1 restrictions
+deterministically, and only then branches.
 
 \subsection{Implementation traps}
 \begin{itemize}
@@ -330,16 +637,36 @@ removal rule. Give an input on which it still has to search. \end{exercise}
 \begin{exercise} (harder) Implement the $\leq$-rule with pools in your tableau and count the number of
 branches for committees of size $n$ with $W\n S\sq\bot$, for $n=2,\ldots,6$. \end{exercise}
 
+\begin{exercise} (medium) Run the never-merging algorithm on $({\geq}2\,r.A)\n({\geq}2\,r.B)\n({\leq}3\,r.\top)$,
+first without and then with $A\n B\sq\bot$. How many successors does a successful run create? \emph{Hint:}
+decide $A$ and $B$ for each successor at its creation. \end{exercise}
+\begin{exercise} (medium) Extend the completeness proof to the hierarchy $r\sq s$. Which cases change?
+\emph{Hint:} an $r$-successor is also an $s$-neighbor. \end{exercise}
+\begin{exercise} (harder) A data property is functional and two ranges are $\mathit{int}[{\ge}0]$ and
+$\mathit{real}[{<}1]$. Which values are possible? Now add three pairwise different variables with the range of
+both. \emph{Hint:} normalize first, then count. \end{exercise}
+
+\begin{exercise} (medium) Draw the completion graph of the infinite-model example with pairwise blocking and
+build the first four elements of the unraveled model. \emph{Hint:} copy the node below the blocker each time.
+\end{exercise}
+\begin{exercise} (harder) In the NN example, add ${\leq}1\,u^-.B$ to $o$. Is it still satisfiable? Which of the
+guesses change? \emph{Hint:} $x_3$ may still join either. \end{exercise}
+
 \subsection{Further reading}
 \begin{itemize}
-\item \cite{shoiq}: the $\mathcal{SHOIQ}$ tableau, pruning, the yo-yo and the NN rule, with worked
-examples.
-\item \cite{thp2007}, section 2: the counting rules in the context of the other optimizations.
+\item \cite{shoiq}: the $\mathcal{SHOIQ}$ tableau, pruning, the yo-yo and the NN rule, with worked examples.
+\item \cite{thp2007}: section 2, the counting rules among the other optimizations.
 \item \cite{slg2012merging}: pool-based merging and caching, with measurements.
-\item \cite{faddoul2008alcq}: the algebraic method. \cite{mh2008datatypes}: datatype checkers.
-\item \cite{steigmiller-phd}, chapters 2 and 3: a full tableau calculus and the optimizations around it.
-\item For more worked examples, see P. Hitzler's lecture slides on tableaux
-(\url{https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf}) and, for syntax and
-semantics, lecture 5 of the TU Dresden course Foundations of Knowledge Representation
-(\url{https://ddll.inf.tu-dresden.de/w/images/7/7c/KRR-lecture5.pdf}).
+\item \cite{faddoul2008alcq}: the hybrid algebraic calculus and its worked example.
+\item \cite{mh2008datatypes}: the datatype handler interface and checking procedure.
+\item \cite{tobies2000cardinality}: the complexity of counting with cardinality restrictions and nominals.
+\item \cite{tobies2001thesis}: chapter 4, the never-merging PSpace algorithm and the mistake it corrects.
+\item \cite{msh2009}: at-most restrictions as clauses, and the NI-rule.
+\item \cite{steigmiller-phd}: chapters 2 and 3, a full tableau calculus and its optimizations.
+\item \cite{dlhb-ch6}: concrete domains, admissibility, and where they become undecidable.
+\item \cite{dlhb-ch14}: the early ontology languages, and what the translation of individuals into names loses.
+\item \cite{donini2003complexity}: at-most restrictions and the cost of choosing which successors to identify.
+
+\item P. Hitzler, tableau lecture slides (\url{https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf}): more worked examples.
+\item TU Dresden, Foundations of Knowledge Representation, lecture 5 (\url{https://ddll.inf.tu-dresden.de/w/images/7/7c/KRR-lecture5.pdf}): syntax and semantics.
 \end{itemize}

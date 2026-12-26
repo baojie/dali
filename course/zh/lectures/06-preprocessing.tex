@@ -30,7 +30,7 @@ TBox 公理 $C\sq D$ 说每个属于 $C$ 的元素都属于 $D$，等价于每�
 下面任何地方发现的冲突，都要在每个叶子里重新找一遍，除非回跳（第 7 讲）把它剪掉。
 
 \subsubsection{谁遇到过}
-KL-ONE 一系的系统用结构化包含判定和受限的语言，不以这种形式面对这个问题。1990 年代初的 tableau 系统处理
+KL-ONE 一系的系统用结构化包含判定，语言受限或算法不完备 \cite{nardi2003intro}，不以这种形式面对这个问题。1990 年代初的 tableau 系统处理
 \emph{术语集}（terminology），即名字的定义列表，只在名字出现时展开定义（\emph{惰性展开}）
 \cite{baader1994}。实际本体，尤其是医学本体，包含不是定义的公理。FaCT 的回答是\emph{吸收}（absorption）：
 把许多一般公理变成可以像定义一样处理的东西 \cite{horrocks-phd}。Galen 是标准例子：不做吸收，FaCT 和 DLP
@@ -71,6 +71,29 @@ $\{C,D,\neg\n\{C,D\}\}$。第一种形式中冲突立即可见。改写的顺序
 化为 NNF 会掩盖冲突：$(A\n B)\n(\neg A\U\neg B)$ 看上去已经不像一个概念与它的否定了 \cite{thp2007}。有些
 改写便宜且总是有益；另一些，例如已知 $A\sq B$ 时把 $A\n B$ 改成 $A$，只在“简单”很要紧的地方才划算，即
 一般公理和吸收后的公理上 \cite{thp2007}。
+
+\subsection{规范化逐步演示}
+取概念 $C=\ex r{(B\n A)}\n\neg\ex r{(A\n B)}\n(D\U\neg D)$，自底向上应用各函数。手册以递归形式给出它们
+\cite{horrocks-ch9}。
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule 步骤 & 结果\\ \midrule
+把 $\ex r{E}$ 写成 $\neg\all r{\neg E}$ & $\neg\all r{\neg(B\n A)}$ 与 $\neg\neg\all r{\neg(A\n B)}$\\
+合取视为排序集合 & $\{B,A\}$ 与 $\{A,B\}$ 变成同一集合 $\n\{A,B\}$\\
+双重否定 & 第二个合取项是 $\all r{\neg\n\{A,B\}}$\\
+析取写成否定的合取 & $D\U\neg D=\neg(\n\{\neg D,D\})$\\
+集合中的矛盾 & $\n\{\neg D,D\}=\bot$，故析取为 $\top$\\
+删去 $\top$ & $\n\{\neg\all r{\neg\n\{A,B\}},\;\all r{\neg\n\{A,B\}}\}$\\
+互补对 & $\bot$\\
+\bottomrule
+\end{tabular}
+\end{center}
+整个概念不可满足，没用任何 tableau 规则。注意两个存在限制能匹配上只因合取项排了序：否则 $B\n A$ 与 $A\n B$
+编号不同，冲突要在造出后继、展开之后才发现。
+
+\paragraph{规范化的代价。}开销小，但对重复结构很少的知识库可能毫无收益，甚至略有增大 \cite{horrocks-ch9}。用起名字
+的办法共享复杂概念时，这些\emph{系统名}必须与用户的名字分开：它们不需分类，出现在答案里会让用户困惑。用内部
+标识符代替新名字可避免这个问题 \cite{horrocks-ch9}。
 
 \subsection{惰性展开}
 \subsubsection{做法}
@@ -119,6 +142,24 @@ $x\notin C^\I=A^\I$。没有无环性，这个顺序不存在；没有唯一性�
 代价是每个标记项一次索引查找。惰性展开对左边不是名字的公理无能为力；右边复杂的定义 $A\equiv C$ 有一半是
 一般公理：方向 $C\sq A$ 只通过 $\neg A$ 处理，而 $\neg A$ 只在有人断言它时出现。
 
+\subsubsection{多条包含、新名字与展开的代价}
+一个名字可以有多条原子包含；它们合成一条，因为 $A\sq C_1,\ldots,A\sq C_n$ 与 $A\sq C_1\n\cdots\n C_n$ 说的是同一件事
+\cite{horrocks-ch9}。在 $\T_u$ 里，一个名字不可以既有定义又有别的公理：那等于伪装的一般公理。
+
+还有一个干净的办法看出包含不给术语增加任何东西。把每条原子包含 $A\sq C$ 换成定义 $A\equiv A'\n C$，$A'$ 是新的原子名，
+代表使 $A$ 在 $C$ 中与众不同的那部分。新 TBox 的每个模型都是旧的模型，旧的每个模型都能扩成新的模型，论域相同、
+旧名字外延不变，取 $A'^{\I}=A^{\I}$ 即可 \cite{baadernutt2003}。这就是\emph{保守}改写的含义：关于旧名字的任何问题答案
+不变。
+
+惰性展开还避免了急切展开要付的爆炸。无环术语里把每个被定义名换成定义会终止，但结果可能比 TBox 大指数倍，且一般
+情况下无法避免 \cite{baadernutt2003}（手册归功于 Nebel）。按需展开只构造某个节点需要的部分，并保留名字，使 $A$ 与
+$\neg A$ 在任何东西展开之前就冲突 \cite{horrocks-ch9}。
+
+\paragraph{规则。}手册的写法：$\T_u$ 中 $A\equiv C$ 时，若 $A\in\Lab(x)$ 加 $C$（规则 U1），若 $\neg A\in\Lab(x)$ 加
+$\neg C$（U2）；$A\sq C$ 时，若 $A\in\Lab(x)$ 加 $C$（U3）。U1、U2 反映 $\equiv$ 的对称，U3 反映 $\sq$ 的单向
+\cite{horrocks-ch9}。建 $\T_u$ 的简单办法是逐条添加公理，凡加入后会破坏可展开性的放进 $\T_g$；结果依赖处理顺序
+\cite{horrocks-ch9}。
+
 \subsection{吸收}
 \subsubsection{想法}
 \emph{吸收}把公理从 $\T_g$ 移进 $\T_u$ \cite{horrocks-ch9,thp2007}。把一般公理 $C\sq D$ 看作概念集合
@@ -157,6 +198,20 @@ $\bigsqcap(S\setminus\{A\})$”改写为意思相同的 $A\sq\neg\bigsqcap(S\set
 上。测试 $\neg B$ 时没有规则提到 $A$，答案是“可满足”。但 $B$ 之外的元素都属于 $A$，而 $A$ 是空的：
 $\neg B$ 不可满足。两个等价变换都没错，只是惰性规则根本没去看。
 
+\subsubsection{手册中的过程}
+手册把概念吸收写成对一般公理的循环，对 $C\sq D$ 取集合 $G=\{\neg D,C\}$，即 $\top\sq\neg\bigsqcap\{C,\neg D\}$
+\cite{horrocks-ch9}：(1) 若集合中某成员是在 $\T_u$ 中有原子定义的名字，吸收进去，结束；(2) 若成员是被定义名或其
+否定，换成定义，返回；(3) 拉平合取；(4) 若成员是否定的合取，尝试吸收各个更小的集合；(5) 否则公理放入 $\T_g$。
+过程可以吸收公理的\emph{一部分}：有 $A\sq D_1\in\T_u$ 和 $A\n\ex RC\sq D_2$ 时，一块归 $A$，剩下一条更小的一般
+公理。手册称之为“部分吸收”。
+
+\paragraph{名称冲突。}“partial absorption”也是很晚的 Konclude 技术的名称，它把概念的一部分吸收进触发器，包括带
+更强构造子（如至多限制）的部分 \cite{konclude}。二者精神相近、细节不同；要说清指哪一个。
+
+过程有两处非确定性：TBox 分为 $\T_u$ 与 $\T_g$（例如一个名字有两个定义时），以及选哪个名字来吸收。对
+$G=\{A_1,A_2\}$，公理可以变成 $A_1\sq C\U\neg A_2$ 或 $A_2\sq D\U\neg A_1$。常用启发式是尽量保留可展开的定义、
+优先吸收进最特殊的原子名，而后者只在两个名字有包含关系时才有帮助 \cite{horrocks-ch9}。
+
 \subsubsection{角色吸收与 domain 吸收}
 公理 $\ex r\top\sq D$ 是 \emph{domain} 约束：节点获得 $r$-边时加入 $D$，不产生析取。range 公理
 $\top\sq\all rC$ 则沿边应用。形如 $\top\sq\all r{C}\U D$ 和 $\top\sq({\leq}n\,r.C)\U D$ 的公理可以化成
@@ -192,6 +247,173 @@ $S$ 中可能有多个名字，结果取决于选哪一个，也取决于哪些�
 $A\n B\sq C$ 可以吸收成 $A\sq\neg B\U C$ 或 $B\sq\neg A\U C$。若 $A$ 是很泛的名字 \emph{Person}，$B$
 很少见，第二种选择产生的析取少得多。
 \end{example}
+
+\subsection{正确吸收的理论}
+Horrocks 和 Tobies 把“要证明什么”与“算法怎么搜索”分开 \cite{absorbtheory}。他们的框架小到可以在这里复述，
+并覆盖本讲的每一种吸收。
+
+\subsubsection{见证}
+概念 $C$ 的\emph{见证}（witness）就是模型构造过程产出的东西：一个非空元素集、角色的解释，以及每个元素 $x$ 的
+概念集 $\Lab(x)$，使得某个 $x$ 满足 $C\in\Lab(x)$，且某个\emph{源自}它的解释（同样的元素和角色，名字的解释
+使 $A\in\Lab(x)$ 蕴涵 $x\in A^\I$、$\neg A\in\Lab(x)$ 蕴涵 $x\notin A^\I$）满足每个标记：$D\in\Lab(x)$ 蕴涵
+$x\in D^\I$。若源自它的某个解释是 $\T$ 的模型，见证对 $\T$ \emph{可接受}。于是 $C$ 对 $\T$ 可满足当且仅当它
+有可接受的见证：从模型取“典范见证”，给每个元素标上对它为真的一切。
+
+见证让名字保持开放：若 $\Lab(x)$ 里既无 $A$ 也无 $\neg A$，源自它的各解释可以对 $x\in A$ 意见不一。惰性展开
+就靠这点自由活着。
+
+\subsubsection{正确吸收}
+$\T$ 的一个\emph{吸收}是与 $\T$ 等价的对 $(\T_u,\T_g)$，其中 $\T_u$ 只含左边是名字 $A$ 的公理 $A\sq D$ 和
+$\neg A\sq D$。见证是\emph{展开的}，如果
+\begin{itemize}
+\item $A\sq D\in\T_u$ 且 $A\in\Lab(x)$ 蕴涵 $D\in\Lab(x)$；
+\item $\neg A\sq D\in\T_u$ 且 $\neg A\in\Lab(x)$ 蕴涵 $D\in\Lab(x)$；
+\item $\T_g$ 的每条公理经内部化出现在每个标记里。
+\end{itemize}
+若每个展开的见证都可接受，吸收就是\emph{正确的}。那时 $C$ 对 $\T$ 可满足当且仅当它有展开的见证：一个方向是
+正确性，另一个方向成立是因为典范见证是展开的。于是过程只需搜索展开的见证。
+
+\subsubsection{逐步构造正确吸收}
+两条引理使正确性可以模块化。(1) 向 $\T_g$ 添加一般公理保持正确性。(2) 若 $(\T_u,\T_g)$ 正确且 $\T_u$ 中没有
+以 $A$ 或 $\neg A$ 为左边的公理定义 $A$，则向 $\T_u$ 添加 $A\sq D$ 保持正确性 \cite{absorbtheory}。
+
+\paragraph{(2) 为什么成立，略证。}取对较大的对展开的见证。它对较小的对也是展开的，所以有某个源自它的模型
+$\I$ 满足较小对的 $\T_u\cup\T_g$。只改 $\I$ 在 $A$ 上的解释：$x$ 属于 $A$ 当且仅当 $A\in\Lab(x)$。新公理
+$A\sq D$ 因此成立，因为 $A\in\Lab(x)$ 蕴涵 $D\in\Lab(x)$。关于 $A$ 的条件保证早先 $\T_u$ 的公理不依赖旧外延
+到会失效的地步；\cite{absorbtheory} 中的精确表述使提到 $A$ 的概念仍然成立。$\square$
+
+\begin{example}
+为什么两种极性不能随意吸收？取 $\T_u=\{A\sq\bot,\;\neg A\sq\bot\}$。任何元素都不能在 $A$ 里，也不能在外面，
+所以没有模型。但既不含 $A$ 也不含 $\neg A$ 的标记什么也不触发，过程报告 $\top$ 可满足。仅当该名字没有反极性的
+其他公理时，负吸收才正确。
+\end{example}
+
+\subsubsection{无环定义}
+对定义 $A\equiv D$，同样的方法需要被定义名之间的依赖序，如上面的惰性展开。无环条件可以放松：每个名字都正向
+使用的环（分层，stratification）不破坏构造 \cite{thp2007,absorbtheory}。经过否定的环才是失效之处。
+
+\subsection{一次完整的吸收}
+我们手工吸收一个小 TBox 并数剩下什么。设
+\begin{center}
+\begin{tabular}{@{}rl@{}}
+\toprule 1 & $\mathit{Pneu}\equiv\mathit{Infl}\n\ex{\mathit{loc}}{\mathit{Lung}}$\\
+2 & $\mathit{Infl}\sq\mathit{Disease}$\\
+3 & $\ex{\mathit{loc}}{\mathit{Lung}}\n\mathit{Disease}\sq\mathit{Severe}$\\
+4 & $\ex{\mathit{loc}}{\top}\sq\mathit{Localized}$\\
+5 & $\mathit{Infl}\n\mathit{Acute}\sq\mathit{Urgent}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+公理 1 定义了一个没有别的公理的名字：整个留在 $\T_u$。公理 2 已是原子包含。公理 3 是一般公理，其集合为
+$S=\{\ex{\mathit{loc}}{\mathit{Lung}},\mathit{Disease},\neg\mathit{Severe}\}$，里面有原子名 $\mathit{Disease}$，
+于是吸收为
+\[
+\mathit{Disease}\sq\all{\mathit{loc}}{\neg\mathit{Lung}}\U\mathit{Severe}.
+\]
+仍是析取，但只落在疾病上。公理 4 是定义域约束，确定性的。公理 5 有两个名字：普通吸收给出
+$\mathit{Infl}\sq\neg\mathit{Acute}\U\mathit{Urgent}$，每个炎症一个析取；二元吸收等两个名字都在再无选择地加
+$\mathit{Urgent}$。
+
+\paragraph{计数。}测试 $\mathit{Pneu}\n\mathit{Acute}$。内部化时五条公理在每个节点上各给一两个析取：根和它的
+$\mathit{loc}$-后继大约看到十个析取。吸收后，根把 $\mathit{Pneu}$ 展开为 $\mathit{Infl}$ 与
+$\ex{\mathit{loc}}{\mathit{Lung}}$；$\mathit{Infl}$ 加 $\mathit{Disease}$；$\mathit{Disease}$ 加一个析取；定义域
+公理加 $\mathit{Localized}$；二元规则加 $\mathit{Urgent}$。唯一析取是
+$\all{\mathit{loc}}{\neg\mathit{Lung}}\U\mathit{Severe}$，其中 $\all{\mathit{loc}}{\neg\mathit{Lung}}$ 立刻与后继
+冲突，所以 $\mathit{Severe}$ 由传播强制得出（第 7 讲）。后继的 $\mathit{Lung}$ 节点什么也不触发。
+\begin{center}
+\input{../common/figures/l06-run.tex}
+\end{center}
+
+\paragraph{另一种选择。}公理 3 的触发器若在源端没有名字，还可以移到角色另一端：有逆角色时
+$\mathit{Lung}\sq\all{\mathit{loc}^-}{(\neg\mathit{Disease}\U\mathit{Severe})}$ 与之等价。它把工作放在肺节点上
+（解剖学本体里很多），而不是疾病节点上。一般说来谁也不更好。
+
+\subsection{FaCT++ 的做法}
+FaCT++ 的论文给出了可实现的规则 \cite{thp2007}。所有一般公理先写成 $\top\sq C$ 并化简：$\top\sq\top$ 删掉，
+$\top\sq\bot$ 意味着 TBox 不一致。然后把 TBox 分为三部分：可展开的 $\T_u$、定义域与值域的 $\T_r$、一般的
+$\T_g$，反复应用规则直到无可应用：
+\begin{itemize}
+\item \emph{展开}：若 $\top\sq A\U C$ 且 $A\equiv D\in\T_u$，改写为 $\top\sq D\U C$，对 $\neg A$ 对偶处理；
+\item \emph{拆分}：$\top\sq(D_1\n D_2)\U C$ 变成 $\top\sq D_1\U C$ 和 $\top\sq D_2\U C$；
+\item \emph{概念吸收}：$\top\sq\neg A\U C$ 且 $A$ 原子时移到 $\T_u$ 中的 $A\sq C$；
+\item \emph{角色吸收}：$\top\sq(\all RC)\U D$ 变成值域公理 $\top\sq\all{R^-}{((\all RC)\U D)}$，至多限制类似；
+\item \emph{nominal 吸收}：$\top\sq\neg(o_1\U\cdots\U o_n)\U D$ 变为添加 $o_i\sq D$。
+\end{itemize}
+吸收定义域与值域除了去掉析取还有第二个好处。本体常为每个角色声明定义域和值域；惰性展开使标记保持小，保存与
+恢复也就便宜 \cite{thp2007}。
+
+与之配套的有两条工程规则。改写分为便宜的（处处应用）和昂贵的（例如已知 $A\sq B$ 时把 $A\n B$ 换成 $A$，只用
+在一般公理和吸收公理上，那里概念越简单越要紧）。遍历顺序也要紧：吸收前必须先消除 told 环，否则改写可能不终止。
+同义词替换还要检查不在 $\T_u$ 里留下一个名字的两个定义；若有，其中一个要作为一对包含移到 $\T_g$ \cite{thp2007}。
+
+\subsubsection{told 包含者}
+若 $C=D$，或 $C$ 是合取且某合取项中出现 $D$，则说 $D$ 在 $C$ 中\emph{出现}。若 $B$ 出现在 $A$ 的某公理右边，或
+出现在那里以存在方式使用的角色的值域中，$B$ 是 $A$ 的直接 told 包含者；传递闭包给出 told 包含者
+\cite{thp2007}。算它们几乎免费，这里用来发现环，分类时用来跳过测试（第 11 讲）。
+
+\subsection{实践中的二元吸收}
+二元规则 $A\n B\sq C$ 按概念编号对存储。当 $A$ 加进标记时，实现查出第一成员为 $A$ 的所有对，看伙伴是否在场；
+$B$ 到来时做对称的查找。所以索引把名字映到 $(\text{伙伴},\text{结论})$ 列表，且存在\emph{两个}名字下。更长的体
+$A_1\n\cdots\n A_k\sq C$ 可以经辅助名串接 $A_1\n A_2\sq N$、$N\n A_3\sq C$，或整体匹配（这就是 hypertableau
+的看法）。辅助名不得出现在答案里，体内的至多限制或否定文字无法确定性匹配。
+
+\subsection{结构转换}
+嵌套概念的一般公理可以给子概念命名来拉平：$\ex r{(B\n\ex sC)}\sq D$ 变成 $B\n\ex sC\sq N$ 和 $\ex rN\sq D$。
+子概念正向出现（作为子句头）或只在左边负向出现时，单向公理就够；每次出现的极性决定要补哪个方向。这是基于推论
+的推理机的范式（第 13 讲），也是生成 DL 子句前的预处理步 \cite{msh2009}：它本身不消除非确定性，但给吸收提供了
+多得多的名字。
+
+\subsection{吸收前后的同一个测试}
+取 $\T=\{\ex rB\sq C,\;\; C\n D\sq E,\;\; E\sq\bot\}$，测试 $D\n\ex rB$。它不可满足：根有属于 $B$ 的 $r$-后继，故在
+$C$；又在 $D$，故在 $E$，而 $E$ 是空的。
+
+\paragraph{不吸收。}内部化在每个节点上放三个析取：$\all r{\neg B}\U C$、$\neg C\U\neg D\U E$、$\neg E\U\bot$。根带
+$D$、$\ex rB$ 和三个析取。按给定顺序分支的搜索如下。
+\begin{enumerate}
+\item 第一个析取选 $\all r{\neg B}$。后继得到 $B$ 和 $\neg B$：冲突。改选 $C$。
+\item 第二个选 $\neg C$：与 $C$ 冲突。选 $\neg D$：与 $D$ 冲突。选 $E$。
+\item 第三个选 $\neg E$：冲突。选 $\bot$：冲突。
+\end{enumerate}
+仅根节点就有六个分支失败，而后继带着同样的三个析取，每次造出都要展开。
+
+\paragraph{吸收后。}第一条是借逆角色的类定义域约束：$\ex rB\sq C$ 等价于 $B\sq\all{r^-}C$，吸收进 $B$。第二条是
+二元的：$C\n D\sq E$。第三条是原子的：$E\sq\bot$。测试变为
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule 步 & 节点 & 触发 & 添加\\ \midrule
+1 & $x$ & 输入 & $D$、$\ex rB$\\
+2 & $x$ & $\exists$ & 带 $B$ 的 $r$-后继 $y$\\
+3 & $y$ & $B\sq\all{r^-}C$ & $\all{r^-}C$\\
+4 & $y$ & $\forall$ & 给 $x$ 加 $C$\\
+5 & $x$ & $C\n D\sq E$ & $E$\\
+6 & $x$ & $E\sq\bot$ & $\bot$：冲突\\
+\bottomrule
+\end{tabular}
+\end{center}
+一个选择点都没有：“不可满足”由单一确定性推导读出，推导本身就是解释（第 15 讲）。两次运行的差别不是常数因子：
+有 $n$ 条这样的公理时，前者指数增长，后者线性增长。
+
+\paragraph{没有逆角色时。}无逆角色的逻辑里这条公理挪不到 $B$ 上。它只能仍是每个节点上的析取，或变成定义域约束：
+$\ex rB\sq C$ 蕴涵每个有 $r$-边的节点得到 $\all r{\neg B}\U C$。仍是析取，但只在有后继的节点上。语言决定了有哪些
+改写可用。
+
+\subsection{构建触发索引}
+吸收后的 TBox 读远多于写，所以一次性编译成索引：
+\begin{verbatim}
+build(Tu):
+  for each axiom "A sub C":        onPos[A] += C
+  for each definition "A == C":    onPos[A] += C;  onNeg[A] += not C
+  for each binary "A and B sub C": pair[A] += (B, C);  pair[B] += (A, C)
+  for each domain "exists r.top sub C":  for s with r below s:  dom[s] += C
+  for each nominal "{o} sub C":    onNode[o] += C
+
+trigger(x, L):                   -- L added to the label of x
+  if L is a name A:  add onPos[A] to x
+                     for (B, C) in pair[A]:  if B in label(x): add C
+  if L is not-A:     add onNeg[A] to x
+\end{verbatim}
+触发的代价与“刚到达的概念相关公理数”成正比，与 TBox 大小无关。注意定义域那一行的角色闭包：标着 $r$ 的子角色的边
+也是 $r$-边，约束必须登记到它下面的每个角色。
 
 \subsection{对 TBox 的其他改写}
 \begin{itemize}
@@ -267,9 +489,17 @@ DL'98 层次是 5.69 倍（解出 30 个）。关掉定义恢复，ORE 的 14 �
 图，使诱导出的解释不是模型。\end{exercise}
 \begin{exercise} （较难）证明 $X\n\ex rC\sq\bot\Leftrightarrow C\n\ex{r^-}X\sq\bot$，并说明把 $r^-$ 换成
 它的真子角色后它不再成立。\end{exercise}
+\begin{exercise} 证明引理 (1)：向 $\T_g$ 添加一般公理保持正确性。（提示：较大对的展开见证对较小对也展开，且
+每个标记含内部化公理。）\end{exercise}
+\begin{exercise} 吸收 $\{\ex r\top\sq A,\; A\n B\sq\all sC,\; C\sq\neg B\}$ 并手工测试 $\ex rB$，列出每条触发的
+规则。（提示：有两条公理不需选择。）\end{exercise}
+\begin{exercise} 给出一个本体，二元吸收的析取比普通吸收少但索引查找更多，并说明各自何时占优。\end{exercise}
+\begin{exercise} （较难）用反例说明：当 $\T_u$ 中还有 $A\sq E$ 时，负吸收 $\neg A\sq D$ 不正确。（提示：选 $D$
+和 $E$ 使 $A$ 的两种极性都被禁止。）\end{exercise}
 
 \subsection{延伸阅读}
 \begin{itemize}
+\item \cite{baadernutt2003}：术语、展开，以及把包含规范化为定义。
 \item \cite{horrocks-ch9}：规范化、惰性展开和吸收过程，以及 Galen 的故事。
 \item \cite{absorbtheory}：吸收的正确性判据，带证明，短而易读。
 \item \cite{thp2007} 第 3 节：FaCT++ 的预处理，包括角色吸收、nominal 吸收，以及后面分类要用的完全定义名

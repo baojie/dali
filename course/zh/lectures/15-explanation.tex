@@ -27,8 +27,9 @@
 导入另一个之后，出现了双方作者都没有想要的新结论。
 
 \subsubsection{简史}
-解释答案的历史比描述逻辑长：20 世纪七八十年代的专家系统就能打印出触发过的规则链。对描述逻辑而言，决定性的
-一步是把问题看成关于\emph{公理集合}的问题。1987 年 Reiter 发表了诊断理论：给定一个行为异常的系统，利用极小
+解释答案的历史比描述逻辑长：20 世纪七八十年代的专家系统就能打印出触发过的规则链。描述逻辑系统在公理定位出现之前就能解释答案：McGuinness 与 Borgida 在 1995 年解释 CLASSIC 系统的结构化推理，
+动机来自配置应用（见 \cite{dlhb-ch7} 的介绍）。本讲大部分内容所沿的路线则把问题看成
+关于\emph{公理集合}的问题。1987 年 Reiter 发表了诊断理论：给定一个行为异常的系统，利用极小
 “冲突集”及其 hitting set，求出能解释异常的极小故障部件集 \cite{reiter1987}。2003 年 Schlobach 与 Cornet 把
 这一思想用于术语公理集，通过修改过的 tableau 算法计算使概念不可满足的极小公理集，并给这个任务起名为
 \emph{公理定位}（axiom pinpointing）\cite{schlobach2003,baaderpenaloza2010}。Kalyanpur 等人在此基础上做出了
@@ -97,6 +98,33 @@ $\{3,5\}$ 还在），得到 $J_2$。按 (5) 到 (1) 则删掉 (5) 和 (4)，得
 另一种是\emph{扩张}：从提到 $\alpha$ 中名字的公理开始，再加入提到已引入名字的公理，直到蕴涵 $\alpha$；这就是
 “扩张—收缩”算法的扩张阶段 \cite{horridge2011}。两者都让收缩阶段的测试更少，每次测试也更便宜。
 
+\subsubsection{先扩张，再收缩}
+文献中的单个 justification 算法通常分两个阶段描述。\emph{扩张}阶段从空集开始增大集合 $S$，直到
+$S\models\alpha$；\emph{收缩}阶段再从 $S$ 中删去用不着的公理。对整个本体做删除法是扩张阶段为平凡的特例。
+Horridge 把决定下一步加什么的规则称为\emph{选择函数}；最简单的一种是加入所有与 $\alpha$ 或与已选公理共享名字的
+公理 \cite{horridge2011}。
+\begin{verbatim}
+  Expand(O, alpha):
+      S := {};  Sigma := signature(alpha)
+      while S does not entail alpha:
+          New := { beta in O \ S : sig(beta) meets Sigma }
+          if New is empty: S := O       # fall back
+          S := S + New;  Sigma := Sigma + signature(New)
+      return S
+  Single(O, alpha):  return Minimize(Expand(O, alpha), alpha)
+\end{verbatim}
+\begin{example}
+在五条公理之外再加一千条关于鱼和树、与 $\mathit{Penguin}$ 没有任何公共名字的公理。对
+$\alpha=\mathit{Penguin}\sq\bot$，第一轮选出 (1)、(3)、(4)、(5)，即提到 $\mathit{Penguin}$ 的公理。它们已经通过
+$\{3,5\}$ 蕴涵 $\alpha$，于是收缩只需 4 次测试，而不是 $1{,}005$ 次。它找到 $\{3,5\}$；它再也找不到
+$\{1,2,3\}$，因为公理 (2) 从未被选中。对求一个 justification 这无害，对求全部的算法则是错误，所以后者必须在每个
+$O\setminus H$ 上重新做扩张。
+\end{example}
+收缩阶段也可以一次删多条。\emph{滑动窗口}技术用一次测试尝试删掉 $w$ 条一组的公理，只有失败时才看组内；
+Kalyanpur 等人报告 $w=10$ 效果很好，Horridge 指出它是否最优、是否有一个值适合所有本体并不清楚
+\cite{horridge2011}。\emph{回退}那一行很重要：按名字选择可能漏掉相关却不共享名字的公理，例如当目标只提到
+$\mathit{Penguin}$ 时的 $\top\sq\mathit{Flies}$。
+
 \subsubsection{分治}
 如果 justification 很小而集合很大，大多数公理都无关，逐条测试就很浪费。更好的做法是把候选公理分成两半，尽可能
 整半地丢弃。这是 Junker 为约束问题设计的 \textsc{QuickXplain} 的思想 \cite{junker2004}，\cite{explain} 中把它用于
@@ -131,6 +159,25 @@ justification 占了 $O$ 的很大一部分时，拆分丢不掉什么，删除�
 $\{3,4,5\}$ 蕴涵，于是对 $\{3,4,5\}$ 递归：两半 $\{3\}$ 和 $\{4,5\}$ 都不够。固定 $\{4,5\}$ 极小化 $\{3\}$，
 返回 $\{3\}$。固定 $\{3\}$ 极小化 $\{4,5\}$：$\{3,4\}$ 失败，$\{3,5\}$ 成功，结果为 $\{5\}$。合起来是 $\{3,5\}$。
 \end{example}
+
+\subsubsection{删除法的一次完整记录}
+对五条公理按 $1,\dots,5$ 的顺序运行循环，并记下每一步测试的回答，值得手工做一次。
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\hline
+步骤 & 被测试的集合 & 蕴涵 $\mathit{Penguin}\sq\bot$？ & 之后的 $J$\\
+\hline
+删 1 & $\{2,3,4,5\}$ & 是，经 $\{3,5\}$ & $\{2,3,4,5\}$\\
+删 2 & $\{3,4,5\}$ & 是 & $\{3,4,5\}$\\
+删 3 & $\{4,5\}$ & 否 & $\{3,4,5\}$\\
+删 4 & $\{3,5\}$ & 是 & $\{3,5\}$\\
+删 5 & $\{3\}$ & 否 & $\{3,5\}$\\
+\hline
+\end{tabular}
+\end{center}
+三次“是”各删掉一条公理；两次“否”说明对应的公理是\emph{必需的}：它属于当前集合内的每个 justification。用
+tableau 推理机时，“是”是不可满足性的证明，“否”则构造出一个模型，两类步骤的代价可能相差很大。为“否”构造的
+模型同时是“该公理是必需的”的证书，案例分析中还会回到这一点。
 
 \subsubsection{黑盒与玻璃盒}
 上面两个算法都只调用推理机，称为\emph{黑盒}（black box）方法：适用于任何推理机，能享受它的全部优化，一百行就能
@@ -252,9 +299,94 @@ $N=\{1,2,4,5\}$，即修复 $\{3\}$ 和子句 $p_3$。下一个模型含公理 3
 子句 $\neg p_3\vee\neg p_5$。再过几轮得到 $J_1$ 以及修复 $\{1,5\}$、$\{2,5\}$，之后 $F$ 不可满足。
 \end{example}
 
-\subsubsection{归结与记录下来的推理}
+\subsubsection{一次完整运行}
+下面列出五条公理上的每一轮。假设 SAT 求解器返回真变量尽可能少的模型，\texttt{Maximize} 按 $1,\dots,5$ 的顺序
+尝试公理：
+\begin{verbatim}
+  Maximize(O, M, alpha):       # M does not entail alpha
+      N := M
+      for beta in O \ N:
+          if N + {beta} does not entail alpha: N := N + {beta}
+      return N
+\end{verbatim}
+\texttt{Maximize} 是倒过来的删除法，正确性同样来自单调性：早先被拒绝的公理加到更大的最终 $N$ 上仍会导致蕴涵。
+\begin{center}
+\begin{tabular}{@{}lllll@{}}
+\hline
+轮 & $M$ & 蕴涵？ & 找到 & 加入 $F$ 的子句\\
+\hline
+1 & $\{\}$ & 否 & $N=\{1,2,4,5\}$，修复 $\{3\}$ & $p_3$\\
+2 & $\{3\}$ & 否 & $N=\{1,3,4\}$，修复 $\{2,5\}$ & $p_2\vee p_5$\\
+3 & $\{2,3\}$ & 否 & $N=\{2,3,4\}$，修复 $\{1,5\}$ & $p_1\vee p_5$\\
+4 & $\{3,5\}$ & 是 & justification $\{3,5\}$ & $\neg p_3\vee\neg p_5$\\
+5 & $\{1,2,3\}$ & 是 & justification $\{1,2,3\}$ & $\neg p_1\vee\neg p_2\vee\neg p_3$\\
+\hline
+\end{tabular}
+\end{center}
+第 5 轮之后，子句迫使 $p_3$ 为真，因而 $p_5$ 为假，因而 $p_2$、$p_1$ 为真，与最后一个子句矛盾。五轮找到两个
+justification 和三个修复，恰为 $|S|+|P|$。这样算法\emph{证明}了自己的清单是完整的，而 hitting set tree 只是通过
+穷尽路径隐含地做到这一点。
+
+\subsection{由记录下来的推理求 justification}
+
+\subsubsection{思路}
 如果推理机能输出它执行过的推理步（consequence-based 过程天然如此），就可以只根据这份记录枚举 justification，
-不必再调用推理机：用 SAT 求解器，或对这些推理步做归结 \cite{kazakov2018resolution,glimmkazakov}。
+不必再调用推理机：用 SAT 求解器，或用归结 \cite{kazakov2018resolution,glimmkazakov}。记录必须对目标是
+\emph{完备的}：对 $O$ 的任何蕴涵 $\alpha$ 的子集，限制在该子集上的记录推理必须能导出 $\alpha$。ELK 和饱和过程
+能够产生这样的集合。
+
+把每条公理或导出语句看作命题变量。推理步 $\eta_1,\dots,\eta_m\vdash\eta$ 就是 Horn 子句
+$\neg\eta_1\vee\dots\vee\neg\eta_m\vee\eta$，“目标不可导出”的假设是单子句 $\neg\alpha$。$O$ 的每条公理是一个单
+子句，再附上一个为它命名的\emph{回答文字}。归结从不在回答文字上进行，所以导出子句带着它所用公理的名字；只含
+回答文字的子句就是一组能导出目标的公理 \cite{kazakov2018resolution}。
+
+\subsubsection{算法}
+\begin{verbatim}
+  Enumerate(inferences, O, alpha):
+      Q := queue of the encoded clauses, fewest answer literals first
+      S := {}                                 # processed clauses
+      while Q is not empty:
+          c := take a minimal clause from Q; remove duplicate literals
+          if no clause in S subsumes c:
+              add c to S
+              if c has only answer literals: report its axiom set
+              else: add to Q the resolvents of c with clauses of S
+\end{verbatim}
+\begin{example}
+企鹅例子中，记 $a,b,c,d,g$ 为 $\mathit{Penguin}\sq\mathit{Bird}$、$\mathit{Bird}\sq\mathit{Flies}$、
+$\mathit{Penguin}\sq\mathit{Flies}$、$\mathit{Penguin}\sq\neg\mathit{Flies}$ 和 $\mathit{Penguin}\sq\bot$；方括号内是
+回答文字。输入是 $\neg a\vee\neg b\vee c$、$\neg c\vee\neg d\vee g$、单子句 $a\,[1]$、$b\,[2]$、$d\,[3]$、
+$c\,[5]$，以及 $\neg g$。归结得到：
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\hline
+子句 & 来源 & 回答文字\\
+\hline
+$\neg c\vee\neg d$ & $\neg c\vee\neg d\vee g$、$\neg g$ & 无\\
+$\neg c$ & 上一行、$d$ & $[3]$\\
+$\neg a\vee\neg b$ & 上一行、$\neg a\vee\neg b\vee c$ & $[3]$\\
+空 & $\neg c$、$c$ & $[3,5]$\\
+$\neg b$ & $\neg a\vee\neg b$、$a$ & $[1,3]$\\
+空 & $\neg b$、$b$ & $[1,2,3]$\\
+\hline
+\end{tabular}
+\end{center}
+除回答外为空的两行就是两个 justification。由于回答文字少的子句先处理，$\{3,5\}$ 在 $\{1,2,3\}$ 之前报告。
+\end{example}
+
+\paragraph{为什么每次报告的都是 justification。}归结式含有两个亲本的全部回答文字，所以在顺序上从不排在亲本之前；
+因此子句按非递减顺序进入 $S$。若某个报告的集合有一个被报告的真子集，较小的子句必定先进入 $S$，并包含消去较大的
+那个，而检查禁止这样做 \cite{kazakov2018resolution}。同样的论证表明报告顺序可以任意选择，只要度量随集合包含严格
+增大：最短文本优先，或公理最少优先。完备性来自归结的反驳完备性。
+
+\subsubsection{实测}
+Kazakov 和 Sko\v{c}ovsk\'y 在 PULi 库中实现了该方法，报告超过 95\% 的运行时间花在子句包含检查上，并用以位向量
+为索引的 trie 加速它。实验使用 ELK 和 EL$^+$SAT 在 GO-Plus（105{,}557 条公理）、Galen（44{,}475 条）和 SNOMED CT
+（315{,}521 条）上产生的推理步，每个工具限时一小时，每个查询限时一分钟。用 ELK 的推理步和他们最好的选择策略，
+全部 468{,}478 个 SNOMED 查询（直接子类关系）无一超时，而参与比较的基于 SAT 的工具 24 小时也未能完成。去掉超时
+限制，该方法还在约 21 小时内处理了 SNOMED CT 的全部 5{,}415{,}670 个蕴涵的子类关系；最难的查询用了约 17 分钟，
+有 658{,}932 个 justification；单个查询的 justification 数量最多达 942{,}658 \cite{kazakov2018resolution}。可见指数
+最坏情况并非奇谈：真实本体中单个结论就有近一百万个 justification，工具必须能逐个给出并随时停下。
 
 \subsection{公理集合之外}
 
@@ -264,6 +396,23 @@ justification 作为公理的集合是极小的，作为信息的集合却未必
 粒度太粗还会\emph{掩蔽}理由：单条公理 $A\sq B\n\neg B\n C\n\neg C$ 是 $A\sq\bot$ 的一个 justification，里面却
 包含两个独立的理由。Horridge 分析了这两种现象，并先把本体改写成小公理再计算 laconic justification
 \cite{horridge2011}。要注意，删除整条公理的修复可能删掉了超出必要的内容。
+
+\subsubsection{三种掩蔽}
+Horridge 区分了整条公理层面的 justification 掩盖理由的几种方式 \cite{horridge2011}。上面的情形是\emph{内部}
+掩蔽：一个 justification 含有不止一个理由。\emph{外部}掩蔽指不在任何 justification 中的公理也参与其中。
+\begin{example}
+取 $\mathit{Emphysema}\sq\ex{\mathit{loc}}{\mathit{Lung}}$、
+$\mathit{Emphysema}\sq\all{\mathit{loc}}{\mathit{Lung}}$、
+$\mathit{Lung}\sq\mathit{RespStruct}$ 和
+$\mathit{RespDisease}\equiv\ex{\mathit{loc}}{\mathit{RespStruct}}$（改编自 Horridge 取自 Experimental Factor
+Ontology 的例子）。$\mathit{Emphysema}\sq\mathit{RespDisease}$ 有一个 justification，即第一、三、四条公理；第二条
+公理不在任何一个里。但若把第一条公理削弱为 $\mathit{Emphysema}\sq\ex{\mathit{loc}}{\top}$，它和第二、三、四条
+公理同样蕴涵该结论。只修复所展示的唯一 justification 的建模者，不会得知这第二个理由。
+\end{example}
+第三种是\emph{共享核心}：两个 justification 看似不同，实则是同一理由配上不同的多余成分。这些现象是否少见，已经
+测量过：在该论文使用的 BioPortal 语料上，$468{,}819$ 个 justification 中有 $387{,}713$ 个（82.7\%）不是 laconic
+的；把公理拆成更小的公理后，$389{,}038$ 个中仍有 $239{,}290$ 个（61.5\%）不是。用 Pellet 判定一个 justification
+是否 laconic 平均需要 328\,ms \cite{horridge2011}。
 
 \subsubsection{根不可满足类与派生不可满足类}
 一个建模错误常常使许多类不可满足：若 $D$ 不可满足且 $C\sq\ex rD$，则 $C$ 也不可满足。这样的 $C$ 是
@@ -316,6 +465,58 @@ tableau 帮助较小：正面的蕴涵意味着寻找反模型在每个分支上
 情形，而不是缺少什么。反过来问“要让 $\alpha$ 成立需要\emph{增加}哪些公理”，这是\emph{溯因}（abduction）；不加
 限制就有平凡答案（$\alpha$ 本身），所以假设要限制在某个符号集或某种形式内 \cite{explain}。
 
+\subsubsection{插值}
+证明遵循某个演算。\emph{插值}（interpolant）则用词汇来解释。对 $\models C\sq D$，一个 \emph{Craig 插值}是概念
+$E$，使 $C\sq E$、$E\sq D$，且只用同时出现在 $C$ 和 $D$ 中的名字。Koopmann 的例子：取
+$C = \mathit{Person}\n\ex{\mathit{child}}{\top}\n\all{\mathit{child}}{(\mathit{Happy}\n\mathit{Rich})}$，
+$D=\ex{\mathit{child}}{(\mathit{Rich}\U\mathit{Healthy})}$，概念 $E=\ex{\mathit{child}}{\mathit{Rich}}$ 指出了 $C$
+中起作用的部分 \cite{explain}。有 TBox 时公共名字太少没有用处，于是固定符号集 $\Sigma$，要求 $\Sigma$-插值。
+它是否存在取决于逻辑：对具有 Craig 插值性质的描述逻辑，包括 $\mathcal{EL}$ 和 $\mathcal{ALC}$（加上传递、逆、
+函数角色也成立），问题归结为对 TBox 的一个改名副本做蕴涵测试；有角色层次或 nominal 时该性质丧失，判定存在性比
+推理本身更难 \cite{explain}。\emph{一致插值}要保持 $\Sigma$ 上的全部结论，可能根本不存在：对
+$\{A\sq B,\;B\sq\ex rB\}$ 和 $\Sigma=\{A,r\}$，它必须在没有名字表示回路的情况下说明 $A$ 开启任意长度的 $r$ 链
+\cite{explain}。逐次遗忘一个名字得到的插值序列，给出另一种逐步解释。
+
+\subsubsection{溯因}
+\begin{quote}
+一个\emph{溯因问题}是本体 $O$ 加观察 $\alpha$；\emph{假设}是公理集 $H$，使 $O\cup H$ 一致且
+$O\cup H\models\alpha$ \cite{explain}。
+\end{quote}
+仅要求一致太弱，所以还要求假设是\emph{相关的}（$H\not\models\alpha$）和\emph{解释性的}（相关且
+$O\not\models\alpha$）。即便如此也不保证有用。
+\begin{example}
+对 $\mathit{Vulnerable}\n\ex{\mathit{contact}}{\mathit{Worm}}\sq\mathit{Infected}$，假设“$c$ 有漏洞且接触过蠕虫”
+是 $\mathit{Infected}(c)$ 的好解释。对
+$\mathit{Patient}\n\ex{\mathit{virus}}{\mathit{Corona}}\sq\mathit{CoronaPatient}$，结构完全相同的假设却说 $p$ 是新冠
+病人是因为 $p$ 是感染新冠病毒的病人，什么也没解释 \cite{explain}。逻辑本身无法区分两者。
+\end{example}
+因此要由用户限制答案，最常见的方式是限定符号集，并指定偏好：子集极小、基数最小，或语义上最弱、最强。在
+\emph{扁平}溯因中，假设只使用概念名，TBox 公理的搜索空间是符号集大小的平方，子集极小的假设可用本讲的
+justification 算法求出：把全部候选公理加到 $O$ 上，再计算只允许删除所加公理的 justification。在
+$\mathcal{EL}$ 中，这给出求一个子集极小假设的多项式方法 \cite{explain}。
+
+\subsubsection{用户问什么}
+McGuinness 和 Patel-Schneider 总结的 CLASSIC 经验 \cite{dlhb-ch7}，对“解释就是算法”的看法是个有益的纠正。第一，
+\emph{用声明式的方式解释}。子类关系是用过程算出来的，但过程的轨迹又长又满是实现细节；解释应当是用一小套写给
+读者看的推理规则作出的证明，例如“由 $C\sq D$ 得出 $\all rC\sq\all rD$”。第二，\emph{解释用户问的东西}。对一批
+配置应用的帮助台日志的分析表明，用户问得最多的推理是：继承、值限制向角色填充值的传播、规则触发和矛盾检测。
+只解释这几种的第一版已经相当有用，而开发代价远低于完整版本。第三，\emph{错误需要更多状态}。保持知识库一致的
+系统会回滚引起矛盾的输入，解释所引用的结论也随之消失；解释部件必须能访问那个不一致状态。遇到错误的用户往往
+还不知道该问什么，所以 CLASSIC 会主动提供错误解释。最后，不完备的系统带来第二个问题：为什么某个结论\emph{没有}
+推出来，用户可能因为没有报错而被误导。
+
+\paragraph{要展示的太多。}解释和对象描述可以长达数页。同一章介绍了过滤办法：把角色标记为是否值得显示，或用一个
+小的元语言逐类说明打印或解释时什么是有意义的，并由子类继承 \cite{dlhb-ch7}。
+
+\subsubsection{子类判定之外的其他服务}
+编辑器需要的不只是“是否”和“为什么”。文献把它们称为\emph{非标准推理} \cite{dlhb-ch6}。几个概念的\emph{最小公共
+包含者}（least common subsumer）是包含它们全部的最具体概念，有助于由实例构造定义；语言有析取时它就是并，所以
+只在较弱的语言中有意思。个体的\emph{最具体概念}是概念所能给出的最精确描述。\emph{匹配}与\emph{合一}替换概念模式
+中的变量，使两个描述一致：把模式 $\all{\mathit{interests}}{X}$ 与
+$\all{\mathit{pets}}{\mathit{Cat}}\n\all{\mathit{interests}}{\mathit{AI}}\n\all{\mathit{hobbies}}{\mathit{Gardening}}$
+匹配，得 $X=\mathit{AI}$；引入匹配的原因之一就是过滤解释中显示的内容。\emph{改写}利用术语公理集中的名字把概念换成
+更短的等价概念。
+
 \subsection{实现陷阱}
 \begin{itemize}
 \item 要针对用户写的公理给出解释。预处理会拆分、合并、吸收公理；保留回到原公理的映射。
@@ -364,11 +565,20 @@ $n$ 次蕴涵测试，当它很小时分治法少得多。全部 justification �
 三条公理的不同位置统计蕴涵测试次数。 \end{exercise}
 \begin{exercise}（较难）给出一个推理集，使树大小最小的证明不是大小最小的证明。 \end{exercise}
 
+\begin{exercise} 在五条公理上加入 $\top\sq\mathit{Flies}$。列出 $\mathit{Penguin}\sq\bot$ 的全部 justification，并
+说明若不回退，按共享名字扩张到不了新的那个。\emph{提示：}$\top$ 不是名字。 \end{exercise}
+\begin{exercise} 把 $\mathit{Penguin}\sq\bot$ 本身作为第六条公理加入，按回答文字个数排序运行归结算法。按什么顺序
+报告哪些集合？为什么新集合不包含消去其他集合？ \end{exercise}
+\begin{exercise} 找一个本体、目标和符号集 $\Sigma$，使某个子集极小的扁平假设不是规模最小的。\emph{提示：}缺失的
+一条公理可以用两条来搭桥。 \end{exercise}
 \paragraph{延伸阅读。}
-Glimm 和 Kazakov \cite{glimmkazakov} 第 4 节给出算法、运行示例和练习
+\begin{itemize}
+\item Glimm 和 Kazakov \cite{glimmkazakov} 第 4 节：算法、运行示例和练习
 （\url{https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2019/GliKaz19Classical.pdf}）。
-Koopmann 的教程 \cite{explain} 涵盖证明、插值和溯因。Horridge 的博士论文 \cite{horridge2011} 是对面向人的
-justification 的长篇研究，包括 laconic justification 和掩蔽。hitting set tree 源自 Reiter \cite{reiter1987}，定位
-tableau 的一般理论见 Baader 和 Pe\~naloza \cite{baaderpenaloza2010}。想看简短的讲稿式调试综述，可读 Dragisic 与
-Liu 的幻灯片（Link\"oping，
-\url{https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf}）。
+\item Koopmann 的教程 \cite{explain}：证明、插值和溯因。
+\item Horridge 的博士论文 \cite{horridge2011}：面向人的 justification、laconic justification 和掩蔽。
+\item Kazakov 和 Sko\v{c}ovsk\'y \cite{kazakov2018resolution}：用归结做枚举及其实验。
+\item Reiter \cite{reiter1987}：hitting set tree 的出处。
+\item Baader 和 Pe\~naloza \cite{baaderpenaloza2010}：定位 tableau 的一般理论。
+\item Dragisic 与 Liu 的 Link\"oping 幻灯片：本体调试的简短综述（\url{https://www.ida.liu.se/~patla00/courses/OE/lectures/students/OntologyDebugging.pdf}）。
+\end{itemize}

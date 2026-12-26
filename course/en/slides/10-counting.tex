@@ -87,6 +87,7 @@ $\top\sq{\leq}1\,f.\top$, \quad $C\sq\ex{f^-}{C}$, \quad find an element of $\ne
 \input{../../common/figures/l10-infinite.tex}
 \end{center}
 If the chain closed at the first repeat $x_k=x_j$: with $j>0$ functionality gives $x_{k-1}=x_{j-1}$; with $j=0$, $x_k\in C$ but $x_0\notin C$.
+Transitive closure with inverse and counting loses finite models too.
 \end{frame}
 \begin{frame}{Consequence: blocking stands for infinity}
 \begin{itemize}
@@ -133,6 +134,20 @@ Let $\I$ and $\pi$ (nodes to elements) satisfy the graph.
 \item Its price: every neighbor gets a disjunction $C\U\neg C$, whether or not anything depends on it.
 \end{itemize}
 \end{frame}
+\begin{frame}[fragile]{Counting without merging (Tobies)}
+\begin{verbatim}
+sat(x): expand; counters := 0
+  while (>=n r.D) at x lacks witnesses:
+    new y with D; choose E or not-E for EVERY restriction E
+    increment counters
+    if some (<=m r.E) is exceeded: fail
+    if not sat(y): fail
+    forget y
+\end{verbatim}
+\begin{itemize}
+\item Only one path in memory: PSpace, even with binary numbers.
+\end{itemize}
+\end{frame}
 \begin{frame}{Example}
 $\ex r{(A\n B)}\n\ex r{(A\n\neg B)}\n\ex rC\n{\leq}2\,r.A$
 \begin{itemize}
@@ -148,6 +163,24 @@ With $A$ at $y_3$ there are three neighbors in $A$, at most two allowed.
 \item merge $y_1,y_3$ or $y_2,y_3$: succeeds.
 \end{itemize}
 A good order tries $\neg A$ first and never merges.
+\end{frame}
+\begin{frame}{A trace: every merge fails}
+\begin{center}\small
+\begin{tabular}{lll}\toprule step & rule & effect\\ \midrule
+1--3 & $\geq$ & $y_1,y_2:\{A\}$, $y_3,y_4:\{B\}$\\
+4 & TBox $A\n B\sq\bot$ & $y_1,y_2:\neg B$; $y_3,y_4:\neg A$\\
+5--8 & $\leq$ & $y_3\to y_1$, $y_4\to y_1$, $y_3\to y_2$, $y_4\to y_2$: all clash\\
+9 & clash & four pairwise different, more than 3\\ \bottomrule\end{tabular}
+\end{center}
+${\geq}2\,r.A\n{\geq}2\,r.B\n{\leq}3\,r.\top$ is unsatisfiable.
+\end{frame}
+\begin{frame}{Completeness of the counting rules}
+Complete, clash-free graph: take the nodes as the model.
+\begin{itemize}
+\item ${\geq}n$: $\geq$-rule done, so $n$ different neighbors, each in $C$.
+\item ${\leq}n$: every neighbor is decided ($C$ or $\neg C$); more than $n$ in $C$ would be pairwise $\neq$: clash.
+\item With inverses: unravel; copies count like the original.
+\end{itemize}
 \end{frame}
 \begin{frame}{The committee, counted}
 \begin{itemize}
@@ -165,12 +198,21 @@ A good order tries $\neg A$ first and never merges.
 \item Pruning the removed node's successors stops it; it throws away work that may be needed again.
 \end{itemize}
 \end{frame}
+\begin{frame}{Why the choose-rule is needed}
+$({\geq}3\,r.A)\n({\leq}1\,r.B)\n({\leq}1\,r.\neg B)$ is unsatisfiable.
+\begin{itemize}
+\item Without choose, no successor is labeled $B$ or $\neg B$: nothing is counted, no clash.
+\item The model read off the graph violates ${\leq}1\,r.\neg B$.
+\item A published graded modal calculus made this mistake (Tobies).
+\end{itemize}
+\end{frame}
 \section{Merging strategies}
 \begin{frame}{Trying all pairs is wasteful}
 Four nodes into two groups:
 \begin{itemize}
 \item $6\cdot3=18$ sequences of two pairwise merges,
 \item but only $7$ ways to split four nodes into two non-empty groups.
+\item ${\leq}n$ is a hidden disjunction; ${\leq}1$ leaves no choice.
 \end{itemize}
 The same result is reached along several paths, and every dead end is explored again.
 \end{frame}
@@ -215,6 +257,13 @@ place(queue, pools):
 \item For $n=500$: 500 nodes and up to $124{,}750$ inequalities before the first choice.
 \end{itemize}
 \end{frame}
+\begin{frame}{Measured: pools against pairs}
+\begin{itemize}
+\item Konclude with both methods: pools process far fewer alternatives.
+\item Some satisfiable tests with inverses solved within one minute only with pools.
+\item RacerPro's algebraic method overtakes when the numbers grow much larger.
+\end{itemize}
+\end{frame}
 \section{Counting without building}
 \begin{frame}{Arithmetic clashes}
 \begin{itemize}
@@ -223,11 +272,19 @@ place(queue, pools):
 \item Misses ${\geq}3\,r.A\n{\geq}3\,r.B\n{\leq}5\,r.\top$ with $A\n B\sq\bot$.
 \end{itemize}
 \end{frame}
+\begin{frame}{Simplify before search}
+\begin{itemize}
+\item ${\geq}0\,r.C$ is $\top$; ${\geq}1\,r.C$ is $\ex rC$; ${\leq}0\,r.C$ is $\all r{\neg C}$.
+\item Functional role: merge as soon as the second neighbor appears.
+\item In hypertableaux, ${\leq}n$ is a clause with $n(n+1)/2$ equalities: too big for large $n$.
+\end{itemize}
+\end{frame}
 \begin{frame}{Atomic decomposition}
 ${\geq}500\,r.C\n{\geq}500\,r.D\n{\leq}700\,r.\top$. One variable per \emph{kind} of successor:
 \[x_{CD}+x_{C\bar D}\ge500,\quad x_{CD}+x_{\bar CD}\ge500,\quad x_{CD}+x_{C\bar D}+x_{\bar CD}+x_{\bar C\bar D}\le700\]
 \begin{itemize}
 \item e.g.\ $300, 200, 200, 0$; minimizing the total gives $x_{CD}=500$.
+\item The same unknowns decide finite-model reasoning.
 \end{itemize}
 \end{frame}
 \begin{frame}{Adding disjointness}
@@ -251,6 +308,14 @@ With $C\n D\sq\bot$:
 \item Rational infeasibility: non-negative multipliers combining the inequalities into $0\le-1$ (Farkas).
 \item Both are easy to check, so the solver need not be trusted.
 \item An integer system may be infeasible although the rational one is not.
+\end{itemize}
+\end{frame}
+\begin{frame}{Worked: seven kinds of successor}
+$({\geq}5\,s.C)\n({\geq}5\,s.\neg D)\n({\leq}2\,s.(C\n\neg D))$
+\begin{align*}v_1+v_{12}+v_{13}+v_{123}&\ge5, & v_2+v_{12}+v_{23}+v_{123}&\ge5,\\ v_3+v_{13}+v_{23}+v_{123}&\le2\end{align*}
+\begin{itemize}
+\item $v_{12}$ is logically impossible; so $v_1,v_2\ge3$.
+\item Minimum: $v_{123}=2$, $v_1=v_2=3$: eight successors, not ten.
 \end{itemize}
 \end{frame}
 \section{Nominals}
@@ -298,6 +363,22 @@ Other groupings of $x_1,x_2,x_3$ are alternative branches.
 \item $\mathcal{SHOIQ}$ is NExpTime-complete, against ExpTime without this interaction.
 \end{itemize}
 \end{frame}
+\begin{frame}{The NN rule, run}
+$\{o\}\sq{\leq}2\,u^-.F$; $x_1:\{F,B\}$, $x_2:\{F,\neg B\}$, $x_3:\{F,C\}$ point to $o$.
+\begin{itemize}
+\item $m=1$: all into $n_1$: $B$, $\neg B$ clash.
+\item $m=2$: $x_1\to n_1$, $x_2\to n_2$, $x_3$ either: model.
+\item Guess small $m$ first; use dependencies.
+\end{itemize}
+\end{frame}
+\begin{frame}{A shortcut that loses answers}
+Translate each individual in a concept into its own name, all names disjoint.
+\begin{itemize}
+\item Lost: $\mathit{Person}\n\all{\mathit{residence}}{\{\mathit{Italy}\}}\sq{\leq}1\,\mathit{residence}.\top$.
+\item As a concept, $\mathit{Italy}$ can hold two residences.
+\item Early systems did this; it is not sound and complete for nominals.
+\end{itemize}
+\end{frame}
 \section{Data ranges}
 \begin{frame}{A datatype checker}
 The tableau creates data nodes and hands their constraints to a checker:
@@ -306,6 +387,20 @@ The tableau creates data nodes and hands their constraints to a checker:
 \item operations: at least $k$ values? list a finite range, test a value, compare two values.
 \item The tableau knows no arithmetic, the checker knows no description logic.
 \end{itemize}
+\end{frame}
+\begin{frame}{Concrete domains}
+\begin{itemize}
+\item A set with named predicates. \emph{Admissible}: names closed under negation, a name for the set, conjunctions decidable.
+\item Naturals and reals: admissible. Integers with polynomial equations: not (Hilbert's tenth problem).
+\item Relating values of different successors is dangerous: with general axioms undecidable for rich domains. OWL ranges constrain one value at a time.
+\end{itemize}
+\end{frame}
+\begin{frame}{Four operations per datatype}
+\begin{center}
+\begin{tabular}{ll}\toprule operation & meaning\\ \midrule
+$\mathit{minc}(d,n)$ & at least $n$ values?\\ $\mathit{enu}(d)$ & list a finite range\\ $\mathit{in}(c,d)$ & constant in range?\\ $\mathit{eq}(c_1,c_2)$ & same value?\\ \bottomrule\end{tabular}
+\end{center}
+Datatypes are taken disjoint; the data domain may contain more than their values.
 \end{frame}
 \begin{frame}{Removing easy nodes}
 $\mathit{int}[{>}12,{<}15]=\{13,14\}$: ${\geq}3$ values is a clash.
@@ -377,11 +472,17 @@ $a,b,c$ range $\{1,2,3\}$, $d$ range $\{1\}$, $a\neq b\neq c\neq d$.
 \end{enumerate}
 \end{frame}
 \begin{frame}{Further reading}
+\small
 \begin{itemize}
-\item Horrocks and Sattler, $\mathcal{SHOIQ}$ tableau; Tsarkov et al., section 2.
-\item Steigmiller et al., pool-based merging; Faddoul et al., algebraic method.
-\item Motik and Horrocks, OWL datatypes; Steigmiller's thesis, chapters 2 and 3.
-\item Hitzler's tableau slides: \url{https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf}
+\item Horrocks and Sattler, $\mathcal{SHOIQ}$ tableau: the NN rule, pruning
+\item Tsarkov et al.\ (2007), section 2: the counting rules
+\item Steigmiller et al.\ (2012): pool-based merging, measured
+\item Faddoul et al.\ (2008): the algebraic method
+\item Motik and Horrocks (2008): OWL datatype checking
+\item Tobies, JAIR (2000) and thesis (2001): complexity, counting without merging
+\item Steigmiller's thesis, chapters 2 and 3: the full calculus
+\item Hitzler's tableau slides: \url{https://www.semantic-web-book.org/w/images/d/de/W2012-10-tableaux.pdf}: worked examples
+\item Handbook ch.~3, 5, 6, 14: complexity, finite models, concrete domains, early languages
 \end{itemize}
 \end{frame}
 \end{document}

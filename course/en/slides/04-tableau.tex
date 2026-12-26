@@ -21,13 +21,21 @@ After this lecture you should be able to
 \begin{frame}{Outline}
 \begin{enumerate}
 \item History: from structural comparison to model construction
-\item $\mathcal{ALC}$: rules, examples, procedure
-\item Soundness, completeness, termination, complexity
-\item General TBoxes and blocking
-\item Inverse roles
-\item Number restrictions
+\item $\mathcal{ALC}$ completely: rules, runs, procedure, correctness
+\item $\mathcal{ALC}$ with TBoxes, blocking, and ABoxes
+\item Extensions, one at a time: $\mathcal{S}$, $\mathcal{H}$, $\mathcal{I}$
+\item $\mathcal{F}/\mathcal{N}/\mathcal{Q}$, $\mathcal{O}$, $\mathcal{R}$
+\item All rules on one page
 \item Costs, and the Dali case study
 \end{enumerate}
+\end{frame}
+\begin{frame}{The language of this lecture: $\mathcal{ALC}$}
+\begin{itemize}
+\item Concepts: $A$, $\top$, $\bot$, $\neg C$, $C\n D$, $C\U D$, $\ex rC$, $\all rC$.
+\item TBox: inclusions $C\sq D$ between any concepts. ABox: assertions $C(a)$ and $r(a,b)$.
+\item Calculus, proofs, pseudocode and runs are for $\mathcal{ALC}$ (a general TBox keeps it $\mathcal{ALC}$).
+\item Extensions are marked: $\mathcal{S}$ transitivity, $\mathcal{H}$ hierarchy, $\mathcal{I}$ inverses, $\mathcal{F},\mathcal{N},\mathcal{Q}$ counting, $\mathcal{O}$ nominals, $\mathcal{R}$ (up to $\mathcal{SROIQ}$).
+\end{itemize}
 \end{frame}
 \section{History}
 \begin{frame}{Before tableaux: structural subsumption}
@@ -36,6 +44,13 @@ After this lecture you should be able to
 \item Fast, but complete only for very weak languages: for more expressive ones, consequences were silently missed.
 \item Subsumption in the language of \textsc{kl-one} turned out to be undecidable (Schmidt-Schau\ss{} 1989).
 \end{itemize}
+\end{frame}
+\begin{frame}{A structural algorithm}
+Normal form for $\mathcal{FL}_0$: $A_1\sqcap\dots\sqcap A_m\sqcap\all{r_1}{C_1}\sqcap\dots\sqcap\all{r_n}{C_n}$.
+
+$C\sqsubseteq D$ exactly if every name of $D$ is in $C$, and every $\all s{D'}$ of $D$ has a $\all s{C'}$ in $C$ with $C'\sqsubseteq D'$.
+
+Polynomial, extends to $\bot$, negated names and number restrictions; incomplete with $\sqcup$, full $\neg$ or $\exists r.C$.
 \end{frame}
 \begin{frame}{Models instead of structure}
 \begin{itemize}
@@ -59,8 +74,8 @@ After this lecture you should be able to
 \begin{tabular}{ll@{\qquad}ll}\toprule concept & step & concept & step\\ \midrule
 $\neg\neg C$ & $C$ & $\neg\ex rC$ & $\all r{\neg C}$\\
 $\neg(C\n D)$ & $\neg C\U\neg D$ & $\neg\all rC$ & $\ex r{\neg C}$\\
-$\neg(C\U D)$ & $\neg C\n\neg D$ & $\neg{\geq}(n{+}1)\,r.C$ & ${\leq}n\,r.C$\\
-$\neg\top$ & $\bot$ & $\neg{\leq}n\,r.C$ & ${\geq}(n{+}1)\,r.C$\\ \bottomrule\end{tabular}
+$\neg(C\U D)$ & $\neg C\n\neg D$ & & \\
+$\neg\top$ & $\bot$ & & \\ \bottomrule\end{tabular}
 \medskip
 
 Linear time. To test $\ex r{(A\n B)}\sq\ex rA$, decide $\ex r{(A\n B)}\n\all r{\neg A}$.
@@ -140,6 +155,52 @@ $(B_1\U C_1)\n(B_2\U C_2)\n\ex rA\n\all r{\neg A}$
 \end{center}
 The same clash four times; $n$ disjunctions give $2^n$. Remedies: successors first, and backjumping (lecture 7).
 \end{frame}
+\begin{frame}{$\mathcal{ALC}$ rules: and, or}
+{\scriptsize
+\textbf{$\sqcap$-rule}\quad deterministic: yes; part of $\mathcal{ALC}$\\
+\textbf{if} $C_1\sqcap C_2\in\Lab(x)$, $x$ not indirectly blocked, and $\{C_1,C_2\}\not\subseteq\Lab(x)$\\
+\textbf{then} add $C_1$ and $C_2$ to $\Lab(x)$\\
+An element of a conjunction is an element of both parts, so both are recorded.
+\begin{center}
+\input{../../common/figures/l04-r-and.tex}
+\end{center}
+\medskip
+\textbf{$\sqcup$-rule}\quad deterministic: no: which disjunct; part of $\mathcal{ALC}$\\
+\textbf{if} $C_1\sqcup C_2\in\Lab(x)$, $x$ not indirectly blocked, and $\{C_1,C_2\}\cap\Lab(x)=\emptyset$\\
+\textbf{then} add $C_1$ or $C_2$ to $\Lab(x)$\\
+The element must be in one of the two; the algorithm does not know which, so it tries one and keeps the other for backtracking.
+\begin{center}
+\input{../../common/figures/l04-r-or.tex}
+\end{center}
+}
+\end{frame}
+\begin{frame}{$\mathcal{ALC}$ rules: exists, forall}
+{\footnotesize
+\textbf{$\exists$-rule}\quad deterministic: yes (generating); part of $\mathcal{ALC}$\\
+\textbf{if} $\exists r.C\in\Lab(x)$, $x$ not blocked, and $x$ has no $r$-successor $y$ with $C\in\Lab(y)$\\
+\textbf{then} create a new node $y$ with $\Lab(\langle x,y\rangle)=\{r\}$ and $\Lab(y)=\{C\}$\\
+The element needs a successor in $C$; if there is none yet, make one.
+\begin{center}
+\input{../../common/figures/l04-r-exists.tex}
+\end{center}
+\medskip
+\textbf{$\forall$-rule}\quad deterministic: yes; part of $\mathcal{ALC}$\\
+\textbf{if} $\forall r.C\in\Lab(x)$, $x$ not indirectly blocked, and there is an $r$-successor $y$ of $x$ with $C\notin\Lab(y)$\\
+\textbf{then} add $C$ to $\Lab(y)$\\
+All successors must be in $C$, so tell each of them.
+\begin{center}
+\input{../../common/figures/l04-r-forall.tex}
+\end{center}
+}
+\end{frame}
+\begin{frame}{$\mathcal{ALC}$: clash, complete, answer}
+\begin{itemize}
+\item Clash: $\bot$ in a label, or both $A$ and $\neg A$.
+\item Complete: no rule applies.
+\item Satisfiable iff some choices give a complete clash-free graph.
+\item Only $\sqcup$ offers a choice.
+\end{itemize}
+\end{frame}
 \begin{frame}[fragile]{The procedure}
 \relax
 {\small
@@ -154,14 +215,6 @@ expand(G):
         add the successor; return expand(G)
     return the model read off G
 \end{verbatim}}
-\end{frame}
-\begin{frame}{Two kinds of nondeterminism}
-\begin{itemize}
-\item \emph{Don't care}: which rule comes next. Any order can be completed.
-\item \emph{Don't know}: which disjunct. All must fail before ``unsatisfiable''.
-\item Only the second needs to be saved and undone, by copying or with a trail.
-\item Semantic branching: try $D$, then $\neg D$ with $E$, so that $D$ is not tried twice.
-\end{itemize}
 \end{frame}
 \section{Why the answer is right}
 \begin{frame}{Soundness}
@@ -255,65 +308,169 @@ $\T=\{A\sq\ex rB,\ B\sq\ex rA,\ A\sq\neg B\}$, test $A$ (axioms omitted from lab
 \end{center}
 $x_2$ repeats $x_0$: blocked; the model is a cycle of two elements.
 \end{frame}
-\section{Inverse roles}
-\begin{frame}{Neighbors, not only successors}
+\begin{frame}{$\mathcal{ALC}$ rules: TBox and unfolding}
+{\footnotesize
+\textbf{TBox rule}\quad deterministic: yes (adds a disjunction); $\mathcal{ALC}$ with a general TBox\\
+\textbf{if} $C\sqsubseteq D\in\mathcal{T}$, $x$ not indirectly blocked, and the NNF of $\neg C\sqcup D$ is not in $\Lab(x)$\\
+\textbf{then} add it to $\Lab(x)$\\
+Every element must satisfy every inclusion: either it is not in $C$, or it is in $D$.
+\begin{center}
+\input{../../common/figures/l04-r-tbox.tex}
+\end{center}
+\medskip
+\textbf{lazy unfolding}\quad deterministic: yes; $\mathcal{ALC}$ with a general TBox\\
+\textbf{if} $A\in\Lab(x)$ with $A$ an atom that has a definition $A\sqsubseteq C$ (or $A\equiv C$), and $C\notin\Lab(x)$\\
+\textbf{then} add $C$ to $\Lab(x)$; for $A\equiv C$ also add the NNF of $\neg C$ when $\neg A\in\Lab(x)$\\
+A definition is looked up only at nodes that actually have the name, and no disjunction is created.
+\begin{center}
+\input{../../common/figures/l04-r-unfold.tex}
+\end{center}
+}
+\end{frame}
+\begin{frame}{$\mathcal{ALC}$ with an ABox}
+\begin{itemize}
+\item Start from the data: a node per individual, an edge per role assertion.
+\item Same rules; new $\exists$-nodes hang as trees below named nodes.
+\item Named nodes are never blocked; unique names change nothing in $\mathcal{ALC}$.
+\item Precompletion: rules on named individuals first, then one concept test each.
+\end{itemize}
+\end{frame}
+\section{Extensions $\mathcal{S}$, $\mathcal{H}$}
+\begin{frame}{Beyond $\mathcal{ALC}$: one extension at a time}
+\begin{itemize}
+\item $\mathcal{ALC}$ is complete: four rules, a TBox rule, subset blocking.
+\item Now add $\mathcal{S}$, $\mathcal{H}$, $\mathcal{I}$, $\mathcal{F}/\mathcal{N}/\mathcal{Q}$, $\mathcal{O}$, $\mathcal{R}$, in this order.
+\item For each: what is added, and what breaks without it.
+\end{itemize}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{S}$: what changes}
+\begin{itemize}
+\item Adds: transitive roles $t$ and the $\forall_+$-rule.
+\item Without it: $\all t{\neg A}\n\ex t{\ex tA}$ is wrongly satisfiable.
+\item Blocking is needed even without a TBox; subset blocking suffices.
+\end{itemize}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{H}$: what changes}
+\begin{itemize}
+\item Adds: $r\sq s$; an edge is an $r$-successor if some name on it is below $r$.
+\item Without it: $\ex rA\n\all s{\neg A}$ with $r\sq s$ is wrongly satisfiable.
+\item $\forall_+$ now allows a transitive $t$ below $s$.
+\end{itemize}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{S}$, $\mathcal{H}$: the $\forall_+$-rule}
+{\footnotesize
+\textbf{$\forall_+$-rule}\quad deterministic: yes; extension $\mathcal{S}$, $\mathcal{H}$\\
+\textbf{if} $\forall s.C\in\Lab(x)$, $t$ is transitive with $t\sqsubseteq^* s$, and there is a $t$-successor $y$ with $\forall t.C\notin\Lab(y)$\\
+\textbf{then} add $\forall t.C$ to $\Lab(y)$\\
+A transitive path leads on; the restriction travels along it.
+\begin{center}
+\input{../../common/figures/l04-r-forallplus.tex}
+\end{center}
+}
+\end{frame}
+\section{Extension $\mathcal{I}$: inverse roles}
+\begin{frame}{Ext. $\mathcal{I}$: what changes}
+\begin{itemize}
+\item Adds: $r^-$; every semantic rule speaks of $r$-\emph{neighbors}.
+\item Without it: clashes through the predecessor are missed.
+\item Subset blocking is wrong; labels must be equal.
+\end{itemize}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{I}$: Neighbors, not only successors}
 \begin{itemize}
 \item $(x,y)\in r^\I$ iff $(y,x)\in(r^-)^\I$: a parent is an $r^-$-neighbor.
 \item $\forall$ must add concepts to predecessors too; $\exists$ is satisfied by the parent if possible.
 \item So a node can change after its successors exist.
 \end{itemize}
 \end{frame}
-\begin{frame}{Information travels up}
+\begin{frame}{Ext. $\mathcal{I}$: Information travels up}
 $\ex r{(\all{r^-}B)}\n\neg B$ is unsatisfiable.
 \begin{center}
 \input{../../common/figures/l04-inverse.tex}
 \end{center}
 A procedure that never returns to a finished node misses the clash.
 \end{frame}
-\begin{frame}{Subset blocking is wrong now}
+\begin{frame}{Ext. $\mathcal{I}$: the rules on neighbors}
+{\footnotesize
+\textbf{$\forall$ and $\exists$ with inverse roles}\quad deterministic: yes; extension $\mathcal{I}$\\
+\textbf{if} $\forall r^-.C\in\Lab(y)$ and $x$ is an $r^-$-neighbor of $y$, that is, $y$ is an $r$-successor of $x$\\
+\textbf{then} add $C$ to $\Lab(x)$: the same $\forall$-rule, read with neighbors\\
+An edge can be walked in both directions, so restrictions apply to the predecessor too.
+\begin{center}
+\input{../../common/figures/l04-r-inverse.tex}
+\end{center}
+}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{I}$: Subset blocking is wrong now}
 $\T=\{\top\sq\ex rA\}$, $C=A\n\all{r^-}\bot$
 \begin{center}
 \input{../../common/figures/tab-subset.tex}
 \end{center}
 The loop on $x_0$ would give $x_0$ a predecessor. Equality blocking is correct here.
 \end{frame}
-\begin{frame}{Equality and dynamic blocking}
+\begin{frame}{Ext. $\mathcal{I}$: Equality and dynamic blocking}
 \begin{itemize}
 \item The model puts a copy of $w$ where $y$ was. With equal labels, whatever $w$ demands of its parent, $y$ demanded of its parent too.
 \item With one-way inclusion $w$ may demand something that $y$'s parent never received.
 \item Labels can grow from below: a block must be re-checked and may be withdrawn.
 \end{itemize}
 \end{frame}
-\section{Number restrictions}
-\begin{frame}{New rules}
-\begin{tabular}{lp{0.7\textwidth}}\toprule rule & action\\ \midrule
-$\geq$ & ${\geq}n\,r.C$: create $n$ successors with $C$, pairwise \emph{distinct}\\
-choose & ${\leq}n\,r.C$: each $r$-neighbor gets $C$ or $\neg C$\\
-$\leq$ & more than $n$ neighbors with $C$: \emph{merge} two non-distinct ones\\ \bottomrule\end{tabular}
-\medskip
-
-New clash: $n{+}1$ pairwise distinct neighbors with $C$ under ${\leq}n\,r.C$. Merging joins labels, moves edges, drops the subtree.
+\section{Extension $\mathcal{Q}$: number restrictions}
+\begin{frame}{Ext. $\mathcal{F},\mathcal{N},\mathcal{Q}$: what changes}
+\begin{itemize}
+\item Adds: ${\geq}n\,r.C$, ${\leq}n\,r.C$; rules $\geqslant$, $\leqslant$, choose; merging and pruning.
+\item Without it: ${\leq}1\,r.\top\n\ex rA\n\ex r{\neg A}$ is wrongly satisfiable.
+\item With $\mathcal{I}$, blocking must be pairwise.
+\end{itemize}
 \end{frame}
-\begin{frame}{Merging}
+\begin{frame}{Ext. $\mathcal{N}$, $\mathcal{Q}$: Rule: at least}
+{\small
+\textbf{$\geqslant$-rule}\quad deterministic: yes (generating); extension $\mathcal{N}$, $\mathcal{Q}$\\
+\textbf{if} ${\geq}n\,r.C\in\Lab(x)$, $x$ not blocked, and there are no $n$ safe $r$-neighbors with $C$ that are pairwise marked unequal\\
+\textbf{then} create $y_1,\dots,y_n$ with edge label $\{r\}$, $\Lab(y_i)=\{C\}$, and set $y_i\neq y_j$\\
+Make $n$ witnesses and forbid them to be merged into one another.
 \begin{center}
-\input{../../common/figures/tab-merge.tex}
+\input{../../common/figures/l04-r-atleast.tex}
 \end{center}
-With $A\sq\neg B$ the merged node clashes. ${\geq}2\,r.A\n{\leq}1\,r.\top$ clashes at once: distinct successors cannot be merged.
+}
 \end{frame}
-\begin{frame}{Which pair to merge}
-${\leq}2\,r.\top\n\ex rA\n\ex rB\n\ex r{\neg A}$
+\begin{frame}{Ext. $\mathcal{N}$, $\mathcal{Q}$: Rule: at most}
+{\small
+\textbf{$\leqslant$-rule (merge)}\quad deterministic: no: which pair; extension $\mathcal{F}$, $\mathcal{N}$, $\mathcal{Q}$\\
+\textbf{if} ${\leq}n\,r.C\in\Lab(x)$, $x$ not indirectly blocked, $x$ has more than $n$ $r$-neighbors with $C$, and two of them, $y,z$, are not marked unequal\\
+\textbf{then} if $y$ is a nominal node, merge $z$ into $y$; else if $z$ is a nominal node or an ancestor of $y$, merge $y$ into $z$; else merge $z$ into $y$\\
+Too many neighbors: two of the descriptions must be of the same element, so combine them.
 \begin{center}
-\input{../../common/figures/l04-pairs.tex}
+\input{../../common/figures/l04-r-atmost.tex}
 \end{center}
-A don't-know choice: $k(k-1)/2$ pairs; large numbers are hopeless without arithmetic (lecture 10).
+}
 \end{frame}
-\begin{frame}{Why the choose rule}
+\begin{frame}{Ext. $\mathcal{Q}$: Rule: choose}
+{\small
+\textbf{choose-rule}\quad deterministic: no: $C$ or $\neg C$; extension $\mathcal{Q}$\\
+\textbf{if} ${\leq}n\,r.C\in\Lab(x)$, $x$ not indirectly blocked, and an $r$-neighbor $y$ has neither $C$ nor $\dot\neg C$ (the NNF of $\neg C$)\\
+\textbf{then} add $C$ or $\dot\neg C$ to $\Lab(y)$\\
+To count the neighbors in $C$, one has to know for each neighbor whether it is in $C$.
 \begin{center}
-\input{../../common/figures/l04-choose.tex}
+\input{../../common/figures/l04-r-choose.tex}
 \end{center}
-Without it: neither successor has $\neg A$ in its label, yet in the model read off both are in $\neg A$. Deciding forces a merge (clash) or $A$ on one of them.
+}
 \end{frame}
-\begin{frame}{A logic without finite models}
+\begin{frame}{Ext. $\mathcal{Q}$, $\mathcal{O}$: Merging and pruning}
+\begin{center}
+\input{../../common/figures/l04-r-prune.tex}
+\end{center}
+Redirect the edges to the survivor, add the label and inequalities, then remove the node with its blockable subtree.
+\end{frame}
+\begin{frame}{Ext. $\mathcal{Q}$: rule order matters for termination}
+\begin{itemize}
+\item $r(a,a)$, $\ex rA$, ${\leq}1\,r.\top$, $\all r{\ex rA}$ at $a$.
+\item The new successor is merged into $a$; redirecting its edges can repeat for ever.
+\item Stopped by pruning, or by giving generating rules the lowest priority.
+\item With inverses, precompletion is no longer final.
+\end{itemize}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{I}$+$\mathcal{F}$: A logic without finite models}
 \begin{itemize}
 \item $\top\sq\ex f\top$, $\top\sq{\leq}1\,f^-.\top$, root with $\all{f^-}\bot$: all models are infinite.
 \item Folding a blocked node back gives its blocker a second predecessor.
@@ -322,27 +479,158 @@ Without it: neither successor has $\neg A$ in its label, yet in the model read o
 \item Parents are compared because the copy keeps $y$'s parent but gets $w$'s successors.
 \end{itemize}
 \end{frame}
-\begin{frame}{Unravelling}
+\begin{frame}{Ext. $\mathcal{I}$+$\mathcal{F}$: Unravelling}
 \begin{center}
 \input{../../common/figures/l04-unravel.tex}
 \end{center}
 Top: the graph, $x_3$ blocked. Middle: folding is wrong. Bottom: the infinite model. Dali accepts only finite models and answers ``unknown''.
 \end{frame}
-\begin{frame}{The condition depends on the logic}
-\begin{tabular}{lll}\toprule constructors & blocking & compares\\ \midrule
-$\mathcal{ALC}$ + TBox & subset & labels\\
-+ inverses & equality & labels\\
-+ number restrictions & pairwise & node, parent, edge\\ \bottomrule\end{tabular}
-\medskip
-
-Too weak a condition gives wrong answers; a stronger one gives bigger graphs.
-\end{frame}
-\begin{frame}{Transitivity, hierarchies, nominals}
+\section{Extension $\mathcal{O}$: nominals}
+\begin{frame}{Ext. $\mathcal{O}$: what changes}
 \begin{itemize}
-\item $r\sq s$: an $r$-successor also receives the $\forall s$ concepts.
-\item $\forall^+$ rule: transitive $t$, $r\sq t\sq s$, $\all sE$: the successor gets $E$ and $\all tE$.
-\item Nominals break the tree shape; equal nominals are merged and never blocked.
-\item $\mathcal{SHOIQ}$ and $\mathcal{SROIQ}$: Horrocks and Sattler; role chains become automata.
+\item Adds: nominals $\{a\}$; rules o and NN; nominal nodes are never blocked.
+\item Without it: two successors named $a$ are never compared.
+\item Models are no longer trees plus data; generating rules count safe neighbors only.
+\end{itemize}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{O}$: words for nominal graphs}
+\begin{description}
+\item[$r$-successor] an edge label $r'$ with $r'\sqsubseteq^* r$.
+\item[$r$-neighbor] an $r$-successor, or a predecessor via $r^-$.
+\item[ancestor] transitive closure of predecessor.
+\item[nominal node] has a nominal; others are \emph{blockable}.
+\item[safe neighbor] $x$ blockable, or the neighbor not blocked.
+\end{description}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{O}$: blocking with nominals}
+\begin{itemize}
+\item Label blocked: ancestors $x',y,y'$ with $\Lab(x)=\Lab(y)$, $\Lab(x')=\Lab(y')$ and equal edge labels; path from $y$ to $x$ blockable (\emph{pairwise}).
+\item Blocked: label blocked, or blockable with a blocked predecessor (\emph{indirectly}).
+\item $\mathcal{ALC}$: $\Lab(x)\subseteq\Lab(y)$ suffices; $\mathcal{SI}$: equality.
+\item Generating rules skip blocked nodes; others skip indirectly blocked ones.
+\end{itemize}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{O}$: Rule: nominals}
+{\small
+\textbf{o-rule (nominals)}\quad deterministic: yes (highest priority); extension $\mathcal{O}$\\
+\textbf{if} two nodes $x,y$ have the same nominal $o$ in their labels and are not marked unequal\\
+\textbf{then} merge one into the other (an initial node survives)\\
+A nominal denotes exactly one element, so two nodes with it are one.
+\begin{center}
+\input{../../common/figures/l04-r-o.tex}
+\end{center}
+}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{O}$+$\mathcal{I}$+$\mathcal{Q}$: Rule: NN}
+{\small
+\textbf{NN-rule}\quad deterministic: no: the number $m\leq n$; extension $\mathcal{O}+\mathcal{I}+\mathcal{Q}$\\
+\textbf{if} ${\leq}n\,r.C\in\Lab(x)$, $x$ a nominal node with a blockable $r$-neighbor $y$ containing $C$ such that $x$ is a successor of $y$, and $x$ does not yet have $m\leq n$ pairwise unequal nominal $r$-neighbors with $C$ and ${\leq}m\,r.C\in\Lab(x)$\\
+\textbf{then} guess $m$ with $1\leq m\leq n$, add ${\leq}m\,r.C$ to $\Lab(x)$, and create $m$ new, pairwise unequal nominal nodes with new nominals as $r$-successors of $x$ with label $C$\\
+A named element may have only $n$ such neighbors, but unnamed elements from a tree point to it; so name the neighbors.
+\begin{center}
+\input{../../common/figures/l04-r-nn.tex}
+\end{center}
+}
+\end{frame}
+\section{Extension $\mathcal{R}$}
+\begin{frame}{Ext. $\mathcal{R}$: what changes}
+\begin{itemize}
+\item Adds: role chains, $\mathit{Self}$, reflexive, asymmetric, disjoint roles; Self--Ref and automaton rules.
+\item Without it: with $r\circ p\sq s$, no edge is an $s$-edge and $\all s{\cdot}$ never fires.
+\item Three new clash conditions.
+\end{itemize}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{R}$: Rule: Self and reflexivity}
+{\small
+\textbf{Self--Ref-rule}\quad deterministic: yes; extension $\mathcal{R}$\\
+\textbf{if} $\exists r.\mathit{Self}\in\Lab(x)$ or $\mathrm{Ref}(r)$ is asserted, $x$ not blocked, and $r\notin\Lab(\langle x,x\rangle)$\\
+\textbf{then} add a loop edge $\langle x,x\rangle$ and put $r$ in its label\\
+The element is related to itself.
+\begin{center}
+\input{../../common/figures/l04-r-self.tex}
+\end{center}
+}
+\end{frame}
+\begin{frame}{Ext. $\mathcal{R}$: Rules: role chains}
+{\small
+\textbf{automaton rules $\forall_1,\forall_2,\forall_3$}\quad deterministic: yes; extension $\mathcal{R}$\\
+\textbf{if} ($\forall_1$) $\forall s.C\in\Lab(x)$; ($\forall_2$) $\forall\mathcal{B}(p).C\in\Lab(x)$, $p\xrightarrow{r}q$ in $\mathcal{B}$, $y$ an $r$-neighbor; ($\forall_3$) $\forall\mathcal{B}(p).C\in\Lab(x)$ and $p$ is accepting\\
+\textbf{then} ($\forall_1$) add $\forall\mathcal{B}_s.C$ to $x$, with $\mathcal{B}_s$ the automaton of $s$; ($\forall_2$) add $\forall\mathcal{B}(q).C$ to $y$; ($\forall_3$) add $C$ to $x$\\
+The automaton accepts the words of roles that imply $s$; its state remembers how much of such a word the path has spelled.
+\begin{center}
+\input{../../common/figures/l04-r-auto.tex}
+\end{center}
+}
+\end{frame}
+\section{All rules: $\mathcal{ALC}$ and extensions}
+\begin{frame}{Which blocking condition}
+\begin{center}
+\begin{tabular}{lll}\toprule constructors & blocking & compares\\ \midrule
+$\mathcal{ALC}$, $\mathcal{S}$, $\mathcal{SH}$ & subset & label within label\\
+$\mathcal{SHI}$ & equality & equal labels\\
+$\mathcal{SHIQ}$, $\mathcal{SHOIQ}$ & pairwise & node, predecessor, edge\\
+\bottomrule\end{tabular}
+\end{center}
+Too weak a condition makes a reasoner wrong.
+\end{frame}
+\begin{frame}{Every clash ($\mathcal{ALC}$: 1 and 2)}
+{\footnotesize\begin{enumerate}
+\item $\bot\in\Lab(x)$; \item $A,\neg A\in\Lab(x)$;
+\item a loop by $r$ with $\neg\ex r{\mathit{Self}}$;
+\item $\mathrm{Dis}(r,s)$ and an $r$- and $s$-neighbor;
+\item $\mathrm{Asy}(r)$ and $r$-neighbors both ways;
+\item ${\leq}n\,r.C$ with $n{+}1$ unequal neighbors in $C$;
+\item unequal nodes with one nominal.
+\end{enumerate}}
+\begin{center}
+\input{../../common/figures/l04-r-dis.tex}
+\end{center}
+\end{frame}
+\begin{frame}{Strategy}
+\begin{enumerate}
+\item The o-rule first.
+\item Then merging at nominal nodes and NN, lower levels first.
+\item Then the rest.
+\end{enumerate}
+\begin{itemize}
+\item Which rule next: \emph{don't care}. Which disjunct, pair, or $m$: \emph{don't know}, backtrack.
+\item In practice: deterministic rules first, generating rules late.
+\end{itemize}
+\end{frame}
+\begin{frame}{All rules on one page (1)}
+{\scriptsize
+\begin{center}
+\begin{tabular}{llll}\toprule rule & applies when & does & part of / extension\\ \midrule
+$\sqcap$ (det.) & conjunction, parts missing & adds both & $\mathcal{ALC}$\\
+$\sqcup$ (choice) & disjunction, neither part present & adds one & $\mathcal{ALC}$\\
+$\exists$ (det., gen.) & no witness, not blocked & new successor & $\mathcal{ALC}$\\
+$\forall$ (det.) & neighbor lacks $C$ & adds $C$ to it & $\mathcal{ALC}$; ext. $\mathcal{I}$: neighbors\\
+TBox (det.) & axiom not yet on node & adds $\neg C\sqcup D$ & $\mathcal{ALC}$ + TBox\\
+unfold (det.) & name with definition & adds definition & $\mathcal{ALC}$ + TBox\\
+$\forall_+$ (det.) & transitive sub-role & adds $\forall t.C$ & ext. $\mathcal{S}$, $\mathcal{H}$\\
+\bottomrule\end{tabular}
+\end{center}}
+\end{frame}
+\begin{frame}{All rules on one page (2)}
+{\scriptsize
+\begin{center}
+\begin{tabular}{llll}\toprule rule & applies when & does & part of / extension\\ \midrule
+$\forall_{1,2,3}$ (det.) & value restriction with chains & runs automaton & ext. $\mathcal{R}$\\
+Self--Ref (det.) & $\mathit{Self}$ or reflexive role & adds loop & ext. $\mathcal{R}$\\
+$\geqslant$ (det., gen.) & too few unequal neighbors & $n$ new nodes & ext. $\mathcal{N}$, $\mathcal{Q}$\\
+$\leqslant$ (choice) & more than $n$ neighbors & merges two & ext. $\mathcal{F}$, $\mathcal{Q}$\\
+choose (choice) & neighbor undecided on $C$ & adds $C$ or $\dot\neg C$ & ext. $\mathcal{Q}$\\
+o (det., first) & same nominal twice & merges & ext. $\mathcal{O}$\\
+NN (choice) & nominal with tree predecessor, counted & new nominals & ext. $\mathcal{OIQ}$\\
+\bottomrule\end{tabular}
+\end{center}}
+\end{frame}
+\begin{frame}{Other ways to decide}
+\begin{itemize}
+\item The simple tableau with general axioms is NExpTime; the problem is ExpTime (Donini and Massacci give an ExpTime tableau).
+\item Automata: test emptiness of a tree automaton accepting tree models; best bounds, not used in practice.
+\item Reuse a prover: translate to first-order logic, or build on a SAT solver.
+\item Reuse: little code, mature engine; hard to add description logic optimizations.
 \end{itemize}
 \end{frame}
 \section{Implementation}
@@ -371,14 +659,6 @@ def tab : Nat → List Concept → List Concept → Result
     if clash done then .unsat
     else combine done ((exsOf done).map fun (r, c) => (r, tab n (c :: allsOf r done) []))
 \end{verbatim}}
-\end{frame}
-\begin{frame}{Reading it}
-\begin{itemize}
-\item \texttt{todo}: unprocessed concepts of one node; \texttt{done}: literals and $\exists$/$\forall$; \texttt{n}: fuel.
-\item Disjunction: the right branch is tried only if the left is unsatisfiable.
-\item Node complete: clash check, then one fresh node per $\exists$, with all matching $\forall$: the trace technique.
-\item Theorem \texttt{tab\_sound}: ``unsatisfiable'' means no element anywhere satisfies the label.
-\end{itemize}
 \end{frame}
 \begin{frame}{Dali's graph engine}
 \begin{itemize}
@@ -423,10 +703,10 @@ def tab : Nat → List Concept → List Concept → Result
 \begin{frame}{Further reading}
 \begin{itemize}
 \item Glimm and Kazakov, Reasoning Web 2019, section 3: full proofs.
-\item Baader and Sattler, \emph{An Overview of Tableau Algorithms for DLs}, 2001.
-\item TU Dresden, \emph{Foundations of Semantic Web Technologies}, tableau lectures.
-\item Horrocks, Sattler, Tobies 2000 ($\mathcal{SHIQ}$); Horrocks, Sattler 2007 ($\mathcal{SHOIQ}$).
-\item Motik, Shearer, Horrocks 2009: hypertableau.
+\item Baader and Sattler, \emph{An Overview of Tableau Algorithms for DLs}, 2001: history and variants.
+\item TU Dresden, \emph{Foundations of Semantic Web Technologies}, tableau lectures: drawn runs.
+\item Horrocks, Sattler, Tobies 2000 ($\mathcal{SHIQ}$); Horrocks, Sattler 2007 ($\mathcal{SHOIQ}$): the calculi.
+\item Motik, Shearer, Horrocks 2009: hypertableau, less guessing.
 \end{itemize}
 \end{frame}
 \end{document}

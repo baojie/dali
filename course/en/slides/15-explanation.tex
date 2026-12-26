@@ -52,6 +52,7 @@ Six axioms are responsible, among more than 350{,}000 (Baader and Pe\~naloza).
 \begin{frame}{A short history}
 \begin{itemize}
 \item 1970s--80s: expert systems print the chain of rules that fired.
+\item 1995: McGuinness and Borgida explain the structural inferences of CLASSIC.
 \item 1987: Reiter, diagnosis from minimal conflict sets and their hitting sets.
 \item 2003: Schlobach and Cornet compute minimal axiom sets by a modified tableau and name the task \emph{axiom pinpointing}.
 \item 2005 on: debugging tools for OWL (Kalyanpur and others); 2011: Horridge's thesis on justifications for people.
@@ -128,6 +129,19 @@ For every justification some order produces it: put its axioms last.
 
 \medskip A tool that wants the most readable one must search.
 \end{frame}
+\begin{frame}{A trace of deletion}
+\begin{center}
+\begin{tabular}{llll}
+step & test set & entails? & $J$ afterwards\\ \hline
+drop 1 & $\{2,3,4,5\}$ & yes & $\{2,3,4,5\}$\\
+drop 2 & $\{3,4,5\}$ & yes & $\{3,4,5\}$\\
+drop 3 & $\{4,5\}$ & no & $\{3,4,5\}$\\
+drop 4 & $\{3,5\}$ & yes & $\{3,5\}$\\
+drop 5 & $\{3\}$ & no & $\{3,5\}$\\
+\end{tabular}
+\end{center}
+A ``no'' answer builds a model, and that model certifies that the axiom is \emph{necessary}.
+\end{frame}
 \begin{frame}{The cost}
 With $|O|=300{,}000$ axioms the loop makes $300{,}000$ tests on a large ontology.
 
@@ -135,13 +149,22 @@ With $|O|=300{,}000$ axioms the loop makes $300{,}000$ tests on a large ontology
 
 \medskip Two remedies: start with a smaller set, and discard many axioms at once.
 \end{frame}
-\begin{frame}{Start small}
-\begin{itemize}
-\item \textbf{Module}: a locality module (lecture 14) for the names in $\alpha$ entails every such consequence that $O$ does.
-\item \textbf{Expand}: begin with axioms mentioning the names of $\alpha$, add axioms mentioning new names, until $\alpha$ follows.
-\item Then shrink (``expand and contract'').
-\item Both make the tests fewer and cheaper.
-\end{itemize}
+\begin{frame}[fragile]{Expand, then contract}
+First grow a set until it entails $\alpha$, then shrink it.
+\relax
+{\small
+\begin{verbatim}
+Expand(O, alpha):
+    S := {};  Sigma := signature(alpha)
+    while S does not entail alpha:
+        New := axioms of O\S sharing a name with Sigma
+        if New is empty: S := O        # fall back
+        S := S + New; Sigma := Sigma + signature(New)
+    return S
+\end{verbatim}
+}
+With 1000 unrelated axioms added, one round selects (1), (3), (4), (5): four tests instead of 1005.
+A locality module (lecture 14) is another small starting set.
 \end{frame}
 \begin{frame}[fragile]{Divide and conquer}
 \relax
@@ -333,13 +356,73 @@ return S
 \item $|P|$ itself can be exponential.
 \end{itemize}
 \end{frame}
-\begin{frame}{A run on the example}
+\begin{frame}{A complete run}
+The solver returns models with few true variables; maximization tries $1,\dots,5$ in order.
+\begin{center}
+{\small
+\begin{tabular}{lllll}
+round & $M$ & entails? & found & new clause\\ \hline
+1 & $\{\}$ & no & repair $\{3\}$ & $p_3$\\
+2 & $\{3\}$ & no & repair $\{2,5\}$ & $p_2\vee p_5$\\
+3 & $\{2,3\}$ & no & repair $\{1,5\}$ & $p_1\vee p_5$\\
+4 & $\{3,5\}$ & yes & just. $\{3,5\}$ & $\neg p_3\vee\neg p_5$\\
+5 & $\{1,2,3\}$ & yes & just. $\{1,2,3\}$ & $\neg p_1\vee\neg p_2\vee\neg p_3$\\
+\end{tabular}}
+\end{center}
+The clauses are now contradictory: the lists are \emph{provably} complete. Rounds: $|S|+|P|=5$.
+\end{frame}
+\begin{frame}{From inferences to clauses}
+If the reasoner records its inferences, no further reasoner calls are needed.
 \begin{itemize}
-\item $F=\mathit{true}$, $M=\emptyset$: not entailed; grow to $N=\{1,2,4,5\}$: repair $\{3\}$, clause $p_3$.
-\item $M=\{3,5\}$ entails: $J_2$, clause $\neg p_3\vee\neg p_5$.
-\item Further rounds give $J_1$, the repairs $\{1,5\}$ and $\{2,5\}$.
-\item Then $F$ is unsatisfiable: done.
+\item Each statement is a propositional variable; an inference $\eta_1,\dots,\eta_m\vdash\eta$ is the Horn clause $\neg\eta_1\vee\dots\vee\neg\eta_m\vee\eta$.
+\item The goal is assumed underivable: $\neg\alpha$.
+\item Each axiom is a unit clause with an \textbf{answer literal} that names it.
+\item Resolution never touches answers, so every clause remembers the axioms it used.
+\item A clause of answers only is a set of axioms that derives $\alpha$.
+\item Requirement: the recorded inferences are complete for every subset of $O$.
 \end{itemize}
+\end{frame}
+\begin{frame}[fragile]{Enumeration by resolution}
+\relax
+{\small
+\begin{verbatim}
+Q := encoded clauses, fewest answer literals first
+S := {}
+while Q not empty:
+    c := a minimal clause of Q, duplicates removed
+    if no clause of S subsumes c:
+        add c to S
+        if c has only answers: report its axiom set
+        else: add the resolvents of c with S to Q
+\end{verbatim}
+}
+A resolvent has the answers of both parents, so clauses enter $S$ in order: a reported set can never have a smaller reported subset.
+\end{frame}
+\begin{frame}{Resolution on the penguins}
+$a$: $P\sq B$,\; $b$: $B\sq F$,\; $c$: $P\sq F$,\; $d$: $P\sq\neg F$,\; $g$: $P\sq\bot$.
+\begin{center}
+\begin{tabular}{lll}
+clause & from & answers\\ \hline
+$\neg c\vee\neg d$ & $\neg c\vee\neg d\vee g$, $\neg g$ & --\\
+$\neg c$ & above, $d$ & $[3]$\\
+$\neg a\vee\neg b$ & above, $\neg a\vee\neg b\vee c$ & $[3]$\\
+empty & $\neg c$, $c$ & $[3,5]$\\
+$\neg b$ & $\neg a\vee\neg b$, $a$ & $[1,3]$\\
+empty & $\neg b$, $b$ & $[1,2,3]$\\
+\end{tabular}
+\end{center}
+The smaller justification is reported first.
+\end{frame}
+\begin{frame}{Measured: Kazakov and Sko\v{c}ovsk\'y}
+\begin{itemize}
+\item Implemented in the PULi library; over 95\% of the time went into the subsumption test.
+\item Inferences from ELK on GO-Plus, Galen and SNOMED CT.
+\item Best strategy: all 468{,}478 direct subsumptions of SNOMED CT without a timeout.
+\item All 5{,}415{,}670 entailed subsumptions in about 21 hours.
+\item The hardest query: about 17 minutes, 658{,}932 justifications.
+\item The most justifications for one query: 942{,}658.
+\end{itemize}
+Exponential growth is not only a textbook example.
 \end{frame}
 \section{Finer explanations and proofs}
 \begin{frame}{Superfluous parts and masking}
@@ -349,6 +432,17 @@ return S
 \item $A\sq B\n\neg B\n C\n\neg C$ is one justification with two independent reasons: \textbf{masking}.
 \item Deleting a whole axiom may delete more than needed.
 \end{itemize}
+\end{frame}
+\begin{frame}{External masking}
+\begin{itemize}
+\item (1) $\mathit{Emphysema}\sq\ex{loc}{Lung}$
+\item (2) $\mathit{Emphysema}\sq\all{loc}{Lung}$
+\item (3) $\mathit{Lung}\sq\mathit{RespStruct}$
+\item (4) $\mathit{RespDisease}\equiv\ex{loc}{RespStruct}$
+\end{itemize}
+The only justification of $\mathit{Emphysema}\sq\mathit{RespDisease}$ is $\{1,3,4\}$. Weaken (1) to $\ex{loc}{\top}$: now (2) gives a second reason, which no justification shows.
+
+\medskip Measured on BioPortal ontologies (Horridge): 82.7\% of 468{,}819 justifications were not laconic.
 \end{frame}
 \begin{frame}{Root and derived classes}
 \begin{itemize}
@@ -400,12 +494,36 @@ until alpha is finished
 
 A conclusion costs at least as much as each premise, so finished costs never drop.
 \end{frame}
-\begin{frame}{Why does it not follow?}
+\begin{frame}{Interpolants}
+A \textbf{Craig interpolant} of $C\sq D$ is a concept $E$ with $C\sq E\sq D$ using only shared names.
+\[C=\mathit{Person}\n\ex{child}{\top}\n\all{child}{(\mathit{Happy}\n\mathit{Rich})},\quad D=\ex{child}{(\mathit{Rich}\U\mathit{Healthy})}\]
+Here $E=\ex{child}{Rich}$ shows which part of $C$ does the work.
 \begin{itemize}
-\item A \textbf{counter-model} satisfies $O$ and falsifies $\alpha$: it shows what could be the case.
-\item \textbf{Abduction}: which axioms would have to be added so that $\alpha$ follows?
-\item Without restrictions the answer is $\alpha$ itself, so hypotheses are restricted to a signature or a form.
+\item With a TBox one fixes a signature $\Sigma$.
+\item With role hierarchies or nominals the interpolation property is lost, and existence becomes harder to decide than entailment.
+\item A uniform interpolant need not exist: $\{A\sq B,\ B\sq\ex rB\}$, $\Sigma=\{A,r\}$.
 \end{itemize}
+\end{frame}
+\begin{frame}{Abduction: useful and useless answers}
+A hypothesis $H$: $O\cup H$ consistent and $O\cup H\models\alpha$; also $H\not\models\alpha$ and $O\not\models\alpha$.
+\begin{itemize}
+\item $\mathit{Vulnerable}\n\ex{contact}{Worm}\sq\mathit{Infected}$: ``$c$ is vulnerable and met a worm'' explains $\mathit{Infected}(c)$.
+\item $\mathit{Patient}\n\ex{virus}{Corona}\sq\mathit{CoronaPatient}$: the same shape of answer only restates the question.
+\item So the user restricts the signature and states a preference: subset-minimal, smallest, weakest.
+\item Flat hypotheses: add all candidates to $O$ and compute justifications over the added axioms.
+\item ``Why not? has two answers: a counter-model shows that it does not follow, abduction what to add.
+\end{itemize}
+\end{frame}
+\begin{frame}{What users ask for}
+Experience with CLASSIC (Handbook, ch.~7):
+\begin{itemize}
+\item Explain with declarative inference rules, not with the trace of the procedure.
+\item Most asked: inheritance, propagation to role fillers, rule firing, contradictions; explaining only these was already quite useful.
+\item After a rollback, keep the inconsistent state reachable, so the error can be explained.
+\item An incomplete system also raises ``why was this \emph{not} inferred?''
+\item Filter long descriptions by what is interesting.
+\end{itemize}
+Further services: least common subsumer, most specific concept, matching, unification, rewriting.
 \end{frame}
 \section{Practice}
 \begin{frame}{Implementation traps}
@@ -460,10 +578,12 @@ A conclusion costs at least as much as each premise, so finished costs never dro
 \end{frame}
 \begin{frame}{Reading}
 \begin{itemize}
-\item Glimm and Kazakov, Reasoning Web 2019, section 4.
-\item Koopmann, \emph{Explaining reasoning results}, 2025.
-\item Horridge, \emph{Justification based explanation in ontologies}, 2011.
-\item Reiter 1987; Baader and Pe\~naloza 2010.
+\item Glimm and Kazakov, Reasoning Web 2019, section 4: the algorithms with worked runs.
+\item Koopmann, \emph{Explaining reasoning results}, 2025: proofs, interpolation, abduction.
+\item Horridge, thesis 2011: justifications for people, masking.
+\item Kazakov and Sko\v{c}ovsk\'y 2018: enumeration by resolution.
+\item Reiter 1987: the hitting set tree.
+\item Baader and Pe\~naloza 2010: pinpointing tableaux.
 \end{itemize}
 \end{frame}
 \end{document}

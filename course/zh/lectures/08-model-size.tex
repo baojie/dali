@@ -67,7 +67,7 @@ $C$），要么是某个后继的阻塞者，其标记包含该后继的标记�
 有逆角色时，被阻塞节点 $y$ 有一个 $w$ 那里没有的前驱，$w$ 的后继可能对它提要求，$w$ 的标记里也可能有约束前驱
 的概念。标记是超集并不够。
 
-\begin{example}\label{ex:subset}
+\begin{example}\label{ex:subset08}
 设 $\T=\{A\sq\ex s{\all{s^-}X},\; X\sq\all{r^-}\bot\}$。概念 $A\n\ex rA$ 不可满足：属于 $A$ 的元素有一个
 $s$-后继，迫使它属于 $X$；它的 $r$-后继属于 $A$，因而属于 $X$，于是不能有 $r$-前驱。tableau 中先对根 $x$ 用
 $\exists s$：$x$ 得到 $X$。然后建 $r$-后继 $y$，标记为 $\{A,\ex s{\all{s^-}X}\}$。它是 $\Lab(x)$ 的
@@ -108,6 +108,76 @@ $w$ 的后继被复制到 $y$ 之下时，它们与 $y$ 的前驱一起被计数
 
 \paragraph{陷阱。}阻塞者可以是任何节点，任何地方的变化都可能使远处的阻塞失效。标记变化和合并之后，阻塞状态
 要重算或小心维护。按阻塞数据的哈希建候选阻塞者索引，避免每个节点与所有更早节点逐一比较。
+
+\subsection{解展开：阻塞图代表什么}
+带阻塞的完全图不是模型，而是模型的\emph{描述}。标准读法是\emph{解展开}（unraveling）。模型的元素是路径：从根开始；
+用末节点的后继延长路径；若该后继直接被阻塞，从它的阻塞者继续，同时记住这一步是经被阻塞节点走的。概念名在路径末节点
+标记中时在该路径上成立，角色连接路径与其一步延长。
+\begin{verbatim}
+paths:   p0 = [x0]
+extend:  p.[y]   if y is an unblocked successor of tail(p)
+         p.[w]   if a successor y of tail(p) is blocked by w
+A^I      = { p : A in L(tail(p)) }
+r^I      = { (p, p.[y]) : edge tail(p)--y is labeled r }   (+ inverses)
+\end{verbatim}
+若图经阻塞有环，路径长度无界，模型无限，但它是树。这就是许多描述逻辑有\emph{树模型性质}的原因：可满足概念有树状
+模型，tableau 只需建出树的一个表示 \cite{glimmkazakov,horrocks-ch9}。解展开也显示各阻塞条件用在哪里。阻塞者的后继被
+复制到以被阻塞节点结尾的路径之下，所以阻塞者的后继对\emph{它们的}前驱要求什么，被阻塞节点的位置都要满足：有逆角色
+时意味着标记相等，有计数时意味着节点对相等。
+
+\subsubsection{没有有限模型的输入}
+另一种读法是把边\emph{折}回阻塞者，得到有限结构。它并不总是模型，因为有些可满足概念只有无限模型。
+\begin{example}\label{ex:infinite08}
+设 $f\sq r$，$r$ 传递，$f$ 是函数性的，取 $\neg C\n\ex{f^-}C\n\all{r^-}{(\ex{f^-}C)}$。元素 $x$ 有属于 $C$ 的
+$f$-前驱 $y_1$。因 $f\sq r$，$y_1$ 是 $x$ 的 $r^-$-邻居，故有属于 $C$ 的 $f$-前驱 $y_2$；因 $r$ 传递，$y_2$ 仍是
+$x$ 的 $r^-$-邻居，如此继续。没有 $y_i$ 等于 $x$，因为 $x$ 不在 $C$。能否 $y_j=y_k$（$j<k$）？每个 $y_i$ 只有一个
+$f$-后继 $y_{i-1}$。故 $y_j=y_k$ 蕴涵 $y_{j-1}=y_{k-1}$，重复下去得 $x=y_{k-j}$，不可能。元素两两不同：每个模型
+都是无限的。
+\end{example}
+\begin{center}
+\input{../common/figures/l08-chain.tex}
+\end{center}
+带二元组阻塞的 tableau 能处理这个输入：几个元素后停下，解展开给出无限模型。但以有限模型作为“可满足”证书的推理机
+给不出证书，只能回答别的。带逆角色和数量限制的逻辑没有\emph{有限模型性质}；限定在有限模型上的推理是另一个问题。
+
+\subsection{任意节点阻塞终止性的细节}
+设输入闭包（子概念及其否定）有 $k$ 个概念，角色名 $m$ 个。节点标记是闭包的子集，故至多 $2^k$ 种。二元组阻塞签名是
+（标记，父标记，边标记），至多 $2^k\cdot 2^k\cdot 2^{2m}$ 种，因子 $2^{2m}$ 算上每个角色及其逆。
+
+两个不同的未阻塞可阻塞节点不能有相同签名：$\prec$ 中靠后者会被靠前者阻塞。所以未阻塞节点数不超过签名数。每个造出
+的节点是某个未阻塞节点的子节点，一个节点每个存在限制至多一个子节点，${\geq}n$ 则 $n$ 个：有界数 $d$。因此节点总数
+至多是签名数的 $1+d$ 倍。对单个分支，界对 $k$、$m$ 是单指数的。
+
+一般论证还要处理两个麻烦。节点比较过后标记还会变，阻塞可能撤销：论证需要分支内标记只增，使每个节点状态改变次数
+有界。合并与剪枝删除节点：要说明同一节点不会被无休止地造了又删，这正是“不再应用 ${\geq}$”的记账和合并顺序所做的
+\cite{msh2009}。
+
+\subsection{更精确的阻塞条件}
+标记与节点对相等是充分的，不是必要的。Horrocks 与 Sattler 的\emph{优化阻塞}用解展开论证实际用到的条件代替它；下面的
+陈述按 \cite{thp2007} 的概述。设带前驱 $v$ 的 $w$ 要被 $w'$ 阻塞。不要求标记相等，而要求：
+\begin{itemize}
+\item $\Lab(w)\subseteq\Lab(w')$：对 $w$ 自身成立的概念，子集就够；
+\item 对 $\Lab(w')$ 中每个 $\all sC$，若 $w$ 是 $v$ 的 $\mathsf{Inv}(s)$-后继：$C$ 已在 $\Lab(v)$，传递子角色有
+相应条件；
+\item 对 $\Lab(w')$ 中每个 $({\leq}n\,t.E)$：从 $w$ 回 $v$ 的边不算数，或 $v$ 不在 $E$，或 $v$ 在 $E$ 且 $w'$ 在
+$E$ 中的其他 $t$-后继至多 $n-1$ 个；
+\item 对 $\Lab(w')$ 中每个 $({\geq}m\,u.F)$ 或 $\ex uF$：$w'$ 有足够后继满足它，或 $v$ 充当一个。
+\end{itemize}
+\begin{example}
+设 $w'$ 标记为 $\{A,B,\all{r^-}D\}$，$w$ 标记为 $\{A,B\}$，$w$ 是 $v$ 的 $r$-后继。等值阻塞不适用；只要
+$D\in\Lab(v)$，优化阻塞适用：模型里 $w$ 表现得像 $w'$，多出的限制指回 $v$，而 $v$ 已满足它。
+\end{example}
+每个条件说的是：我实际拥有的前驱能顶替阻塞者所期望的那个。代价是测试要读若干标记和边，失效也更微妙：对 $v$ 的改动
+现在可能阻塞或解除阻塞 $w$。报告在含环 TBox 上收益很大，可达两三个数量级 \cite{thp2007}；Steigmiller 的论文综述了
+进一步的改进 \cite{steigmiller-phd}。
+
+\subsection{跨测试复用阻塞信息}
+一次分类对同一 TBox 跑极多测试。任意节点阻塞提示一种便宜的复用：测试得到无冲突图后，记下每个未阻塞节点的阻塞签名。
+以后的测试中，签名在这张全局表里的节点立即被阻塞——被早先模型中的节点阻塞。HermiT 称为\emph{阻塞签名缓存}
+\cite{hermit}：旧模型片段不复制，只把签名放进散列表。其评测中的效果是某些本体只有第一个测试难，之后都容易
+\cite{hermit}。限制在可靠性：有 nominal 时，一个模型的节点与命名个体的连接方式可能带不过去，所以 HermiT 在含
+nominal 的本体上不能用这个缓存 \cite{msh2009,hermit}。饱和（第 13 讲）提供相关服务：Konclude 用概念的饱和代表元在
+tableau 测试中更早阻塞 \cite{konclude}。
 
 \subsection{一个对比实例与一种实现}
 \begin{example}\label{ex:count}
@@ -151,6 +221,54 @@ until invalid is empty
 没有有用的差别 \cite{coreblocking}。模型最小的变体在那里并不最快：大量无效阻塞的验证占了测试时间的三分之二
 \cite{coreblocking}。
 
+\subsubsection{哪些事实进核心}
+核心阻塞的质量取决于选核心的\emph{策略} \cite{coreblocking}。
+\begin{itemize}
+\item \emph{简单核心}：只有造节点所为的概念（存在限制或 ${\geq}n$），加上合并从这类事实带来的。为同一填充概念 $B$
+造的两个节点立刻成为候选。想法来自 $\mathcal{EL}$，那里新节点的标记只取决于 $B$。
+\item \emph{复杂核心}：另加由多头原子子句推出的事实，以及从节点送给后继的概念。想法来自带逆角色的确定性逻辑，那里
+父节点往下送什么决定子节点的标记。
+\end{itemize}
+前者模型很小、无效阻塞很多；后者是折中。
+\begin{example}
+公理：$A\sq\ex r{C}$，$B\sq\ex s{C}$，$C\sq\ex t{D}$，$\ex t{D}\sq E$，$B\n\ex sE\sq\bot$，个体 $a$ 属于 $A$，
+$a'$ 属于 $B$。$a$ 的后继 $b$ 与 $a'$ 的后继 $b'$ 核心同为 $\{C\}$，故 $b'$ 在推出任何东西之前就被 $b$ 阻塞。但
+从 $b$ 解展开的 $b'$ 会带 $E$，于是 $a'$ 属于 $\ex sE$：有子句触发。验证发现它，打破阻塞，展开 $b'$，到达证明输入
+不可满足的冲突。作者用此例说明即使类 $\mathcal{EL}$ 的输入，简单核心阻塞也不精确 \cite{coreblocking}。
+\end{example}
+\begin{center}
+\input{../common/figures/l08-core.tex}
+\end{center}
+
+\subsubsection{让验证付得起}
+验证对每个被阻塞节点 $s$ 构造解展开模型在 $s$ 周围会有的事实：它真实前驱的，加上阻塞者的标记与后继移到 $s$ 上，再问
+是否有规则可用。每次改动后检查每个阻塞得不偿失，所以用脏标记指出周围自上次检查后变过的节点。
+\begin{verbatim}
+S := {}                                    -- blocks known to be valid
+repeat
+    expand, allowing a block (s,t) only if (s,t) in S or s or t changed
+    S := the blocks of the result that validate
+    mark all nodes unchanged
+until every block of the result is in S
+\end{verbatim}
+这保证被否决的节点对在相关事情发生前不会再被提出，循环因而终止 \cite{coreblocking}。
+
+\subsubsection{实测}
+在 DOLCE（209 个概念，1{,}537 条公理）上，作者报告所有概念测试的平均值 \cite{coreblocking}：
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule 阻塞 & 模型大小 & 时间（ms） & 验证占比 & 分类\\ \midrule
+标准二元组 & 28{,}310 & 41{,}821 & -- & 1:18:32\\
+复杂二元组核心 & 13{,}583 & 5{,}970 & 2\% & 24:03\\
+复杂单节点核心 & 5{,}942 & 1{,}663 & 4\% & 8:43\\
+简单二元组核心 & 1{,}634 & 511 & 49\% & 3:45\\
+简单单节点核心 & 1{,}426 & 601 & 66\% & 5:29\\
+\bottomrule
+\end{tabular}
+\end{center}
+要横着读。模型小不等于时间少：最后一行模型最小却不是最快，因为三分之二时间在验证。实验出自 2010 年，2.6\,GHz 台式
+机、1\,GB Java 堆；有意义的是比值，而且只对这个本体成立。
+
 \subsection{个体复用}
 阻塞只有在路径重复之后才截断它。\emph{个体复用}直接避免建节点：为满足 $\ex rA$，先尝试用一个已存在的代表
 $A$ 的个体 \cite{individualreuse}。这是猜测。复用可能带来新节点能避免的冲突，所以失败要能追溯到复用决定，依赖
@@ -158,6 +276,21 @@ $A$ 的个体 \cite{individualreuse}。这是猜测。复用可能带来新节�
 扩展也已覆盖 \cite{individualreuse}。对 $\mathcal{ELOH}$ 复用是确定性的，得到多项式过程
 \cite{individualreuse}。作者报告它在 GALEN 上无效，主要是因为那里的逆角色对模型约束很强
 \cite{individualreuse}。
+
+\subsubsection{复用为什么诱人}
+tableau 假定每个存在限制需要新后继，因为就可靠性而言树状模型足够。现实结构不是树：复用论文的例子是解剖学，左心室、
+二尖瓣和心脏左侧以多种方式相连。树模型对到达二尖瓣的每条路径重复一次，预期模型只有一个
+\cite{individualreuse}。对 $2n$ 条形如 $A_i\sq\ex r{B_i}\n\ex s{C_i}$、$B_i\sq\ex t{A_{i+1}}$、
+$C_i\sq\ex t{A_{i+1}}$ 的公理，树模型对 $n$ 指数大，共享 $A_{i+1}$ 的模型是线性的。阻塞只在两个副本都开始后、且无
+任何区别时才发现共享；复用在造副本之前就引入共享。
+\begin{verbatim}
+exists r.A at node s:
+    choose:  (a) add r(s, n_A) to the node n_A that stands for A   -- reuse
+             (b) create a fresh successor t with r(s,t), A(t)      -- standard rule
+    on a clash that depends on (a): mark A as not to be reused
+\end{verbatim}
+共享节点有许多前驱，不是树节点；演算中把它当命名个体，从不被阻塞 \cite{individualreuse}。这也是复用与任意节点阻塞
+合不来的原因：复用后大部分个体是根个体，不能做阻塞者，HermiT 的阻塞签名缓存随之无用 \cite{hermit}。
 
 \subsection{Hypertableau}
 hypertableau 演算针对 or-分支，配合 anywhere 成对阻塞也针对 and-分支 \cite{msh2009}。TBox 一次性翻译成
@@ -193,6 +326,56 @@ tableau 中，公理 $\ex rA\sq B\U C$ 会成为\emph{每个}节点上的析取 
 不再可靠，因为子句中角色与其逆的区别消失了，不含逆角色的 TBox 也可能表现得像含逆角色的 \cite{msh2009}。基于
 子句的推理消除了大量非确定性，但本身并不使模型变小：在同一评测中，HermiT 在一些本体上比 FaCT++ 和 Pellet
 快得多，在另一些上慢得多，其中包括含 nominal 的本体，那里它的阻塞缓存用不上 \cite{msh2009}。
+
+\subsubsection{逐步翻译}
+取 $A\sq\ex r{(B\U C)}\n\all{s}{(\neg D\U\all rE)}$。
+\begin{enumerate}
+\item 拆合取：两条公理 $A\sq\ex r{(B\U C)}$ 和 $A\sq\all s{(\neg D\U\all rE)}$。
+\item 给复合填充概念命名 $Q$ 并加 $Q\sq B\U C$，得子句 $A(x)\to(\exists r.Q)(x)$ 和
+$Q(x)\to B(x)\lor C(x)$。
+\item 展开第二条：被否定的子概念移到体部，每层量词一个变量：
+\[A(x)\land s(x,y)\land D(y)\land r(y,z)\to E(z).\]
+\end{enumerate}
+最后这条子句的体是一条路径。tableau 则会给 $A$ 的每个 $s$-后继加 $\neg D\U\all rE$ 并做选择。
+
+\subsubsection{一次推导}
+事实 $A(a)$，上述子句再加 $B(x)\to\bot$ 和 $C(x)\land D(x)\to\bot$。
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule 步 & 规则 & 新事实\\ \midrule
+1 & 子句 1 & $(\exists r.Q)(a)$\\
+2 & ${\geq}$ 规则 & $r(a,t)$、$Q(t)$\\
+3 & 子句 2 & $B(t)$（第一个析取项）\\
+4 & $B(x)\to\bot$ & 冲突；回溯到第 3 步\\
+5 & 子句 2 & $C(t)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+再无子句匹配：$D(t)$ 没有推出，也没有 $s$-边。结果是两个元素的模型。$s$ 的子句从未实例化，关于 $D$ 的析取从未产生。
+
+\subsubsection{相等与终止}
+数量限制在头部产生原子 $y_i\approx y_j$；推出它就\emph{合并}两个个体，并剪掉被删者的子树，与 tableau 相同。nominal、
+逆角色和数量限制并用时，命名个体可以得到无界多个前驱；NI 规则于是提升有界个数的新命名个体 \cite{msh2009}。命名个体
+从不被阻塞，所以这是模型可能变大的地方。
+
+\subsubsection{匹配的代价}
+应用子句就是在事实上求一个合取查询：找出满足体部的所有变量赋值。体是树状的，可以从变量 $x$ 向外匹配，用按节点和角色
+索引的边。匹配应从新事实出发（半朴素求值），否则每一步之后又找到旧匹配。
+
+\subsection{各推理机的做法}
+\begin{center}
+\begin{tabular}{@{}llp{6cm}@{}}
+\toprule 系统 & 演算 & 控制模型大小的手段\\ \midrule
+FaCT++、Pellet & tableau & 带优化条件的双重阻塞；缓存可满足性结果\\
+HermiT & 超表演算 & 任意节点（二元组）阻塞、签名缓存、核心阻塞、个体复用\\
+Konclude & 与饱和耦合的 tableau & 任意节点阻塞、完全图缓存与复用、借饱和更早阻塞\\
+ELK & 基于推论 & 不建 tableau 模型：每个概念一个上下文（第 13 讲）\\
+\bottomrule
+\end{tabular}
+\end{center}
+各项取自系统描述 \cite{factpp2006,pellet2007,hermit,konclude}，描述的是那里发表的版本。末行是谱系的另一端：无析取逻辑
+的过程从一开始就让描述相同的元素共享。Pellet 还按所用逻辑选择扩展策略：无逆角色用子集阻塞，无 nominal 用优化的双重
+阻塞，$\mathcal{SHOIN}$ 用更复杂的动态双重阻塞 \cite{pellet2007}。
 
 \subsection{什么症状用什么技术}
 选技术之前，先弄清模型为什么大。第 5 讲的计数就够了：创建的节点数、被阻塞节点数、选择点数，以及第一次发生
@@ -250,7 +433,7 @@ $A$ 对 $A\U B$）后，一个 39 条公理的核心从 1933 个节点降到 12 
 \subsection{练习}
 \begin{exercise} （热身）对 $\T=\{A\sq\ex rA\}$，画出 $A$ 在子集阻塞下的 completion graph 并给出有限模型。
 \end{exercise}
-\begin{exercise} 在例~\ref{ex:subset} 中先展开 $\ex rA$ 再展开 $\exists s$。子集阻塞仍会答错吗？被阻塞的节点
+\begin{exercise} 在例~\ref{ex:subset08} 中先展开 $\ex rA$ 再展开 $\exists s$。子集阻塞仍会答错吗？被阻塞的节点
 什么时候会解除阻塞？\end{exercise}
 \begin{exercise} 给出无序的 anywhere 阻塞下会互相阻塞的两个节点，并指出模型缺了哪个后继。\end{exercise}
 \begin{exercise} 把 $\ex r{B}\sq C\U D$ 和 $A\sq{\leq}1\,r.B$ 翻译成 DL 子句。哪些是 Horn 的？
@@ -260,6 +443,12 @@ $A$ 对 $A\U B$）后，一个 39 条公理的核心从 1933 个节点降到 12 
 \begin{exercise} （较难）补全归纳证明：带 TBox 的 $\mathcal{ALC}$ 上子集阻塞正确。哪里用到了没有逆角色？
 \end{exercise}
 \begin{exercise} （较难）证明带严格序的 anywhere 阻塞终止，并给出未阻塞节点数的界。\end{exercise}
+\begin{exercise} 去掉例~\ref{ex:infinite08} 中 $f$ 的函数性，给出有限模型。（提示：在 $y_1$ 处成环。）\end{exercise}
+\begin{exercise} 对闭包含 20 个概念、3 个角色的知识库，计算未阻塞节点数的上界，与你的证明器实际造的节点数比较。
+（提示：这个界松得离谱。）\end{exercise}
+\begin{exercise} 在优化阻塞的例子中设 $D\notin\Lab(v)$。解展开模型中哪条规则会触发？\end{exercise}
+\begin{exercise} （较难）在核心阻塞的例子中证明复杂核心阻塞不经验证失败就能找到冲突，或说明为什么不能。（提示：检查
+哪些事实被送给后继。）\end{exercise}
 
 \subsection{延伸阅读}
 \begin{itemize}
