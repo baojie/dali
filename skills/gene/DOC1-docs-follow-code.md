@@ -3,7 +3,7 @@ id: DOC1-docs-follow-code
 group: DOC
 born: 2026-12-25
 origin: "Request to bring tutorial, lecture notes, slides, README and changelog up to the current code. The catalogue of techniques, the case studies of four lectures and a README section had fallen behind after two releases."
-version: 1
+version: 2
 last_revised: 2026-12-25
 ---
 
@@ -42,6 +42,15 @@ change together.
    including the course and the site.
 8. **Versions.** If the version moves, `lakefile.toml`, `README.md` and `CHANGELOG.md` move together.
 
+## Writing the lectures
+
+- Introduce code in words before showing it: what problem it solves and how to read its syntax; after it,
+  what the result means. A lecture or deck that goes straight to code is not finished.
+- Show an algorithm on a worked example with pictures, one per step. Figures are TikZ files in
+  `course/common/figures/`, with symbols only so that both editions share them; `course-web.py` turns them
+  into SVG.
+- Do not organize material around versions of a standard when the reader only needs the current one.
+
 ## Checks before finishing
 
 - Both editions changed: `git diff --stat course/en course/zh` lists the same files.
@@ -55,6 +64,8 @@ change together.
 
 - Updating only the lectures named in the changelog: the lecture on parallelism still said the GPU
   assessment had not measured anything, after a parallel experiment had been recorded in `docs/`.
+- A Lean lecture that was nine code blocks with one line between them, and a tableau lecture without one
+  picture of an expansion: both were rejected by the first reader.
 - Editing `a1-catalogue.tex` by hand: the next run of the generator drops the edit.
 - Describing code that is only in the working tree: the reader cannot run it.
 - Trusting that the generated tutorial is current because the file exists: compare it with the generator.

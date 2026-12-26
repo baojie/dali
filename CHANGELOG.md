@@ -11,6 +11,8 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `scripts/tour.py` asks for the language at the start when `--lang` is not given; the default is
   the one inferred from the locale.
 - The tour also asks a question with `sub`, the one command it did not show.
+- Course: the tableau lecture shows expansions, search trees, blocking and merging in figures; the Lean
+  lecture explains every code block; OWL is presented as one language.
 - Course and README brought up to the current code: duplicate removal of 0.39, the parallel experiment,
   counter-models on the command line.
 

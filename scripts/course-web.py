@@ -11,6 +11,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 top = pathlib.Path(__file__).resolve().parent.parent
 course = top / "course"
@@ -30,6 +31,7 @@ def tr(lang, en, zh):
 def convert(lang, body, extra_macros=()):
     """LaTeX fragment to an HTML fragment."""
     body = body.replace("\\texttt{/\\char`\\\\}", "\\verb|/\\|")
+    body = re.sub(r"\\input\{[./]*common/figures/([\w-]+)\.tex\}", r"\\includegraphics{/fig/\1.svg}", body)
     head = MACROS + list(extra_macros) + [
         "\\providecommand{\\bigsqcap}{\\mathop{\\sqcap}}",
         "\\newtheorem{example}{%s}" % tr(lang, "Example", "例"),
@@ -73,6 +75,8 @@ code{font-family:var(--mono);font-size:.9em}
 .pager{display:flex;justify-content:space-between;gap:1rem;margin-top:3rem;border-top:1px solid var(--line);padding-top:1rem}
 body.deck{max-width:60rem}
 .cat td:nth-child(-n+3):not(:first-child){white-space:nowrap}
+img{display:block;margin:1.2rem auto;max-width:100%;height:auto;background:#fff;border-radius:.4rem;padding:.4rem;zoom:1.25}
+.slide img{max-height:65%;zoom:1.5;margin:auto}
 .slide{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:1.2rem 2.2rem;margin:1.2rem 0;aspect-ratio:16/9;overflow:auto;display:flex;flex-direction:column;justify-content:safe center;font-size:1.15rem;scroll-margin-top:.5rem}
 .slide h2{margin:0 0 1rem;color:var(--acc)}
 .slide pre{font-size:.8rem}
@@ -99,6 +103,20 @@ else if(e.key==='Escape')present(false);else if(e.key==='f')present(true)});
 addEventListener('click',e=>{if(document.body.classList.contains('present')&&!e.target.closest('a'))show(i+(e.clientX<innerWidth/3?-1:1))});
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('present'))present(false)});
 """
+
+
+def figures(out):
+    """Compile every figure of the lectures to an SVG file."""
+    lecture = (course / "common" / "lecture.tex").read_text()
+    preamble = "\n".join(MACROS) + "\n" + lecture[lecture.index("% Figures of the lectures"):]
+    (out / "fig").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        for f in sorted((course / "common" / "figures").glob("*.tex")):
+            tex = ("\\documentclass[border=4pt]{standalone}\n\\usepackage{amsmath,amssymb}\n" + preamble
+                   + "\\begin{document}\n" + f.read_text() + "\\end{document}\n")
+            (pathlib.Path(tmp) / f.name).write_text(tex)
+            subprocess.run(["tectonic", f.name], cwd=tmp, check=True, capture_output=True)
+            subprocess.run(["pdftocairo", "-svg", f"{tmp}/{f.stem}.pdf", out / "fig" / f"{f.stem}.svg"], check=True)
 
 
 def page(out, lang, path, title, body, links, pager="", deck=False):
@@ -198,6 +216,7 @@ if __name__ == "__main__":
     out = pathlib.Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     (out / "course.css").write_text(CSS)
+    figures(out)
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         jobs = [pool.submit(f, out, lang, k) for lang in ("en", "zh") for k in range(len(LECTURES)) for f in (notes, slides)]
         jobs += [pool.submit(f, out, lang) for lang in ("en", "zh") for f in (catalogue, references, syllabus)]

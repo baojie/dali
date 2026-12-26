@@ -33,6 +33,69 @@ $y$ with $\{A\}$; $\forall$ adds $\neg A\U B$ and $\neg B$ to $y$. Choosing $\ne
 choosing $B$ clashes with $\neg B$. No choice is left, so $C$ is unsatisfiable.
 \end{example}
 
+The expansion of this example as a picture: solid edges are role successors, dashed edges are the two
+alternatives of a disjunction.
+\begin{center}
+\input{../common/figures/tab-unsat.tex}
+\end{center}
+
+\subsection{A worked example, step by step}
+\begin{example}\label{ex:sat}
+Is $C=\ex rA\n\ex rB\n\all r{(\neg A\U\neg B)}$ satisfiable?
+\end{example}
+\begin{center}
+\begin{tabular}{@{}cllp{6.4cm}@{}}
+\toprule step & rule & node & effect\\ \midrule
+1 & $\n$ (twice) & $x_0$ & add $\ex rA$, $\ex rB$, $\all r{(\neg A\U\neg B)}$\\
+2 & $\exists$ & $x_0$ & new $r$-successor $y$ with $\{A\}$\\
+3 & $\exists$ & $x_0$ & new $r$-successor $z$ with $\{B\}$\\
+4 & $\forall$ & $x_0$ & add $\neg A\U\neg B$ to $y$ and to $z$\\
+5 & $\U$ & $y$ & first choice $\neg A$: clash with $A$\\
+6 & backtrack & $y$ & remove $\neg A$, choose $\neg B$: no clash\\
+7 & $\U$ & $z$ & first choice $\neg A$: no clash\\
+8 & --- & & no rule applies: \emph{satisfiable}\\
+\bottomrule
+\end{tabular}
+\end{center}
+After steps 1--3 the graph has the shape of the existential restrictions:
+\begin{center}
+\input{../common/figures/tab-step1.tex}
+\end{center}
+After step 4 the value restriction has reached every successor, and each successor now holds a
+disjunction:
+\begin{center}
+\input{../common/figures/tab-step2.tex}
+\end{center}
+Now the only choices are made. The tree below is the \emph{search tree}: its nodes are states of the
+whole completion graph, not individuals.
+\begin{center}
+\input{../common/figures/tab-search.tex}
+\end{center}
+The leaf marked $\checkmark$ is a finished clash-free graph, and the model is read off it: its nodes are
+the elements, the concept names in a label hold there, and the edges are the role.
+\begin{center}
+\input{../common/figures/tab-model.tex}
+\end{center}
+Two different trees are at work and should not be confused. The completion graph grows by
+and-branching: all its successors are needed together. The search tree grows by or-branching: one
+successful branch is enough, and all branches must fail before the answer is ``unsatisfiable''.
+
+\subsection{The procedure}
+\begin{verbatim}
+expand(G):
+    apply the rules "and", "forall" while they add something
+    if G has a clash:            return "unsatisfiable"
+    if a disjunction D or E at x is open:
+        if expand(copy of G with D at x) finds a model: return it
+        return expand(G with E at x)
+    if some "exists" at an unblocked x is open:
+        add the successor; return expand(G)
+    return the model read off G
+\end{verbatim}
+The order (cheap deterministic rules first, then choices, then new nodes) is a heuristic, not part of the
+calculus. Already this order matters: a clash found before a successor is created saves the whole
+subtree below it.
+
 \paragraph{Two kinds of nondeterminism.} Which rule to apply next does not matter for correctness
 (\emph{don't care}): any order can be extended to a finished graph. Which disjunct to take does
 matter (\emph{don't know}): every alternative must be tried before answering ``unsatisfiable''.
@@ -64,6 +127,11 @@ earlier, unblocked node $w$ has $\Lab(y)\subseteq\Lab(w)$. In the model, edges t
 go back to $w$; in Example~\ref{ex:block} this gives one element with a loop. The test must be
 repeated when labels grow: a blocked node can become unblocked.
 
+The chain and the model obtained by blocking:
+\begin{center}
+\input{../common/figures/tab-blocking.tex}
+\end{center}
+
 The condition depends on the logic, and using too weak a condition makes a reasoner wrong
 \cite{msh2009}:
 \begin{center}
@@ -78,11 +146,45 @@ inverse roles and number restrictions & pairwise & $y$, its parent, and the edge
 The blocker may be restricted to \emph{ancestors} of $y$, or be any earlier node
 (\emph{anywhere blocking}), which keeps models much smaller \cite{msh2009}; see lecture 8.
 
-\subsection{Beyond $\mathcal{ALC}$}
-Inverse roles let information travel back to a parent. Number restrictions need a rule that merges
-successors and a way to keep nodes distinct. Nominals destroy the tree shape of models. Role chains
-are compiled into automata that $\forall$ concepts walk along. A calculus for $\mathcal{SHOIQ}$ is
-given in \cite{shoiq}; counting, nominals and data are the subject of lecture 10.
+\subsection{Inverse roles: information travels up}
+With inverse roles a successor is also connected backwards: $x$ is an $r^-$-successor of $y$ whenever $y$
+is an $r$-successor of $x$. The $\forall$ rule must therefore add concepts to \emph{predecessors} too.
+\begin{example}
+In $\ex r{(\all{r^-}B)}\n\neg B$, the successor $y$ holds $\all{r^-}B$, which adds $B$ to $x_0$, where
+$\neg B$ already is: unsatisfiable. A procedure that finishes a node before creating its successors, and
+never returns to it, misses this clash.
+\end{example}
+Two consequences follow. A subtree can no longer be explored and then thrown away, and subset blocking
+is no longer enough.
+\begin{example}
+Take $\T=\{\top\sq\ex rA\}$ and $C=A\n\all{r^-}\bot$: the root has no predecessor. Subset blocking blocks
+the first successor $x_1$ at once, and redirecting its edge gives $x_0$ a loop, so that $x_0$ becomes its
+own predecessor. Equality blocking does not block $x_1$, only $x_2$, and its model is correct.
+\end{example}
+\begin{center}
+\input{../common/figures/tab-subset.tex}
+\end{center}
+
+\subsection{Number restrictions: merging successors}
+${\leq}n\,r.C$ is violated when more than $n$ successors with $C$ have been created. The rule then
+\emph{chooses two of them and merges} them: labels are united and edges redirected. Which pair to merge
+is one more don't-know choice, and there are quadratically many pairs.
+\begin{example}
+$\ex rA\n\ex rB\n{\leq}1\,r.\top$ creates $y$ and $z$ and then merges them into one successor with
+$\{A,B\}$. With $A\sq\neg B$ in the TBox the merged node clashes, and the concept is unsatisfiable.
+\end{example}
+\begin{center}
+\input{../common/figures/tab-merge.tex}
+\end{center}
+Two further rules are needed. ${\geq}n\,r.C$ creates $n$ successors marked as pairwise distinct, so
+that they are never merged with each other. And before a successor can be counted, it must be decided
+whether $C$ holds there: a \emph{choose rule} splits on $C$ or $\neg C$.
+
+\subsection{Beyond}
+Nominals destroy the tree shape of models: any node may gain an edge to a named one. Role chains are
+compiled into automata that $\forall$ concepts walk along. A calculus for all of this,
+$\mathcal{SHOIQ}$ and its extension $\mathcal{SROIQ}$, is given in \cite{shoiq}; counting, nominals and
+data are the subject of lecture 10.
 
 \subsection{Where an implementation spends its time}
 The recursion above is a specification, not a program. Its costs are (i) or-branching, one choice per
@@ -105,7 +207,8 @@ fragments it produces. In the ablation study, switching anywhere blocking off co
 in CPU time on 14 ORE 2015 tasks and nothing on the 31 DL'98 hierarchies.
 
 \subsection{Exercises}
-\begin{exercise} Run the rules on $\ex r{A}\n\ex rB\n\all r{(\neg A\U\neg B)}$ and draw the model. \end{exercise}
+\begin{exercise} Run the rules on $\ex r{A}\n\ex r{\neg A}\n\all r{(B\U C)}\n{\leq}1\,r.\top$. Draw the
+completion graph and the search tree. \end{exercise}
 \begin{exercise} Give a concept of size polynomial in $n$ whose graph has at least $2^n$ nodes. \end{exercise}
 \begin{exercise} With inverse roles, give a TBox and a concept for which subset blocking answers
 ``satisfiable'' although the concept is not. \end{exercise}
