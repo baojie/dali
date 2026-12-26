@@ -1896,9 +1896,12 @@ def CG.nomTwice (g : CG) (v : View) : Bool :=
   if ns.isEmpty then false else
   let n := ns.length + 1
   (ns.foldl (fun (q : Array (List (String × Nat)) × Bool) (o, i) =>
+    let (a, found) := q
     let k := slot o.hash n
-    if q.2 then q else
-    (q.1.modify k ((o, i) :: ·), q.1[k]!.any fun p => p.1 == o && p.2 != i)) (Array.replicate n [], false)).2
+    if found then (a, found) else
+    -- Look before inserting, so that `a` is not shared when it is modified
+    let hit := a[k]!.any fun p => p.1 == o && p.2 != i
+    (a.modify k ((o, i) :: ·), hit)) (Array.replicate n [], false)).2
 
 /-- Bring the view and the marks up to date with the graph -/
 def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=

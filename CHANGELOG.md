@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.37.0] - 2026-12-25
+
+### Changed
+- `CG.nomTwice` looked into its table after inserting into it, so the table was shared at every insertion and
+  copied each time (quadratic in the number of nominal facts). It now looks first and then inserts. The result is
+  the same. DL 6817: 15.9 s to 6.6 s; EL 3313: 6.7 s to 3.6 s (with v0.36.0). Answers are identical on 14 ORE
+  ontologies and `dalitest` prints the same counts. See `docs/2026-12-25-profile-ore.md`.
+
 ## [0.36.0] - 2026-12-25
 
 ### Changed

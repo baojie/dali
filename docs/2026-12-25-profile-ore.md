@@ -252,3 +252,22 @@ Measured against a binary built from the committed parent (v0.35.1), user CPU, o
 
 All 14 ontologies give identical answers; with six runs in parallel the times of the others are within noise.
 `dalitest` prints the same counts. The array copied in `FState.refresh` (27% of DL 6817) is not done yet.
+
+## Step 7 (v0.37.0): the table of `nomTwice` is no longer copied at every fact
+
+The profile of DL 6817 showed `lean_copy_expand_array` at 27%, under `FState.refresh` and `CG.nomTwice`. In
+`nomTwice` the fold over the nominal facts inserted into the table with `modify` and then read the same table
+(`q.1[k]!`) in the same expression. The table was still referenced for the read, so every `modify` copied all of
+it: quadratic in the number of nominal facts. The fold now reads the bucket first (inserting a fact never changes
+whether an earlier one clashes with it, since the new entry has the same node) and then inserts into a table
+that nothing else holds. The rest of `refresh` (the `++` on the view arrays) was not changed.
+
+Measured against v0.36.0 (DL 6817) and the committed parent v0.35.1 (the rest), user CPU:
+
+| Ontology | before | v0.37.0 |
+|---|---|---|
+| DL 6817 | 15.9 s (v0.36.0) | 6.6 s |
+| EL 3313 | 6.7 s | 3.6 s |
+
+The other ontologies are unchanged. Answers identical on all 14; `dalitest` prints the same counts. This is search
+code, outside the proved checker, so no theorem changes.
