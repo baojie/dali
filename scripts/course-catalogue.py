@@ -111,7 +111,8 @@ own = [('Scan memory in the rule finder','规则查找的扫描记忆'),('Increm
  ('An edge to an existing individual instead of a new successor merged into it','直接连边到已有个体，不建后继再合并'),
  ('An assertion about an individual checked at its node only','个体断言只在它自己的节点上检查'),
  ('One shared short object per name, so names compare by pointer','每个名字一个共享的短对象，按指针比较'),
- ('Role inclusions and transitivity checked along adjacency rows','沿邻接行检查角色包含与传递性')]
+ ('Role inclusions and transitivity checked along adjacency rows','沿邻接行检查角色包含与传递性'),
+ ('Transitive completion and inverse-role checks over neighbors only','传递边补全与逆角色核验只看节点的邻居')]
 
 TAG = {
  'Lexical normalization and simplification':'0.1.0', 'Lazy unfolding':'0.2.0', 'Concept absorption':'0.6.0',
@@ -126,7 +127,7 @@ TAG = {
  'Reading subsumers from node labels':'0.31.0', 'Setting the ABox aside in classification':'0.28.0',
  'Checking answers: certificates and models':'0.1.0', 'Verified reasoner (soundness and completeness proved)':'0.1.0'}
 OWNTAG = ['0.19.0','0.22.0','0.11.0','0.24.0','0.29.0','0.24.0','0.35.0','0.26.0','0.32.0','0.35.0','0.39.0',
-          '0.41.0','0.38.0','0.38.0','0.30.0','0.36.0']
+          '0.41.0','0.38.0','0.38.0','0.30.0','0.36.0','0.47.0']
 assert len(own) == len(OWNTAG)
 def tagtex(v): return '\\texttt{v%s}' % v if v else ''
 
