@@ -75,3 +75,32 @@ The ordered plan is in [the roadmap](2026-12-24-roadmap.md):
 `README.md` lists the build, the test programs and the scripts that fetch the suites (they are not
 vendored). Kernel proofs that run the reasoner need several GB of memory; the suite scripts cap
 memory at 12 GiB.
+
+## 6. Update, 2026-12-26: speed of each version (v0.43.0)
+
+Open item 2 (speed) and item 4 (GPU) have moved since v0.26.0. The classifier was profiled on ORE 2015
+and optimized in 16 releases, and each release was measured under one standard: the same machine, the same
+toolchain, the same 14 ontologies (8 EL, 6 DL), user CPU seconds, answers compared by checksum.
+
+![user CPU per version](img/2026-12-26-version-speedup.svg)
+
+| Version | 0.28 | 0.29 | 0.30 | 0.32.1 | 0.34 | 0.37 | 0.38 | 0.39 | 0.42 | 0.43 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Sum over 14 tasks (s) | 668 | 372 | 239 | 195 | 145 | 130 | 92 | 90 | 93 | 86 |
+
+- 7.8 times faster from v0.28.0 to v0.43.0; no task timed out in any version (limit 150 s), and the
+  answers of all 14 versions are identical on all 14 tasks.
+- Where the gain came from: classification traversal (0.29), integer ids for names and `refine` reading the
+  labels (0.30, 0.31), a faster model checker (0.32 to 0.34, 0.36), the search's own tables and
+  duplicate removal (0.37, 0.39), pre-model reuse (0.38), sparse candidate rows (0.43). Every step is
+  either inside the proved checker with a proof, or in the search where the checker still vouches for
+  each answer.
+- Not kept, with the measurements: candidate rows as byte arrays, batch-parallel satisfiability tests
+  (4 to 10 times the CPU for a small wall-clock change), a hash set in the tableau clash test, and
+  three other candidates. See [the profile notes](2026-12-25-profile-ore.md).
+- GPU (item 4): the profile has no cost left that is data-parallel in a way a GPU pays for, and the
+  literature has no GPU reasoner for EL or DL tableau. The one plausible use is an untrusted GPU
+  oracle for EL saturation, whose answers Lean would check. See
+  [the survey](2026-12-25-gpu-literature.md).
+- 0.42 is about 4% slower than 0.39 on this set (noise on the long tasks is of that size).
+- Method and per-task table: [speed by version](2026-12-26-version-speedup.md).
