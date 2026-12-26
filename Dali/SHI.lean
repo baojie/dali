@@ -1096,6 +1096,53 @@ def Refutation.rebuild (K : KB) (T : TB) (g : CG) (p : Refutation) : Option Refu
 
 /-- Search-only dependency labels for facts, edges, node existence, and inequalities. -/
 abbrev Dependencies := List Nat
+
+/-- Dedupe of the dependency lists, as `List.eraseDups`, in one pass with a set once the list is long (v0.38).
+The kernel keeps `dedupNatRef`; the compiler uses `dedupNatSet`, proved equal. -/
+def dedupNatLoop : List Nat → List Nat → Std.HashSet Nat → List Nat
+  | [], bs, _ => bs.reverse
+  | a :: as, bs, S => if S.contains a then dedupNatLoop as bs S else dedupNatLoop as (a :: bs) (S.insert a)
+
+def dedupNatRef (l : List Nat) : List Nat := l.eraseDups
+
+def dedupNatSet (l : List Nat) : List Nat :=
+  if l.length < 16 then l.eraseDups else dedupNatLoop l [] {}
+
+theorem dedupNatLoop_eq : ∀ (l bs : List Nat) (S : Std.HashSet Nat),
+    (∀ x, S.contains x = bs.contains x) → dedupNatLoop l bs S = List.eraseDupsBy.loop (· == ·) l bs
+  | [], bs, S, _ => by simp [dedupNatLoop, List.eraseDupsBy.loop]
+  | a :: as, bs, S, h => by
+    simp only [dedupNatLoop, List.eraseDupsBy.loop]
+    have hc : bs.any (a == ·) = S.contains a := by
+      rw [h]
+      apply Bool.eq_iff_iff.mpr
+      simp only [List.any_eq_true, List.contains_iff_mem, beq_iff_eq]
+      constructor
+      · rintro ⟨x, hx, rfl⟩; exact hx
+      · intro hx; exact ⟨a, hx, rfl⟩
+    rw [hc]
+    cases hS : S.contains a
+    · simp only [Bool.false_eq_true, ite_false]
+      apply dedupNatLoop_eq
+      intro x
+      rw [Std.HashSet.contains_insert]
+      simp only [List.contains_cons]
+      rw [h x]; congr 1; cases hax : (a == x) <;> cases hxa : (x == a) <;> simp_all
+    · simp only [ite_true]
+      exact dedupNatLoop_eq as bs S h
+
+theorem dedupNatRef_eq_dedupNatSet : @dedupNatRef = @dedupNatSet := by
+  funext l
+  unfold dedupNatRef dedupNatSet
+  split
+  · rfl
+  · unfold List.eraseDups List.eraseDupsBy
+    exact (dedupNatLoop_eq l [] {} (by simp)).symm
+
+@[csimp] theorem dedupNatRef_eq_dedupNatSet' : @dedupNatRef = @dedupNatSet := dedupNatRef_eq_dedupNatSet
+
+def _root_.List.dedupNat (l : List Nat) : List Nat := dedupNatRef l
+
 inductive LabelKey where
   | fact (i : Nat) (c : Concept)
   | edge (i : Nat) (r : Role) (j : Nat)
@@ -1111,7 +1158,7 @@ def getLabel (ls : Labels) (key : LabelKey) : Dependencies :=
 def labelOf (ls : Labels) (i : Nat) (c : Concept) := getLabel ls (.fact i c)
 def edgeLabel (ls : Labels) (i : Nat) (r : Role) (j : Nat) := getLabel ls (.edge i r j)
 def neqLabel (ls : Labels) (i j : Nat) :=
-  (getLabel ls (.neq i j) ++ getLabel ls (.neq j i)).eraseDups
+  (getLabel ls (.neq i j) ++ getLabel ls (.neq j i)).dedupNat
 
 def neighborDeps (K : KB) (g : CG) (ls : Labels) (i : Nat) (r : Role) (j : Nat) : Dependencies :=
   match g.edges.find? (fun e =>
@@ -1126,38 +1173,38 @@ def actionDeps (K : KB) (T : TB) (g : CG) (ls : Labels) : Act → Dependencies
   | .add i _ (.lazy a) => labelOf ls i a
   | .add i _ (.dom j r) => neighborDeps K g ls i r j
   | .add i _ (.domE e _) => labelOf ls i e
-  | .add i c (.allF j r s) => (labelOf ls j (.all s c) ++ edgeLabel ls j r i).eraseDups
-  | .add i c (.allB j r s) => (labelOf ls j (.all s c) ++ edgeLabel ls i r j).eraseDups
-  | .add i _ (.transF j r _ s d) => (labelOf ls j (.all s d) ++ edgeLabel ls j r i).eraseDups
-  | .add i _ (.transB j r _ s d) => (labelOf ls j (.all s d) ++ edgeLabel ls i r j).eraseDups
+  | .add i c (.allF j r s) => (labelOf ls j (.all s c) ++ edgeLabel ls j r i).dedupNat
+  | .add i c (.allB j r s) => (labelOf ls j (.all s c) ++ edgeLabel ls i r j).dedupNat
+  | .add i _ (.transF j r _ s d) => (labelOf ls j (.all s d) ++ edgeLabel ls j r i).dedupNat
+  | .add i _ (.transB j r _ s d) => (labelOf ls j (.all s d) ++ edgeLabel ls i r j).dedupNat
   | .new i r c => labelOf ls i (.ex r c)
   | .ge i n r c => labelOf ls i (.atLeast n r c)
   | .br i c d | .brR i c d => labelOf ls i (c ⊔ d)
   | .choose i _ => getLabel ls (.node i)
-  | .merge a b => (getLabel ls (.node a) ++ getLabel ls (.node b)).eraseDups
-  | .nomMerge a b o => (labelOf ls a (.nom o) ++ labelOf ls b (.nom o)).eraseDups
-  | .nomLink i r j o => (labelOf ls i (.ex r (.nom o)) ++ labelOf ls j (.nom o)).eraseDups
+  | .merge a b => (getLabel ls (.node a) ++ getLabel ls (.node b)).dedupNat
+  | .nomMerge a b o => (labelOf ls a (.nom o) ++ labelOf ls b (.nom o)).dedupNat
+  | .nomLink i r j o => (labelOf ls i (.ex r (.nom o)) ++ labelOf ls j (.nom o)).dedupNat
   | .chain x rs _ ys => ((x :: ys).zip (rs.zip ys)).flatMap (fun (i, r, j) =>
-      neighborDeps K g ls i r j) |>.eraseDups
+      neighborDeps K g ls i r j) |>.dedupNat
   | .selfEdge i r => labelOf ls i (.self r)
-  | .clashSelf i r => (labelOf ls i (∼(.self r)) ++ neighborDeps K g ls i r i).eraseDups
-  | .clashDisj i j r s => (neighborDeps K g ls i r j ++ neighborDeps K g ls i s j).eraseDups
-  | .clashData i ds => (ds.flatMap fun l => labelOf ls i (DLit.concept l)).eraseDups
-  | .valMerge a b v => (labelOf ls a (.data (.value v)) ++ labelOf ls b (.data (.value v))).eraseDups
+  | .clashSelf i r => (labelOf ls i (∼(.self r)) ++ neighborDeps K g ls i r i).dedupNat
+  | .clashDisj i j r s => (neighborDeps K g ls i r j ++ neighborDeps K g ls i s j).dedupNat
+  | .clashData i ds => (ds.flatMap fun l => labelOf ls i (DLit.concept l)).dedupNat
+  | .valMerge a b v => (labelOf ls a (.data (.value v)) ++ labelOf ls b (.data (.value v))).dedupNat
   | .clashBot i => labelOf ls i .bot
-  | .clash i c => (labelOf ls i c ++ labelOf ls i (if g.has i (∼c) then ∼c else nnf (∼c))).eraseDups
+  | .clash i c => (labelOf ls i c ++ labelOf ls i (if g.has i (∼c) then ∼c else nnf (∼c))).dedupNat
   | .clashNeq i => neqLabel ls i i
   | .clashLe i n r c ys =>
     (labelOf ls i (.atMost n r c) ++ ys.flatMap (fun y =>
       labelOf ls y c ++ neighborDeps K g ls i r y) ++
-      ys.flatMap (fun y => ys.filter (· != y) |>.flatMap (neqLabel ls y))).eraseDups
+      ys.flatMap (fun y => ys.filter (· != y) |>.flatMap (neqLabel ls y))).dedupNat
   | .known k to => match T.known[k]? with
     | some (some G) => (G.facts.flatMap (fun f => labelOf ls (moved to f.1) f.2) ++
         G.edges.flatMap (fun e => edgeLabel ls (moved to e.1) e.2.1 (moved to e.2.2)) ++
-        G.neq.flatMap (fun p => neqLabel ls (moved to p.1) (moved to p.2))).eraseDups
+        G.neq.flatMap (fun p => neqLabel ls (moved to p.1) (moved to p.2))).dedupNat
     | _ => []
-  | .clashNum i m n r c => (labelOf ls i (.atLeast m r c) ++ labelOf ls i (.atMost n r c)).eraseDups
-  | .clashFew i n r c ds => (labelOf ls i (.atLeast n r c) ++ ds.flatMap fun d => labelOf ls i (.all r d)).eraseDups
+  | .clashNum i m n r c => (labelOf ls i (.atLeast m r c) ++ labelOf ls i (.atMost n r c)).dedupNat
+  | .clashFew i n r c ds => (labelOf ls i (.atLeast n r c) ++ ds.flatMap fun d => labelOf ls i (.all r d)).dedupNat
   | .grow _ => []
   | .done => []
 
@@ -1171,7 +1218,7 @@ def extendLabels (ls : Labels) (g g' : CG) (ds : Dependencies) (act : Act) : Lab
     | _ => none
   let factDeps := fun f => match merged with
     | some (_, b) =>
-      let copied := (labelOf ls b f.2 ++ ds).eraseDups
+      let copied := (labelOf ls b f.2 ++ ds).dedupNat
       let old := labelOf ls f.1 f.2
       if g.has f.1 f.2 && old.length ≤ copied.length then old else copied
     | none => ds
@@ -1179,14 +1226,14 @@ def extendLabels (ls : Labels) (g g' : CG) (ds : Dependencies) (act : Act) : Lab
     | some (a, b) =>
       let copied := ((g.edges.filter (fun old =>
         (CG.ren b a old.1, old.2.1, CG.ren b a old.2.2) == e)).flatMap
-          (fun old => edgeLabel ls old.1 old.2.1 old.2.2) ++ ds).eraseDups
+          (fun old => edgeLabel ls old.1 old.2.1 old.2.2) ++ ds).dedupNat
       let old := edgeLabel ls e.1 e.2.1 e.2.2
       if g.hasE e.1 e.2.1 e.2.2 && old.length ≤ copied.length then old else copied
     | none => ds
   let pairDeps := fun p => match merged with
     | some (a, b) =>
       let copied := ((g.neq.filter (fun old => (CG.ren b a old.1, CG.ren b a old.2) == p)).flatMap
-        (fun old => neqLabel ls old.1 old.2) ++ ds).eraseDups
+        (fun old => neqLabel ls old.1 old.2) ++ ds).dedupNat
       let old := getLabel ls (.neq p.1 p.2)
       if g.neq.contains p && old.length ≤ copied.length then old else copied
     | none => ds
@@ -1238,7 +1285,7 @@ def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find
     | .two g1 g2 =>
       let branch := n+1
       let next := branch :: active
-      let labels := (branch :: ds).eraseDups
+      let labels := (branch :: ds).dedupNat
       match searchJumpWith options K T find n st g1 (extendLabels ls g g1 labels a) next with
       | .unsat p dp =>
         let jump := if dp.contains branch then none else p.rebuild K T g
@@ -1262,7 +1309,7 @@ def searchJumpWith {σ : Type} (options : SearchOptions) (K : KB) (T : TB) (find
                 | .br i c _ => if options.semantic then
                     .split (.choose i c) p (.split a p q) else .split a p q
                 | _ => .split a p q
-              .unsat proof ((dp ++ dq).eraseDups.filter (· != branch))
+              .unsat proof ((dp ++ dq).dedupNat.filter (· != branch))
           | r => r
       | r => r
     | .done => .sat g
@@ -1727,7 +1774,7 @@ def dataLits (l : List Concept) : List DLit :=
 
 /-- The data nodes recorded as distinct from i -/
 def rivals (g : CG) (v : View) (i : Nat) : List Nat :=
-  (g.neq.filterMap fun p => if p.1 == i then some p.2 else if p.2 == i then some p.1 else none).eraseDups
+  (g.neq.filterMap fun p => if p.1 == i then some p.2 else if p.2 == i then some p.1 else none).dedupNat
     |>.filter fun j => v.st[j]! != .gone && !(dataLits v.lab[j]!).isEmpty
 
 /-- Rules for data nodes (v0.15). If a node has no more possible values than rivals, split on one of
@@ -2032,7 +2079,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   -- r-neighbors of i (those not discarded)
   let nbrs (i : Nat) (r : Role) : List Nat :=
     (v.adj[i]!.filterMap fun (d, r', y) =>
-      if live y && (if d then upF R r' else upB R r').contains r then some y else none).eraseDups
+      if live y && (if d then upF R r' else upB R r').contains r then some y else none).dedupNat
   -- 1. Clashes
   if let some a := g.neq.findSome? fun p => if p.1 == p.2 then some (Act.clashNeq p.1) else none then done a s else
   let (clash, q) := scan X.memo live nodes (q := s.clash) fun i =>

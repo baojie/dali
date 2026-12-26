@@ -294,3 +294,24 @@ kernel does not reduce hash sets; it needs the same split as `relevantSet` (a pl
 set version through `@[csimp]`), for a structure that has many constructors in the proofs. The other
 candidate, an index of the axioms by the atom on their left, changes `check`, which many structures carry as a
 proof. Both are design changes rather than steps.
+
+## Step 9 (v0.39.0): duplicates removed in one pass
+
+The flat profile of EL 13578 had `List.eraseDupsBy.loop` at 20%, with `lean_apply_1` (16%) and a boxed
+`Nat.decEq` (9%): `eraseDups` called through a closure on lists of `Nat`, quadratic in the length. The calls on
+the hot path are `nbrs` (the neighbors of a node by a role), the inequalities of a node, and the dependency lists
+of the learning search. They now go through `dedupNat`, which is `eraseDups` for lists under 16 entries and one
+pass with a hash set above. `dedupNatLoop_eq` proves the loop equal to `List.eraseDupsBy.loop`, `dedupNatRef_eq_dedupNatSet`
+lifts it, and `@[csimp]` selects the set version in compiled code only.
+
+Replacing the dependency lists alone changed nothing (8.97 s against 9.06 s); the gain came from `nbrs` and the
+inequalities. Against a binary built from the committed parent (v0.38.0), user CPU, six runs in parallel:
+
+| Ontology | v0.38.0 | v0.39.0 |
+|---|---|---|
+| EL 13578 | 9.0 s | 5.7 s |
+| DL 13762 | 16.3 s | 14.4 s |
+
+The other ontologies are within noise. Answers identical on all 14; `dalitest` prints the same counts. The 49 s
+of DL 13762 that step 8 describes is now 16 s with v0.38.0: pre-model reuse and `nomLink` removed most of the
+search there.

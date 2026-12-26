@@ -2,7 +2,7 @@
 
 **A description logic reasoner for OWL, written in Lean 4, whose every answer comes with a proof.**
 
-> Status: pre-release, v0.38.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
+> Status: pre-release, v0.39.0 (OWL 2 DL without owl:topDataProperty and facets on owl:real; all five
 > OWL 2 syntaxes). Migrated from
 > an internal prototype; its history is kept.
 
@@ -246,6 +246,7 @@ fixture passes a KB/query printer round-trip check. Raw reports stay in `data/`.
 | 0.36 | SROIQ(D) + keys | optimization: the indexed checker tests role inclusions and transitivity through the adjacency rows when a row is shorter than the graph |
 | 0.37 | SROIQ(D) + keys | optimization: the check for a nominal at two nodes no longer copies its table at every fact |
 | 0.38 | SROIQ(D) + keys | optimization: pre-model reuse for TBoxes with nominals; ∃r.{o} as an edge to the node of o; assertions checked at their node |
+| 0.39 | SROIQ(D) + keys | optimization: the search removes duplicates from neighbor lists in one pass with a set |
 
 Known limitations: nominals + inverses + number restrictions may still give *unknown*;
 number restrictions should be on simple roles (not checked); termination and completeness are not proved.

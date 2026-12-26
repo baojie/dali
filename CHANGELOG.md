@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions 0.1.0 through 0.5.0 were developed as an internal lab prototype; their history is preserved
 in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
+## [0.39.0] - 2026-12-25
+
+### Changed
+- The search removed duplicates from the neighbor list of a node (`nbrs`), from the inequalities of a node and
+  from the dependency lists with `List.eraseDups`, which is quadratic. Once a list has 16 entries or more it
+  now takes one pass with a hash set (`dedupNatSet`). `dedupNatRef_eq_dedupNatSet` proves it equal to
+  `eraseDups` (same entries, same order), and `@[csimp]` makes only the compiled code use the set, because
+  the kernel cannot reduce hash sets. Axioms: `propext`, `Classical.choice`, `Quot.sound`. EL 13578: 9.0 s to
+  5.7 s; answers identical on 14 ORE ontologies and `dalitest` prints the same counts. See
+  `docs/2026-12-25-profile-ore.md`.
+
 ## [0.38.0] - 2026-12-25
 
 ### Added
