@@ -16,6 +16,10 @@ Design notes: `docs/design.md`. History: `CHANGELOG.md`.
   `lakefile.toml`, `README.md` and `CHANGELOG.md` together. Commit (and tag) once per new expressivity or optimization.
 - **Tests**: `lake build dalitest` must be built explicitly (`lake build` builds only `dali`), then
   `.lake/build/bin/dalitest`. Random-test counts are regression baselines: any change in them must be explained.
+- **Notes**: every substantial change leaves a note in `docs/note/` (format and states:
+  `docs/note/README.md`), committed with the change. A tried and dropped change goes to `rejected/`.
+- **Summaries**: every round of optimization and every experiment ends with a summary in
+  `docs/summary/` (`docs/summary/README.md`), also when the result is negative.
 - **Memory**: kernel `decide +kernel` proofs that run the reasoner can take many GB. Cap local builds,
   e.g. `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 lake build` (`ulimit -v` breaks Lean's threads).
 - **Third-party test data and code**: Pellet is AGPL — read it for ideas, do not copy code. Do not vendor
