@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.53.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.54.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -177,7 +177,9 @@ same steps, and against v0.50.0 every ontology up to 10,000 axioms gets the same
 v0.52.0 does the same for data values: ore_ont_960 goes from 160 s to 119 s, and up to 10,000 axioms
 at 300 s DL goes from 138 to 148 with none lost (EL 164 as before). v0.53.0 keeps the labels of the
 rule finder as hash sets and lets the local rules start where they stopped: ore_ont_5502 goes from 202 s
-to 93 s; up to 10,000 axioms DL 147 to 150 beside v0.52.0, EL 14 % faster.
+to 93 s; up to 10,000 axioms DL 147 to 150 beside v0.52.0, EL 14 % faster. v0.54.0 keeps the
+indexes of the two merge rules in the search state: ore_ont_960 123 s to 103 s, DL up to 10,000
+axioms 16 % less time with the same results.
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
@@ -276,6 +278,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.51 | SROIQ(D) + keys | the nodes of each nominal found in one pass by the merge rule |
 | 0.52 | SROIQ(D) + keys | the nodes of each data value found in one pass by the value merge rule |
 | 0.53 | SROIQ(D) + keys | rule finder: labels as hash sets, a cursor per node for the local rules |
+| 0.54 | SROIQ(D) + keys | the indexes of the merge rules kept in the search state |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

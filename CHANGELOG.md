@@ -33,6 +33,19 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.54.0] - 2026-12-27
+
+### Changed
+- The indexes of the nominal and value merge rules (`FState.nomAt`, `FState.valAt`) live in the search
+  state and are updated with each new fact, instead of being rebuilt from all labels at every step;
+  data values are keyed by a hash of their fields (`Value.hashKey`) instead of their printed form.
+  The rules pick the same pair; the kernel proofs keep the list versions.
+
+### Results
+- ore_ont_960 beside v0.53.0: 123 s to 103 s (two runs each), byte-equal output.
+- ORE 2015 up to 10,000 axioms, 300 s, beside v0.53.0: the same result for every ontology (DL 150,
+  EL 164), 15.6 % less time over DL, 1.1 % over EL. See `docs/summary/2026-12-27-finder-cost.md`.
+
 ## [0.53.0] - 2026-12-27
 
 ### Changed

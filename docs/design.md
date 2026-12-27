@@ -1690,3 +1690,11 @@ hash and at most a few comparisons. And the local deterministic rules, which dep
 label and its edges to itself, keep a cursor per node (`FState.locC`): both only grow until the next
 merge, which rebuilds the view and resets the cursors, so the concepts before the cursor stay done.
 Both are search code; the kernel path uses the lists and no cursor.
+
+## Merge indexes in the search state (v0.54.0)
+
+The maps of v0.51.0 and v0.52.0 were rebuilt from all labels at every step, and values were keyed by
+their printed form; on DL ontologies over 10,000 axioms that pass was about 40 % of the run. The state
+now keeps both maps (`FState.nomAt`, `FState.valAt`, values by `Value.hashKey`), updated by `refresh`
+with the new facts and rebuilt with the view after a merge. The rules read only entries with two live
+nodes and still pick the pair of the list version.

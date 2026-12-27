@@ -54,6 +54,16 @@ v0.52.0 up to 10,000 axioms at 300 s: DL 147 to 150, none lost, EL 14.5 % less t
 suites unchanged. The same hash sets built at every visit had lost on ore_ont_960 in the morning;
 kept in the state, each fact is hashed once.
 
+## Fourth round: the merge indexes again (v0.54.0)
+
+Profiles of three DL timeouts over 10,000 axioms (ore_ont_9429, 2792, 443) with v0.53.0 showed the
+v0.52.0 value index itself: rebuilt from all labels at every step, keyed by `reprStr`. Kept in the state
+and keyed by a hash of the value: ore_ont_960 123 s to 103 s; up to 10,000 axioms beside v0.53.0 the
+same results, DL 15.6 % less time. A 64-bit label signature in front of subset blocking made
+ore_ont_960 slower (146 s) and was dropped. The three large ontologies still time out; their profiles
+now show `CG.has` (linear in the facts, in `exec` and in backjumping), `List.length` in `searchLearn`,
+and subset blocking. The first two are in proved code and need an index inside `CG` (roadmap L1).
+
 ## What it means
 
 - Two quadratic rules (nominal merges, data value merges) were the only large single costs; the

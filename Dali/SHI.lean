@@ -1933,6 +1933,22 @@ def Concept.hashUpTo : Nat → Concept → UInt64
 
 instance : Hashable Concept := ⟨Concept.hashUpTo 4⟩
 
+/-- A hash of a data value, for the index of the value merge rule (v0.54) -/
+def Value.hashKey : Value → UInt64
+  | .num q => mixHash 1 (mixHash (hash q.num) (hash q.den))
+  | .disc s k => mixHash 2 (mixHash (hash s) (hash k))
+  | .text s l => mixHash 3 (mixHash (hash s) (hash l))
+  | .time q z => mixHash 4 (mixHash (hash q.num) (mixHash (hash q.den)
+      (match z with | .none => 0 | .offset m => hash m)))
+
+/-- Add the nominals and data values among some facts to the indexes of the merge rules -/
+def addNomVal (fs : List (Nat × Concept)) (m : Std.HashMap String (List Nat) × Std.HashMap UInt64 (List Nat)) :
+    Std.HashMap String (List Nat) × Std.HashMap UInt64 (List Nat) :=
+  fs.foldl (fun (a, b) f => match f.2 with
+    | .nom o => (a.insert o (f.1 :: a.getD o []), b)
+    | .data (.value x) => let k := x.hashKey; (a, b.insert k (f.1 :: b.getD k []))
+    | _ => (a, b)) m
+
 /-- What the finder remembers between steps (v0.19). `clash`, `data`, `det` and `split` mark nodes
 where that scan found nothing. An entry stays valid until the node, its edges or a neighbor
 changes, so skipping marked nodes never changes the action found.
@@ -1963,6 +1979,10 @@ structure FState where
   locC : Array Nat := #[]
   /-- The label of each node as a hash set, kept with the view when memoizing (v0.53) -/
   labS : Array (Std.HashSet Concept) := #[]
+  /-- The nodes with each nominal, and with each data value by `Value.hashKey`, in any order and
+  possibly gone, kept with the view when memoizing (v0.54) -/
+  nomAt : Std.HashMap String (List Nat) := {}
+  valAt : Std.HashMap UInt64 (List Nat) := {}
   /-- The nodes that take part (v0.24). The nodes of the nominals sleep until an edge joins them to the
   tested concept, or until nothing else is left to do -/
   awake : Array Bool := #[]
@@ -2014,6 +2034,8 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
     { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw := g.hasAtMost
       hasData := g.facts.any isData, twice := g.nomTwice v, locC := Array.replicate g.size 0
       labS := v.lab.map Std.HashSet.ofList
+      nomAt := (addNomVal (v.lab.zipIdx.foldl (fun l (L, j) => L.foldl (fun l c => (j, c) :: l) l) []) ({}, {})).1
+      valAt := (addNomVal (v.lab.zipIdx.foldl (fun l (L, j) => L.foldl (fun l c => (j, c) :: l) l) []) ({}, {})).2
       clash := no, data := no, det := no, split := no, unit := no, link := no, func := no }
   | some l =>
     let fs := g.facts.take (nf - s.facts)
@@ -2058,6 +2080,7 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
     { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw
       locC := s.locC ++ Array.replicate (g.size - s.locC.size) 0
       labS := fs.foldl (fun a f => a.modify f.1 (·.insert f.2)) (s.labS ++ Array.replicate more {})
+      nomAt := (addNomVal fs (s.nomAt, s.valAt)).1, valAt := (addNomVal fs (s.nomAt, s.valAt)).2
       hasData := s.hasData || fs.any isData
       twice := if s.twice || !moved.isEmpty || fs.any (·.2.isNom) then g.nomTwice v else false
       clash := reset (grow s.clash) near, data := reset (grow s.data) dirty
@@ -2167,34 +2190,44 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   if let some a := clash then done a s else
   -- 2. Merge nodes carrying the same nominal
   let twice := !X.memo || s.twice
-  -- With memoization, the live nodes of each nominal come from one pass over the labels instead of a pass
-  -- over all nodes for every nominal of every node (v0.51); the same first pair either way. The kernel
-  -- does not reduce hash maps: proofs that run the reasoner take the list version
-  let nomNodes : Std.HashMap String (List Nat) := if !twice || !X.memo then {} else
-    all.foldr (fun j m => if !live j then m else v.lab[j]!.foldl (fun m c => match c with
-      | .nom o => m.insert o (j :: m.getD o [])
-      | _ => m) m) {}
-  let noms := if !twice then none else nodes.findSome? fun i =>
-    if !live i then none else
-    v.lab[i]!.findSome? fun
-      | .nom o =>
-        if X.memo then ((nomNodes.getD o []).find? (· != i)).map fun j => Act.nomMerge (min i j) (max i j) o
-        else (all.filter fun j => i != j && live j).findSome? fun j =>
-          if mem j (.nom o) then some (Act.nomMerge (min i j) (max i j) o) else none
-      | _ => none
-  -- The same for data values (v0.52): with memoization the candidates for j come from one pass, keyed by
-  -- the printed value, in increasing order; the test on j is unchanged, so is the pair
-  let valNodes : Std.HashMap String (List Nat) := if !hasData || !X.memo then {} else
-    nodes.foldr (fun j m => if !live j then m else v.lab[j]!.foldl (fun m c => match c with
-      | .data (.value x) => let k := reprStr x; m.insert k (j :: m.getD k [])
-      | _ => m) m) {}
-  let noms := noms <|> if !hasData then none else nodes.findSome? fun i =>
-    if !live i then none else v.lab[i]!.findSome? fun
-      | .data (.value x) =>
-        let cand := if X.memo then valNodes.getD (reprStr x) [] else nodes
-        (cand.find? fun j => i < j && live j && mem j (.data (.value x))).map
-          fun j => Act.valMerge i j x
-      | _ => none
+  -- With memoization the nodes of each nominal and of each data value come from indexes that `refresh`
+  -- keeps (v0.51 to v0.54): only entries with two live nodes are looked at, and the pair is the one the
+  -- list version finds: the first awake node i, the first nominal or value of its label shared with
+  -- another node j, and the first such j. The kernel does not reduce hash maps: proofs that run the
+  -- reasoner take the list version
+  let isAwake := fun j => s.awake[j]?.getD false
+  let noms := if !twice then none else if X.memo then
+      let dup := s.nomAt.fold (fun (acc : List (String × List Nat)) o l =>
+        let ls := (l.filter live).dedupNat
+        if ls.length < 2 then acc else (o, ls) :: acc) []
+      let cands := (dup.flatMap fun p => p.2.filter isAwake).dedupNat
+      match cands.min? with
+      | none => none
+      | some i => v.lab[i]!.findSome? fun
+        | .nom o => (dup.lookup o).bind fun ls =>
+            ((ls.filter (· != i)).min?).map fun j => Act.nomMerge (min i j) (max i j) o
+        | _ => none
+    else nodes.findSome? fun i =>
+      if !live i then none else
+      v.lab[i]!.findSome? fun
+        | .nom o => (all.filter fun j => i != j && live j).findSome? fun j =>
+            if mem j (.nom o) then some (Act.nomMerge (min i j) (max i j) o) else none
+        | _ => none
+  let noms := noms <|> if !hasData then none else if X.memo then
+      -- Groups by a hash of the value; the value itself is compared below
+      let groups := s.valAt.fold (fun (acc : List (UInt64 × List Nat)) k l =>
+        let ls := (l.filter fun j => live j && isAwake j).dedupNat
+        if ls.length < 2 then acc else (k, ls) :: acc) []
+      let cands := ((groups.flatMap (·.2)).dedupNat).mergeSort (· ≤ ·)
+      cands.findSome? fun i => v.lab[i]!.findSome? fun
+        | .data (.value x) => (groups.lookup x.hashKey).bind fun ls =>
+            ((ls.filter fun j => i < j && mem j (.data (.value x))).min?).map fun j => Act.valMerge i j x
+        | _ => none
+    else nodes.findSome? fun i =>
+      if !live i then none else v.lab[i]!.findSome? fun
+        | .data (.value x) => (nodes.find? fun j => i < j && live j && mem j (.data (.value x))).map
+            fun j => Act.valMerge i j x
+        | _ => none
   -- 3. Non-branching rules
   if let some a := noms then done a s else
   let (det, q, locC) := scanC X.memo live nodes (q := s.det) s.locC fun i =>
