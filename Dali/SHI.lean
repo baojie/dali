@@ -2137,9 +2137,17 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
         else (all.filter fun j => i != j && live j).findSome? fun j =>
           if v.lab[j]!.contains (.nom o) then some (Act.nomMerge (min i j) (max i j) o) else none
       | _ => none
+  -- The same for data values (v0.52): with memoization the candidates for j come from one pass, keyed by
+  -- the printed value, in increasing order; the test on j is unchanged, so is the pair
+  let valNodes : Std.HashMap String (List Nat) := if !hasData || !X.memo then {} else
+    nodes.foldr (fun j m => if !live j then m else v.lab[j]!.foldl (fun m c => match c with
+      | .data (.value x) => let k := reprStr x; m.insert k (j :: m.getD k [])
+      | _ => m) m) {}
   let noms := noms <|> if !hasData then none else nodes.findSome? fun i =>
     if !live i then none else v.lab[i]!.findSome? fun
-      | .data (.value x) => (nodes.find? fun j => i < j && live j && v.lab[j]!.contains (.data (.value x))).map
+      | .data (.value x) =>
+        let cand := if X.memo then valNodes.getD (reprStr x) [] else nodes
+        (cand.find? fun j => i < j && live j && v.lab[j]!.contains (.data (.value x))).map
           fun j => Act.valMerge i j x
       | _ => none
   -- 3. Non-branching rules

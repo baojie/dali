@@ -34,9 +34,22 @@ v0.51.0 against v0.50.0 on ORE 2015 up to 10,000 axioms, 300 s, run side by side
 all 165 EL and 165 DL ontologies (EL 164 passed, DL 138 passed, no wrong answer), 0.9 % less time over
 EL and 2.5 % over DL. The random-test counts and every conformance suite are unchanged.
 
+## Second round: data values (v0.52.0)
+
+A profile of the group tests (after the pre-model) put a third of their time in one list search. Read
+by function name it looked like the lookup of a nominal's node for ∃r.{o}; indexing that, and making
+the ≤ and ∃/≥ rules lazy, gave 158.7 s against 158.7 s. The C code of the hot function showed that it
+builds `Act.valMerge`: the rule that merges two nodes with the same data value, which scanned all nodes
+for every value of every node at every step. Indexed like the nominals (v0.52.0): ore_ont_960 160 s to
+119 s, byte-equal. ORE 2015 up to 10,000 axioms, 300 s, beside v0.51.0: DL 138 to 148, none lost,
+11 % less time over the 138 both finish; EL unchanged at 164. All regression suites unchanged.
+
 ## What it means
 
-- One quadratic rule was the only large single cost. What remains in the ∀ rule is spread over many
+- Two quadratic rules (nominal merges, data value merges) were the only large single costs; the
+  second was worth more than every other change of the day together. A profile attributes time to
+  compiled specializations, and their names do not say which rule they are: read the C code first.
+- After them, the rest is spread out. What remains in the ∀ rule is spread over many
   short list walks (labels of up to 38 concepts, degrees up to 92): caching, cursors and hashing each
   cost about what they save.
 - The growth per step with the number of facts is still unexplained. Counters inside the finder were

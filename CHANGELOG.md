@@ -33,6 +33,19 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.52.0] - 2026-12-27
+
+### Changed
+- The rule that merges two nodes standing for the same data value finds the candidates in one pass
+  over the labels (keyed by the printed value) instead of scanning all nodes for every value of every
+  node at every step. It picks the same pair; the kernel proofs keep the list version.
+
+### Results
+- ore_ont_960, beside v0.51.0: whole run 160 s to 119 s, byte-equal output.
+- ORE 2015 up to 10,000 axioms, 300 s, beside v0.51.0: DL 138 to 148 passed (ore_ont_10594, 10781,
+  14896, 3050, 3795, 4834, 5943, 6060, 7025, 7320), none lost, 11 % less time over the 138 both finish;
+  EL 164 as before. See `docs/summary/2026-12-27-finder-cost.md`.
+
 ## [0.51.0] - 2026-12-27
 
 ### Changed

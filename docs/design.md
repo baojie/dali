@@ -1674,3 +1674,8 @@ nominal: for every live node and every nominal in its label it scanned all nodes
 increasing order and takes the first node other than i; that is the same pair, so the search and the
 answers are unchanged. The kernel does not reduce hash maps, so without memoization the rule is the
 list version. Other finder changes measured beside it gave nothing (`note/rejected/2026-12-27-finder-memoization.md`).
+
+The rule that merges two nodes standing for the same data value had the same shape and was the larger
+cost in the group tests, whose graphs start from the pre-model: v0.52.0 collects the candidates of each
+value in one pass, keyed by its printed form, and keeps the old test on each candidate, so the pair is
+the same.

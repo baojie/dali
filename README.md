@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.51.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.52.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -174,6 +174,8 @@ v0.48.0 at 180 s it classifies 7 more (6 EL, 1 DL), loses none and gives the sam
 with 34,600 classes that needed more than 12 GB takes 177 MB and 11 s. v0.51.0 finds the nodes of a
 nominal in one pass when merging: the first-model search of ore_ont_960 goes from 42 s to 34 s with the
 same steps, and against v0.50.0 every ontology up to 10,000 axioms gets the same result (EL 164, DL 138).
+v0.52.0 does the same for data values: ore_ont_960 goes from 160 s to 119 s, and up to 10,000 axioms
+at 300 s DL goes from 138 to 148 with none lost (EL 164 as before).
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
@@ -270,6 +272,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.49 | SROIQ(D) + keys | one saturation model for EL knowledge bases |
 | 0.50 | SROIQ(D) + keys | sparse hierarchy and candidate rows |
 | 0.51 | SROIQ(D) + keys | the nodes of each nominal found in one pass by the merge rule |
+| 0.52 | SROIQ(D) + keys | the nodes of each data value found in one pass by the value merge rule |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 
