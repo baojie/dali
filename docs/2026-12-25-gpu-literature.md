@@ -43,6 +43,24 @@ None of these runs a reasoner. All of them put the GPU code in the trusted base,
   ([Rule-based Reasoning on Massively Parallel Hardware](https://ceur-ws.org/Vol-1046/SSWS2013_paper3.pdf), snippet) and TripleID-Q does RDFS entailment on a GPU for
   queries (snippet). I found no GPU reasoner for OWL EL or for a description logic tableau; the searches for it returned nothing relevant.
 
+- **GPU branch and bound and backtracking.** Work on exhaustive tree search (knapsack, flow-shop, N-queens style problems) keeps the
+  frontier of open nodes in a GPU-resident structure and gets its gain from bounding or expanding many nodes in one kernel.
+  Naive one-thread-per-subtree search suffers from irregular tree shapes and warp divergence; the remedies are
+  an integer-vector-matrix (IVM) encoding of the stack, work stealing between thread blocks, and a periodic rebalancing on the host.
+  Reported speedups are over a single CPU core and depend on how uniform the nodes are (search snippets; I did not read the papers
+  and kept no links, so treat the figures as unchecked).
+- **GPU constraint programming and game-tree search.** Turbo (a constraint solver whose propagators run on the GPU) and GPU alpha-beta and
+  Monte Carlo tree search follow the same pattern: the GPU does many small, similar evaluations (propagation, playouts) and the host keeps the
+  tree. Playouts are independent, which is why MCTS fits; alpha-beta needs shared bounds and fits worse.
+- **Hybrid SAT.** TurboSAT, GaloisSAT, ParaFROST and GPUShareSat put local search, inprocessing or clause sharing on the GPU and keep CDCL on the CPU;
+  HordeSat is the CPU portfolio counterpart. Again the GPU is a helper to an untrusted search whose answer is checked afterwards.
+
+What carries over to a tableau: the branching itself does not move to a GPU, because a node of a tableau is a large, pointer-heavy graph with
+data-dependent rules, the opposite of a uniform node. What could carry over is (a) a batch of independent
+satisfiability tests, each a separate search (the parallel-classification pattern of §4, with a GPU only if the test is a fixed-size kernel),
+(b) a GPU worker that proposes candidate models or orderings while the CPU search and the checker stay as they are. Neither is a result
+in the literature for description logics; both are conjectures, listed in §6 only as extensions of items 4 and 5.
+
 ## 4. Parallel description logic reasoners (CPU)
 
 - [ELK](https://www.uni-ulm.de/fileadmin/website_uni_ulm/iui.inst.090/Publikationen/2011/KazKroSim11Concurrent_ISWC.pdf): consequence-based saturation with
