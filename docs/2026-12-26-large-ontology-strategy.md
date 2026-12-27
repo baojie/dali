@@ -84,6 +84,9 @@ of the graph.
 
 ## Order
 
+The current order of the remaining steps is in the roadmap, section 3.6 (L0 to L8); the list below is the
+history of the first plan.
+
 1. Done: group satisfiability tests (v0.48.0).
 1a. Next, from the measurement: an index per node for the search state `CG` (labels in hash sets, edges
    by end point), in compiled code with the list definitions kept for the kernel; aimed at the 35 SWEET
