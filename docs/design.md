@@ -1664,3 +1664,13 @@ The hierarchy and the candidate rows were n × n tables; a large ontology has mi
 pairs that hold. A row of the hierarchy is now the set of proved superclasses, a partly refined
 candidate row the ascending list of names still possible, and unsatisfiable names have no row
 (`Hier.has`). The order of the tests is unchanged, so are the answers; the tables carry no proofs.
+
+## Nominal index in the merge rule (v0.51.0)
+
+The search for a first model of ore_ont_960 takes 50,000 steps on about 1,200 nodes, and the time per
+step grows with the facts. A profile put a fifth of it in the rule that merges two nodes holding the same
+nominal: for every live node and every nominal in its label it scanned all nodes. With memoization on,
+`findAwake` now builds, in one pass over the live labels, a map from each nominal to its nodes in
+increasing order and takes the first node other than i; that is the same pair, so the search and the
+answers are unchanged. The kernel does not reduce hash maps, so without memoization the rule is the
+list version. Other finder changes measured beside it gave nothing (`note/rejected/2026-12-27-finder-memoization.md`).

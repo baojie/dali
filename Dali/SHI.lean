@@ -2122,10 +2122,19 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   if let some a := clash then done a s else
   -- 2. Merge nodes carrying the same nominal
   let twice := !X.memo || s.twice
+  -- With memoization, the live nodes of each nominal come from one pass over the labels instead of a pass
+  -- over all nodes for every nominal of every node (v0.51); the same first pair either way. The kernel
+  -- does not reduce hash maps: proofs that run the reasoner take the list version
+  let nomNodes : Std.HashMap String (List Nat) := if !twice || !X.memo then {} else
+    all.foldr (fun j m => if !live j then m else v.lab[j]!.foldl (fun m c => match c with
+      | .nom o => m.insert o (j :: m.getD o [])
+      | _ => m) m) {}
   let noms := if !twice then none else nodes.findSome? fun i =>
     if !live i then none else
     v.lab[i]!.findSome? fun
-      | .nom o => (all.filter fun j => i != j && live j).findSome? fun j =>
+      | .nom o =>
+        if X.memo then ((nomNodes.getD o []).find? (· != i)).map fun j => Act.nomMerge (min i j) (max i j) o
+        else (all.filter fun j => i != j && live j).findSome? fun j =>
           if v.lab[j]!.contains (.nom o) then some (Act.nomMerge (min i j) (max i j) o) else none
       | _ => none
   let noms := noms <|> if !hasData then none else nodes.findSome? fun i =>

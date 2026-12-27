@@ -33,6 +33,17 @@ None of the following is kept; the finder stays as in v0.50.0.
 | plus: hash sets for labels of 24 or more concepts in the clash and deterministic scans (a hash of the first four levels of a concept) | (with the others) 48.8 s |
 | plus: ∀r.⊥ counts as false at a node with an r-neighbor, so domain absorption's ∀r.⊥ ⊔ C tries C first | (with the others) 48.8 s; total run 166.6 s against 168.0 s |
 
+On top of the nominal index that was kept (`note/implemented/2026-12-27-nominal-merge-index.md`,
+pre-model 34.0 s against 41.9 s for v0.50.0), each measured beside v0.50.0:
+
+| Change | Pre-model of ore_ont_960 |
+|---|---|
+| A resume point per node for ∀ along its edges | 33.2 s |
+| Rule caches kept across a merge, cleared only at the two merged nodes and their neighbors | 33.8 s |
+| The role closure of an edge, and the transitive roles in it, computed once per edge in the ∀ rule | 33.0 s |
+| The ≤ and ∃/≥ rules evaluated only when the rules before them find nothing | 34.2 s |
+| The nominal index kept in `FState` and used also when an ∃r.{o} edge looks for the node of o | 34.1 s |
+
 All outputs were byte-equal to v0.50.0. The labels are short (at most 38 concepts) and the degrees small
 (at most 92), so the hash sets cost more than they save.
 

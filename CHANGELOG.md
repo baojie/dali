@@ -33,6 +33,21 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.51.0] - 2026-12-27
+
+### Changed
+- The rule finder collects the live nodes of each nominal in one pass over the labels when it looks for
+  two nodes to merge, instead of comparing every pair of nodes for every nominal at every step. It
+  picks the same pair, so the search and its output are unchanged. Proofs that run the reasoner in the
+  kernel keep the list version.
+
+### Results
+- ore_ont_960, beside v0.50.0 on the same server: first-model search 41.9 s to 34.0 s, whole run
+  167 s to 160 s, byte-equal output.
+- ORE 2015 up to 10,000 axioms, 300 s, beside v0.50.0: the same result for every ontology (EL 164,
+  DL 138 passed); 2.5 % less time over the DL ontologies both finish. See
+  `docs/summary/2026-12-27-finder-cost.md`.
+
 ## [0.50.0] - 2026-12-26
 
 ### Changed
