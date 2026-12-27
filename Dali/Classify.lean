@@ -37,6 +37,7 @@ def CModel.of? (K : KB) (g : Graph) : Option (CModel K) :=
 /-- `CModel.of?` with the axioms read through the index of the knowledge base (v0.45); as for
 `Graph.verdictI`, the kernel keeps the plain definition -/
 unsafe def CModel.ofIFast (K : KB) (ix : Graph.RelIdx K) (g : Graph) : Option (CModel K) :=
+  if optOff "index" then CModel.of? K g else
   if h : Graph.checkIdx K ix g = true then some ⟨g, Graph.checkIdx_sound K ix g h⟩ else none
 
 @[implemented_by CModel.ofIFast]

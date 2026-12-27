@@ -2471,6 +2471,7 @@ code takes the graph through `Graph.checkIdx`, which `Graph.checkIdx_sound` ties
 `.sat` it returns is a model accepted by the checker. The kernel keeps the plain definition, which
 `decide` proofs can evaluate (it cannot reduce hash maps); the index is not part of what they run. -/
 unsafe def Graph.verdictIFast (K : KB) (ix : Graph.RelIdx K) (c : Concept) (g : Graph) : Option (KVerdict K c) :=
+  if optOff "index" then g.verdict? K c else
   if hr : 0 < g.n then
     if hc : (g.holds K.rbox c 0 && Graph.checkIdx K ix g) = true then
       some (.sat g 0 (by

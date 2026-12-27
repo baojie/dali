@@ -175,6 +175,8 @@ private def modelJson (g : Graph) (root : Nat) : String :=
 private def solve (src : String) : Except String String := do
   let j ← Json.parse src
   let k ← premises (← j.getObjVal? "premises")
+  if optOn "profile-only" then return k.profile.line
+  let k := if optOn "profile" then dbgTrace k.profile.line fun _ => k else k
   if let .ok (.arr ns) := j.getObjVal? "classify" then
     let names ← ns.toList.mapM fun n => n.getStr?
     let ((k, names), st) := (do return (← internKB k, ← names.mapM sh) : Intern _).run {}

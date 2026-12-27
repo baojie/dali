@@ -4,6 +4,7 @@ import Dali.Tableau
 import Dali.TBox
 import Dali.Family
 import Dali.KB
+import Dali.Profile
 import Dali.Graph
 import Dali.Index
 import Dali.SH

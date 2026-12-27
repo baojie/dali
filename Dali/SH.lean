@@ -1,6 +1,7 @@
 import Dali.Tableau
 import Dali.Graph
 import Dali.Index
+import Dali.Profile
 
 /-!
 # A tableau reasoner for SH (v0.2): general TBoxes, blocking, role hierarchies, transitive roles
@@ -384,7 +385,7 @@ as `fixDefs` gives them. Not part of the checker: the graph it returns is checke
 def fixDefsI (R : RBox) (defs : List (String × Concept)) (dix : DefIdx) : Nat → Graph → Graph
   | 0, g => g
   | n+1, g =>
-    if g.n * defs.length < 1000 then fixDefs R defs (n+1) g else
+    if optOff "index" || g.n * defs.length < 1000 then fixDefs R defs (n+1) g else
     let rows := Graph.adjacency R g
     let S := Graph.labelSet g
     let live := (dix.ix.cands S).filter (fun p => Graph.mayHoldS S p.2.2)
