@@ -56,6 +56,14 @@ so the loss comes from the load of 3 parallel jobs. In DL, 8 ontologies changed 
 (11016, 12342, 15575, 15682, 5774, 6857, 8019, 8050) and 3 from a timeout to over 10 GB (14776, 15249,
 9545). Later versions (v0.41.0 to v0.44.0) were measured only on the ontologies up to 10,000 axioms.
 
+### Rerun with v0.47.0 (2026-12-26)
+
+The same protocol on another machine (AMD EPYC 9355, 32 cores, shared, load 12 to 60), with HermiT run
+again on it: Dali EL 207 (72 timeouts, 19 over 10 GB), DL 110 (181 timeouts, 10 over 10 GB, 5
+unsupported); HermiT EL 287, DL 257. No different answer, and HermiT solves every ontology Dali solves.
+By size, EL Dali / HermiT: 90/90, 68/75, 46/75, 3/47; DL: 72/80, 24/74, 14/58, 0/45. Summary:
+[`summary/2026-12-26-ore-full-v047.md`](summary/2026-12-26-ore-full-v047.md).
+
 ## Reading
 
 - Dali is not competitive yet. On DL it is below every reasoner in the published table. On EL it

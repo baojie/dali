@@ -189,9 +189,9 @@ v0.17.0 and 9.5 times faster than v0.28.0, the first version that sets the ABox 
 the experiments that did not help: [speed by version](docs/2026-12-26-version-speedup.md).
 
 Under the ORE 2015 competition protocol (all 298 EL and 306 DL ontologies, 180 s, 10 GB), Dali
-v0.35.0 solves 184 EL and 89 DL ontologies with no different answer. On the same machine, HermiT
-solves 272 and 248 and ELK 298 (published: HermiT 272 and 236, ELK 298, Konclude 294 and 288).
-No ontology over 100,000 axioms finishes. Details: `docs/2026-12-25-performance-comparison.md`.
+v0.47.0 solves 207 EL and 110 DL ontologies with no different answer. On the same server, HermiT
+solves 287 and 257 (published: HermiT 272 and 236, ELK 298, Konclude 294 and 288). Above 100,000
+axioms Dali v0.47.0 finishes 3 ontologies; the full tracks were not repeated for later versions. Details: `docs/2026-12-25-performance-comparison.md`.
 The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md` (v0.28.0).
 
 ## Layout
