@@ -1,0 +1,143 @@
+diff --git a/Dali/Classify.lean b/Dali/Classify.lean
+index 227c0b8..4af86f7 100644
+--- a/Dali/Classify.lean
++++ b/Dali/Classify.lean
+@@ -230,6 +230,11 @@ def groupModels (K : KB) (P : Prep K) (pre : CG) (fuel : Nat) :
+       | none => split ()
+     | none => split ()
+ 
++unsafe def envStrImpl (k : String) : String := (unsafeBaseIO (IO.getEnv k)).getD ""
++
++@[implemented_by envStrImpl]
++opaque envStr (k : String) : String
++
+ /-- `classify`, also returning every checked model behind its answers: each name found
+ satisfiable and each refuted pair has a witness node in one of them. -/
+ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
+@@ -255,6 +260,17 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
+     | none => match pre.bind (isSatFrom K c fuel P ·) with
+       | some v => (v, 1)
+       | none => (isSatI K c fuel (P := P), 0)
++  let trace := envStr "DALI_TRACE" != ""
++  if trace then st := dbgTrace "T ready" (fun _ => st)
++  -- experiment: one test only, `sat<TAB>A` or `sub<TAB>A<TAB>B`
++  let only := (envStr "DALI_ONLY").splitOn "\t"
++  let answer := fun (c : Concept) => match (satQ c).1 with
++    | .sat .. => "sat" | .unsat _ => "unsat" | .unknown _ => "unknown"
++  match only with
++  | ["sat", a] => st := dbgTrace s!"T only {answer (nameConcept a)}" (fun _ => st)
++  | ["sub", a, b] => st := dbgTrace s!"T only {answer (nameConcept a ⊓ ∼(nameConcept b))}" (fun _ => st)
++  | _ => pure ()
++  let n := if 1 < only.length then 0 else n
+   let mut unsat := Array.replicate n false
+   let mut unk : List String := []
+   -- candidate superclasses: none = not yet satisfiable-tested (or unsat / unknown)
+@@ -276,7 +292,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
+   -- the next untested names is tried after `wait` single tests; it stays if its time per name it
+   -- settled is under half the mean time of a single test, then the next group is larger. Otherwise
+   -- the groups get smaller and the wait doubles.
+-  let grouping := groupAll || pre.isSome
++  let grouping := (groupAll || pre.isSome) && envStr "DALI_NOGROUP" == ""
+   let base := match pre with | some p => p | none => CG.init K P.T .top
+   let mut gk := 8
+   let mut wait := 2
+@@ -297,6 +313,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
+       if 2 ≤ grp.length then
+         let before := models.size
+         let seen0 := seen.size
++        if trace then st := dbgTrace s!"T group\t{grp.length}" (fun _ => st)
+         let (ms, dt) := timed fun _ => groupModels K P base fuel 6 grp models
+         models := ms
+         st := { st with groups := st.groups + 1 }
+@@ -312,6 +329,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
+           cand := cand.set! a .full
+           continue
+     if wait > 0 then wait := wait - 1
++    if trace then st := dbgTrace s!"T sat\t{names[a]!}" (fun _ => st)
+     st := { st with satTests := st.satTests + 1 }
+     let ((v, hit), dt) := timed fun _ => satQ c
+     single := (single * min nSingle 15 + dt) / (min nSingle 15 + 1)
+@@ -376,6 +394,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
+             cand := refine names idx m cand
+             continue
+         st := { st with subTests := st.subTests + 1 }
++        if trace then st := dbgTrace s!"T sub\t{names[a]!}\t{names[b]!}" (fun _ => st)
+         let (v, hit) := satQ (c ⊓ ∼d)
+         if hit == 1 then st := { st with pre := st.pre + 1 }
+         if hit == 2 then st := { st with tbox := st.tbox + 1 }
+diff --git a/Dali/SHI.lean b/Dali/SHI.lean
+index 071d38d..0c8e163 100644
+--- a/Dali/SHI.lean
++++ b/Dali/SHI.lean
+@@ -1844,6 +1844,16 @@ structure FCtx where
+   memo : Bool := true
+   /-- The largest ≥n expanded into n successors (v0.26) -/
+   geMax : Nat := 255
++  /-- Experiment: nonzero shuffles the choice of disjunction and of its first side -/
++  seed : UInt64 := 0
++
++unsafe def envSeedImpl (_ : Unit) : UInt64 :=
++  match unsafeBaseIO (IO.getEnv "DALI_SEED") with
++  | some s => s.toNat!.toUInt64
++  | none => 0
++
++@[implemented_by envSeedImpl]
++opaque envSeed (_ : Unit) : UInt64
+ 
+ /-- Group the triggers by key first: one pass over the TBox instead of one per trigger -/
+ def FCtx.bucket (trig : List (Concept × Concept)) : Array (List (Concept × List Concept)) :=
+@@ -2199,6 +2209,16 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
+   if let some a := func then done a s else
+   -- Try the side without new successors first
+   let split := fun i a b => if X.easy && a.generates && !b.generates then Act.brR i a b else Act.br i a b
++  -- experiment: with a seed, the side of an open disjunction is a coin flip
++  let pick := fun (i : Nat) (a b : Concept) =>
++    if X.seed == 0 then split i a b
++    else if (mixHash X.seed (mixHash i.toUInt64 (mixHash (a.deep 6) (b.deep 6)))) % 2 == 0 then Act.br i a b
++    else Act.brR i a b
++  let turn := fun (i : Nat) (L : List Concept) =>
++    if X.seed == 0 then L
++    else
++      let k := (mixHash X.seed (i.toUInt64 + 1)).toNat % max 1 L.length
++      L.drop k ++ L.take k
+   -- 4. ⊔: first the disjunctions with a false side (v0.18), which leave no real choice
+   let (ors, q) := scan X.memo live nodes (q := s.unit) fun i =>
+     let L := v.lab[i]!
+@@ -2212,7 +2232,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
+     if !live i || s.split[i]! then none else
+     let L := v.lab[i]!
+     match c with
+-    | .or a b => if L.contains c && !(trueIn L a || trueIn L b) then some (split i a b) else none
++    | .or a b => if L.contains c && !(trueIn L a || trueIn L b) then some (pick i a b) else none
+     | _ => none
+   if let some a := ors then done a s else
+   -- ∃r.{o} leads to the node of o, which exists already (v0.23). It makes no choice and the graph
+@@ -2226,8 +2246,8 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
+   if let some a := link then done a s else
+   let (ors, q) := scan X.memo live nodes (q := s.split) fun i =>
+     let L := v.lab[i]!
+-    L.findSome? fun
+-      | .or a b => if trueIn L a || trueIn L b then none else some (split i a b)
++    (turn i L).findSome? fun
++      | .or a b => if trueIn L a || trueIn L b then none else some (pick i a b)
+       | _ => none
+   let s := { s with split := q }
+   if let some a := ors then done a s else
+@@ -2504,7 +2524,7 @@ def KB.prep (K : KB) (memo : Bool := true) : Prep K :=
+ def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool) (retry : Unit → KVerdict K c)
+     (geMax : Nat := 255) : KVerdict K c :=
+   let T := P.T
+-  let X := { P.X.withRoles K.rbox c with easy, memo, geMax }
++  let X := { P.X.withRoles K.rbox c with easy, memo, geMax, seed := envSeed () }
+   match h : runLearn K T (findStep K T X) {} fuel (CG.init K T c) memo FState.note with
+   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
+     runLearn_sound hI (P.sound hI) (findStep K T X) {} _ _ _ _ h (CG.init_inv hI (P.sound hI) hc)
+@@ -2553,7 +2573,7 @@ def CG.shift (g : CG) : CG :=
+ 
+ /-- The finished graph of a search for a model of K, if there is one -/
+ def KB.premodel (K : KB) (fuel : Nat) (P : Prep K) : Option CG :=
+-  let X := { P.X.withRoles K.rbox .top with easy := true, memo := true }
++  let X := { P.X.withRoles K.rbox .top with easy := true, memo := true, seed := envSeed () }
+   match searchLearn K (findStep K P.T X) FState.note fuel {} (CG.init K P.T .top) [] { T := P.T } with
+   | (.sat g, _) => some g
+   | _ => none
