@@ -67,6 +67,8 @@ structure Stats where
   pre : Nat := 0
   /-- Unsatisfiable tests proved from the TBox alone (v0.42) -/
   tbox : Nat := 0
+  /-- Groups of names tested together from the pre-model (v0.48) -/
+  groups : Nat := 0
   deriving Repr
 
 /-- The result of classification. `sub i j` says whether names[i] ⊑ names[j] was proved;
@@ -184,6 +186,54 @@ def mergeWitness {K : KB} (a b : CModel K) (c d : Concept) : Option (CModel K) :
   let _ ← refuteWith m c d
   return m
 
+/-- The list cut into pieces of k (the last may be shorter); fuel is the length -/
+def chunksOf (k : Nat) (l : List α) : List (List α) :=
+  go l.length l
+where
+  go : Nat → List α → List (List α)
+    | 0, _ => []
+    | _, [] => []
+    | f + 1, l => l.take (max k 1) :: go f (l.drop (max k 1))
+
+/-- `f ()` with the microseconds it took. The clock is read in IO around `IO.lazyPure`, so the
+compiler cannot move the work out of the measured span. Only the compiled code reads the clock; it
+chooses between group and single tests and never changes an answer. The kernel sees 0. -/
+unsafe def timedFast {β : Type} (f : Unit → β) : β × Nat :=
+  match unsafeIO (do
+      let t0 ← IO.monoNanosNow
+      let r ← IO.lazyPure f
+      let t1 ← IO.monoNanosNow
+      return (r, (t1 - t0) / 1000)) with
+  | .ok p => p
+  | .error _ => (f (), 0)
+
+@[implemented_by timedFast]
+def timed {β : Type} (f : Unit → β) : β × Nat := (f (), 0)
+
+/-- Group tests also without a pre-model -/
+def groupAll : Bool := true
+
+/-- Names per group test -/
+def groupSize : Nat := 32
+
+/-- Group testing of satisfiability (v0.48): search one graph for a whole group of names, one new
+node each. A graph that passes the checker shows every name in its labels satisfiable; a group whose
+search fails (an unsatisfiable name, nominals that do not allow the names together, fuel) is split in
+two, and single names are left to the test of their own. -/
+def groupModels (K : KB) (P : Prep K) (pre : CG) (fuel : Nat) :
+    Nat → List String → Array (CModel K) → Array (CModel K)
+  | 0, _, acc => acc
+  | d + 1, ns, acc =>
+    if ns.length < 2 then acc else
+    let split := fun (_ : Unit) =>
+      let h := ns.length / 2
+      groupModels K P pre fuel d (ns.drop h) (groupModels K P pre fuel d (ns.take h) acc)
+    match satGroupFrom K (ns.map nameConcept) fuel P pre with
+    | some g => match CModel.ofI? K P.rel g with
+      | some m => acc.push m
+      | none => split ()
+    | none => split ()
+
 /-- `classify`, also returning every checked model behind its answers: each name found
 satisfiable and each refuted pair has a witness node in one of them. -/
 def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
@@ -221,6 +271,17 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   for m in models do
     anyNode := anyNode || 0 < m.g.n
     for l in m.g.labels do for x in l do seen := seen.insert x
+  -- Group tests (v0.48), interleaved with single tests and kept while they are cheaper. A group of
+  -- the next untested names is tried after `wait` single tests; it stays if its time per name it
+  -- settled is under half the mean time of a single test, then the next group is larger. Otherwise
+  -- the groups get smaller and the wait doubles.
+  let grouping := groupAll || pre.isSome
+  let base := match pre with | some p => p | none => CG.init K P.T .top
+  let mut gk := 8
+  let mut wait := 2
+  let mut backoff := 8
+  let mut single := 0
+  let mut nSingle := 0
   for a in [0:n] do
     let c := nameConcept names[a]!
     let known := if names[a]! == "TOP" then anyNode else names[a]! != "BOTTOM" && seen.contains names[a]!
@@ -228,8 +289,32 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
       st := { st with satHits := st.satHits + 1 }
       cand := cand.set! a .full
       continue
+    if grouping && wait == 0 then
+      let grp := ((List.range' a (n - a)).filterMap fun b =>
+        let x := names[b]!
+        if x == "TOP" || x == "BOTTOM" || seen.contains x then none else some x).take gk
+      if 2 ≤ grp.length then
+        let before := models.size
+        let seen0 := seen.size
+        let (ms, dt) := timed fun _ => groupModels K P base fuel 6 grp models
+        models := ms
+        st := { st with groups := st.groups + 1 }
+        for m in models.extract before models.size do
+          anyNode := anyNode || 0 < m.g.n
+          for l in m.g.labels do for x in l do seen := seen.insert x
+        if dt * 2 < single * (seen.size - seen0) then
+          gk := min groupSize (2 * gk); backoff := 8
+        else
+          gk := max 2 (gk / 2); wait := backoff; backoff := 2 * backoff
+        if seen.contains names[a]! then
+          st := { st with satHits := st.satHits + 1 }
+          cand := cand.set! a .full
+          continue
+    if wait > 0 then wait := wait - 1
     st := { st with satTests := st.satTests + 1 }
-    let (v, hit) := satQ c
+    let ((v, hit), dt) := timed fun _ => satQ c
+    single := (single * min nSingle 15 + dt) / (min nSingle 15 + 1)
+    nSingle := nSingle + 1
     if hit == 1 then st := { st with pre := st.pre + 1 }
     if hit == 2 then st := { st with tbox := st.tbox + 1 }
     match v with

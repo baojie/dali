@@ -33,6 +33,33 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.48.0] - 2026-12-26
+
+### Added
+- Group satisfiability tests. Classification tests several untested names in one search: one new
+  node per name, in the pre-model (`CG.shiftBy`) or in the graph of a test of the top concept
+  (`satGroupFrom`). If `CModel.ofI?` checks the result, every name in its labels is satisfiable, as
+  with any checked model; a group whose search or check fails is split in two, down to single names.
+  No new proof is needed.
+- Whether groups pay depends on the cost of a single test. The loop times single tests and groups in
+  compiled code (`timed`; the kernel sees 0), keeps a group of k names when its time per settled name is
+  under half the mean single test, then doubles k up to 32, and otherwise halves k and waits longer
+  before the next try. The statistics line counts the groups.
+
+### Changed
+- `transStep` follows role chains through the adjacency rows on graphs of 30 nodes or more, as for
+  transitive roles; group graphs have hundreds of nodes.
+
+### Results
+- Measured side by side with v0.47.0 on the same server (300 s, 3 in parallel each, other jobs running):
+  ORE 2015 up to 10,000 axioms, EL 158 and 158, DL 130 and 138. Newly classified: ore_ont_960, 148,
+  1790, 6765, 7474, 8322, 8999, 9668 (modules of SWEET, 190 to 275 s) and 14194; lost 16303, which took
+  275 s with v0.47.0. No different answer. On the ontologies both classify, EL 701 s to 567 s, DL
+  1,117 s to 1,003 s; ore_ont_10742 159 s to 22 s, 13113 147 s to 3 s, 13035 59 s to 4 s. Slower:
+  ore_ont_3349 151 s to 287 s, 541 70 s to 118 s, 10702 37 s to 62 s, 8641 43 s to 66 s.
+- Random-test counts and every conformance suite as before. Axioms of the theorems: `propext`,
+  `Classical.choice`, `Quot.sound`. See `docs/summary/2026-12-26-group-satisfiability-tests.md`.
+
 ## [0.47.0] - 2026-12-26
 
 ### Changed

@@ -5,7 +5,7 @@
 [English README](README.md) · [Deutsch](README.de.md) · [教程](docs/tutorial.zh.md) ·
 [推理机优化课程](https://dali.baojie.dev/zh/)
 
-> 状态：预发布，v0.47.0。支持 OWL 2 DL（SROIQ(D) 加 keys），五种 OWL 2 语法均可读取。
+> 状态：预发布，v0.48.0。支持 OWL 2 DL（SROIQ(D) 加 keys），五种 OWL 2 语法均可读取。
 > 不支持 owl:topDataProperty 和 owl:real 上的 facet。由内部原型迁入，历史保留。
 
 ## 为什么叫“大理”

@@ -336,8 +336,12 @@ def transStep (R : RBox) (g : Graph) : Graph :=
     if rel i t j then
       (near j).filterMap fun k => if rel j t k && !rel i t k then some (i, t, k) else none
     else []
+  -- The ends of an rs-path from i; on a large graph through the rows, as for transitive roles
+  let ends := fun (rs : List Role) (i : Nat) => match rows with
+    | some _ => rs.foldl (fun xs r => dedupSorted (xs.flatMap fun x => (near x).filter (rel x r ·)).mergeSort) [i]
+    | none => g.ends R rs i
   let new := new ++ R.chains.flatMap fun (rs, t) => N.flatMap fun i =>
-    (g.ends R rs i).filterMap fun k => if g.roleB R t i k then none else some (i, t, k)
+    (ends rs i).filterMap fun k => if rel i t k then none else some (i, t, k)
   { g with edges := new.eraseDups ++ g.edges }
 
 def transClose (R : RBox) : Nat → Graph → Graph

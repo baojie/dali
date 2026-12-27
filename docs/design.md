@@ -1623,3 +1623,24 @@ each role on an edge under role inclusions (`upMemo`, a hash map from role to cl
 adjacency_eq_fast`), and the value of each node for data atoms (`valTable`; `@[csimp] valTable_eq_fast`).
 ore_ont_960 alone fell from 4,150 s to 1,214 s with the same tests (the same server); it is still far from 300 s,
 and the number of tests is the next cost.
+
+## Group satisfiability tests (v0.48.0)
+
+Classification first shows each name satisfiable or not; any name in the labels of a checked model
+counts as satisfiable. On ore_ont_960 a model of one name showed few others, and each of the 2,078 tests
+searched and checked a graph of hundreds of nodes. `satGroupFrom` gives k names k new nodes in one graph
+(the pre-model shifted by k, or the graph of a test of ⊤) and searches once; `CModel.ofI?` checks the
+result, so the answers rest on the checker as before, and a group that fails is split in two
+(`groupModels`). Nothing new is proved.
+
+The search on one graph with k roots can cost more than k small searches: every step scans all nodes,
+and one unsatisfiable name makes the search backtrack over the other roots. On ontologies whose single
+tests take a few milliseconds, groups of 32 made classification up to four times slower, and no count of
+axioms, nominals or nodes per name separated them from those where groups win. So the classification loop
+measures: it times every single test (a running mean) and every group, in compiled code only (`timed`
+returns 0 in the kernel). A group of k names that settles names at under half the cost of single tests
+doubles k, up to 32; otherwise k halves and the wait before the next group doubles. The choice of groups
+depends on timing, so statistics can differ between runs; the hierarchy cannot.
+
+Group graphs made a quadratic step visible in `transStep`: role chains looked up the ends of a path by
+scanning all edges for each node. Chains now go through the adjacency rows, like transitive roles.

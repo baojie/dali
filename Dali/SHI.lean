@@ -2573,6 +2573,32 @@ def isSatFrom (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (pre : CG) : Opti
     | none => (fin (t.toGraphCopy K.rbox m)).verdictI K P.rel c
   | _ => none
 
+/-- Shift every node by k, to make room for k new nodes 0 … k-1 -/
+def CG.shiftBy (k : Nat) (g : CG) : CG :=
+  { facts := g.facts.map fun (i, c) => (i + k, c)
+    edges := g.edges.map fun (i, r, j) => (i + k, r, j + k)
+    neq := g.neq.map fun (a, b) => (a + k, b + k)
+    size := g.size + k
+    tree := g.tree.map fun (a, b) => (a + k, b + k)
+    dead := g.dead.map (· + k)
+    roots := g.roots.map (· + k) }
+
+/-- Group satisfiability (v0.48): one search from the pre-model for a graph with cs[i] at the new
+node i, for all i at once. Search only: the graph is returned unchecked, and the caller keeps it
+only if `CModel.ofI?` checks it, so a group that fails proves nothing and is split. -/
+def satGroupFrom (K : KB) (cs : List Concept) (fuel : Nat) (P : Prep K) (pre : CG) : Option Graph :=
+  let T := P.T
+  let X := cs.foldl (fun X c => X.withRoles K.rbox c) { P.X with easy := true, memo := true }
+  let p := pre.shiftBy cs.length
+  let new := cs.zipIdx.flatMap fun (c, i) => (i, nnf c) :: T.gci.map (i, ·)
+  let g0 := { p with facts := new ++ p.facts }
+  match searchLearn K (findStep K T X) FState.note fuel {} g0 [] { T } with
+  | (.sat t, _) =>
+    let g := t.toGraph K.blocking
+    some (fixDefsI K.rbox K.defs P.dix (K.defs.length + 1)
+      (transClose K.rbox ((g.n + 1) * (K.rbox.chains.length + 1)) g.joinVals))
+  | _ => none
+
 def isSubI (K : KB) (c d : Concept) (fuel : Nat := defaultFuel) (memo : Bool := true) (P : Prep K := K.prep memo) : KSubVerdict K c d :=
   match isSatI K (c ⊓ ∼d) fuel memo P with
   | .unsat h => .yes ((KB.sub_iff K c d).2 h)
