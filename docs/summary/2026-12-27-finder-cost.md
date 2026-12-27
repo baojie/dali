@@ -64,6 +64,14 @@ ore_ont_960 slower (146 s) and was dropped. The three large ontologies still tim
 now show `CG.has` (linear in the facts, in `exec` and in backjumping), `List.length` in `searchLearn`,
 and subset blocking. The first two are in proved code and need an index inside `CG` (roadmap L1).
 
+## Fifth round: counting (v0.55.0)
+
+Profiles of the ten DL timeouts up to 10,000 axioms with v0.54.0 differ: `CG.has` (up to 38 %),
+`List.length` (up to 20 %), concept equality in the finder, the role closures of `Graph.roleB` (one
+ontology, 54 %). Finding the new entries of a step without counting, and reading `nomTwice` from the
+index: 3 % less time in DL and 2 % in EL up to 10,000 axioms, the same results; none of the ten is
+solved.
+
 ## What it means
 
 - Two quadratic rules (nominal merges, data value merges) were the only large single costs; the

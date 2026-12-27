@@ -1698,3 +1698,10 @@ their printed form; on DL ontologies over 10,000 axioms that pass was about 40 %
 now keeps both maps (`FState.nomAt`, `FState.valAt`, values by `Value.hashKey`), updated by `refresh`
 with the new facts and rebuilt with the view after a merge. The rules read only entries with two live
 nodes and still pick the pair of the list version.
+
+## New entries without counting (v0.55.0)
+
+A step puts its facts, edges and inequalities in front of the lists of the graph. `CG.delta` and
+`FState.refresh` found them by comparing lengths, a walk over every list at every step. `newPrefix`
+keeps that definition; its compiled implementation walks the new list until it meets the old one in
+memory, which is then the same list, and counts only if it never does.

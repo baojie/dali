@@ -1478,14 +1478,28 @@ def Act.needs (K : KB) (T : TB) (g : CG) : Act → List LabelKey
   | .grow _ => []
   | .done => []
 
+/-- What l' has in front of l, when l' is l with entries put in front -/
+def newPrefix {α : Type} (l' l : List α) : List α := l'.take (l'.length - l.length)
+
+/-- `newPrefix` without counting: walk l' until the rest is l itself in memory, which then is the
+same list, so the entries walked are the prefix; if l is never met, count as `newPrefix` does (v0.55) -/
+unsafe def newPrefixUnsafe {α : Type} (l' l : List α) : List α :=
+  let rec go (acc : Array α) : List α → Option (List α)
+    | x => if ptrAddrUnsafe x == ptrAddrUnsafe l then some acc.toList else match x with
+      | a :: t => go (acc.push a) t
+      | [] => none
+  (go #[] l').getD (l'.take (l'.length - l.length))
+
+attribute [implemented_by newPrefixUnsafe] newPrefix
+
 /-- What the step from g to g' put into the graph -/
 def CG.delta (g g' : CG) : Act → List LabelKey
   -- Most steps add one fact; counting a long list for them is slow
   | .add .. | .br .. | .brR .. | .choose .. => (g'.facts.take 1).map fun f => .fact f.1 f.2
   | _ =>
-  (g'.facts.take (g'.facts.length - g.facts.length)).map (fun f => .fact f.1 f.2) ++
-  (g'.edges.take (g'.edges.length - g.edges.length)).map (fun e => .edge e.1 e.2.1 e.2.2) ++
-  (g'.neq.take (g'.neq.length - g.neq.length)).map (fun p => .neq p.1 p.2) ++
+  (newPrefix g'.facts g.facts).map (fun f => .fact f.1 f.2) ++
+  (newPrefix g'.edges g.edges).map (fun e => .edge e.1 e.2.1 e.2.2) ++
+  (newPrefix g'.neq g.neq).map (fun p => .neq p.1 p.2) ++
   (List.range' g.size (g'.size - g.size)).map .node
 
 /-- `l` is used after the step a, which made `new`. What is used before it? `none`: nothing that the
@@ -1959,9 +1973,11 @@ structure FState where
   last : Act := .done
   size : Nat := 0
   view : View := default
-  /-- How many facts and edges the view covers -/
+  /-- How many facts and edges the view covers, and those lists (v0.55) -/
   facts : Nat := 0
   edges : Nat := 0
+  fl : List (Nat × Concept) := []
+  el : List (Nat × Role × Nat) := []
   /-- Is there a ≤, a data literal, or a nominal at two nodes? -/
   pw : Bool := false
   hasData : Bool := false
@@ -2020,7 +2036,10 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
   -- Counting the facts of a large graph at every step is slow
   let (nf, ne) := match s.last with
     | .add .. | .br .. | .brR .. | .choose .. => (s.facts + 1, s.edges)
-    | _ => (g.facts.length, g.edges.length)
+    | _ =>
+      -- Steps that touch a few nodes only put entries in front of the lists: count those (v0.55)
+      if s.size == 0 || (s.touched g.size).isNone then (g.facts.length, g.edges.length)
+      else (s.facts + (newPrefix g.facts s.fl).length, s.edges + (newPrefix g.edges s.el).length)
   let isData := fun (f : Nat × Concept) => match f.2 with | .data _ => true | _ => false
   match s.touched g.size with
   | none =>
@@ -2031,7 +2050,8 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
       match s.last with
       | .merge a b | .nomMerge a b _ | .valMerge a b _ => if q[a]! || q[b]! then q.setIfInBounds a true else q
       | _ => q
-    { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw := g.hasAtMost
+    { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, fl := g.facts, el := g.edges
+      pw := g.hasAtMost
       hasData := g.facts.any isData, twice := g.nomTwice v, locC := Array.replicate g.size 0
       labS := v.lab.map Std.HashSet.ofList
       nomAt := (addNomVal (v.lab.zipIdx.foldl (fun l (L, j) => L.foldl (fun l c => (j, c) :: l) l) []) ({}, {})).1
@@ -2077,12 +2097,15 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
     let near := dirty.flatMap fun i => i :: adj[i]!.map (·.2.2)
     let awake := es.foldr (fun e q => if q[e.1]! || q[e.2.2]! then (q.setIfInBounds e.1 true).setIfInBounds e.2.2 true else q)
       (s.awake ++ Array.replicate more true)
-    { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw
+    let nv := addNomVal fs (s.nomAt, s.valAt)
+    { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw, fl := g.facts, el := g.edges
       locC := s.locC ++ Array.replicate (g.size - s.locC.size) 0
       labS := fs.foldl (fun a f => a.modify f.1 (·.insert f.2)) (s.labS ++ Array.replicate more {})
-      nomAt := (addNomVal fs (s.nomAt, s.valAt)).1, valAt := (addNomVal fs (s.nomAt, s.valAt)).2
+      nomAt := nv.1, valAt := nv.2
       hasData := s.hasData || fs.any isData
-      twice := if s.twice || !moved.isEmpty || fs.any (·.2.isNom) then g.nomTwice v else false
+      -- From the index: a nominal with two nodes that are not gone (v0.55)
+      twice := if s.twice || !moved.isEmpty || fs.any (·.2.isNom) then
+        nv.1.fold (fun b _ l => b || ((l.filter (st[·]! != .gone)).dedupNat.length ≥ 2)) false else false
       clash := reset (grow s.clash) near, data := reset (grow s.data) dirty
       det := reset (grow s.det) near, split := reset (grow s.split) dirty
       unit := reset (grow s.unit) dirty

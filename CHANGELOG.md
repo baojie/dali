@@ -33,6 +33,18 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.55.0] - 2026-12-27
+
+### Changed
+- `newPrefix`: the entries a step put in front of a list, found in compiled code by walking to the
+  old list in memory instead of comparing lengths. `CG.delta` and `FState.refresh` use it.
+- Whether a nominal is at two nodes is read from the nominal index instead of all facts.
+
+### Results
+- ORE 2015 up to 10,000 axioms, 300 s, beside v0.54.0: the same result for every ontology, 3.0 % less
+  time over DL, 2.2 % over EL; ore_ont_960 102 s to 99 s. See
+  `docs/note/implemented/2026-12-27-new-entries-without-counting.md`.
+
 ## [0.54.0] - 2026-12-27
 
 ### Changed
