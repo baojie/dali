@@ -1679,3 +1679,14 @@ The rule that merges two nodes standing for the same data value had the same sha
 cost in the group tests, whose graphs start from the pre-model: v0.52.0 collects the candidates of each
 value in one pass, keyed by its printed form, and keeps the old test on each candidate, so the pair is
 the same.
+
+## Label sets and a cursor for the local rules (v0.53.0)
+
+On ontologies with many subsumption tests (ore_ont_5502, 2,257 tests) the finder spent 42 % of the run
+in the structural equality of concepts, through label membership on lists. Two changes remove most of
+it without numbering concepts. The state keeps each label as a hash set (`FState.labS`, a hash of the
+first four levels of a concept), updated by `refresh` with each new fact, so a membership test is one
+hash and at most a few comparisons. And the local deterministic rules, which depend only on the node's
+label and its edges to itself, keep a cursor per node (`FState.locC`): both only grow until the next
+merge, which rebuilds the view and resets the cursors, so the concepts before the cursor stay done.
+Both are search code; the kernel path uses the lists and no cursor.

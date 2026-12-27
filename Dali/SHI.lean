@@ -1803,24 +1803,24 @@ def Concept.generates : Concept → Bool
   | _ => false
 
 /-- c follows from the label L by propositional rules alone -/
-def trueIn (L : List Concept) : Concept → Bool
-  | .or a b => trueIn L a || trueIn L b || L.contains (.or a b)
-  | .and a b => (trueIn L a && trueIn L b) || L.contains (.and a b)
+def trueIn (mem : Concept → Bool) (L : List Concept) : Concept → Bool
+  | .or a b => trueIn mem L a || trueIn mem L b || mem (.or a b)
+  | .and a b => (trueIn mem L a && trueIn mem L b) || mem (.and a b)
   | .atLeast n r c => L.any fun | .atLeast m r' c' => n ≤ m && r' == r && c' == c | _ => false
   | .atMost n r c => L.any fun | .atMost m r' c' => m ≤ n && r' == r && c' == c | _ => false
-  | c => L.contains c
+  | c => mem c
 
 /-- ¬c follows from the label L by propositional rules alone -/
-def falseIn (ex : Concept → Bool) (L : List Concept) : Concept → Bool
-  | .or a b => falseIn ex L a && falseIn ex L b
-  | .and a b => falseIn ex L a || falseIn ex L b
-  | .neg c => L.contains c
+def falseIn (ex : Concept → Bool) (mem : Concept → Bool) (L : List Concept) : Concept → Bool
+  | .or a b => falseIn ex mem L a && falseIn ex mem L b
+  | .and a b => falseIn ex mem L a || falseIn ex mem L b
+  | .neg c => mem c
   | .bot => true
-  | .atLeast n r c => (n == 1 && L.contains (nnf (∼(.atLeast 1 r c)))) ||
+  | .atLeast n r c => (n == 1 && mem (nnf (∼(.atLeast 1 r c)))) ||
     L.any fun | .atMost m r' c' => m < n && r' == r && c' == c | _ => false
-  | .atMost n r c => (n == 0 && L.contains (nnf (∼(.atMost 0 r c)))) ||
+  | .atMost n r c => (n == 0 && mem (nnf (∼(.atMost 0 r c)))) ||
     L.any fun | .atLeast m r' c' => n < m && r' == r && c' == c | _ => false
-  | c => ex c || L.contains (nnf (∼c))
+  | c => ex c || mem (nnf (∼c))
 
 /-- Tables computed once per knowledge base for the rule finder (v0.7): role closures, the
 transitive roles, and the absorbed TBox grouped by trigger. Only the rule finder uses them; `exec`
@@ -1914,6 +1914,25 @@ def FCtx.withRoles (X : FCtx) (R : RBox) (c : Concept) : FCtx :=
     rtab := if X.rtab.size == 0 then #[] else
       new.foldl (fun q e => q.modify (slot e.1.hash q.size) (e :: ·)) X.rtab }
 
+/-- A hash of the first levels of a concept, for the label sets of the rule finder (v0.53) -/
+def Concept.hashUpTo : Nat → Concept → UInt64
+  | 0, _ => 7
+  | _, .top => 1
+  | _, .bot => 2
+  | _, .atom a => mixHash 3 (hash a)
+  | k+1, .neg c => mixHash 4 (c.hashUpTo k)
+  | k+1, .and c d => mixHash 5 (mixHash (c.hashUpTo k) (d.hashUpTo k))
+  | k+1, .or c d => mixHash 6 (mixHash (c.hashUpTo k) (d.hashUpTo k))
+  | k+1, .ex r c => mixHash 8 (mixHash (hash r) (c.hashUpTo k))
+  | k+1, .all r c => mixHash 9 (mixHash (hash r) (c.hashUpTo k))
+  | k+1, .atLeast n r c => mixHash 10 (mixHash (hash n) (mixHash (hash r) (c.hashUpTo k)))
+  | k+1, .atMost n r c => mixHash 11 (mixHash (hash n) (mixHash (hash r) (c.hashUpTo k)))
+  | _, .nom a => mixHash 12 (hash a)
+  | _, .self r => mixHash 13 (hash r)
+  | _, .data _ => 14
+
+instance : Hashable Concept := ⟨Concept.hashUpTo 4⟩
+
 /-- What the finder remembers between steps (v0.19). `clash`, `data`, `det` and `split` mark nodes
 where that scan found nothing. An entry stays valid until the node, its edges or a neighbor
 changes, so skipping marked nodes never changes the action found.
@@ -1938,6 +1957,12 @@ structure FState where
   unit : Array Bool := #[]
   link : Array Bool := #[]
   func : Array Bool := #[]
+  /-- For each node, how many of the first concepts of its label the local deterministic rules
+  (⊓, lazy unfolding, Self, domains of ∃ and ≥) have nothing left to do for (v0.53). Labels and edges
+  only grow until the next merge, which resets the view, so these concepts stay done -/
+  locC : Array Nat := #[]
+  /-- The label of each node as a hash set, kept with the view when memoizing (v0.53) -/
+  labS : Array (Std.HashSet Concept) := #[]
   /-- The nodes that take part (v0.24). The nodes of the nominals sleep until an edge joins them to the
   tested concept, or until nothing else is left to do -/
   awake : Array Bool := #[]
@@ -1987,7 +2012,8 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
       | .merge a b | .nomMerge a b _ | .valMerge a b _ => if q[a]! || q[b]! then q.setIfInBounds a true else q
       | _ => q
     { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw := g.hasAtMost
-      hasData := g.facts.any isData, twice := g.nomTwice v
+      hasData := g.facts.any isData, twice := g.nomTwice v, locC := Array.replicate g.size 0
+      labS := v.lab.map Std.HashSet.ofList
       clash := no, data := no, det := no, split := no, unit := no, link := no, func := no }
   | some l =>
     let fs := g.facts.take (nf - s.facts)
@@ -2030,6 +2056,8 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
     let awake := es.foldr (fun e q => if q[e.1]! || q[e.2.2]! then (q.setIfInBounds e.1 true).setIfInBounds e.2.2 true else q)
       (s.awake ++ Array.replicate more true)
     { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw
+      locC := s.locC ++ Array.replicate (g.size - s.locC.size) 0
+      labS := fs.foldl (fun a f => a.modify f.1 (·.insert f.2)) (s.labS ++ Array.replicate more {})
       hasData := s.hasData || fs.any isData
       twice := if s.twice || !moved.isEmpty || fs.any (·.2.isNom) then g.nomTwice v else false
       clash := reset (grow s.clash) near, data := reset (grow s.data) dirty
@@ -2048,6 +2076,19 @@ where
       match f i with
       | some a => (some a, q)
       | none => go l (q.setIfInBounds i true)
+
+/-- `scan` for a rule that also moves a cursor per node: f returns the result and the new cursor -/
+def scanC (memo : Bool) (live : Nat → Bool) (nodes : List Nat) (q : Array Bool) (c : Array Nat)
+    (f : Nat → Option Act × Nat) : Option Act × Array Bool × Array Nat :=
+  if !memo then (nodes.findSome? fun i => if live i then (f i).1 else none, q, c) else go nodes q c
+where
+  go : List Nat → Array Bool → Array Nat → Option Act × Array Bool × Array Nat
+    | [], q, c => (none, q, c)
+    | i :: l, q, c =>
+      if q[i]! || !live i then go l q c else
+      match f i with
+      | (some a, k) => (some a, q, c.setIfInBounds i k)
+      | (none, k) => go l (q.setIfInBounds i true) (c.setIfInBounds i k)
 
 /-- Remember the disjunctions of a conflict, to split them first from now on -/
 def FState.note (s : FState) (g : CG) (l : List (Nat × Concept)) : FState :=
@@ -2069,11 +2110,14 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     | none => Dali.upB R r
   let all := List.range g.size
   let nodes := if X.memo then all.filter (s.awake[·]!) else all
+  -- Label membership: the hash sets of the state when memoizing, the lists otherwise
+  let mem := fun (i : Nat) (c : Concept) =>
+    if X.memo then (s.labS[i]?.map (·.contains c)).getD false else v.lab[i]!.contains c
   let live (i : Nat) : Bool := v.st[i]! != .gone
   let isLive (i : Nat) : Bool := v.st[i]! == .live
   -- ∃r.{o}: an edge to the node of o if there is one, instead of a new node merged into it (v0.38)
   let toNom (i : Nat) (r : Role) (o : String) : Act :=
-    match all.find? fun j => isLive j && v.lab[j]!.contains (.nom o) with
+    match all.find? fun j => isLive j && mem j (.nom o) with
     | some j => .nomLink i r j o
     | none => .new i r (.nom o)
   -- r-neighbors of i (those not discarded)
@@ -2084,16 +2128,17 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   if let some a := g.neq.findSome? fun p => if p.1 == p.2 then some (Act.clashNeq p.1) else none then done a s else
   let (clash, q) := scan X.memo live nodes (q := s.clash) fun i =>
     let L := v.lab[i]!
-    if L.contains .bot then some (Act.clashBot i)
+    let Lm := mem i
+    if Lm .bot then some (Act.clashBot i)
     else if let some (a, b) := X.apartIn L then
-      if L.contains (.neg (.nom b)) then some (Act.clash i (.nom b))
+      if Lm (.neg (.nom b)) then some (Act.clash i (.nom b))
       else some (Act.add i (.neg (.nom b)) (.lazy (.nom a)))
     else L.findSome? fun
-      | .neg a => if L.contains a then some (Act.clash i a) else match a with
+      | .neg a => if Lm a then some (Act.clash i a) else match a with
         | .self r => if (nbrs i r).contains i then some (Act.clashSelf i r) else none
         | _ => none
       | .atMost n r c =>
-        let s := greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c) (n + 1) X.memo
+        let s := greedyNeq g ((nbrs i r).filter fun y => mem y c) (n + 1) X.memo
         if n < s.length then some (Act.clashLe i n r c s)
         else L.findSome? fun
           | .atLeast m r' c' => if n < m && r' == r && c' == c then some (Act.clashNum i m n r c) else none
@@ -2135,7 +2180,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
       | .nom o =>
         if X.memo then ((nomNodes.getD o []).find? (· != i)).map fun j => Act.nomMerge (min i j) (max i j) o
         else (all.filter fun j => i != j && live j).findSome? fun j =>
-          if v.lab[j]!.contains (.nom o) then some (Act.nomMerge (min i j) (max i j) o) else none
+          if mem j (.nom o) then some (Act.nomMerge (min i j) (max i j) o) else none
       | _ => none
   -- The same for data values (v0.52): with memoization the candidates for j come from one pass, keyed by
   -- the printed value, in increasing order; the test on j is unchanged, so is the pair
@@ -2147,52 +2192,59 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     if !live i then none else v.lab[i]!.findSome? fun
       | .data (.value x) =>
         let cand := if X.memo then valNodes.getD (reprStr x) [] else nodes
-        (cand.find? fun j => i < j && live j && v.lab[j]!.contains (.data (.value x))).map
+        (cand.find? fun j => i < j && live j && mem j (.data (.value x))).map
           fun j => Act.valMerge i j x
       | _ => none
   -- 3. Non-branching rules
   if let some a := noms then done a s else
-  let (det, q) := scan X.memo live nodes (q := s.det) fun i =>
+  let (det, q, locC) := scanC X.memo live nodes (q := s.det) s.locC fun i =>
     let L := v.lab[i]!
+    let Lm := mem i
     let asked := fun r e => if X.dtab.isEmpty || !X.memo then none else
       X.dtab[slot r.hash X.dtab.size]!.findSome? fun (r', s, d) =>
-        if r' == r && !L.contains d then some (Act.add i d (.domE e s)) else none
-    let loc := L.findSome? fun
+        if r' == r && !Lm d then some (Act.add i d (.domE e s)) else none
+    let cur := if X.memo then s.locC[i]?.getD 0 else 0
+    let locAt : Concept → Option Act := fun
       | .and a b =>
-        if !L.contains a then some (Act.add i a (.andL b))
-        else if !L.contains b then some (Act.add i b (.andR a)) else none
+        if !Lm a then some (Act.add i a (.andL b))
+        else if !Lm b then some (Act.add i b (.andR a)) else none
       | .self r => if (nbrs i r).contains i then
           (X.lazy (.self r)).findSome? fun e =>
-            if L.contains e then none else some (Act.add i e (.lazy (.self r)))
+            if Lm e then none else some (Act.add i e (.lazy (.self r)))
         else some (Act.selfEdge i r)
       | .ex r c => asked r (.ex r c)
       | .atLeast (n+1) r c => asked r (.atLeast (n+1) r c)
       | c => (X.lazy c).findSome? fun e =>
-          if L.contains e then none else some (Act.add i e (.lazy c))
+          if Lm e then none else some (Act.add i e (.lazy c))
+    -- The first concept from the cursor on with something to do; those before it are done
+    let rest := L.drop cur
+    let found := (rest.zipIdx).findSome? fun (c, k) => (locAt c).map (·, k)
+    let loc := found.map (·.1)
+    let cur' := cur + (found.map (·.2)).getD rest.length
     let alls := v.adj[i]!.findSome? fun (d, r, j) =>
       if !live j then none else v.lab[j]!.findSome? fun
         | .all s e =>
           if !d then
             -- Edge j —r→ i: propagate downward
-            (if (upF R r).contains s && !L.contains e then some (Act.add i e (.allF j r s)) else none) <|>
+            (if (upF R r).contains s && !Lm e then some (Act.add i e (.allF j r s)) else none) <|>
             X.tall.findSome? fun t =>
-              if (upF R r).contains t && (upF R t).contains s && !L.contains (.all t e)
+              if (upF R r).contains t && (upF R t).contains s && !Lm (.all t e)
               then some (Act.add i (.all t e) (.transF j r t s e)) else none
           else
             -- Edge i —r→ j: propagate upward
-            (if (upB R r).contains s && !L.contains e then some (Act.add i e (.allB j r s)) else none) <|>
+            (if (upB R r).contains s && !Lm e then some (Act.add i e (.allB j r s)) else none) <|>
             X.tall.findSome? fun t =>
-              if (upB R r).contains t && (upF R t).contains s && !L.contains (.all t e)
+              if (upB R r).contains t && (upF R t).contains s && !Lm (.all t e)
               then some (Act.add i (.all t e) (.transB j r t s e)) else none
         | _ => none
     -- Domain absorption (v0.6): i has an r-neighbor y
     let doms := if T.dom.isEmpty then none else v.adj[i]!.findSome? fun (d, r', y) =>
       if !live y then none else
       T.dom.findSome? fun (s, e) =>
-        if (if d then upF R r' else upB R r').contains s && !L.contains e
+        if (if d then upF R r' else upB R r').contains s && !Lm e
         then some (Act.add i e (.dom y s)) else none
-    loc <|> alls <|> doms
-  let s := { s with det := q }
+    (loc <|> alls <|> doms, cur')
+  let s := { s with det := q, locC }
   if let some a := det then done a s else
   -- 3. Role chains (v0.13): add the implied edges. Transitive roles count as chains t ∘ t ⊑ t
   -- here, because their implied edges can be part of a longer path.
@@ -2208,7 +2260,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   let (func, q) := if X.memo && !s.pw then (none, s.func) else scan X.memo live nodes (q := s.func) fun i =>
     v.lab[i]!.findSome? fun
       | .atMost 1 r c =>
-        match (nbrs i r).filter fun y => v.lab[y]!.contains c with
+        match (nbrs i r).filter fun y => mem y c with
         | a :: b :: _ => if g.isNeq a b then none else some (Act.merge (min a b) (max a b))
         | _ => none
       | _ => none
@@ -2219,8 +2271,9 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   -- 4. ⊔: first the disjunctions with a false side (v0.18), which leave no real choice
   let (ors, q) := scan X.memo live nodes (q := s.unit) fun i =>
     let L := v.lab[i]!
+    let Lm := mem i
     L.findSome? fun
-      | .or a b => if (falseIn (X.excludes L) L a || falseIn (X.excludes L) L b) && !(trueIn L a || trueIn L b) then some (split i a b) else none
+      | .or a b => if (falseIn (X.excludes L) Lm L a || falseIn (X.excludes L) Lm L b) && !(trueIn Lm L a || trueIn Lm L b) then some (split i a b) else none
       | _ => none
   let s := { s with unit := q }
   if let some a := ors then done a s else
@@ -2228,8 +2281,9 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   let ors := s.hot.findSome? fun (i, c) =>
     if !live i || s.split[i]! then none else
     let L := v.lab[i]!
+    let Lm := mem i
     match c with
-    | .or a b => if L.contains c && !(trueIn L a || trueIn L b) then some (split i a b) else none
+    | .or a b => if Lm c && !(trueIn Lm L a || trueIn Lm L b) then some (split i a b) else none
     | _ => none
   if let some a := ors then done a s else
   -- ∃r.{o} leads to the node of o, which exists already (v0.23). It makes no choice and the graph
@@ -2243,8 +2297,9 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   if let some a := link then done a s else
   let (ors, q) := scan X.memo live nodes (q := s.split) fun i =>
     let L := v.lab[i]!
+    let Lm := mem i
     L.findSome? fun
-      | .or a b => if trueIn L a || trueIn L b then none else some (split i a b)
+      | .or a b => if trueIn Lm L a || trueIn Lm L b then none else some (split i a b)
       | _ => none
   let s := { s with split := q }
   if let some a := ors then done a s else
@@ -2255,9 +2310,9 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
       | .atMost n r c =>
         let ns := nbrs i r
         (ns.findSome? fun y =>
-          if v.lab[y]!.contains c || v.lab[y]!.contains (nnf (∼c)) || X.excludes v.lab[y]! c then none
+          if mem y c || mem y (nnf (∼c)) || X.excludes v.lab[y]! c then none
           else some (Act.choose y c)) <|>
-        (let ys := ns.filter fun y => v.lab[y]!.contains c
+        (let ys := ns.filter fun y => mem y c
          if n < ys.length then
            ys.findSome? fun a => ys.findSome? fun b =>
              if a < b && !g.isNeq a b then some (Act.merge a b) else none
@@ -2268,7 +2323,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     if !isLive i then none else
     v.lab[i]!.findSome? fun
       -- A neighbor where c is true by its label alone will do, e.g. one with A for ∃r.(A ⊔ B) (v0.35)
-      | .ex r c => if (nbrs i r).any (fun y => c == .top || trueIn v.lab[y]! c) then none else
+      | .ex r c => if (nbrs i r).any (fun y => c == .top || trueIn (mem y) v.lab[y]! c) then none else
         some (match c with | .nom o => toNom i r o | _ => Act.new i r c)
       | .atLeast n r c =>
         -- n(n-1)/2 inequalities: beyond `geMax` the answer is left open (a model check fails).
@@ -2276,7 +2331,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
         let data := v.lab[i]!.any fun
           | .all r' d => r' == r && (match d.dlits with | some ls => ls.any (·.1) | none => false)
           | _ => false
-        if n > (if data then max X.geMax 4097 else X.geMax) || n ≤ (greedyNeq g ((nbrs i r).filter fun y => v.lab[y]!.contains c) n X.memo).length then none
+        if n > (if data then max X.geMax 4097 else X.geMax) || n ≤ (greedyNeq g ((nbrs i r).filter fun y => mem y c) n X.memo).length then none
         else some (Act.ge i n r c)
       | _ => none
   done ((nodes.findSome? (nnStep X.geMax X.memo g v nbrs) <|>

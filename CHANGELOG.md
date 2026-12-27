@@ -33,6 +33,22 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.53.0] - 2026-12-27
+
+### Changed
+- The rule finder keeps the label of every node as a hash set next to its view (`FState.labS`),
+  updated with each new fact; label membership in the finder, `trueIn` and `falseIn` goes through it.
+  Without memoization (kernel proofs) the lists are used.
+- The local deterministic rules (⊓, lazy unfolding, Self, domains of ∃ and ≥) start at a cursor per
+  node (`FState.locC`): the concepts before it have nothing left to do until the next merge. The same
+  action is found, so the search makes the same steps.
+
+### Results
+- ore_ont_5502: 202 s to 151 s with the cursor, 93 s with both, byte-equal output; ore_ont_960
+  unchanged.
+- ORE 2015 up to 10,000 axioms, 300 s, beside v0.52.0: DL 147 to 150 (ore_ont_10908, 15968, 7775),
+  none lost; EL 164 both, 14.5 % less time. See `docs/summary/2026-12-27-finder-cost.md`.
+
 ## [0.52.0] - 2026-12-27
 
 ### Changed

@@ -44,6 +44,16 @@ for every value of every node at every step. Indexed like the nominals (v0.52.0)
 119 s, byte-equal. ORE 2015 up to 10,000 axioms, 300 s, beside v0.51.0: DL 138 to 148, none lost,
 11 % less time over the 138 both finish; EL unchanged at 164. All regression suites unchanged.
 
+## Third round: label membership (v0.53.0)
+
+On ore_ont_5502 (2,257 subsumption tests, 202 s with v0.52.0) 42 % of the run was the derived equality
+of concepts, from label membership in the finder. A pointer-equality shortcut and short names gave
+nothing (`note/rejected/2026-12-27-concept-equality.md`). A cursor per node for the local rules gave
+151 s; label hash sets kept in the state on top of it, 93 s; byte-equal, ore_ont_960 unchanged. Beside
+v0.52.0 up to 10,000 axioms at 300 s: DL 147 to 150, none lost, EL 14.5 % less time. All regression
+suites unchanged. The same hash sets built at every visit had lost on ore_ont_960 in the morning;
+kept in the state, each fact is hashed once.
+
 ## What it means
 
 - Two quadratic rules (nominal merges, data value merges) were the only large single costs; the
