@@ -46,9 +46,9 @@ v0.48.0, run up to 900 s with time stamps at the phase boundaries (8 at a time o
 
 | Kind | n | Where the time goes | Total |
 |---|---:|---|---|
-| SWEET modules, 3,000 to 3,600 names, many individuals | 35 | pre-model 40–250 s, satisfiability phase 100–150 s, subsumption phase about 50 s | 183–560 s |
-| first satisfiability test does not end (35 to 318 names) | 9 | one test | over 900 s |
-| expensive single tests in the satisfiability phase | 9 | tests of seconds each, tens to hundreds of them | 570 s to over 900 s |
+| SWEET modules, 3,000 to 3,600 names, many individuals | 33 | pre-model 40–250 s, satisfiability phase 100–150 s, subsumption phase about 50 s | 183–560 s |
+| first satisfiability test does not end (35 to 318 names) | 8 | one test | over 900 s |
+| expensive single tests in the satisfiability phase | 8 | tests of seconds each, tens to hundreds of them | 570 s to over 900 s |
 | many subsumption tests, no pre-model | 4 | thousands of subsumption tests | 200 s to over 900 s |
 
 Reading and preparation take under a second everywhere. In the first kind the pre-model search (1,400
@@ -56,6 +56,17 @@ nodes) and the group tests on it dominate; a profile of the pre-model search sho
 itself: `CG.has`, `findAwake`, `clash` (`List.elem`), equality of concepts, allocation. `CG` keeps all
 labels of all nodes in one list, so every membership test scans it, and the cost grows with the square
 of the graph.
+
+Follow-up on ore_ont_960 (v0.50.0): the pre-model search takes about 50,000 steps in 45 s, with 79
+clashes and 2,600 branches; the first 10,000 steps add facts without a clash, and the time per step
+grows from 0.2 ms to 1.2 ms while the number of nodes stays at 1,156. So the cost is per step and grows
+with the facts, not the number of branches. A call-graph profile puts 80 % in the rule finder
+(`findAwake`): ∀ along the edges of a node about 26 %, the ≤ rule about 22 %, then `CG.has` in `exec`
+7 % and counting the facts in `CG.delta` 4 %. Four changes to the finder (memoizing the ≤, ∃/≥ and NN
+rules; rechecking only changed neighbors; hash sets for long labels; ∀r.⊥ false next to an r-neighbor)
+left the pre-model at 43 to 49 s against 45 s (`note/rejected/2026-12-27-finder-memoization.md`). The
+attribution of the profile is not reliable enough to choose the next change: stall accounting by rule
+(roadmap L0) comes first.
 
 ## Measures, by expected gain
 
