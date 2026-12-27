@@ -194,9 +194,9 @@ Versions before 0.17 do not have the datatypes the task format needs and are not
 version and the experiments that did not help: [speed by version](docs/2026-12-26-version-speedup.md).
 
 Under the ORE 2015 competition protocol (all 298 EL and 306 DL ontologies, 180 s, 10 GB), Dali
-v0.47.0 solves 207 EL and 110 DL ontologies with no different answer. On the same server, HermiT
-solves 287 and 257 (published: HermiT 272 and 236, ELK 298, Konclude 294 and 288). Above 100,000
-axioms Dali v0.47.0 finishes 3 ontologies; the full tracks were not repeated for later versions. Details: `docs/2026-12-25-performance-comparison.md`.
+v0.52.0 solves 246 EL and 144 DL ontologies (v0.47.0: 207 and 110) with no different answer. On the
+same server, HermiT solves 287 and 257 (published: HermiT 272 and 236, ELK 298, Konclude 294 and 288).
+Above 100,000 axioms Dali v0.52.0 finishes 27 ontologies (v0.47.0: 3), HermiT 92. Details: `docs/2026-12-25-performance-comparison.md`.
 The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md` (v0.28.0).
 
 ## Layout

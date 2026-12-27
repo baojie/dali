@@ -64,6 +64,22 @@ unsupported); HermiT EL 287, DL 257. No different answer, and HermiT solves ever
 By size, EL Dali / HermiT: 90/90, 68/75, 46/75, 3/47; DL: 72/80, 24/74, 14/58, 0/45. Summary:
 [`summary/2026-12-26-ore-full-v047.md`](summary/2026-12-26-ore-full-v047.md).
 
+### Rerun with v0.52.0 (2026-12-27)
+
+The same protocol on the same machine as v0.47.0 (180 s, 10 GB, 4 jobs per track, both tracks at
+once): Dali EL 246 (v0.47.0: 207), DL 144 (110), no different answer. By size:
+
+| Axioms | EL: n | v0.47.0 | v0.52.0 | HermiT | DL: n | v0.47.0 | v0.52.0 | HermiT |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| up to 1,000 | 90 | 90 | 90 | 90 | 81 | 72 | 72 | 80 |
+| 1,000–10,000 | 75 | 68 | 73 | 75 | 75 | 24 | 42 | 74 |
+| 10,000–100,000 | 75 | 46 | 64 | 75 | 75 | 14 | 22 | 58 |
+| over 100,000 | 58 | 3 | 19 | 47 | 75 | 0 | 8 | 45 |
+
+The EL gain over 10,000 axioms comes from the saturation model (v0.49.0) and the sparse hierarchy
+(v0.50.0); the DL gain from group tests (v0.48.0) and the two merge indexes (v0.51.0, v0.52.0).
+Summary: [`summary/2026-12-27-ore-full-v052.md`](summary/2026-12-27-ore-full-v052.md).
+
 ## Reading
 
 - Dali is not competitive yet. On DL it is below every reasoner in the published table. On EL it
