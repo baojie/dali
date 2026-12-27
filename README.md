@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.49.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.50.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -170,7 +170,8 @@ server at low load, where v0.44.0 classifies 158 and 129: 158 and 130. v0.48.0 t
 in one search when single tests are expensive, measured at run time: 158 and 138, run beside v0.47.0
 (158 and 130) on a loaded server. v0.49.0 adds one saturation model for EL knowledge bases: against
 v0.48.0 at 180 s it classifies 7 more (6 EL, 1 DL), loses none and gives the same output elsewhere
-(`docs/summary/2026-12-26-el-saturation.md`).
+(`docs/summary/2026-12-26-el-saturation.md`). v0.50.0 stores the hierarchy sparsely: an EL ontology
+with 34,600 classes that needed more than 12 GB takes 177 MB and 11 s.
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run

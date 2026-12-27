@@ -33,6 +33,18 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.50.0] - 2026-12-26
+
+### Changed
+- Classification keeps only the superclasses that hold (`Hier.sup`, read through `Hier.has` and
+  `Hier.supers`) and lists the candidates that remain, instead of n × n tables; its loops and the
+  output visit only those.
+
+### Results
+- ore_ont_14934 (34,600 classes): more than 12 GB before, 177 MB and 11 s now, the same pairs as ELK.
+- Against v0.49.0, ORE 2015 up to 10,000 axioms, 180 s: 298 finished by both with identical output,
+  none lost. See `docs/summary/2026-12-26-sparse-hierarchy.md`.
+
 ## [0.49.0] - 2026-12-26
 
 ### Added

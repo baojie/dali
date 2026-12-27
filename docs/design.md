@@ -1657,3 +1657,10 @@ The graph has one node per name, so the check had to be local. `candNodes` compu
 nodes that can be in it (through label and edge indexes), and `checkLocal` tests an inclusion there only;
 `checkLocal_sound` proves that this implies `Graph.check`. Adjacency rows are built in one pass, long rows
 hashed, and role chains followed through successor tables, each with a proved equivalence.
+
+## Sparse hierarchy (v0.50.0)
+
+The hierarchy and the candidate rows were n × n tables; a large ontology has millions of times fewer
+pairs that hold. A row of the hierarchy is now the set of proved superclasses, a partly refined
+candidate row the ascending list of names still possible, and unsatisfiable names have no row
+(`Hier.has`). The order of the tests is unchanged, so are the answers; the tables carry no proofs.

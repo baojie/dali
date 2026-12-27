@@ -73,11 +73,12 @@ structure Stats where
   groups : Nat := 0
   deriving Repr
 
-/-- The result of classification. `sub i j` says whether names[i] ⊑ names[j] was proved;
-`unsat i` whether names[i] was proved unsatisfiable; `unk` lists names or pairs left undecided. -/
+/-- The result of classification. `sup i` holds the j with names[i] ⊑ names[j] proved, for a
+satisfiable names[i] (read it through `has`); `unsat i` whether names[i] was proved unsatisfiable;
+`unk` lists names or pairs left undecided. -/
 structure Hier where
   names : Array String
-  sub : Array (Array Bool)
+  sup : Array (Std.HashSet Nat)
   unsat : Array Bool
   unk : List String
   stats : Stats
@@ -93,11 +94,11 @@ def nameIndex (names : Array String) : Std.HashMap String (List Nat) := Id.run d
   return idx
 
 /-- Candidate superclasses of one name (v0.40): not yet tested, all names, or the names listed in `lst`
-(`bits` is the same set as a byte table for membership tests). -/
+(ascending, so membership is a binary search; a row costs its entries, not one byte per name). -/
 inductive CRow where
   | untested
   | full
-  | part (bits : ByteArray) (lst : Array Nat)
+  | part (lst : Array Nat)
   deriving Inhabited
 
 namespace CRow
@@ -105,31 +106,20 @@ namespace CRow
 def mem : CRow → Nat → Bool
   | .untested, _ => false
   | .full, _ => true
-  | .part bits _, b => bits.get! b != 0
+  | .part lst, b => (lst.binSearch b (· < ·)).isSome
 
 def count (n : Nat) : CRow → Nat
   | .untested => 0
   | .full => n
-  | .part _ lst => lst.size
+  | .part lst => lst.size
 
-/-- Keep only the entries true in `tv` -/
-def meet (n : Nat) (tv : ByteArray) : CRow → CRow
+/-- Keep only the entries true in `tv`; `hot` lists those, ascending -/
+def meet (tv : ByteArray) (hot : Array Nat) : CRow → CRow
   | .untested => .untested
-  | .full => Id.run do
-      let mut bits := ByteArray.mk (Array.replicate n (0 : UInt8))
-      let mut lst : Array Nat := #[]
-      for b in [0:n] do
-        if tv.get! b != 0 then
-          bits := bits.set! b 1
-          lst := lst.push b
-      return .part bits lst
-  | .part bits lst => Id.run do
-      let mut bits := bits
-      let mut out : Array Nat := Array.mkEmpty lst.size
-      for b in lst do
-        if tv.get! b != 0 then out := out.push b
-        else bits := bits.set! b 0
-      return .part bits out
+  | .full => .part hot
+  | .part lst =>
+    if lst.all fun b => tv.get! b != 0 then .part lst
+    else .part (lst.filter fun b => tv.get! b != 0)
 
 end CRow
 
@@ -141,18 +131,22 @@ def refine {K : KB} (names : Array String) (idx : Std.HashMap String (List Nat))
     (cand : Array CRow) : Array CRow := Id.run do
   let mut cand := cand
   let n := names.size
+  -- one table for all nodes, cleared after each node
+  let mut tv := ByteArray.mk (Array.replicate n (0 : UInt8))
   for i in [0:m.g.n] do
-    let mut tv := ByteArray.mk (Array.replicate n (0 : UInt8))
-    let mut hot : List Nat := [0]
+    let mut hot : Array Nat := #[0]
     tv := tv.set! 0 1
     for l in m.g.lab i do
       for a in idx.getD l [] do
         if 2 ≤ a && tv.get! a == 0 then
           tv := tv.set! a 1
-          hot := a :: hot
+          hot := hot.push a
+    hot := hot.qsort (· < ·)
     -- cand[a] := cand[a] ∧ tv, for the names a true here; a row visits only its remaining entries
     for a in hot do
-      cand := cand.modify a (·.meet n tv)
+      cand := cand.modify a (·.meet tv hot)
+    for a in hot do
+      tv := tv.set! a 0
   return cand
 
 /-- The certified relations behind `refine`: a model with a node where A holds and B does not -/
@@ -343,14 +337,21 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let count : Array Nat := cand.map (·.count n)
   let order := (Array.range n).qsort fun i j =>
     count[i]! < count[j]! || (count[i]! == count[j]! && i < j)
-  let mut sub := Array.replicate n (Array.replicate n false)
-  for i in [0:n] do
-    if unsat[i]! then sub := sub.set! i (Array.replicate n true)
-    else sub := sub.modify i (·.set! i true)
+  -- unsatisfiable names have no row: they are below everything (`Hier.has`)
+  let mut sup : Array (Std.HashSet Nat) :=
+    (Array.range n).map fun i => if unsat[i]! then ∅ else (∅ : Std.HashSet Nat).insert i
+  let mut rank := Array.replicate n 0
+  for k in [0:n] do rank := rank.set! order[k]! k
+  let descending := order.reverse
   for a in order do
     if unsat[a]! then continue
-    for b in order.reverse do
-      if a == b || unsat[b]! || sub[a]![b]! then continue
+    -- the candidates of the row, the most specific first; the row only shrinks while it is processed
+    let row := match cand[a]! with
+      | .untested => #[]
+      | .full => descending
+      | .part lst => lst.qsort fun i j => rank[j]! < rank[i]!
+    for b in row do
+      if a == b || unsat[b]! || sup[a]!.contains b then continue
       match cand[a]! with
       | .untested => continue
       | s =>
@@ -359,7 +360,8 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
         let d := nameConcept names[b]!
         if (told? K c d).isSome then
           st := { st with told := st.told + 1 }
-          sub := sub.set! a (sub[a]!.zipWith (· || ·) sub[b]!)
+          let above := sup[b]!
+          sup := sup.modify a fun row => above.fold (·.insert ·) row
           continue
         -- Limit speculative merges. Large graphs and nominal interactions are
         -- better left to search.
@@ -382,7 +384,9 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
           | .sat g root h => .no g root fun hs => (KB.sub_iff K c d).1 hs h
           | .unknown why => .unknown why
         match v with
-        | .yes _ => sub := sub.set! a (sub[a]!.zipWith (· || ·) sub[b]!)
+        | .yes _ =>
+          let above := sup[b]!
+          sup := sup.modify a fun row => above.fold (·.insert ·) row
         | .no g _ _ =>
           match CModel.ofI? K P.rel g with
           | some m =>
@@ -391,7 +395,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
           | none => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
         | .unknown _ => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
   st := { st with models := models.size, unknown := unk.length }
-  return ({ names, sub, unsat, unk := unk.reverse, stats := st }, models)
+  return ({ names, sup, unsat, unk := unk.reverse, stats := st }, models)
 
 /-- Classification with the ABox set aside (v0.28), as HermiT and Pellet do. When the TBox and the
 definitions mention no nominal and no data range, the subsumptions between names of a consistent
@@ -407,7 +411,7 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
   | .unsat _ =>
     let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray
     let n := names.size
-    return { names, sub := Array.replicate n (Array.replicate n true),
+    return { names, sup := Array.replicate n ∅,
              unsat := Array.replicate n true, unk := [], stats := { satTests := 1 } }
   | .unknown _ => return (classifyCore K names0 fuel).1
   | .sat .. =>
@@ -418,20 +422,26 @@ namespace Hier
 
 def idx (h : Hier) (a : String) : Option Nat := h.names.idxOf? a
 
+/-- Whether names[i] ⊑ names[j] was proved -/
+def has (h : Hier) (i j : Nat) : Bool := h.unsat[i]! || h.sup[i]!.contains j
+
+/-- The superclasses of names[i], ascending -/
+def supers (h : Hier) (i : Nat) : List Nat :=
+  if h.unsat[i]! then List.range h.names.size
+  else (h.sup[i]!.toArray.qsort (· < ·)).toList
+
 /-- Names equivalent to names[i] (including itself); unsatisfiable names are equivalent to BOTTOM -/
-def eqv (h : Hier) (i : Nat) : List Nat :=
-  (List.range h.names.size).filter fun j => h.sub[i]![j]! && h.sub[j]![i]!
+def eqv (h : Hier) (i : Nat) : List Nat := (h.supers i).filter fun j => h.has j i
 
 /-- Direct superclasses of names[i], as the union of their equivalence classes -/
 def parents (h : Hier) (i : Nat) : List Nat :=
-  let n := h.names.size
-  let strict := (List.range n).filter fun j => h.sub[i]![j]! && !h.sub[j]![i]!
-  strict.filter fun j => !strict.any fun k => h.sub[k]![j]! && !h.sub[j]![k]!
+  let strict := (h.supers i).filter fun j => !h.has j i
+  strict.filter fun j => !strict.any fun k => h.has k j && !h.has j k
 
 def children (h : Hier) (i : Nat) : List Nat :=
   let n := h.names.size
-  let strict := (List.range n).filter fun j => h.sub[j]![i]! && !h.sub[i]![j]!
-  strict.filter fun j => !strict.any fun k => h.sub[j]![k]! && !h.sub[k]![j]!
+  let strict := (List.range n).filter fun j => h.has j i && !h.has i j
+  strict.filter fun j => !strict.any fun k => h.has j k && !h.has k j
 
 end Hier
 

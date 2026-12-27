@@ -156,8 +156,8 @@ private def classifyNames (k : KB) (names : List String) (orig : Array String) :
   for i in [0:h.names.size] do
     if special h.names[i]! then continue
     if h.unsat[i]! then out := out ++ "unsat\t" ++ name h.names[i]! ++ "\n"; continue
-    for j in [0:h.names.size] do
-      if i != j && !special h.names[j]! && h.sub[i]![j]! then
+    for j in h.supers i do
+      if i != j && !special h.names[j]! then
         out := out ++ "sub\t" ++ name h.names[i]! ++ "\t" ++ name h.names[j]! ++ "\n"
   for u in h.unk do out := out ++ "unknown\t" ++ name u ++ "\n"
   return out

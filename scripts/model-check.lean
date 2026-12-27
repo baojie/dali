@@ -29,7 +29,7 @@ def main : IO Unit := do
   let k : KB := { gcis := [(a, .and b c)] }
   let h := classify k ["A", "B", "C"]
   expect (h.stats.satHits ≥ 2 && h.stats.told ≥ 2 && h.unk.isEmpty) "unused cache or told edge"
-  expect (h.sub[2]![3]! && !h.sub[3]![2]!) "bad hierarchy"
+  expect (h.has 2 3 && !h.has 3 2) "bad hierarchy"
   expect ((told? { gcis := [(a, .or b c)] } a b).isNone) "disjunction treated as conjunction"
   let some l := CModel.of? k { labels := #[["A", "B", "C", "D"]], edges := [] }
     | throw (IO.userError "invalid positive fixture")
