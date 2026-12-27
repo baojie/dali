@@ -179,15 +179,15 @@ gives the same answer in every version.
 
 ![user CPU per version](docs/img/2026-12-26-version-speedup.svg)
 
-| Version | 0.17 | 0.20 | 0.24 | 0.28 | 0.29 | 0.30 | 0.34 | 0.37 | 0.38 | 0.43 | 0.45 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Sum over 14 ontologies (s) | 1908+ | 1274+ | 1040+ | 668 | 372 | 239 | 145 | 130 | 92 | 86 | 70 |
-| Ontologies not finished in 150 s | 12 | 7 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Version | 0.17 | 0.20 | 0.24 | 0.28 | 0.29 | 0.30 | 0.34 | 0.38 | 0.45 | 0.48 | 0.49 | 0.50 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Sum over 14 ontologies (s) | 1908+ | 1274+ | 1040+ | 668 | 372 | 239 | 145 | 92 | 70 | 51 | 33 | 17 |
+| Ontologies not finished in 150 s | 12 | 7 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-A "+" marks a lower bound: unfinished runs are counted as 150 s. v0.45.0 is at least 27 times faster than
-v0.17.0 and 9.5 times faster than v0.28.0, the first version that sets the ABox aside. Versions before
-0.17 do not have the datatypes the task format needs and are not measured. Method, every version and
-the experiments that did not help: [speed by version](docs/2026-12-26-version-speedup.md).
+A "+" marks a lower bound: unfinished runs are counted as 150 s. v0.50.0 is at least 111 times faster than
+v0.17.0 and 39 times faster than v0.28.0, the first version that sets the ABox aside, on these 14 small tasks.
+Versions before 0.17 do not have the datatypes the task format needs and are not measured. Method, every
+version and the experiments that did not help: [speed by version](docs/2026-12-26-version-speedup.md).
 
 Under the ORE 2015 competition protocol (all 298 EL and 306 DL ontologies, 180 s, 10 GB), Dali
 v0.47.0 solves 207 EL and 110 DL ontologies with no different answer. On the same server, HermiT
