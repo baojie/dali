@@ -56,4 +56,21 @@ reach the tables, as for the hash sets now.
 ## Measure
 
 Paired with v0.56.0 on ore_ont_7216, 1016, 9540, 960, 5502; then ORE 2015 up to 10,000 axioms beside
-it. First step: 2 and 4 only (blocking), expected to remove most of the 32 % on ore_ont_7216.
+it.
+
+## Steps 2 and 4 alone (measured, not taken)
+
+Ids given on first sight in `refresh` (no closure table), id labels beside the concept hash sets, and
+blocking on ids. Byte-equal output, slower everywhere, paired with v0.56.0:
+
+| ontology | v0.56.0 | ids for blocking |
+|---|---:|---:|
+| ore_ont_9540 | 258 s | 291 s |
+| ore_ont_5502 | 89 s | 95 s |
+| ore_ont_960 | 102 s | 105 s |
+
+On ore_ont_7216 concept equality falls from 32 % to 8 %, but hashing rises to 17 %: every new fact is
+now hashed for the id table as well as for the hash sets, and every query of the rule finder still
+hashes its concept. The order must be the other way round: steps 1 and 3 first, so that the rules
+ask with ids and nothing is hashed during the search; then the concept hash sets can go, and blocking
+on ids comes for free.
