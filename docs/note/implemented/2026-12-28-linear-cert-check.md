@@ -29,12 +29,13 @@ changes: the certificate format, the builder, and the facts the checker accepts 
 ORE 2015 up to 10,000 axioms beside v0.58.1 in the same run: DL 152 both, time 0.99; EL 165 both,
 4 % less time. Regression counts unchanged; `#print axioms` unchanged.
 
-The 28 EL timeouts left by v0.58.1, one at a time at 180 s beside the ELK results: 12 now
-classify (ore_ont_9498, 13224, 1559, 16008, 3836, 14459, 13355, 8486, 9674, 868, 11739, 12387), none
-wrong, in 29 to 131 s; ore_ont_13355 goes from a timeout to 29 s. So 36 of the 52 EL timeouts of the
-full track classify (24 with v0.58.1). ore_ont_10689 (981,144 axioms, a certificate of 16.8 million
-facts) now runs out of its 16 GB instead of time; the certificate holds every fact in memory
-(roadmap A11). 15 stay at the limit.
+The 28 EL timeouts left by v0.58.1, one at a time at 180 s beside the ELK results: 13 now
+classify: twelve in that run (ore_ont_9498, 13224, 1559, 16008, 3836, 14459, 13355, 8486, 9674, 868,
+11739, 12387), none wrong, in 29 to 131 s, and one more below; ore_ont_13355 goes from a timeout to 29 s. ore_ont_10689 (981,144 axioms) was
+counted out of memory in that run, but the memory was the test script's: it reads the 1.46 GB answer
+and the reference of the same size into Python sets. Dali alone peaks at 6 GB, finishes in 139 s and
+gives the 14,809,043 subsumptions of ELK exactly (compared by sorting on disk). So 37 of the 52 EL
+timeouts of the full track classify (24 with v0.58.1); 15 stay at the limit.
 
 The other 15 are in the other groups of the probe: saturation not done in 180 s, and models the checker
 refuses or does not finish.

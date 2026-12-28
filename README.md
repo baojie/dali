@@ -187,7 +187,7 @@ sound in Lean checks it, and no tableau test is run for them; every EL ontology 
 classifies, DL 151 to 152. v0.58.0 lets the EL model take nominals and disjointness, so OWL 2 EL
 ontologies with individuals get their checked model without the pre-model search: 13 of the 52 EL timeouts of the full track classify (7 with v0.57.0). v0.58.1 makes the model check
 faster on knowledge bases with many assertions: 24 of the 52. v0.58.2 checks the certificate in
-linear time: 36 of the 52.
+linear time: 37 of the 52.
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run

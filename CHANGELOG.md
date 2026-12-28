@@ -42,7 +42,7 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 
 ### Results
 - ORE 2015 up to 10,000 axioms beside v0.58.1: the same answers, EL 4 % less time, DL the same. Of
-  the 28 EL timeouts left by v0.58.1, 12 classify at 180 s, none wrong: 36 of the 52 of the full
+  the 28 EL timeouts left by v0.58.1, 13 classify at 180 s, none wrong: 37 of the 52 of the full
   track. See `docs/note/implemented/2026-12-28-linear-cert-check.md`.
 
 ## [0.58.1] - 2026-12-28

@@ -29,8 +29,8 @@ No wrong answer anywhere; regression counts unchanged in both releases.
   individuals.
 - Skipping the pre-model search when the EL model is accepted looked free on the targeted
   ontologies and doubled ore_ont_1481; it was dropped.
-- Three large EL ontologies at a time do not fit in 18 GB with v0.58; the run was finished one at a
-  time. Memory of the EL model plus the pre-model is not yet measured.
+- Three large EL ontologies at a time did not fit in 18 GB; the run was finished one at a time. The
+  memory was mostly the test script's (above), not Dali's.
 
 ## The 39 timeouts measured (v0.58.1)
 
@@ -45,8 +45,10 @@ and the backward rows scanned for every ∃. v0.58.1 removes both: 11 of the 39 
 
 Of the 28 left, the group stopped after the certificate spent its time in the certificate check, not
 in the classification: stack samples of ore_ont_13355 showed `ELCert.concl` indexing the list of
-axioms at every step. With the list made an array once, 12 of the 28 classify: 36 of the 52 in all,
-none wrong. ore_ont_10689 now runs out of 16 GB instead of time. See
+axioms at every step. With the list made an array once, 13 of the 28 classify: 37 of the 52 in all,
+none wrong. ore_ont_10689 was first counted out of memory; sampled RSS showed Dali at 6 GB at most,
+and the memory was the test script's, which holds the answer and the reference (1.46 GB each) in
+Python sets. Compared by sorting on disk, its 14.8 million subsumptions are those of ELK. See
 `docs/note/implemented/2026-12-28-linear-cert-check.md`.
 
 The probe's reading "slow after the certificate" was wrong by one stage: its stage line printed the
@@ -55,5 +57,5 @@ line per function called, not per value printed, would have shown it at once.
 
 ## Next
 
-The other 16 EL timeouts: saturation speed, the memory of a certificate of millions of facts, and EL with nominal
+The other 15 EL timeouts: saturation speed, and EL with nominal
 merging in the model builder; hybrid classification for Horn DL ontologies (roadmap L7 step 5).
