@@ -77,7 +77,8 @@ solved.
 `CG.has` on ore_ont_9540 came from the lookup of learned conflicts in the proved run, not from
 `exec`. Confirming their facts in the label sets, and taking the ∃ of a label once per node for the
 ∀/∃ clash test: ore_ont_9540 is solved (DL up to 10,000 axioms 151), the other results the same.
-Subset blocking through the label sets traded concept equality for hashing and was not taken.
+Subset blocking through the label sets traded concept equality for hashing and was not taken; a
+weaker concept hash (name tails, fewer levels) was slower (`docs/note/rejected/2026-12-27-cheaper-concept-hash.md`).
 
 ## What it means
 
