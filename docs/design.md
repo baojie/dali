@@ -1735,3 +1735,13 @@ v0.58.1 checks the assertions through `assertsRef`, which finds the node of a no
 map, and scans the backward rows for an ∃ only at nodes with an incoming edge of the role.
 v0.58.2 reads the axioms cited by a certificate from an array built once per check; the list
 index of before made the check quadratic in the number of axioms.
+
+## Large ABoxes (v0.59.0)
+
+Preparation removes duplicate nominals and absorbed items with a hash set (`dedupH`, proved equal to
+`List.eraseDups` and put in by `@[csimp]`). For an ABox of 1,000 or more individuals that the EL model
+does not cover, `Dali/Abstract.lean` groups individuals by their asserted concepts and kinds of
+assertions, searches a model of one representative per type, and unfolds it; `Graph.checkLocal`
+decides. When the TBox has data ranges and no nominal, the names are then classified against the TBox
+with models that have no data value, which `KB.not_sub_of_valueless` shows may be joined with a model
+of K. Blocking tests compare 64-bit signatures of labels before the labels.

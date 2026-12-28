@@ -81,7 +81,7 @@ sec('ABoxes and query answering','ABox 与查询回答')
 row('Setting the ABox aside in classification','分类时搁置 ABox','',Y,'justified by a theorem','有定理保证')
 row('Precompletion (rules on individuals first, then test each alone)','precompletion（先在个体上应用规则，再逐个测试）','baadernutt2003',N)
 row('Individual pseudo-models for instance retrieval','个体伪模型用于实例检索','steigmiller-phd',N)
-row('ABox summarization and refinement','ABox 摘要与细化','sher',N)
+row('ABox summarization and refinement','ABox 摘要与细化','sher',P,'one individual per type gives a candidate model; no refinement','每个类型取一个个体得到候选模型；没有细化')
 row('Query rewriting (DL-Lite, OWL QL)','查询重写','dllite,obda',N)
 row('Datalog materialization (OWL RL)','datalog 物化','omqa',N)
 row('Lower and upper bounds with a datalog engine','datalog 上下界','pagoda',N)
@@ -125,7 +125,7 @@ TAG = {
  'Unsatisfiability caching with dependencies':'0.24.0', 'Completion graph caching and reuse':'0.38.0',
  'Cheap state saving and restoring':'0.3.0', 'Indexed rule triggers and axioms':'0.7.0', 'Enhanced traversal (top and bottom search)':'0.29.0',
  'Told subsumers':'0.11.0', 'Classification in definition order':'0.29.0', 'Pseudo-model merging':'0.11.0', 'Model-based pruning, known and possible subsumers':'0.7.0',
- 'Reading subsumers from node labels':'0.31.0', 'Setting the ABox aside in classification':'0.28.0',
+ 'Reading subsumers from node labels':'0.31.0', 'Setting the ABox aside in classification':'0.28.0', 'ABox summarization and refinement':'0.59.0',
  'Checking answers: certificates and models':'0.1.0', 'Verified reasoner (soundness and completeness proved)':'0.1.0',
  'EL and consequence-based saturation':'0.49.0'}
 OWNTAG = ['0.19.0','0.22.0','0.11.0','0.24.0','0.29.0','0.24.0','0.35.0','0.26.0','0.32.0','0.35.0','0.39.0',

@@ -4,6 +4,7 @@ import Dali.Split
 import Dali.EL
 import Dali.Local
 import Dali.ELBuild
+import Dali.Abstract
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -210,26 +211,36 @@ unsafe def timedFast {β : Type} (f : Unit → β) : β × Nat :=
 @[implemented_by timedFast]
 def timed {β : Type} (f : Unit → β) : β × Nat := (f (), 0)
 
+/-- Progress lines on stderr with `DALI_ON=trace` (roadmap L0): phase boundaries, progress and slow
+tests. The caller stamps the lines with the wall clock. It changes no answer. -/
+def trace {β : Type} (on : Bool) (msg : Unit → String) (x : β) : β :=
+  if on then dbgTrace s!"trace: {msg ()}" fun _ => x else x
+
 /-- Group tests also without a pre-model -/
 def groupAll : Bool := true
 
 /-- Names per group test -/
 def groupSize : Nat := 32
 
+/-- The checked model behind g. With `valueless` only a model without data values counts, the
+condition under which a model of a TBox with data ranges refutes in K (`KB.not_sub_of_valueless`) -/
+def usable (K : KB) (P : Prep K) (valueless : Bool) (g : Graph) : Option (CModel K) :=
+  if valueless && !g.vals.isEmpty then none else CModel.ofI? K P.rel g
+
 /-- Group testing of satisfiability (v0.48): search one graph for a whole group of names, one new
 node each. A graph that passes the checker shows every name in its labels satisfiable; a group whose
 search fails (an unsatisfiable name, nominals that do not allow the names together, fuel) is split in
 two, and single names are left to the test of their own. -/
-def groupModels (K : KB) (P : Prep K) (pre : CG) (fuel : Nat) :
+def groupModels (K : KB) (P : Prep K) (pre : CG) (fuel : Nat) (valueless : Bool := false) :
     Nat → List String → Array (CModel K) → Array (CModel K)
   | 0, _, acc => acc
   | d + 1, ns, acc =>
     if ns.length < 2 then acc else
     let split := fun (_ : Unit) =>
       let h := ns.length / 2
-      groupModels K P pre fuel d (ns.drop h) (groupModels K P pre fuel d (ns.take h) acc)
+      groupModels K P pre fuel valueless d (ns.drop h) (groupModels K P pre fuel valueless d (ns.take h) acc)
     match satGroupFrom K (ns.map nameConcept) fuel P pre with
-    | some g => match CModel.ofI? K P.rel g with
+    | some g => match usable K P valueless g with
       | some m => acc.push m
       | none => split ()
     | none => split ()
@@ -237,17 +248,21 @@ def groupModels (K : KB) (P : Prep K) (pre : CG) (fuel : Nat) :
 /-- `classify`, also returning every checked model behind its answers: each name found
 satisfiable and each refuted pair has a witness node in one of them. -/
 def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
-    (seed : Array (CModel K) := #[]) (usePre : Bool := false) : Hier × Array (CModel K) := Id.run do
+    (seed : Array (CModel K) := #[]) (usePre : Bool := false) (valueless : Bool := false) :
+    Hier × Array (CModel K) := Id.run do
   let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray
   let n := names.size
+  let tr := optOn "trace"
   let P := K.prep
-  let mut st : Stats := {}
+  let mut st : Stats := trace tr (fun _ => s!"prepared: {n} names, {K.gcis.length} inclusions, {K.defs.length} definitions") {}
   -- The checked EL model, built once (v0.58)
   let elModel : Option (CModel K) := match EL.model? K with
     | some g => if h : Graph.checkLocal K g = true then some ⟨g, Graph.checkLocal_sound K g h⟩ else none
     | none => none
+  st := trace tr (fun _ => s!"EL model: {elModel.isSome}") st
   -- Pre-model reuse (v0.38): a search from the pre-model first, which can only find models
   let pre := if usePre then K.premodel fuel P else none
+  st := trace tr (fun _ => s!"pre-model: {pre.isSome}") st
   -- The TBox alone (v0.42): every model of K is one of its TBox, so a test unsatisfiable
   -- without the assertions is unsatisfiable in K (`KB.unsat_of_gcis`). Its models prove nothing in K.
   let KT : KB := { K with gcis := K.tboxPart }
@@ -279,6 +294,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let certSub := fun (c d : Concept) => (match cert, certIdx[(c, d)]? with
     | some ⟨out, hg⟩, some i => if hq : out[i]? = some (c, d) then some (PLift.up (hg i _ hq)) else none
     | _, _ => none : Option (PLift (K.Sub c d)))
+  st := trace tr (fun _ => s!"certificate: {certIdx.size} facts") st
   let mut unsat := Array.replicate n false
   let mut unk : List String := []
   -- candidate superclasses: none = not yet satisfiable-tested (or unsat / unknown)
@@ -287,7 +303,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let idx := nameIndex names
   -- EL saturation: for an EL knowledge base its canonical model answers every satisfiability
   -- test and refutes every subsumption that does not hold. Only a candidate: the checker decides.
-  if let some m := elModel then models := models.push m
+  if let some m := elModel then if !valueless || m.g.vals.isEmpty then models := models.push m
   -- 1. satisfiability of every name, collecting checked models
   let mut seen : Std.HashSet String := {}
   let mut anyNode := false
@@ -306,6 +322,8 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let mut single := 0
   let mut nSingle := 0
   for a in [0:n] do
+    if a % 64 == 0 then
+      st := trace tr (fun _ => s!"p1 {a}/{n}: {st.satTests} tests, {st.satHits} hits, {st.groups} groups, {models.size} models") st
     let c := nameConcept names[a]!
     let known := if names[a]! == "TOP" then anyNode else names[a]! != "BOTTOM" && seen.contains names[a]!
     if known then
@@ -324,7 +342,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
       if 2 ≤ grp.length then
         let before := models.size
         let seen0 := seen.size
-        let (ms, dt) := timed fun _ => groupModels K P base fuel 6 grp models
+        let (ms, dt) := timed fun _ => groupModels K P base fuel valueless 6 grp models
         models := ms
         st := { st with groups := st.groups + 1 }
         for m in models.extract before models.size do
@@ -342,13 +360,14 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
     st := { st with satTests := st.satTests + 1 }
     let ((v, hit), dt) := timed fun _ => satQ c
     single := (single * min nSingle 15 + dt) / (min nSingle 15 + 1)
+    if 1000000 ≤ dt then st := trace tr (fun _ => s!"slow sat test {names[a]!}: {dt / 1000} ms") st
     nSingle := nSingle + 1
     if hit == 1 then st := { st with pre := st.pre + 1 }
     if hit == 2 then st := { st with tbox := st.tbox + 1 }
     match v with
     | .unsat _ => unsat := unsat.set! a true
     | .sat g _ _ =>
-      match CModel.ofI? K P.rel g with
+      match usable K P valueless g with
       | some m =>
         cand := cand.set! a .full
         models := models.push m
@@ -356,6 +375,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
         for l in m.g.labels do for x in l do seen := seen.insert x
       | none => unk := names[a]! :: unk
     | .unknown _ => unk := names[a]! :: unk
+  st := trace tr (fun _ => s!"p1 done: {st.satTests} tests, {st.groups} groups, {models.size} models") st
   for m in models do cand := refine names idx m cand
   -- 2. subsumption tests for the remaining candidates
   -- Enhanced traversal (v0.29): rows with few candidates (high in the hierarchy) first, and in a
@@ -370,7 +390,12 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let mut rank := Array.replicate n 0
   for k in [0:n] do rank := rank.set! order[k]! k
   let descending := order.reverse
+  let mut row_ := 0
+  st := trace tr (fun _ => s!"p2 start: {count.foldl (· + ·) 0} candidates") st
   for a in order do
+    if row_ % 128 == 0 then
+      st := trace tr (fun _ => s!"p2 {row_}/{n}: {st.subTests} tests, {st.cert} cert, {st.told} told, {models.size} models") st
+    row_ := row_ + 1
     if unsat[a]! then continue
     -- the candidates of the row, the most specific first; the row only shrinks while it is processed
     let row := match cand[a]! with
@@ -408,7 +433,8 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
             cand := refine names idx m cand
             continue
         st := { st with subTests := st.subTests + 1 }
-        let (v, hit) := satQ (c ⊓ ∼d)
+        let ((v, hit), dt) := timed fun _ => satQ (c ⊓ ∼d)
+        if 1000000 ≤ dt then st := trace tr (fun _ => s!"slow sub test {names[a]!} {names[b]!}: {dt / 1000} ms") st
         if hit == 1 then st := { st with pre := st.pre + 1 }
         if hit == 2 then st := { st with tbox := st.tbox + 1 }
         let v : KSubVerdict K c d := match v with
@@ -420,13 +446,13 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
           let above := sup[b]!
           sup := sup.modify a fun row => above.fold (·.insert ·) row
         | .no g _ _ =>
-          match CModel.ofI? K P.rel g with
+          match usable K P valueless g with
           | some m =>
             models := models.push m
             cand := refine names idx m cand
           | none => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
         | .unknown _ => unk := s!"{names[a]!} ⊑ {names[b]!}" :: unk
-  st := { st with models := models.size, unknown := unk.length }
+  st := trace tr (fun _ => s!"end: {st.subTests} subsumption tests") { st with models := models.size, unknown := unk.length }
   return ({ names, sup, unsat, unk := unk.reverse, stats := st }, models)
 
 /-- Classification with the ABox set aside (v0.28), as HermiT and Pellet do. When the TBox and the
@@ -436,15 +462,39 @@ disjoint union of two models). One consistency check of K, then the names are cl
 the TBox alone: its proofs hold in K (`KB.sub_of_gcis`), its counter-models refute in K, and its
 satisfiable names are satisfiable in K (`KB.sat_of_split`). -/
 def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier := Id.run do
+  -- Data ranges in the TBox and a large ABox: with a model of K from the abstraction, the names are
+  -- classified against the TBox with models without data values (v0.59). Kept only if complete
+  if !K.splitOKB && K.splitDataB then
+    let tr := optOn "trace"
+    if let some (g, small) := Abstract.model? K fuel tr then
+      if 0 < g.n && Graph.checkLocal K (trace tr (fun _ => s!"abstraction: unfolded, {g.n} nodes") g) then
+        let KT : KB := { K with gcis := trace tr (fun _ => "abstraction: accepted, data split") K.tboxPart }
+        let seed : Array (CModel KT) := match CModel.of? KT small with
+          | some m => if m.g.vals.isEmpty then #[m] else #[]
+          | none => #[]
+        let h := (classifyCore KT names0 fuel (seed := seed) (valueless := true)).1
+        if h.unk.isEmpty then return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
   -- Many nominals in the TBox: search from a pre-model first (v0.38)
   let usePre := 16 ≤ (K.nomsWith .top).length && !K.splitOKB
   if K.gcis.all (!isAssertion ·) || !K.splitOKB then return (classifyCore K names0 fuel (usePre := usePre)).1
   -- Consistency from the checked EL model, with its nominals (v0.58): a model of K is a witness
+  let tr := optOn "trace"
   if let some g := EL.model? K then
-    if 0 < g.n && Graph.checkLocal K g then
+    if 0 < g.n && trace tr (fun _ => s!"consistency: EL model built, {g.n} nodes") (Graph.checkLocal K g) then
       let h := (classifyCore { K with gcis := K.tboxPart } names0 fuel).1
       return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
-  match isSatI K .top fuel with
+  -- A large ABox: a model unfolded from one individual per type (Dali/Abstract.lean). Only a
+  -- candidate; the checker decides
+  if let some (g, small) := Abstract.model? K fuel tr then
+    if 0 < g.n && trace tr (fun _ => s!"abstraction: unfolded, {g.n} nodes") (Graph.checkLocal K g) then
+      -- The small model is one of the TBox too (checked again): a seed for the satisfiability phase
+      let KT : KB := { K with gcis := trace tr (fun _ => "abstraction: accepted") K.tboxPart }
+      let seed : Array (CModel KT) := match CModel.of? KT small with
+        | some m => #[m]
+        | none => #[]
+      let h := (classifyCore KT names0 fuel (seed := seed)).1
+      return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
+  match isSatI (trace tr (fun _ => "consistency: tableau next") K) .top fuel with
   | .unsat _ =>
     let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray
     let n := names.size

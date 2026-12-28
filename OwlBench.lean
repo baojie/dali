@@ -145,7 +145,9 @@ private def withinBudget : Concept → Bool
 /-- Classification of the named classes (v0.28): each line is proved by `isSubI`/`isSatI` inside
 `classify`, which keeps only verdicts with proofs or checked models. -/
 private def classifyNames (k : KB) (names : List String) (orig : Array String) : String := Id.run do
-  let h := classify k.define names
+  let k := k.define
+  let k := Dali.trace (optOn "trace") (fun _ => s!"define: {k.defs.length} definitions, {k.gcis.length} inclusions") k
+  let h := classify k names
   let st := h.stats
   let h := dbgTrace s!"stats: {st.satTests} sat tests, {st.satHits} cache hits, {st.subTests} subsumption tests, {st.told} told, {st.merged} merges, {st.models} models, {st.unknown} unknown, {st.pre} from the pre-model, {st.tbox} from the TBox, {st.groups} groups, {st.cert} from the EL certificate" fun _ => h
   if h.unsat[0]! then return "inconsistent\n"
@@ -173,13 +175,17 @@ private def modelJson (g : Graph) (root : Nat) : String :=
   (Json.mkObj [("root", toJson root), ("nodes", toJson nodes), ("edges", toJson edges)]).compress
 
 private def solve (src : String) : Except String String := do
-  let j ← Json.parse src
+  let j ← Json.parse (Dali.trace (optOn "trace") (fun _ => s!"input {src.length} bytes") src)
+  let tr := optOn "trace"
+  let j := Dali.trace tr (fun _ => "read: JSON parsed") j
   let k ← premises (← j.getObjVal? "premises")
+  let k := Dali.trace tr (fun _ => s!"read: {k.gcis.length} inclusions") k
   if optOn "profile-only" then return k.profile.line
   let k := if optOn "profile" then dbgTrace k.profile.line fun _ => k else k
   if let .ok (.arr ns) := j.getObjVal? "classify" then
     let names ← ns.toList.mapM fun n => n.getStr?
     let ((k, names), st) := (do return (← internKB k, ← names.mapM sh) : Intern _).run {}
+    let k := Dali.trace tr (fun _ => s!"read: {st.orig.size} names interned") k
     return classifyNames k names st.orig
   let q ← j.getObjVal? "conclusions"
   let gs ← if q == .null then pure [] else goals q

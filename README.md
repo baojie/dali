@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.58.2. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.59.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -187,7 +187,9 @@ sound in Lean checks it, and no tableau test is run for them; every EL ontology 
 classifies, DL 151 to 152. v0.58.0 lets the EL model take nominals and disjointness, so OWL 2 EL
 ontologies with individuals get their checked model without the pre-model search: 13 of the 52 EL timeouts of the full track classify (7 with v0.57.0). v0.58.1 makes the model check
 faster on knowledge bases with many assertions: 24 of the 52. v0.58.2 checks the certificate in
-linear time: 37 of the 52.
+linear time: 37 of the 52. v0.59.0 removes a quadratic step of preparation and tries a model of one
+individual per type for large ABoxes: of 119 DL ontologies above 10,000 axioms that v0.52.0 did not
+classify, 17 now do at 200 s (11 with v0.58.2).
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
@@ -291,6 +293,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.56 | SROIQ(D) + keys | learned conflicts looked up in the label hash sets |
 | 0.57 | SROIQ(D) + keys | checked certificates for EL subsumptions |
 | 0.58 | SROIQ(D) + keys | EL model with nominals and disjointness |
+| 0.59 | SROIQ(D) + keys | ABox abstraction, preparation in linear time |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

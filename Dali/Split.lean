@@ -24,6 +24,23 @@ def Concept.isLocal : Concept → Bool
   | neg c | ex _ c | all _ c | atLeast _ _ c | atMost _ _ c => c.isLocal
   | and c d | or c d => c.isLocal && d.isLocal
 
+/-- No nominal occurs in the concept -/
+def Concept.nomFree : Concept → Bool
+  | top | bot | atom _ | self _ | data _ => true
+  | nom _ => false
+  | neg c | ex _ c | all _ c | atLeast _ _ c | atMost _ _ c => c.nomFree
+  | and c d | or c d => c.nomFree && d.nomFree
+
+/-- No data range occurs in the concept -/
+def Concept.dataFree : Concept → Bool
+  | top | bot | atom _ | self _ | nom _ => true
+  | data _ => false
+  | neg c | ex _ c | all _ c | atLeast _ _ c | atMost _ _ c => c.dataFree
+  | and c d | or c d => c.dataFree && d.dataFree
+
+theorem Concept.isLocal_eq (c : Concept) : c.isLocal = (c.nomFree && c.dataFree) := by
+  induction c <;> simp_all [isLocal, nomFree, dataFree, Bool.and_assoc, Bool.and_left_comm]
+
 /-- An injective map from I into U that preserves names and roles, and whose image contains every
 role successor of its elements -/
 structure Emb (I U : Interp) where
@@ -62,23 +79,24 @@ theorem nodup_of_map {α β : Type} {f : α → β} : ∀ {l : List α}, (l.map 
     rw [List.nodup_cons]
     exact ⟨fun hm => h.1 (List.mem_map_of_mem hm), nodup_of_map h.2⟩
 
-theorem sem_emb {I U : Interp} (e : Emb I U) :
-    ∀ (c : Concept), (e.Full ∨ c.isLocal = true) → ∀ x, (c.sem U (e.f x) ↔ c.sem I x)
-  | .top, _, _ => Iff.rfl
-  | .bot, _, _ => Iff.rfl
-  | .atom a, _, x => e.conc a x
-  | .neg c, h, x => by
-    simp only [sem]; rw [sem_emb e c (by simpa [isLocal] using h) x]
-  | .and c d, h, x => by
-    have hc : e.Full ∨ c.isLocal = true := h.imp_right fun h => by simp_all [isLocal]
-    have hd : e.Full ∨ d.isLocal = true := h.imp_right fun h => by simp_all [isLocal]
-    simp only [sem]; rw [sem_emb e c hc x, sem_emb e d hd x]
-  | .or c d, h, x => by
-    have hc : e.Full ∨ c.isLocal = true := h.imp_right fun h => by simp_all [isLocal]
-    have hd : e.Full ∨ d.isLocal = true := h.imp_right fun h => by simp_all [isLocal]
-    simp only [sem]; rw [sem_emb e c hc x, sem_emb e d hd x]
-  | .ex r c, h, x => by
-    have ih := sem_emb e c (by simpa [isLocal] using h)
+theorem sem_emb' {I U : Interp} (e : Emb I U) :
+    ∀ (c : Concept), ((∀ a x, U.nm a (e.f x) ↔ I.nm a x) ∨ c.nomFree = true) →
+      ((∀ x, U.val (e.f x) = I.val x) ∨ c.dataFree = true) → ∀ x, (c.sem U (e.f x) ↔ c.sem I x)
+  | .top, _, _, _ => Iff.rfl
+  | .bot, _, _, _ => Iff.rfl
+  | .atom a, _, _, x => e.conc a x
+  | .neg c, h, hv, x => by
+    simp only [sem]; rw [sem_emb' e c (by simpa [nomFree] using h) (by simpa [dataFree] using hv) x]
+  | .and c d, h, hv, x => by
+    simp only [sem]
+    rw [sem_emb' e c (h.imp_right fun h => by simp_all [nomFree]) (hv.imp_right fun h => by simp_all [dataFree]) x,
+      sem_emb' e d (h.imp_right fun h => by simp_all [nomFree]) (hv.imp_right fun h => by simp_all [dataFree]) x]
+  | .or c d, h, hv, x => by
+    simp only [sem]
+    rw [sem_emb' e c (h.imp_right fun h => by simp_all [nomFree]) (hv.imp_right fun h => by simp_all [dataFree]) x,
+      sem_emb' e d (h.imp_right fun h => by simp_all [nomFree]) (hv.imp_right fun h => by simp_all [dataFree]) x]
+  | .ex r c, h, hv, x => by
+    have ih := sem_emb' e c (by simpa [nomFree] using h) (by simpa [dataFree] using hv)
     simp only [sem]
     constructor
     · rintro ⟨y, hr, hy⟩
@@ -86,8 +104,8 @@ theorem sem_emb {I U : Interp} (e : Emb I U) :
       exact ⟨z, (e.role r x z).1 hr, (ih z).1 hy⟩
     · rintro ⟨z, hr, hz⟩
       exact ⟨e.f z, (e.role r x z).2 hr, (ih z).2 hz⟩
-  | .all r c, h, x => by
-    have ih := sem_emb e c (by simpa [isLocal] using h)
+  | .all r c, h, hv, x => by
+    have ih := sem_emb' e c (by simpa [nomFree] using h) (by simpa [dataFree] using hv)
     simp only [sem]
     constructor
     · intro hy z hr
@@ -95,8 +113,8 @@ theorem sem_emb {I U : Interp} (e : Emb I U) :
     · intro hz y hr
       obtain ⟨z, rfl⟩ := e.closed r x y hr
       exact (ih z).2 (hz z ((e.role r x z).1 hr))
-  | .atLeast n r c, h, x => by
-    have ih := sem_emb e c (by simpa [isLocal] using h)
+  | .atLeast n r c, h, hv, x => by
+    have ih := sem_emb' e c (by simpa [nomFree] using h) (by simpa [dataFree] using hv)
     simp only [sem]
     constructor
     · rintro ⟨l, hnd, hn, hl⟩
@@ -108,8 +126,8 @@ theorem sem_emb {I U : Interp} (e : Emb I U) :
       refine ⟨l'.map e.f, nodup_map_of_inj e.inj hnd, by simpa using hn, fun y hy => ?_⟩
       obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
       exact ⟨(e.role r x z).2 (hl z hz).1, (ih z).2 (hl z hz).2⟩
-  | .atMost n r c, h, x => by
-    have ih := sem_emb e c (by simpa [isLocal] using h)
+  | .atMost n r c, h, hv, x => by
+    have ih := sem_emb' e c (by simpa [nomFree] using h) (by simpa [dataFree] using hv)
     simp only [sem]
     constructor
     · intro hU l' hnd hl
@@ -123,15 +141,20 @@ theorem sem_emb {I U : Interp} (e : Emb I U) :
         have := hl (e.f z) (List.mem_map_of_mem hz)
         exact ⟨(e.role r x z).1 this.1, (ih z).1 this.2⟩
       simpa using this
-  | .nom a, h, x => by
+  | .nom a, h, _, x => by
     rcases h with h | h
-    · exact h.1 a x
-    · simp [isLocal] at h
-  | .self r, _, x => e.role r x x
-  | .data a, h, x => by
-    rcases h with h | h
-    · simp only [sem]; rw [h.2 x]
-    · simp [isLocal] at h
+    · exact h a x
+    · simp [nomFree] at h
+  | .self r, _, _, x => e.role r x x
+  | .data a, _, hv, x => by
+    rcases hv with hv | hv
+    · simp only [sem]; rw [hv x]
+    · simp [dataFree] at hv
+
+theorem sem_emb {I U : Interp} (e : Emb I U) (c : Concept) (h : e.Full ∨ c.isLocal = true) (x : I.Δ) :
+    c.sem U (e.f x) ↔ c.sem I x :=
+  sem_emb' e c (h.imp (·.1) fun h => by simp_all [Concept.isLocal_eq])
+    (h.imp (·.2) fun h => by simp_all [Concept.isLocal_eq]) x
 
 /-- The disjoint union of I and J. Nominals and data values are I's -/
 def Interp.dsum (I J : Interp) : Interp where
@@ -173,6 +196,11 @@ theorem sem_inl (I J : Interp) (c : Concept) (x : I.Δ) :
 theorem sem_inr (I J : Interp) {c : Concept} (hc : c.isLocal = true) (x : J.Δ) :
     c.sem (I.dsum J) (.inr x) ↔ c.sem J x :=
   sem_emb (Emb.inr I J) c (.inr hc) x
+
+/-- A J without data values keeps data ranges too -/
+theorem sem_inr_valueless (I J : Interp) (hJ : ∀ x, J.val x = none) {c : Concept} (hc : c.nomFree = true)
+    (x : J.Δ) : c.sem (I.dsum J) (.inr x) ↔ c.sem J x :=
+  sem_emb' (Emb.inr I J) c (.inr hc) (.inl fun x => (hJ x).symm) x
 
 theorem path_inl (I J : Interp) : ∀ (rs : List Role) (x : I.Δ) (y : (I.dsum J).Δ),
     KB.Path (I.dsum J).role rs (.inl x) y → ∃ y', y = .inl y' ∧ KB.Path I.role rs x y'
@@ -269,6 +297,52 @@ theorem models_dsum {K : KB} {gs : List (Concept × Concept)} (hs : K.SplitOK gs
       | inr y => exact absurd hy (by simp [Interp.dsum])
       | inl y => exact congrArg Sum.inl (i5 x y v hx hy)
 
+/-- The split with data ranges in the TBox (v0.59): no nominal in the TBox and the definitions -/
+def KB.SplitData (K : KB) (gs : List (Concept × Concept)) : Prop :=
+  (∀ p ∈ K.gcis, (∃ a, p.1 = .nom a) ∨ (p ∈ gs ∧ p.1.nomFree = true ∧ p.2.nomFree = true)) ∧
+  ∀ p ∈ K.defs, p.2.nomFree = true
+
+theorem models_dsum_valueless {K : KB} {gs : List (Concept × Concept)} (hs : K.SplitData gs) {I J : Interp}
+    (hI : K.Models I) (hJ : ({ K with gcis := gs } : KB).Models J) (hv : ∀ x, J.val x = none) :
+    K.Models (I.dsum J) := by
+  obtain ⟨i1, i2, i3, i4, i5⟩ := hI
+  obtain ⟨j1, j2, j3, _, _⟩ := hJ
+  refine ⟨?_, ?_, rbox_dsum i3 j3, ?_, ?_⟩
+  · intro p hp x
+    cases x with
+    | inl x => exact (i1 p hp x).trans (sem_inl I J p.2 x).symm
+    | inr x => exact (j1 p hp x).trans (sem_inr_valueless I J hv (hs.2 p hp) x).symm
+  · intro p hp x hx
+    cases x with
+    | inl x => exact (sem_inl I J p.2 x).2 (i2 p hp x ((sem_inl I J p.1 x).1 hx))
+    | inr x =>
+      rcases hs.1 p hp with ⟨a, ha⟩ | ⟨hg, h1, h2⟩
+      · rw [ha] at hx; exact hx.elim
+      · exact (sem_inr_valueless I J hv h2 x).2 (j2 p hg x ((sem_inr_valueless I J hv h1 x).1 hx))
+  · intro a
+    obtain ⟨x, hx, hu⟩ := i4 a
+    refine ⟨.inl x, hx, fun y hy => ?_⟩
+    cases y with
+    | inl y => exact congrArg Sum.inl (hu y hy)
+    | inr y => exact hy.elim
+  · intro x y v hx hy
+    cases x with
+    | inr x => exact absurd hx (by simp [Interp.dsum])
+    | inl x =>
+      cases y with
+      | inr y => exact absurd hy (by simp [Interp.dsum])
+      | inl y => exact congrArg Sum.inl (i5 x y v hx hy)
+
+/-- Once K is consistent, a counter-model of the TBox without data values refutes c ⊑ d in K -/
+theorem KB.not_sub_of_valueless {K : KB} {gs : List (Concept × Concept)} (hs : K.SplitData gs)
+    (hK : K.Sat .top) {c d : Concept} (hc : c.nomFree = true) (hd : d.nomFree = true) {J : Interp}
+    (hJ : ({ K with gcis := gs } : KB).Models J) (hv : ∀ x, J.val x = none) {x : J.Δ} (hx : c.sem J x)
+    (hn : ¬ d.sem J x) : ¬ K.Sub c d := by
+  intro hsub
+  obtain ⟨I, hI, _⟩ := hK
+  have := hsub _ (models_dsum_valueless hs hI hJ hv) (.inr x) ((sem_inr_valueless I J hv hc x).2 hx)
+  exact hn ((sem_inr_valueless I J hv hd x).1 this)
+
 /-- Once K is consistent, a counter-model of c ⊑ d from the TBox refutes it in K -/
 theorem KB.not_sub_of_split {K : KB} {gs : List (Concept × Concept)} (hs : K.SplitOK gs)
     (hK : K.Sat .top) {c d : Concept} (hc : c.isLocal = true) (hd : d.isLocal = true)
@@ -301,6 +375,10 @@ def KB.tboxPart (K : KB) : List (Concept × Concept) := K.gcis.filter fun p => !
 def KB.splitOKB (K : KB) : Bool :=
   K.tboxPart.all (fun p => p.1.isLocal && p.2.isLocal) && K.defs.all (·.2.isLocal)
 
+/-- Decides `K.SplitData K.tboxPart` -/
+def KB.splitDataB (K : KB) : Bool :=
+  K.tboxPart.all (fun p => p.1.nomFree && p.2.nomFree) && K.defs.all (·.2.nomFree)
+
 /-- Dropping axioms keeps every model, so what follows from fewer axioms still follows -/
 theorem KB.sub_of_gcis {K : KB} {gs : List (Concept × Concept)} (hs : ∀ p ∈ gs, p ∈ K.gcis)
     {c d : Concept} (h : ({ K with gcis := gs } : KB).Sub c d) : K.Sub c d := by
@@ -318,6 +396,18 @@ theorem KB.tboxPart_sub (K : KB) : ∀ p ∈ K.tboxPart, p ∈ K.gcis := fun _ h
 
 theorem KB.splitOK_of {K : KB} (h : K.splitOKB = true) : K.SplitOK K.tboxPart := by
   simp only [splitOKB, Bool.and_eq_true, List.all_eq_true] at h
+  refine ⟨fun p hp => ?_, h.2⟩
+  cases ha : isAssertion p
+  · have hm : p ∈ K.tboxPart := List.mem_filter.2 ⟨hp, by simp [ha]⟩
+    exact .inr ⟨hm, h.1 p hm |> fun h => h.1, h.1 p hm |> fun h => h.2⟩
+  · left
+    unfold isAssertion at ha
+    split at ha
+    · next a h' => exact ⟨a, h'⟩
+    · exact Bool.noConfusion ha
+
+theorem KB.splitData_of {K : KB} (h : K.splitDataB = true) : K.SplitData K.tboxPart := by
+  simp only [splitDataB, Bool.and_eq_true, List.all_eq_true] at h
   refine ⟨fun p hp => ?_, h.2⟩
   cases ha : isAssertion p
   · have hm : p ∈ K.tboxPart := List.mem_filter.2 ⟨hp, by simp [ha]⟩

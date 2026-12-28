@@ -33,6 +33,26 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.59.0] - 2026-12-28
+
+### Added
+- ABox abstraction (`Dali/Abstract.lean`, unproved): a model of one individual per type, unfolded to
+  all individuals and checked.
+- A large ABox can be set aside also when the TBox has data ranges but no nominal, with models of the
+  TBox that have no data value (`KB.not_sub_of_valueless`, proved).
+- `DALI_ON=trace`: progress lines at the phase boundaries of classification.
+
+### Changed
+- Duplicate removal for nominals and absorbed items with a hash set, proved equal to the list version;
+  `CG.init` no longer indexes a list per nominal.
+- Subset blocking skips candidates by a 64-bit signature of their label; the search takes the same steps.
+
+### Results
+- The 119 DL timeouts above 10,000 axioms of the full track, at 200 s beside v0.58.2: 11 to 17
+  classify, none lost, 774 s to 46 s over those both solve; the new answers equal HermiT's.
+- ORE 2015 DL up to 10,000 axioms at 180 s: one more (105 to 106), none lost, same time. See
+  `docs/summary/2026-12-28-dl-large-first-cycle.md`.
+
 ## [0.58.2] - 2026-12-28
 
 ### Fixed

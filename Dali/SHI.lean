@@ -1682,20 +1682,53 @@ structure Blocking where
 def KB.blocking (K : KB) : Blocking :=
   { chains := !K.rbox.chains.isEmpty, sub := K.rbox.inv.isEmpty && K.rbox.chains.isEmpty }
 
+/-- A hash of the first levels of a concept, for the label sets of the rule finder (v0.53) -/
+def Concept.hashUpTo : Nat → Concept → UInt64
+  | 0, _ => 7
+  | _, .top => 1
+  | _, .bot => 2
+  | _, .atom a => mixHash 3 (hash a)
+  | k+1, .neg c => mixHash 4 (c.hashUpTo k)
+  | k+1, .and c d => mixHash 5 (mixHash (c.hashUpTo k) (d.hashUpTo k))
+  | k+1, .or c d => mixHash 6 (mixHash (c.hashUpTo k) (d.hashUpTo k))
+  | k+1, .ex r c => mixHash 8 (mixHash (hash r) (c.hashUpTo k))
+  | k+1, .all r c => mixHash 9 (mixHash (hash r) (c.hashUpTo k))
+  | k+1, .atLeast n r c => mixHash 10 (mixHash (hash n) (mixHash (hash r) (c.hashUpTo k)))
+  | k+1, .atMost n r c => mixHash 11 (mixHash (hash n) (mixHash (hash r) (c.hashUpTo k)))
+  | _, .nom a => mixHash 12 (hash a)
+  | _, .self r => mixHash 13 (hash r)
+  | _, .data _ => 14
+
+instance : Hashable Concept := ⟨Concept.hashUpTo 4⟩
+
+/-! A 64-bit signature of a label: one bit per concept, by its hash. A label can lie inside another
+only if its signature does, so most candidate blockers are refused without walking the lists (v0.59).
+The test is necessary for blocking, so the search takes the same steps. The kernel sees 0, which
+refuses nothing. -/
+
+def conceptBitRef (_ : Concept) : UInt64 := 0
+
+def conceptBitFast (c : Concept) : UInt64 := 1 <<< (Concept.hashUpTo 4 c % 64)
+
+@[implemented_by conceptBitFast]
+def conceptBit (c : Concept) : UInt64 := conceptBitRef c
+
+def labSig (l : List Concept) : UInt64 := l.foldl (fun s c => s ||| conceptBit c) 0
+
 /-- Search upward from p for an ancestor that blocks j. If `pw` is true, use pairwise blocking
 (when ≤ is present); otherwise use equality blocking -/
-def findBlocker (links : Nat → List (Bool × Role × Role × Concept)) (roots : List Nat) (pw : Bool) (lab : Array (List Concept)) (par : Array (Option Nat))
+def findBlocker (sig : Array UInt64) (links : Nat → List (Bool × Role × Role × Concept)) (roots : List Nat) (pw : Bool) (lab : Array (List Concept)) (par : Array (Option Nat))
     (adj : Array (List (Bool × Role × Nat))) (j p : Nat) : Nat → Nat → Option Nat
   | 0, _ => none
   | n+1, w =>
-    let ok := !roots.contains w && !(lab[w]!.any Concept.isNom) && setEq lab[w]! lab[j]! &&
+    let ok := sig[w]! == sig[j]! && !roots.contains w && !(lab[w]!.any Concept.isNom) && setEq lab[w]! lab[j]! &&
       setEq (links w) (links j) &&
       (!pw || match par[w]! with
         | some x' => setEq lab[x']! lab[p]! && setEq (View.sig adj x' w) (View.sig adj p j)
         | none => false)
     if ok then some w
     else match par[w]! with
-      | some q => findBlocker links roots pw lab par adj j p n q
+      | some q => findBlocker sig links roots pw lab par adj j p n q
       | none => none
 
 /-- With role chains, an edge can join a node to a distant one, so a ∀ there also constrains what
@@ -1714,22 +1747,23 @@ def View.links (lab : Array (List Concept)) (par : Array (Option Nat))
 def CG.hasAtMost (g : CG) : Bool := g.facts.any fun f => match f.2 with | .atMost .. => true | _ => false
 
 /-- Can w block j when there are no inverse roles? -/
-def blocks (lab : Array (List Concept)) (st : Array BSt) (w j : Nat) : Bool :=
-  st[w]! == .live && lab[j]!.all lab[w]!.contains
+def blocks (sig : Array UInt64) (lab : Array (List Concept)) (st : Array BSt) (w j : Nat) : Bool :=
+  sig[j]! &&& sig[w]! == sig[j]! && st[w]! == .live && lab[j]!.all lab[w]!.contains
 
 /-- Append the state of node j to the states of the nodes before it. Nodes are numbered in creation
 order, so a parent always comes first -/
 def CG.status (g : CG) (lab : Array (List Concept)) (par : Array (Option Nat))
-    (adj : Array (List (Bool × Role × Nat))) (m : Blocking) (pw : Bool) (st : Array BSt) (j : Nat) : Array BSt :=
+    (adj : Array (List (Bool × Role × Nat))) (m : Blocking) (pw : Bool) (sig : Array UInt64) (st : Array BSt)
+    (j : Nat) : Array BSt :=
   let links := fun j => if m.chains then View.links lab par adj j else []
   st.push <| if g.dead.contains j then .gone else if g.roots.contains j then .live else match par[j]! with
     | none => .live
     | some p => match st[p]! with
       | .live => if lab[j]!.any Concept.isNom then .live else
-        if m.sub then match (List.range j).find? (blocks lab st · j) with
+        if m.sub then match (List.range j).find? (blocks sig lab st · j) with
           | some w => .blocked w
           | none => .live
-        else match findBlocker links g.roots pw lab par adj j p (j + 1) p with
+        else match findBlocker sig links g.roots pw lab par adj j p (j + 1) p with
         | some w => .blocked w
         | none => .live
       | _ => .gone
@@ -1739,7 +1773,9 @@ def CG.view (g : CG) (m : Blocking := {}) : View :=
   let par := g.tree.foldl (fun a e => a.set! e.2 (some e.1)) (Array.replicate g.size none)
   let adj := g.edges.foldl (fun a e => (a.modify e.1 ((true, e.2.1, e.2.2) :: ·)).modify e.2.2
     ((false, e.2.1, e.1) :: ·)) (Array.replicate g.size [])
-  { lab, par, adj, st := (List.range g.size).foldl (CG.status g lab par adj m g.hasAtMost) #[] }
+  -- through a list: the kernel does not reduce `Array.map`
+  let sig := (lab.toList.map labSig).toArray
+  { lab, par, adj, st := (List.range g.size).foldl (CG.status g lab par adj m g.hasAtMost sig) #[] }
 
 /-- Greedily pick a set of pairwise-distinct nodes; start once from each node and keep the largest,
 or stop at the first with `enough` nodes. The inequalities go into a hash set first: ≥n makes n(n-1)/2
@@ -1941,24 +1977,6 @@ def FCtx.withRoles (X : FCtx) (R : RBox) (c : Concept) : FCtx :=
     rtab := if X.rtab.size == 0 then #[] else
       new.foldl (fun q e => q.modify (slot e.1.hash q.size) (e :: ·)) X.rtab }
 
-/-- A hash of the first levels of a concept, for the label sets of the rule finder (v0.53) -/
-def Concept.hashUpTo : Nat → Concept → UInt64
-  | 0, _ => 7
-  | _, .top => 1
-  | _, .bot => 2
-  | _, .atom a => mixHash 3 (hash a)
-  | k+1, .neg c => mixHash 4 (c.hashUpTo k)
-  | k+1, .and c d => mixHash 5 (mixHash (c.hashUpTo k) (d.hashUpTo k))
-  | k+1, .or c d => mixHash 6 (mixHash (c.hashUpTo k) (d.hashUpTo k))
-  | k+1, .ex r c => mixHash 8 (mixHash (hash r) (c.hashUpTo k))
-  | k+1, .all r c => mixHash 9 (mixHash (hash r) (c.hashUpTo k))
-  | k+1, .atLeast n r c => mixHash 10 (mixHash (hash n) (mixHash (hash r) (c.hashUpTo k)))
-  | k+1, .atMost n r c => mixHash 11 (mixHash (hash n) (mixHash (hash r) (c.hashUpTo k)))
-  | _, .nom a => mixHash 12 (hash a)
-  | _, .self r => mixHash 13 (hash r)
-  | _, .data _ => 14
-
-instance : Hashable Concept := ⟨Concept.hashUpTo 4⟩
 
 /-- A hash of a data value, for the index of the value merge rule (v0.54) -/
 def Value.hashKey : Value → UInt64
@@ -2008,6 +2026,8 @@ structure FState where
   locC : Array Nat := #[]
   /-- The label of each node as a hash set, kept with the view when memoizing (v0.53) -/
   labS : Array (Std.HashSet Concept) := #[]
+  /-- `labSig` of each label, kept with the view -/
+  sig : Array UInt64 := #[]
   /-- The nodes with each nominal, and with each data value by `Value.hashKey`, in any order and
   possibly gone, kept with the view when memoizing (v0.54) -/
   nomAt : Std.HashMap String (List Nat) := {}
@@ -2066,7 +2086,7 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
     { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, fl := g.facts, el := g.edges
       pw := g.hasAtMost
       hasData := g.facts.any isData, twice := g.nomTwice v, locC := Array.replicate g.size 0
-      labS := v.lab.map Std.HashSet.ofList
+      labS := v.lab.map Std.HashSet.ofList, sig := v.lab.map labSig
       nomAt := (addNomVal (v.lab.zipIdx.foldl (fun l (L, j) => L.foldl (fun l c => (j, c) :: l) l) []) ({}, {})).1
       valAt := (addNomVal (v.lab.zipIdx.foldl (fun l (L, j) => L.foldl (fun l c => (j, c) :: l) l) []) ({}, {})).2
       clash := no, data := no, det := no, split := no, unit := no, link := no, func := no }
@@ -2086,14 +2106,15 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
     let all := m.chains || pw != s.pw
     let below := (List.range g.size).foldl (fun (a : Array Bool) j =>
       a.push (l.contains j || match par[j]! with | some p => a[p]! | none => false)) #[]
+    let sig := fs.foldl (fun a f => a.modify f.1 (· ||| conceptBit f.2)) (s.sig ++ Array.replicate more 0)
     let st := (List.range g.size).foldl (fun (st, ch) j =>
-      let full := fun (_ : Unit) => (g.status lab par adj m pw st j)[j]!
+      let full := fun (_ : Unit) => (g.status lab par adj m pw sig st j)[j]!
       let t := if all || j ≥ s.size || below[j]! then full () else
         if !m.sub then old.st[j]! else
         -- Without inverse roles any earlier node can block j. Only the nodes in `ch`, which changed, can
         -- block it since this step, and the old blocker can have stopped to
         let first := fun k => (ch.filter (· < k)).foldl (fun q w =>
-          if q.all (w < ·) && blocks lab st w j then some w else q) none
+          if q.all (w < ·) && blocks sig lab st w j then some w else q) none
         let up := match par[j]! with | some p => st[p]! == .live | none => true
         if !up then .gone else match old.st[j]! with
         | .live => if g.roots.contains j || par[j]!.isNone || lab[j]!.any Concept.isNom then .live else
@@ -2114,7 +2135,7 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
     { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw, fl := g.facts, el := g.edges
       locC := s.locC ++ Array.replicate (g.size - s.locC.size) 0
       labS := fs.foldl (fun a f => a.modify f.1 (·.insert f.2)) (s.labS ++ Array.replicate more {})
-      nomAt := nv.1, valAt := nv.2
+      sig, nomAt := nv.1, valAt := nv.2
       hasData := s.hasData || fs.any isData
       -- From the index: a nominal with two nodes that are not gone (v0.55)
       twice := if s.twice || !moved.isEmpty || fs.any (·.2.isNom) then
@@ -2570,6 +2591,68 @@ def CG.toGraphUnroll (g : CG) (b : Blocking := {}) : Graph :=
 def KB.nomsWith (K : KB) (c : Concept) : List String :=
   (c.noms ++ K.defs.flatMap (·.2.noms) ++ K.gcis.flatMap (fun p => p.1.noms ++ p.2.noms)).eraseDups
 
+/-! `List.eraseDups` compares every element with every one kept before it. On the lists that grow with
+the knowledge base (nominals, absorbed items) that is quadratic: 85 s of preparation for an ontology
+with 72,000 names. The compiler uses the versions with a hash set below, each proved equal. -/
+
+section Dedup
+variable {α : Type} [BEq α] [Hashable α] [LawfulBEq α]
+
+def dedupHLoop : List α → List α → Std.HashSet α → List α
+  | [], bs, _ => bs.reverse
+  | a :: as, bs, S => if S.contains a then dedupHLoop as bs S else dedupHLoop as (a :: bs) (S.insert a)
+
+def dedupH (l : List α) : List α := dedupHLoop l [] {}
+
+theorem dedupHLoop_eq : ∀ (l bs : List α) (S : Std.HashSet α),
+    (∀ x, S.contains x = bs.contains x) → dedupHLoop l bs S = List.eraseDupsBy.loop (· == ·) l bs
+  | [], bs, S, _ => by simp [dedupHLoop, List.eraseDupsBy.loop]
+  | a :: as, bs, S, h => by
+    simp only [dedupHLoop, List.eraseDupsBy.loop]
+    have hc : bs.any (a == ·) = S.contains a := by
+      rw [h]
+      apply Bool.eq_iff_iff.mpr
+      simp only [List.any_eq_true, List.contains_iff_mem, beq_iff_eq]
+      constructor
+      · rintro ⟨x, hx, rfl⟩; exact hx
+      · intro hx; exact ⟨a, hx, rfl⟩
+    rw [hc]
+    cases hS : S.contains a
+    · simp only [Bool.false_eq_true, ite_false]
+      apply dedupHLoop_eq
+      intro x
+      rw [Std.HashSet.contains_insert]
+      simp only [List.contains_cons]
+      rw [h x]; congr 1; exact BEq.comm
+    · simp only [ite_true]
+      exact dedupHLoop_eq as bs S h
+
+theorem dedupH_eq (l : List α) : dedupH l = l.eraseDups := by
+  unfold dedupH List.eraseDups List.eraseDupsBy
+  exact dedupHLoop_eq l [] {} (by simp)
+
+end Dedup
+
+def KB.nomsWithFast (K : KB) (c : Concept) : List String :=
+  dedupH (c.noms ++ K.defs.flatMap (·.2.noms) ++ K.gcis.flatMap (fun p => p.1.noms ++ p.2.noms))
+
+@[csimp] theorem KB.nomsWith_eq_fast : @KB.nomsWith = @KB.nomsWithFast := by
+  funext K c; exact (dedupH_eq _).symm
+
+open Absorb in
+def KB.absorbFast (K : KB) : TB :=
+  let items := (K.gcis.filter fun p => !p.1.isAtom || isDefAtom K p.1).flatMap fun p =>
+    absorbRun K (pick K) absFuel absSplits [nnf p.1, nnfP false p.2]
+  { trig := (K.gcis.filter (·.1.isAtom)).map (fun p => (p.1, nnf p.2)) ++
+      K.defs.map (fun p => (.atom p.1, nnf p.2)) ++
+      K.defs.map (fun p => (.neg (.atom p.1), nnfP false p.2)) ++
+      dedupH (items.filterMap fun | .trig t e => some (t, e) | _ => none)
+    dom := dedupH (items.filterMap fun | .dom r e => some (r, e) | _ => none)
+    gci := dedupH (items.filterMap fun | .gci e => some e | _ => none) }
+
+@[csimp] theorem KB.absorb_eq_fast : @KB.absorb = @KB.absorbFast := by
+  funext K; unfold KB.absorbFast; simp only [dedupH_eq]; rfl
+
 /-- The initial graph: node 0 carries the concept being tested, and nodes 1…k are the nominals
 that occur (v0.5) -/
 def CG.init (K : KB) (T : TB) (c : Concept) : CG :=
@@ -2578,6 +2661,26 @@ def CG.init (K : KB) (T : TB) (c : Concept) : CG :=
       (List.range ns.length).flatMap fun i => (i + 1, .nom (ns.getD i "")) :: T.gci.map (i + 1, ·)
     edges := []
     size := ns.length + 1 }
+
+/-- `CG.init` without `ns.getD i`, which walks the list once per nominal -/
+def CG.initFast (K : KB) (T : TB) (c : Concept) : CG :=
+  let ns := K.nomsWith c
+  { facts := (0, nnf c) :: T.gci.map (0, ·) ++
+      ns.zipIdx.flatMap fun p => (p.2 + 1, .nom p.1) :: T.gci.map (p.2 + 1, ·)
+    edges := []
+    size := ns.length + 1 }
+
+theorem zipIdx_eq_range_getD (ns : List String) :
+    ns.zipIdx = (List.range ns.length).map fun i => (ns.getD i "", i) := by
+  apply List.ext_getElem
+  · simp
+  · intro i h1 h2
+    have h : i < ns.length := by simpa using h1
+    simp [List.getD_eq_getElem?_getD, h]
+
+@[csimp] theorem CG.init_eq_fast : @CG.init = @CG.initFast := by
+  funext K T c
+  simp only [CG.init, CG.initFast, zipIdx_eq_range_getD, List.flatMap_map]
 
 theorem CG.init_inv {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I) {c : Concept}
     {x : I.Δ} (hc : c.sem I x) : (CG.init K T c).Inv I := by
