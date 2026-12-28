@@ -315,6 +315,13 @@ def CG.covers (g : CG) (G : NoGood) (to : List (Nat × Nat)) : Bool :=
   G.edges.all (fun e => g.hasE (moved to e.1) e.2.1 (moved to e.2.2)) &&
   G.neq.all fun p => g.neq.contains (moved to p.1, moved to p.2)
 
+/-- `CG.covers` in two parts, for the search -/
+def CG.coversFacts (g : CG) (G : NoGood) (to : List (Nat × Nat)) : Bool :=
+  G.facts.all (fun f => g.has (moved to f.1) f.2)
+def CG.coversRest (g : CG) (G : NoGood) (to : List (Nat × Nat)) : Bool :=
+  G.edges.all (fun e => g.hasE (moved to e.1) e.2.1 (moved to e.2.2)) &&
+  G.neq.all fun p => g.neq.contains (moved to p.1, moved to p.2)
+
 /-- Check and execute one step -/
 def exec (K : KB) (T : TB) (g : CG) : Act → Out
   | .add i c w => if i < g.size ∧ w.ok K T g i c = true then .one (g.add i c) else .bad
@@ -1531,7 +1538,8 @@ structure Learned where
 
 /-- A learned conflict that the graph contains, given what is new in the graph. A conflict about one
 node holds at every node, and is filed under node 0 -/
-def Learned.hit (L : Learned) (g : CG) (new : List LabelKey) : Option Act :=
+def Learned.hit (L : Learned) (g : CG) (new : List LabelKey) (pre : Nat → Concept → Bool := fun _ _ => true)
+    (exact : Bool := false) : Option Act :=
   if L.tab.isEmpty then none else new.findSome? fun
     | .node _ => none
     | .fact i c => look (.fact i c) i <|> look (.fact 0 c) i
@@ -1542,7 +1550,9 @@ where
       if k' == k then match L.T.known[n]! with
         | some G =>
           let to := match G.single with | some j => if i == j then [] else [(j, i)] | none => []
-          if g.covers G to then some (.known n to) else none
+          -- The facts from the label sets of the search state; the refutation is checked at the end (v0.56)
+          if G.facts.all (fun f => pre (moved to f.1) f.2) && (exact || g.coversFacts G to) && g.coversRest G to
+          then some (.known n to) else none
         | none => none
       else none
 
@@ -1563,19 +1573,21 @@ inductive LearnResult where
   | unknown
 
 /-- Search with learning. `new` is what the last step put into the graph -/
-def searchLearn {σ : Type} (K : KB) (find : σ → CG → Act × σ) (note : σ → CG → List (Nat × Concept) → σ) :
+def searchLearn {σ : Type} (K : KB) (find : σ → CG → Act × σ) (note : σ → CG → List (Nat × Concept) → σ)
+    (pre : σ → Nat → Concept → Bool := fun _ _ _ => true) (exact : Bool := false) :
     Nat → σ → CG → List LabelKey → Learned → LearnResult × Learned
   | 0, _, _, _, L => (.unknown, L)
   | n+1, st, g, new, L =>
-    match L.hit g new with
+    -- The step comes first: it brings the search state up to g, which `pre` reads (v0.56)
+    let (a, st) := find st g
+    match L.hit g new (pre st) exact with
     | some a => (.unsat (.close a) (a.needs K L.T g), L)
     | none =>
-    let (a, st) := find st g
     match exec K L.T g a with
     | .clash => (.unsat (.close a) (a.needs K L.T g), L)
     | .one g' =>
       let new := g.delta g' a
-      match searchLearn K find note n st g' new L with
+      match searchLearn K find note pre exact n st g' new L with
       | (.unsat p used, L) => (match usedBefore K L.T g a new used with
         | none => .unsat p used
         | some before =>
@@ -1585,14 +1597,14 @@ def searchLearn {σ : Type} (K : KB) (find : σ → CG → Act × σ) (note : σ
       | r => r
     | .two g1 g2 =>
       let new := g.delta g1 a
-      match searchLearn K find note n st g1 new L with
+      match searchLearn K find note pre exact n st g1 new L with
       | (.unsat p used, L) => match usedBefore K L.T g a new used with
         | none => (.unsat p used, L)
         | some before =>
           let hot := Refutation.splits (fun k => (L.proofs[k]?.map (·.2.2)).toList) 4000 16 [p] []
           let (p, L) := L.add g1.size p used
           let new := g.delta g2 a
-          match searchLearn K find note n (note st g hot) g2 new L with
+          match searchLearn K find note pre exact n (note st g hot) g2 new L with
           | (.unsat q used, L) => match usedBefore K L.T g a new used with
             | none => (.unsat q used, L)
             | some before' =>
@@ -1606,9 +1618,10 @@ def searchLearn {σ : Type} (K : KB) (find : σ → CG → Act × σ) (note : σ
 
 /-- Verified boundary around the search with learning -/
 def runLearn {σ : Type} (K : KB) (T : TB) (find : σ → CG → Act × σ) (st : σ) (fuel : Nat) (g : CG)
-    (learn : Bool) (note : σ → CG → List (Nat × Concept) → σ) : GRes :=
+    (learn : Bool) (note : σ → CG → List (Nat × Concept) → σ)
+    (pre : σ → Nat → Concept → Bool := fun _ _ _ => true) (exact : Bool := false) : GRes :=
   if !learn then runJump K T find st fuel g else
-  match searchLearn K find note fuel st g [] { T } with
+  match searchLearn K find note pre exact fuel st g [] { T } with
   | (.unsat p _, L) =>
     let T' := L.proofs.toList.foldl (fun T e => T.learn K e.1 e.2.1 e.2.2) T
     if p.check K T' g then .unsat else runJump K T find st fuel g
@@ -1617,8 +1630,8 @@ def runLearn {σ : Type} (K : KB) (T : TB) (find : σ → CG → Act × σ) (st 
 
 theorem runLearn_sound {σ : Type} {K : KB} {T : TB} {I : Interp} (hI : K.Models I) (hT : T.Sound I)
     (find : σ → CG → Act × σ) (st : σ) (n : Nat) (g : CG) (learn : Bool)
-    (note : σ → CG → List (Nat × Concept) → σ) :
-    runLearn K T find st n g learn note = .unsat → ¬ g.Inv I := by
+    (note : σ → CG → List (Nat × Concept) → σ) (pre : σ → Nat → Concept → Bool) (exact : Bool) :
+    runLearn K T find st n g learn note pre exact = .unsat → ¬ g.Inv I := by
   unfold runLearn
   dsimp only
   split
@@ -2179,7 +2192,10 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     else if let some (a, b) := X.apartIn L then
       if Lm (.neg (.nom b)) then some (Act.clash i (.nom b))
       else some (Act.add i (.neg (.nom b)) (.lazy (.nom a)))
-    else L.findSome? fun
+    else
+    -- The ∃ of the label with their negations, once per node, in label order (v0.56)
+    let exs := L.filterMap fun | .ex r d => some (r, d, nnf (∼d)) | _ => none
+    L.findSome? fun
       | .neg a => if Lm a then some (Act.clash i a) else match a with
         | .self r => if (nbrs i r).contains i then some (Act.clashSelf i r) else none
         | _ => none
@@ -2194,9 +2210,8 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
         let ds := L.filterMap fun | .all r' d => if r' == r && d.dlits.isSome then some d else none | _ => none
         if fewValues n c ds then some (Act.clashFew i n r c ds) else none
       -- ∀r.¬C and ∃r.C exclude each other, even before the successor exists (v0.24)
-      | .all r c => (L.find? fun
-          | .ex r' d => r' == r && (if c matches .neg _ then c == .neg d else c == nnf (∼d))
-          | _ => false).map (Act.clash i)
+      | .all r c => (exs.find? fun (r', d, nd) => r' == r && (if c matches .neg _ then c == .neg d else c == nd)).map
+          fun (r', d, _) => Act.clash i (.ex r' d)
       | _ => none
   let s := { s with clash := q }
   if let some a := clash then done a s else
@@ -2399,6 +2414,11 @@ def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState 
   if X.memo && (a matches .done) && s.awake.contains false then
     findAwake K T X { s with awake := s.awake.map fun _ => true } g
   else (a, s)
+
+/-- c may be in the label of node i: the label sets of the state, which `findStep` has brought up to
+the graph; always true without memory, so that kernel proofs do not reach the hash sets (v0.56) -/
+def FState.pre (X : FCtx) (s : FState) (i : Nat) (c : Concept) : Bool :=
+  if X.memo then (s.labS[i]?.map (·.contains c)).getD false else true
 
 /-- One step without memory -/
 def findAct (K : KB) (T : TB) (X : FCtx) (g : CG) : Act := (findStep K T { X with memo := false } {} g).1
@@ -2634,9 +2654,9 @@ def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool
     (geMax : Nat := 255) : KVerdict K c :=
   let T := P.T
   let X := { P.X.withRoles K.rbox c with easy, memo, geMax }
-  match h : runLearn K T (findStep K T X) {} fuel (CG.init K T c) memo FState.note with
+  match h : runLearn K T (findStep K T X) {} fuel (CG.init K T c) memo FState.note (FState.pre X) X.memo with
   | .unsat => .unsat fun ⟨_, hI, _, hc⟩ =>
-    runLearn_sound hI (P.sound hI) (findStep K T X) {} _ _ _ _ h (CG.init_inv hI (P.sound hI) hc)
+    runLearn_sound hI (P.sound hI) (findStep K T X) {} _ _ _ _ _ _ h (CG.init_inv hI (P.sound hI) hc)
   | .sat t =>
     let fin (g0 : Graph) := fixDefsI K.rbox K.defs P.dix (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
@@ -2683,7 +2703,7 @@ def CG.shift (g : CG) : CG :=
 /-- The finished graph of a search for a model of K, if there is one -/
 def KB.premodel (K : KB) (fuel : Nat) (P : Prep K) : Option CG :=
   let X := { P.X.withRoles K.rbox .top with easy := true, memo := true }
-  match searchLearn K (findStep K P.T X) FState.note fuel {} (CG.init K P.T .top) [] { T := P.T } with
+  match searchLearn K (findStep K P.T X) FState.note (FState.pre X) X.memo fuel {} (CG.init K P.T .top) [] { T := P.T } with
   | (.sat g, _) => some g
   | _ => none
 
@@ -2692,7 +2712,7 @@ def isSatFrom (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (pre : CG) : Opti
   let T := P.T
   let X := { P.X.withRoles K.rbox c with easy := true, memo := true }
   let g0 := { pre.shift with facts := ((0, nnf c) :: T.gci.map (0, ·)) ++ pre.shift.facts }
-  match searchLearn K (findStep K T X) FState.note fuel {} g0 [] { T } with
+  match searchLearn K (findStep K T X) FState.note (FState.pre X) X.memo fuel {} g0 [] { T } with
   | (.sat t, _) =>
     let fin (g0 : Graph) := fixDefsI K.rbox K.defs P.dix (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
@@ -2721,7 +2741,7 @@ def satGroupFrom (K : KB) (cs : List Concept) (fuel : Nat) (P : Prep K) (pre : C
   let p := pre.shiftBy cs.length
   let new := cs.zipIdx.flatMap fun (c, i) => (i, nnf c) :: T.gci.map (i, ·)
   let g0 := { p with facts := new ++ p.facts }
-  match searchLearn K (findStep K T X) FState.note fuel {} g0 [] { T } with
+  match searchLearn K (findStep K T X) FState.note (FState.pre X) X.memo fuel {} g0 [] { T } with
   | (.sat t, _) =>
     let g := t.toGraph K.blocking
     some (fixDefsI K.rbox K.defs P.dix (K.defs.length + 1)

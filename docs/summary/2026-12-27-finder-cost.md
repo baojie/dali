@@ -72,6 +72,13 @@ ontology, 54 %). Finding the new entries of a step without counting, and reading
 index: 3 % less time in DL and 2 % in EL up to 10,000 axioms, the same results; none of the ten is
 solved.
 
+## Sixth round: learned conflicts (v0.56.0)
+
+`CG.has` on ore_ont_9540 came from the lookup of learned conflicts in the proved run, not from
+`exec`. Confirming their facts in the label sets, and taking the ∃ of a label once per node for the
+∀/∃ clash test: ore_ont_9540 is solved (DL up to 10,000 axioms 151), the other results the same.
+Subset blocking through the label sets traded concept equality for hashing and was not taken.
+
 ## What it means
 
 - Two quadratic rules (nominal merges, data value merges) were the only large single costs; the

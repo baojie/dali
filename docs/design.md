@@ -1705,3 +1705,11 @@ A step puts its facts, edges and inequalities in front of the lists of the graph
 `FState.refresh` found them by comparing lengths, a walk over every list at every step. `newPrefix`
 keeps that definition; its compiled implementation walks the new list until it meets the old one in
 memory, which is then the same list, and counts only if it never does.
+
+## Learned conflicts in the label sets (v0.56.0)
+
+Before every step the search with learning looks up the conflicts it has learned. It now takes the
+step first, so the search state is up to date with the graph, and confirms the facts of a candidate
+conflict in the label hash sets of the state instead of the fact list. The lookup is search code: a
+conflict it finds becomes part of a refutation that is checked at the end. Without memory (kernel
+proofs) the lists are used as before.

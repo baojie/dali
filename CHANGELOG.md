@@ -33,6 +33,19 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.56.0] - 2026-12-27
+
+### Changed
+- `searchLearn` takes the step before it looks up learned conflicts, and with memory on confirms
+  their facts in the label hash sets of the search state (`FState.pre`); `runLearn` and the searches
+  from the pre-model pass them. Refutations are checked at the end as before.
+- The ∀r.C/∃r.D clash test takes the ∃ of a label and their negations once per node.
+
+### Results
+- ORE 2015 up to 10,000 axioms, 300 s, beside v0.55.0: DL 150 to 151 (ore_ont_9540 in about 250 s),
+  every other result the same; 0.6 % less time over DL and 1.8 % over EL. See
+  `docs/note/implemented/2026-12-27-learned-conflicts-from-label-sets.md`.
+
 ## [0.55.0] - 2026-12-27
 
 ### Changed
