@@ -33,6 +33,23 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.57.0] - 2026-12-27
+
+### Added
+- `Dali/ELCert.lean`: certificates for EL subsumptions, a checker and its soundness theorem
+  `ELCert.check_sound` (rules for ⊓, ∃, role inclusions, chains of two roles, transitive roles, ⊥ and
+  disjointness).
+- `Dali/ELBuild.lean`: an unproved saturation on concepts that writes the certificates.
+- `classifyCore` takes unsatisfiable names and subsumptions from the checked certificate, with their
+  proofs, before any tableau test (`Stats.cert`).
+- `scripts/ore-horn.py`: counts the non-Horn inclusions of ORE ontologies.
+
+### Results
+- ORE 2015 up to 10,000 axioms, 300 s, beside v0.56.0: EL 164 to 165 (all), 9.6 % less time; DL 151
+  to 152 (ore_ont_7216 in 7 s). ore_ont_6198: 300 s to 6 s. The 52 EL timeouts of the full track
+  (v0.52.0) at 180 s: 7 classify, the largest with 113,623 axioms in 50 s, none wrong. See
+  `docs/note/implemented/2026-12-27-el-certificates.md` and `docs/summary/2026-12-27-horn-count.md`.
+
 ## [0.56.0] - 2026-12-27
 
 ### Changed

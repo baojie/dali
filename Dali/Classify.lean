@@ -3,6 +3,7 @@ import Dali.Told
 import Dali.Split
 import Dali.EL
 import Dali.Local
+import Dali.ELBuild
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -72,6 +73,8 @@ structure Stats where
   tbox : Nat := 0
   /-- Groups of names tested together from the pre-model (v0.48) -/
   groups : Nat := 0
+  /-- Answers from the checked EL certificate (v0.57) -/
+  cert : Nat := 0
   deriving Repr
 
 /-- The result of classification. `sup i` holds the j with names[i] ⊑ names[j] proved, for a
@@ -256,6 +259,22 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
     | none => match pre.bind (isSatFrom K c fuel P ·) with
       | some v => (v, 1)
       | none => (isSatI K c fuel (P := P), 0)
+  -- EL certificate (v0.57): an unproved saturation writes the derivation of every EL subsumption it
+  -- finds, `ELCert.check` checks it, and the checked facts between names are answers with proofs
+  let cert : Option { out : Array (Concept × Concept) // ELCert.Good K out } :=
+    match ELBuild.build K (names.toList.map nameConcept) with
+    | some b => match hc : ELCert.check K b.steps with
+      | some out => some ⟨out, ELCert.check_sound hc⟩
+      | none => none
+    | none => none
+  let certIdx : Std.HashMap (Concept × Concept) Nat := match cert with
+    | some c => c.1.zipIdx.foldl (fun m (f, i) => match f with
+        | (.atom _, .atom _) | (.atom _, .bot) | (.atom _, .top) => m.insert f i
+        | _ => m) {}
+    | none => {}
+  let certSub := fun (c d : Concept) => (match cert, certIdx[(c, d)]? with
+    | some ⟨out, hg⟩, some i => if hq : out[i]? = some (c, d) then some (PLift.up (hg i _ hq)) else none
+    | _, _ => none : Option (PLift (K.Sub c d)))
   let mut unsat := Array.replicate n false
   let mut unk : List String := []
   -- candidate superclasses: none = not yet satisfiable-tested (or unsat / unknown)
@@ -290,6 +309,11 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
     if known then
       st := { st with satHits := st.satHits + 1 }
       cand := cand.set! a .full
+      continue
+    -- K ⊨ c ⊑ ⊥ from the certificate: c is unsatisfiable
+    if let some _ := certSub c .bot then
+      st := { st with cert := st.cert + 1 }
+      unsat := unsat.set! a true
       continue
     if grouping && wait == 0 then
       let grp := ((List.range' a (n - a)).filterMap fun b =>
@@ -359,6 +383,11 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
         if !s.mem b then continue
         let c := nameConcept names[a]!
         let d := nameConcept names[b]!
+        if let some _ := certSub c d then
+          st := { st with cert := st.cert + 1 }
+          let above := sup[b]!
+          sup := sup.modify a fun row => above.fold (·.insert ·) row
+          continue
         if (told? K c d).isSome then
           st := { st with told := st.told + 1 }
           let above := sup[b]!

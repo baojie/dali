@@ -43,6 +43,9 @@ and the reader already gives every IRI a short name, so the short-name experimen
 111 of the 209 timeouts need no branching at all. Dali already saturates EL knowledge bases, but only
 to get one model that refutes the non-subsumptions; every subsumption that holds is still proved by
 its own tableau test, and these are what run out of time on large ontologies. A checked certificate
-for the saturation would prove all of them at once: `docs/note/proposed/2026-12-27-el-certificates.md`.
-For the DL ontologies with few non-Horn axioms, the same certificate covers the names that do not
+for the saturation would prove all of them at once: `docs/note/implemented/2026-12-27-el-certificates.md`.
+With the certificates in v0.57.0, 7 of the 52 EL timeouts classify at 180 s (the largest 113,623 axioms
+in 50 s), none wrong; ore_ont_6198 takes 6 s instead of a timeout. Most of the other 45 use nominals or
+disjointness, so the canonical model of `Dali/EL.lean` does not apply and the time goes into the
+pre-model search before phase 1: the next step is that model for OWL 2 EL. For the DL ontologies with few non-Horn axioms, the same certificate covers the names that do not
 reach them (hybrid classification), and the tableau tests remain for the rest.

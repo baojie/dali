@@ -1713,3 +1713,13 @@ step first, so the search state is up to date with the graph, and confirms the f
 conflict in the label hash sets of the state instead of the fact list. The lookup is search code: a
 conflict it finds becomes part of a refutation that is checked at the end. Without memory (kernel
 proofs) the lists are used as before.
+
+## Checked certificates for EL subsumptions (v0.57.0)
+
+The EL saturation of v0.49 gives a candidate model, which refutes the non-subsumptions once the
+checker accepts it. The subsumptions that hold now come from a certificate: `Dali/ELBuild.lean`
+saturates on concepts and records the rule and premises of every fact C ⊑ D; `ELCert.check`
+recomputes the steps, and `ELCert.check_sound` proves that every fact of a checked certificate holds
+in every model of the knowledge base. The classifier reads unsatisfiable names and subsumptions
+between names from it, each with its proof, before any tableau test. The certificate is built for
+every ontology: its facts are valid outside EL too, only fewer.
