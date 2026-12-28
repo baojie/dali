@@ -49,11 +49,13 @@ inductive ELStep where
 
 namespace ELCert
 
-/-- The conclusion of a step, given the facts before it; `none` if the step does not apply -/
-def concl (K : KB) (fs : Array (Concept × Concept)) : ELStep → Option (Concept × Concept)
+/-- The conclusion of a step, given the facts before it; `none` if the step does not apply. `ax` is
+`EL.inclusions K` as an array, built once by `check` (v0.58.2: a list index made the check quadratic). -/
+def concl (K : KB) (ax : Array (Concept × Concept)) (fs : Array (Concept × Concept)) :
+    ELStep → Option (Concept × Concept)
   | .refl c => some (c, c)
   | .top c => some (c, .top)
-  | .ax k => (EL.inclusions K)[k]?
+  | .ax k => ax[k]?
   | .trans i j => match fs[i]?, fs[j]? with
     | some (c, d), some (d', e) => if d = d' then some (c, e) else none
     | _, _ => none
@@ -92,7 +94,8 @@ def concl (K : KB) (fs : Array (Concept × Concept)) : ELStep → Option (Concep
 
 /-- Check a certificate: the facts it concludes, or `none` if a step does not apply -/
 def check (K : KB) (steps : Array ELStep) : Option (Array (Concept × Concept)) :=
-  steps.foldlM (fun fs s => (concl K fs s).map fs.push) #[]
+  let ax := (EL.inclusions K).toArray
+  steps.foldlM (fun fs s => (concl K ax fs s).map fs.push) #[]
 
 /-- Every fact of the array holds in every model of K -/
 def Good (K : KB) (fs : Array (Concept × Concept)) : Prop :=
@@ -108,8 +111,9 @@ theorem inclusions_sound {K : KB} {p : Concept × Concept} (hp : p ∈ EL.inclus
   · exact (hI.1 q hq x).2 hx
   · exact hI.2.1 p hp x hx
 
-theorem concl_sound {K : KB} {fs : Array (Concept × Concept)} (hfs : Good K fs) :
-    ∀ (s : ELStep) {f : Concept × Concept}, concl K fs s = some f → K.Sub f.1 f.2 := by
+theorem concl_sound {K : KB} {ax fs : Array (Concept × Concept)}
+    (hax : ∀ (k : Nat) p, ax[k]? = some p → p ∈ EL.inclusions K) (hfs : Good K fs) :
+    ∀ (s : ELStep) {f : Concept × Concept}, concl K ax fs s = some f → K.Sub f.1 f.2 := by
   intro s f h
   cases s with
   | refl c =>
@@ -120,7 +124,7 @@ theorem concl_sound {K : KB} {fs : Array (Concept × Concept)} (hfs : Good K fs)
     intro I _ x _; exact True.intro
   | ax k =>
     simp only [concl] at h
-    exact inclusions_sound (List.mem_of_getElem? h)
+    exact inclusions_sound (hax k _ h)
   | trans i j =>
     simp only [concl] at h
     split at h
@@ -253,26 +257,28 @@ theorem good_push {K : KB} {fs : Array (Concept × Concept)} {f : Concept × Con
   · simp only [Option.some.injEq] at hg; subst hg; exact hf
   · exact hfs i g hg
 
-theorem good_foldl {K : KB} (l : List ELStep) :
+theorem good_foldl {K : KB} {ax : Array (Concept × Concept)}
+    (hax : ∀ (k : Nat) p, ax[k]? = some p → p ∈ EL.inclusions K) (l : List ELStep) :
     ∀ (fs out : Array (Concept × Concept)), Good K fs →
-      l.foldlM (fun fs s => (concl K fs s).map fs.push) fs = some out → Good K out := by
+      l.foldlM (fun fs s => (concl K ax fs s).map fs.push) fs = some out → Good K out := by
   induction l with
   | nil => intro fs out hfs h; simp only [List.foldlM, pure, Option.some.injEq] at h; subst h; exact hfs
   | cons s l ih =>
     intro fs out hfs h
     simp only [List.foldlM] at h
-    cases hc : concl K fs s with
+    cases hc : concl K ax fs s with
     | none => simp [hc] at h
     | some f =>
       simp only [hc, Option.map_some, bind, Option.bind_some] at h
-      exact ih _ _ (good_push hfs (concl_sound hfs s hc)) h
+      exact ih _ _ (good_push hfs (concl_sound hax hfs s hc)) h
 
 /-- Every fact of a checked certificate holds in every model of K -/
 theorem check_sound {K : KB} {steps : Array ELStep} {out : Array (Concept × Concept)}
     (h : check K steps = some out) : Good K out := by
   unfold check at h
   rw [← Array.foldlM_toList] at h
-  exact good_foldl steps.toList #[] out (fun i f hf => by simp at hf) h
+  exact good_foldl (fun k p hk => List.mem_of_getElem? (by simpa using hk)) steps.toList #[] out
+    (fun i f hf => by simp at hf) h
 
 end ELCert
 

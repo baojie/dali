@@ -41,8 +41,19 @@ samples showed two costs in the model check: assertions checked through the gene
 and the backward rows scanned for every ∃. v0.58.1 removes both: 11 of the 39 now classify, 24 of the
 52 EL timeouts in all, none wrong. See `docs/note/implemented/2026-12-28-fast-model-check.md`.
 
+## The certificate check (v0.58.2)
+
+Of the 28 left, the group stopped after the certificate spent its time in the certificate check, not
+in the classification: stack samples of ore_ont_13355 showed `ELCert.concl` indexing the list of
+axioms at every step. With the list made an array once, 12 of the 28 classify: 36 of the 52 in all,
+none wrong. ore_ont_10689 now runs out of 16 GB instead of time. See
+`docs/note/implemented/2026-12-28-linear-cert-check.md`.
+
+The probe's reading "slow after the certificate" was wrong by one stage: its stage line printed the
+size of the built certificate, and the check came after it without a line of its own. A stage
+line per function called, not per value printed, would have shown it at once.
+
 ## Next
 
-The other 28 EL timeouts: classification after the certificate over very many names (phase 2 with
-the tableau while the certificate already gives the hierarchy), saturation speed, and EL with nominal
+The other 16 EL timeouts: saturation speed, the memory of a certificate of millions of facts, and EL with nominal
 merging in the model builder; hybrid classification for Horn DL ontologies (roadmap L7 step 5).

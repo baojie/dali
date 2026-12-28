@@ -33,6 +33,18 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.58.2] - 2026-12-28
+
+### Fixed
+- `ELCert.check` was quadratic in the number of axioms: `concl` looked up the axiom of each step in
+  the list `EL.inclusions K`. The list is now made an array once per check; the proofs take the
+  array with the fact that its entries are inclusions of K.
+
+### Results
+- ORE 2015 up to 10,000 axioms beside v0.58.1: the same answers, EL 4 % less time, DL the same. Of
+  the 28 EL timeouts left by v0.58.1, 12 classify at 180 s, none wrong: 36 of the 52 of the full
+  track. See `docs/note/implemented/2026-12-28-linear-cert-check.md`.
+
 ## [0.58.1] - 2026-12-28
 
 ### Fixed
