@@ -22,6 +22,22 @@ Horn, 19 of 67 up to 100,000, 37 of 70 above. Five DL ontologies did not load in
 non-Horn axioms are mostly real disjunctions on the right (98 ontologies), then ≤n with n ≥ 2 (22) and
 negation on the left (8).
 
+## One EL timeout up close: ore_ont_6198
+
+11,300 inclusions (names, ⊓, ∃) and two transitive roles, 6,595 names, inside Dali's EL fragment.
+With v0.56.0 and traces in the classifier:
+
+- The EL saturation, the model and its check (`checkLocal`) take 1.4 s: 14,177 nodes, no
+  unsatisfiable name, 144,722 subsumer entries.
+- Phase 1 is all hits on that model (one test, for ⊥).
+- Phase 2 takes about 2,000 told subsumptions from the axioms, then runs tableau tests for the
+  rest: four in 200 s, and the fourth (A ⊓ ¬B for one pair) does not end. The refutation of one
+  EL subsumption by the tableau grows a large graph; the saturation has already derived it.
+
+Two other observations: ore_ont_1555 (an EL-track ontology with nominals, data values and
+disjointness) is outside Dali's EL fragment and spends its time in subset blocking before phase 1;
+and the reader already gives every IRI a short name, so the short-name experiments measured nothing.
+
 ## What it means
 
 111 of the 209 timeouts need no branching at all. Dali already saturates EL knowledge bases, but only
