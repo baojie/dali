@@ -2175,6 +2175,11 @@ def FState.note (s : FState) (g : CG) (l : List (Nat × Concept)) : FState :=
   let new := l.filter (·.1 < g.size)
   if new.isEmpty then s else { s with hot := (new ++ s.hot).eraseDups.take 48 }
 
+/-- The first pair of each first component -/
+def firstByEnd {α : Type} (l : List (Nat × α)) : List (Nat × α) :=
+  (l.foldl (fun (acc : List Nat × List (Nat × α)) p =>
+    if acc.1.contains p.1 then acc else (p.1 :: acc.1, p :: acc.2)) ([], [])).2.reverse
+
 /-- The next step among the awake nodes -/
 def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState :=
   let m := K.blocking
@@ -2340,12 +2345,19 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   if let some a := det then done a s else
   -- 3. Role chains (v0.13): add the implied edges. Transitive roles count as chains t ∘ t ⊑ t
   -- here, because their implied edges can be part of a longer path.
-  let paths : List Role → Nat → List (List Nat) := fun rs => rs.foldr (fun r next i =>
-    (nbrs i r).flatMap fun y => (next y).map (y :: ·)) (fun _ => [[]])
+  -- One path per end point, the first in order: a later path to the same node extends to the same ends,
+  -- so the first path with a missing edge is unchanged (v0.60)
+  let paths : List Role → Nat → List (Nat × List Nat) := fun rs i => rs.foldl (fun front r =>
+    firstByEnd (front.flatMap fun p => (nbrs p.1 r).map fun y => (y, y :: p.2))) [(i, [])]
   let chs := if R.chains.isEmpty then none else
     (R.chains ++ X.tall.map fun t => ([t, t], t)).findSome? fun (rs, t) => nodes.findSome? fun i =>
-      if !live i then none else (paths rs i).findSome? fun ys =>
-        if (nbrs i t).contains (CG.pathEnd i ys) then none else some (Act.chain i rs t ys)
+      if !live i then none else
+      match paths rs i with
+      | [] => none
+      | ps =>
+        let have_t := nbrs i t
+        ps.findSome? fun p =>
+          if have_t.contains p.1 then none else some (Act.chain i rs t p.2.reverse)
   if let some a := chs then done a s else
   -- Two r-neighbors in C at a node with ≤1 r.C are the same element: the other branch closes at once,
   -- so this does not wait for the disjunctions (v0.24)

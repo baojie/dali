@@ -33,6 +33,17 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.61.0] - 2026-12-28
+
+### Changed
+- The size of group satisfiability tests is probed between 4 and 32 instead of growing to 32.
+- The chain rule keeps one path per end point and builds the neighbors once per node; same steps.
+
+### Results
+- The 119 large DL timeouts of v0.52.0, at 200 s beside v0.59.2: 19 to 21 classify, none lost,
+  546 s to 452 s over those both solve. DL up to 10,000 axioms: the same 119 pass, time within 2 %.
+  See `docs/summary/2026-12-28-dl-large-second-cycle.md`.
+
 ## [0.60.0] - 2026-12-28
 
 ### Added

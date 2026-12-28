@@ -1754,3 +1754,9 @@ assertions, searches a model of one representative per type, and unfolds it; `Gr
 decides. When the TBox has data ranges and no nominal, the names are then classified against the TBox
 with models that have no data value, which `KB.not_sub_of_valueless` shows may be joined with a model
 of K. Blocking tests compare 64-bit signatures of labels before the labels.
+
+## Group size and the chain rule (v0.61.0)
+
+Group tests (v0.48) ramp to 32 names and then probe: four groups of another size (a factor of 4)
+replace it only if a covered name costs a fifth less. The chain rule of `findAwake` keeps the first
+path to each end point and builds the neighbor list once per node.

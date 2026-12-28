@@ -321,6 +321,16 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let mut backoff := 8
   let mut single := 0
   let mut nSingle := 0
+  -- The group size is probed (v0.60): after `period` good groups of one size, four groups of the
+  -- neighboring size are tried, and kept only if a covered name costs a fifth less
+  let mut accT := 0
+  let mut accC := 0
+  let mut cnt := 0
+  let mut home := 0
+  let mut homeCost := 0
+  let mut trial := false
+  let mut up := false
+  let mut period := 8
   for a in [0:n] do
     if a % 64 == 0 then
       st := trace tr (fun _ => s!"p1 {a}/{n}: {st.satTests} tests, {st.satHits} hits, {st.groups} groups, {models.size} models") st
@@ -349,7 +359,27 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
           anyNode := anyNode || 0 < m.g.n
           for l in m.g.labels do for x in l do seen := seen.insert x
         if dt * 2 < single * (seen.size - seen0) then
-          gk := min groupSize (2 * gk); backoff := 8
+          backoff := 8
+          if home == 0 then
+            gk := min groupSize (2 * gk)
+            if gk == groupSize then home := gk
+          else
+            accT := accT + dt; accC := accC + (seen.size - seen0); cnt := cnt + 1
+            if (if trial then 4 else period) ≤ cnt then
+              let per := accT * 1000 / max accC 1
+              let step := fun (k : Nat) (u : Bool) => if u then min groupSize (4 * k) else max 4 (k / 4)
+              if trial then
+                if per * 5 < homeCost * 4 then
+                  home := gk; homeCost := per; period := 8
+                  if step gk up == gk then trial := false
+                  else gk := step gk up
+                else
+                  trial := false; gk := home; up := !up; period := min 256 (2 * period)
+              else
+                homeCost := per
+                if step home up == home then up := !up
+                trial := true; gk := step home up
+              accT := 0; accC := 0; cnt := 0
         else
           gk := max 2 (gk / 2); wait := backoff; backoff := 2 * backoff
         if seen.contains names[a]! then
