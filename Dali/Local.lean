@@ -13,20 +13,23 @@ namespace Dali
 open Concept
 namespace Graph
 
-/-- A list containing every node where the concept can hold; `none` stands for all nodes -/
-def candNodes (named : String → List Nat) (nbr : Nat → List Nat) : Concept → Option (List Nat)
+/-- A list containing every node where the concept can hold; `none` stands for all nodes. A nominal
+holds only at its own node `nm a` (v0.58), so an assertion {a} ⊑ C is checked at one node -/
+def candNodes (named : String → List Nat) (nbr : Nat → List Nat) (nm : String → Nat := fun _ => 0) :
+    Concept → Option (List Nat)
   | .bot => some []
   | .atom a => some (named a)
-  | .and c d => match candNodes named nbr c, candNodes named nbr d with
+  | .nom a => some [nm a]
+  | .and c d => match candNodes named nbr nm c, candNodes named nbr nm d with
     | some x, some y => some (if x.length ≤ y.length then x else y)
     | some x, none => some x
     | none, o => o
-  | .ex _ c => (candNodes named nbr c).map (·.flatMap nbr)
+  | .ex _ c => (candNodes named nbr nm c).map (·.flatMap nbr)
   | _ => none
 
 theorem mem_candNodes (R : RBox) (g : Graph) (named : String → List Nat)
     (hn : ∀ i < g.n, ∀ a ∈ g.lab i, i ∈ named a) (c : Concept) :
-    ∀ i < g.n, holds R g c i = true → ∀ l, candNodes named (nbrIds (adjacency R g)) c = some l → i ∈ l := by
+    ∀ i < g.n, holds R g c i = true → ∀ l, candNodes named (nbrIds (adjacency R g)) g.nomOf c = some l → i ∈ l := by
   induction c with
   | bot => intro i _ h; simp [holds] at h
   | atom a =>
@@ -65,7 +68,12 @@ theorem mem_candNodes (R : RBox) (g : Graph) (named : String → List Nat)
   | all => intro i _ _ l hl; simp [candNodes] at hl
   | atLeast => intro i _ _ l hl; simp [candNodes] at hl
   | atMost => intro i _ _ l hl; simp [candNodes] at hl
-  | nom => intro i _ _ l hl; simp [candNodes] at hl
+  | nom a =>
+    intro i _ h l hl
+    simp only [candNodes, Option.some.injEq] at hl
+    subst hl
+    simp [holds, sem, interp] at h
+    simp [h]
   | self => intro i _ _ l hl; simp [candNodes] at hl
   | data => intro i _ _ l hl; simp [candNodes] at hl
 
@@ -93,7 +101,7 @@ theorem mem_namedIn (g : Graph) (i : Nat) (hi : i < g.n) (a : String) (ha : a �
 /-- `c ⊑ d` at the nodes where `c` can hold -/
 def inclLocal (g : Graph) (rows : Table Row) (named : String → List Nat) (c d : Concept) : Bool :=
   let at_ := fun i => !holdsRow g rows c i || holdsRow g rows d i
-  match candNodes named (nbrIds rows) c with
+  match candNodes named (nbrIds rows) g.nomOf c with
   | some l => l.all at_
   | none => g.nodes.all at_
 

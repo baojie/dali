@@ -21,9 +21,11 @@ open Concept
 
 namespace EL
 
-/-- An EL concept: no negation, disjunction, universal or number restriction, nominal or data -/
+/-- An EL concept: no negation, disjunction, universal or number restriction or data. Nominals
+are allowed (v0.58): each is a context of its own, and the checker rejects the model if a nominal
+ends up at two nodes -/
 def isEL : Concept → Bool
-  | .top | .bot | .atom _ => true
+  | .top | .bot | .atom _ | .nom _ => true
   | .and c d => isEL c && isEL d
   | .ex _ c => isEL c
   | _ => false
@@ -32,10 +34,21 @@ def isEL : Concept → Bool
 def inclusions (K : KB) : List (Concept × Concept) :=
   (K.defs.flatMap fun p => [(.atom p.1, p.2), (p.2, .atom p.1)]) ++ K.gcis
 
+/-- A right side in the fragment: EL, or the negation of EL (disjointness, v0.58) -/
+def isELRight : Concept → Bool
+  | .neg d => isEL d
+  | c => isEL c
+
+/-- The inclusions for the saturation: C ⊑ ¬D becomes C ⊓ D ⊑ ⊥ -/
+def satInclusions (K : KB) : List (Concept × Concept) :=
+  (inclusions K).map fun p => match p.2 with
+    | .neg d => (.and p.1 d, .bot)
+    | _ => p
+
 /-- Whether K is in the fragment -/
 def applies (K : KB) : Bool :=
   K.rbox.inv.isEmpty && K.rbox.disj.isEmpty && K.rbox.chains.all (·.1.length == 2) &&
-  (K.defs.all fun p => isEL p.2) && K.gcis.all fun p => isEL p.1 && isEL p.2
+  (K.defs.all fun p => isEL p.2) && K.gcis.all fun p => isEL p.1 && isELRight p.2
 
 /-- The axioms in normal form, indexed by the name that triggers them. Names are numbers:
 0 is ⊤, 1 is ⊥; `atom` gives the original name of a number, `none` for an introduced one. -/
@@ -53,6 +66,8 @@ structure Norm where
   exR : Array (List (Role × Nat)) := #[[], []]
   /-- ∃r.A ⊑ B, indexed by A -/
   exL : Array (Std.HashMap Role (List Nat)) := #[{}, {}]
+  /-- The names that stand for nominals (v0.58) -/
+  noms : Std.HashMap String Nat := {}
 
 abbrev M := StateM Norm
 
@@ -68,11 +83,21 @@ def named (a : String) : M Nat := do
     modify fun s => { s with ids := s.ids.insert a x }
     return x
 
+/-- The name that stands for nominal {a}; it is no class name -/
+def nomName (a : String) : M Nat := do
+  match (← get).noms[a]? with
+  | some x => return x
+  | none =>
+    let x ← fresh none
+    modify fun s => { s with noms := s.noms.insert a x }
+    return x
+
 /-- A name that c is subsumed into: c ⊑ it -/
 def left : Concept → M Nat
   | .top => pure 0
   | .bot => pure 1
   | .atom a => named a
+  | .nom a => nomName a
   | c@(.and d e) => do
     let key := reprStr c
     if let some x := (← get).lhs[key]? then return x
@@ -99,6 +124,9 @@ partial def right (a : Nat) : Concept → M Unit
   | .atom b => do
     let x ← named b
     modify fun s => { s with sub := s.sub.modify a (x :: ·) }
+  | .nom b => do
+    let x ← nomName b
+    modify fun s => { s with sub := s.sub.modify a (x :: ·) }
   | .and c d => do
     right a c
     right a d
@@ -107,6 +135,7 @@ partial def right (a : Nat) : Concept → M Unit
       | .top => pure 0
       | .bot => pure 1
       | .atom b => named b
+      | .nom b => nomName b
       | _ => do
         let key := reprStr d
         match (← get).rhs[key]? with
@@ -120,7 +149,7 @@ partial def right (a : Nat) : Concept → M Unit
   | _ => pure ()
 
 def normalize (K : KB) : Norm :=
-  (inclusions K |>.forM fun p => do right (← left p.1) p.2).run {} |>.2
+  (satInclusions K |>.forM fun p => do right (← left p.1) p.2).run {} |>.2
 
 /-- The closure under construction: S(x), the edges from and to x, and the facts to process -/
 structure State where
@@ -214,7 +243,12 @@ def model? (K : KB) : Option Graph := Id.run do
       match N.atom[a]! with | some s => s :: l | none => l
   let edges := st.edges.foldl (init := []) fun es (x, r, y) =>
     if st.S[x]!.contains 1 || st.S[y]!.contains 1 then es else (node[x]!, r, node[y]!) :: es
-  return some { labels, edges }
+  -- A nominal denotes the node of its own name; an unsatisfiable nominal makes K inconsistent
+  let mut noms : List (String × Nat) := []
+  for (a, x) in N.noms.toList do
+    if st.S[x]!.contains 1 then return none
+    noms := (a, node[x]!) :: noms
+  return some { labels, edges, noms }
 
 end EL
 

@@ -1723,3 +1723,11 @@ recomputes the steps, and `ELCert.check_sound` proves that every fact of a check
 in every model of the knowledge base. The classifier reads unsatisfiable names and subsumptions
 between names from it, each with its proof, before any tableau test. The certificate is built for
 every ontology: its facts are valid outside EL too, only fewer.
+
+## The EL model with nominals and disjointness (v0.58.0)
+
+The canonical model of v0.49 now covers OWL 2 EL with individuals: each nominal {a} is a name with
+its own context, the model maps a to that node, and C ⊑ ¬D is saturated as C ⊓ D ⊑ ⊥. Where EL with
+nominals would need two contexts merged, the model does not satisfy the axioms and the checker
+refuses it, so the reasoner falls back to the pre-model search and the tableau. `checkLocal` checks an
+assertion only at the node of its individual.

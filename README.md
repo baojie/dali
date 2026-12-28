@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.57.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.58.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -184,7 +184,8 @@ counting the lists: 3 % less time in DL and 2 % in EL, the same results. v0.56.0
 conflicts in the label hash sets of the search: DL up to 10,000 axioms 150 to 151. v0.57.0 proves EL
 subsumptions with checked certificates: an unproved saturation writes the derivation, a checker proved
 sound in Lean checks it, and no tableau test is run for them; every EL ontology up to 10,000 axioms
-classifies, DL 151 to 152.
+classifies, DL 151 to 152. v0.58.0 lets the EL model take nominals and disjointness, so OWL 2 EL
+ontologies with individuals get their checked model without the pre-model search: 13 of the 52 EL timeouts of the full track classify (7 with v0.57.0).
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
@@ -287,6 +288,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.55 | SROIQ(D) + keys | new entries of a step found without counting the lists |
 | 0.56 | SROIQ(D) + keys | learned conflicts looked up in the label hash sets |
 | 0.57 | SROIQ(D) + keys | checked certificates for EL subsumptions |
+| 0.58 | SROIQ(D) + keys | EL model with nominals and disjointness |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

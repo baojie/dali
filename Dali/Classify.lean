@@ -242,6 +242,10 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let n := names.size
   let P := K.prep
   let mut st : Stats := {}
+  -- The checked EL model, built once (v0.58)
+  let elModel : Option (CModel K) := match EL.model? K with
+    | some g => if h : Graph.checkLocal K g = true then some ⟨g, Graph.checkLocal_sound K g h⟩ else none
+    | none => none
   -- Pre-model reuse (v0.38): a search from the pre-model first, which can only find models
   let pre := if usePre then K.premodel fuel P else none
   -- The TBox alone (v0.42): every model of K is one of its TBox, so a test unsatisfiable
@@ -283,9 +287,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let idx := nameIndex names
   -- EL saturation: for an EL knowledge base its canonical model answers every satisfiability
   -- test and refutes every subsumption that does not hold. Only a candidate: the checker decides.
-  if let some g := EL.model? K then
-    if h : Graph.checkLocal K g = true then
-      models := models.push ⟨g, Graph.checkLocal_sound K g h⟩
+  if let some m := elModel then models := models.push m
   -- 1. satisfiability of every name, collecting checked models
   let mut seen : Std.HashSet String := {}
   let mut anyNode := false
@@ -437,6 +439,11 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
   -- Many nominals in the TBox: search from a pre-model first (v0.38)
   let usePre := 16 ≤ (K.nomsWith .top).length && !K.splitOKB
   if K.gcis.all (!isAssertion ·) || !K.splitOKB then return (classifyCore K names0 fuel (usePre := usePre)).1
+  -- Consistency from the checked EL model, with its nominals (v0.58): a model of K is a witness
+  if let some g := EL.model? K then
+    if 0 < g.n && Graph.checkLocal K g then
+      let h := (classifyCore { K with gcis := K.tboxPart } names0 fuel).1
+      return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
   match isSatI K .top fuel with
   | .unsat _ =>
     let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray

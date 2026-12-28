@@ -33,6 +33,23 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.58.0] - 2026-12-28
+
+### Added
+- The EL model of `Dali/EL.lean` takes nominals (each a context and a node of its own) and
+  inclusions C ⊑ ¬D (saturated as C ⊓ D ⊑ ⊥). Unproved; the checker refuses the model when a nominal
+  would need a second node.
+- `classify` takes the consistency of a knowledge base with assertions from its checked EL model.
+
+### Fixed
+- `Graph.checkLocal` checked an assertion {a} ⊑ C at every node; it now checks it at the node of a
+  (`candNodes`, `mem_candNodes`).
+
+### Results
+- ORE 2015 up to 10,000 axioms beside v0.57.0: same answers, EL 10 % less time, DL the same. Of the
+  52 EL timeouts of the full track, 13 classify at 180 s (7 with v0.57.0), none wrong.
+  See `docs/note/implemented/2026-12-27-el-model-nominals.md`.
+
 ## [0.57.0] - 2026-12-27
 
 ### Added
