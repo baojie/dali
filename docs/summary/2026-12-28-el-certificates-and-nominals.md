@@ -32,8 +32,17 @@ No wrong answer anywhere; regression counts unchanged in both releases.
 - Three large EL ontologies at a time do not fit in 18 GB with v0.58; the run was finished one at a
   time. Memory of the EL model plus the pre-model is not yet measured.
 
+## The 39 timeouts measured (v0.58.1)
+
+A stage probe of the 39 EL timeouts at 180 s put them in four groups: the model check slow (about
+15, knowledge bases with many assertions), classification after the certificate over up to a million
+names (about 13), saturation not done (7), and models the checker refuses or does not finish. Stack
+samples showed two costs in the model check: assertions checked through the generic inclusion path,
+and the backward rows scanned for every ∃. v0.58.1 removes both: 11 of the 39 now classify, 24 of the
+52 EL timeouts in all, none wrong. See `docs/note/implemented/2026-12-28-fast-model-check.md`.
+
 ## Next
 
-The other 39 EL timeouts: measure where they spend their time now (the model refused because a
-nominal needs a merge, or the certificate, or phase 2); EL with nominal merging in the model
-builder; hybrid classification for Horn DL ontologies (roadmap L7 step 5).
+The other 28 EL timeouts: classification after the certificate over very many names (phase 2 with
+the tableau while the certificate already gives the hierarchy), saturation speed, and EL with nominal
+merging in the model builder; hybrid classification for Horn DL ontologies (roadmap L7 step 5).

@@ -33,6 +33,19 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.58.1] - 2026-12-28
+
+### Fixed
+- `Graph.checkLocal` was slow on knowledge bases with many assertions: it now checks the assertions
+  through `assertsRef`, which finds the node of a nominal in a hash map, and an ∃ through the backward
+  rows only when the node has an incoming edge of the role (`bwdRoles`, `exRowB`, `holdsRowB`, with
+  their proofs). The model check of ore_ont_14216 goes from 148 s to 51 s.
+
+### Results
+- ORE 2015 up to 10,000 axioms beside v0.58.0: EL the same, 3 % less time; DL 152 against 153 (one
+  ontology at the time limit). Of the 39 EL timeouts left by v0.58.0, 11 classify at 180 s, none wrong:
+  24 of the 52 of the full track. See `docs/note/implemented/2026-12-28-fast-model-check.md`.
+
 ## [0.58.0] - 2026-12-28
 
 ### Added

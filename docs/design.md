@@ -1731,3 +1731,5 @@ its own context, the model maps a to that node, and C ⊑ ¬D is saturated as C 
 nominals would need two contexts merged, the model does not satisfy the axioms and the checker
 refuses it, so the reasoner falls back to the pre-model search and the tableau. `checkLocal` checks an
 assertion only at the node of its individual.
+v0.58.1 checks the assertions through `assertsRef`, which finds the node of a nominal in a hash
+map, and scans the backward rows for an ∃ only at nodes with an incoming edge of the role.
