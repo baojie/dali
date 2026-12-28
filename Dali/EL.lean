@@ -158,6 +158,10 @@ structure State where
   pred : Array (Std.HashMap Role (Std.HashSet Nat))
   subs : Array (Nat × Nat) := #[]
   edges : Array (Nat × Role × Nat) := #[]
+  /-- The nominal names m ≠ x in S(x): x stands for the individual of m and shares its node (v0.60) -/
+  nomIn : Array (List Nat) := #[]
+  /-- For a nominal name m, the x with m in S(x) -/
+  mem : Array (List Nat) := #[]
 
 def State.add (st : State) (x a : Nat) : State :=
   if st.S[x]!.contains a then st else
@@ -179,8 +183,18 @@ def State.edge (st : State) (x : Nat) (r : Role) (y : Nat) : State :=
               edges := st.edges.push (x, r, y) }
 
 /-- The new subsumer a of x -/
-def onSub (N : Norm) (st : State) (x a : Nat) : State := Id.run do
+def onSub (N : Norm) (isNom : Array Bool) (st : State) (x a : Nat) : State := Id.run do
   let mut st := st
+  -- Nominals (v0.60): x ⊑ {m} makes x and m one individual when x is not empty, so S(x) = S(m).
+  -- When x is empty this is more than follows; the model is then wrong and the checker refuses it.
+  for m in st.nomIn[x]! do st := st.add m a
+  for y in st.mem[x]! do st := st.add y a
+  if isNom[a]! && a != x then
+    st := { st with nomIn := st.nomIn.modify x (a :: ·), mem := st.mem.modify a (x :: ·) }
+    let sx := st.S[x]!
+    for b in sx do st := st.add a b
+    let sa := st.S[a]!
+    for b in sa do st := st.add x b
   for b in N.sub[a]! do st := st.add x b
   for (b, c) in N.conj[a]! do
     if st.S[x]!.contains b then st := st.add x c
@@ -217,8 +231,10 @@ def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000) : Option State := Id
   let up : Std.HashMap Role (List Role) :=
     R.incl.foldl (fun m p => m.insert p.1 (p.2 :: m.getD p.1 [])) {}
   let chains := R.chains ++ R.trans.map fun t => ([t, t], t)
+  let isNom := N.noms.fold (fun v _ x => v.set! x true) (Array.replicate n false)
   let mut st : State :=
-    { S := Array.replicate n {}, succ := Array.replicate n {}, pred := Array.replicate n {} }
+    { S := Array.replicate n {}, succ := Array.replicate n {}, pred := Array.replicate n {},
+      nomIn := Array.replicate n [], mem := Array.replicate n [] }
   for x in [0:n] do st := (st.add x x).add x 0
   let mut i := 0
   let mut j := 0
@@ -226,7 +242,7 @@ def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000) : Option State := Id
     if h : i < st.subs.size then
       let (x, a) := st.subs[i]
       i := i + 1
-      st := onSub N st x a
+      st := onSub N isNom st x a
     else if h : j < st.edges.size then
       let (x, r, y) := st.edges[j]
       j := j + 1
@@ -242,14 +258,21 @@ def model? (K : KB) : Option Graph := Id.run do
   let some st := saturate N K.rbox | return none
   if st.S[0]!.contains 1 then return none
   let n := N.atom.size
+  -- x shares the node of the least nominal name in S(x), if there is one (v0.60)
+  let isNom := N.noms.fold (fun v _ x => v.set! x true) (Array.replicate n false)
+  let rep := fun x => match (if isNom[x]! then x :: st.nomIn[x]! else st.nomIn[x]!) with
+    | [] => x
+    | m :: ms => ms.foldl min m
   let mut node : Array Nat := Array.replicate n 0
   let mut labels : Array (List String) := #[]
   for x in [0:n] do
     -- 1 is ⊥ itself, so it and every unsatisfiable name are left out
-    if st.S[x]!.contains 1 then continue
+    if st.S[x]!.contains 1 || rep x != x then continue
     node := node.set! x labels.size
     labels := labels.push <| st.S[x]!.fold (init := []) fun l a =>
       match N.atom[a]! with | some s => s :: l | none => l
+  for x in [0:n] do
+    if !st.S[x]!.contains 1 && rep x != x then node := node.set! x node[rep x]!
   let edges := st.edges.foldl (init := []) fun es (x, r, y) =>
     if st.S[x]!.contains 1 || st.S[y]!.contains 1 then es else (node[x]!, r, node[y]!) :: es
   -- A nominal denotes the node of its own name; an unsatisfiable nominal makes K inconsistent

@@ -1737,6 +1737,14 @@ v0.58.2 reads the axioms cited by a certificate from an array built once per che
 index of before made the check quadratic in the number of axioms. v0.59.1 takes the set of
 successors out of its hash map before adding an edge (`EL.addTo`), so that it is not copied.
 
+## Nominal merging in the EL model (v0.60.0)
+
+When the EL saturation puts a nominal name m among the subsumers of x, x and the individual of m are
+the same element whenever x is not empty. The saturation then keeps S(x) and S(m) equal, and the
+model gives x the node of the least nominal name among its subsumers, so `SameIndividual` and
+C ⊑ {a} hold in it. When x is empty the merge is more than follows, and the checker refuses the
+model. Checking {a} ⊑ {b} compares the two nodes from the hash map of nominals.
+
 ## Large ABoxes (v0.59.0)
 
 Preparation removes duplicate nominals and absorbed items with a hash set (`dedupH`, proved equal to

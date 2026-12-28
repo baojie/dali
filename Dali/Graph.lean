@@ -863,10 +863,11 @@ An ABox with n individuals has up to n² assertions {a} ⊑ ¬{b}; each is one e
 def isNomGCI (p : Concept × Concept) : Bool := match p.1 with | .nom _ => true | _ => false
 
 /-- `holds` at one node, where `look` finds the node of a nominal: ∃r.{b} is one edge test, the edge to
-the node of b, and ¬{b} one comparison -/
+the node of b, and ¬{b} and {b} one comparison -/
 def holdsAtL (look : String → Nat) (R : RBox) (g : Graph) : Concept → Nat → Bool
   | .ex r (.nom b), i => decide (look b < g.n) && g.roleB R r i (look b)
   | .neg (.nom b), i => !(i == look b)
+  | .nom b, i => i == look b
   | c, i => holds R g c i
 
 theorem holdsAtL_eq {look : String → Nat} (R : RBox) (g : Graph) (hl : ∀ a, look a = g.nomOf a)
@@ -881,6 +882,8 @@ theorem holdsAtL_eq {look : String → Nat} (R : RBox) (g : Graph) (hl : ∀ a, 
     constructor
     · intro ⟨hl, h⟩; exact ⟨_, hl, h, rfl⟩
     · rintro ⟨j, hj, h, rfl⟩; exact ⟨hj, h⟩
+  · rename_i b
+    rw [hl]; rfl
   · rename_i b
     rw [hl]; rfl
   · rfl
@@ -974,6 +977,8 @@ def gciAtRow (R : RBox) (look : String → Nat) (g : Graph) (rows : Table Row) (
   | .nom a => !decide (look a < g.n) || match p.2 with
     | .ex r (.nom b) => decide (look b < g.n) && related rows (look a) r (look b)
     | .neg (.nom b) => !(look a == look b)
+    -- {a} ⊑ {b} (same individuals): `holdsRow` would find b in the list of nominals (v0.60)
+    | .nom b => look a == look b
     | c => holdsRow g rows c (look a)
   | _ => g.nodes.all fun i => !holds R g p.1 i || holds R g p.2 i
 

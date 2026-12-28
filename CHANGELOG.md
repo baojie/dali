@@ -33,6 +33,22 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.60.0] - 2026-12-28
+
+### Added
+- Nominal merging in the EL model: when the saturation finds a nominal name {m} among the subsumers of
+  x, S(x) and S(m) are kept equal, and x gets the node of m (`EL.State.nomIn`, `State.mem`). Unproved;
+  the checker refuses the model when the merge does not follow (x empty).
+
+### Fixed
+- `holdsAtL` and `gciAtRow` evaluate {a} ⊑ {b} by comparing the nodes from the hash map of nominals;
+  before, the node of b was found by a search in the list of nominals. `holdsAtL_eq` covers the case.
+
+### Results
+- The 52 EL timeouts of the full track at 180 s: 51 classify, none wrong (49 with v0.59.1), none
+  lost. ORE 2015 up to 10,000 axioms beside v0.59.2: DL 153 against 152, EL 165 against 164, EL time
+  halved. See `docs/note/implemented/2026-12-28-el-nominal-merging.md`.
+
 ## [0.59.2] - 2026-12-28
 
 ### Fixed

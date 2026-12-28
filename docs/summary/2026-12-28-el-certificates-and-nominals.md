@@ -69,7 +69,15 @@ quadratic through a list index, a duplicate removal by comparison, or a shared v
 copies before changing it. None shows on ontologies up to 10,000 axioms, which is why ORE's small
 track did not find them. Stack samples found each in a few minutes.
 
+## Nominal merging (v0.60.0)
+
+ore_ont_1579 has 66,423 `SameIndividual` axioms; the EL model gave each individual its own node, so
+the checker always refused it. With the nominal rule of EL++ (S(x) = S(m) when {m} is a subsumer of
+x, one node for both) the model is accepted; checking it then spent 100 s finding nodes of nominals in
+a list, now a hash map. 51 of the 52 EL timeouts classify, none wrong, none lost; on ORE up to 10,000
+axioms one more DL and one more EL ontology, and EL time halved. See
+`docs/note/implemented/2026-12-28-el-nominal-merging.md`.
+
 ## Next
 
-The other 3 EL timeouts (ore_ont_1579, 3524, 10749): models the checker refuses or does not finish, and EL with nominal
-merging in the model builder; hybrid classification for Horn DL ontologies (roadmap L7 step 5).
+The last EL timeout (ore_ont_3524, 1.97 million axioms); hybrid classification for Horn DL ontologies (roadmap L7 step 5).
