@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.59.2] - 2026-12-28
+
+### Fixed
+- The commit of v0.59.1 left `lakefile.toml` empty, so v0.59.1 does not build; it is restored, with
+  the code of v0.59.1 unchanged.
+
 ## [0.59.1] - 2026-12-28
 
 ### Fixed
