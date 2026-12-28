@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.59.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.59.1. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -189,7 +189,8 @@ ontologies with individuals get their checked model without the pre-model search
 faster on knowledge bases with many assertions: 24 of the 52. v0.58.2 checks the certificate in
 linear time: 37 of the 52. v0.59.0 removes a quadratic step of preparation and tries a model of one
 individual per type for large ABoxes: of 119 DL ontologies above 10,000 axioms that v0.52.0 did not
-classify, 17 now do at 200 s (11 with v0.58.2).
+classify, 17 now do at 200 s (11 with v0.58.2). v0.59.1 removes a copy in the EL saturation: 49 of
+the 52 EL timeouts classify.
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run

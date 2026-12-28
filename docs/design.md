@@ -1734,7 +1734,8 @@ assertion only at the node of its individual.
 v0.58.1 checks the assertions through `assertsRef`, which finds the node of a nominal in a hash
 map, and scans the backward rows for an ∃ only at nodes with an incoming edge of the role.
 v0.58.2 reads the axioms cited by a certificate from an array built once per check; the list
-index of before made the check quadratic in the number of axioms.
+index of before made the check quadratic in the number of axioms. v0.59.1 takes the set of
+successors out of its hash map before adding an edge (`EL.addTo`), so that it is not copied.
 
 ## Large ABoxes (v0.59.0)
 

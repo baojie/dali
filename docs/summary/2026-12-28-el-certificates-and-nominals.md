@@ -55,7 +55,21 @@ The probe's reading "slow after the certificate" was wrong by one stage: its sta
 size of the built certificate, and the check came after it without a line of its own. A stage
 line per function called, not per value printed, would have shown it at once.
 
+## Copies in the saturation (v0.59.1)
+
+Of the last 15, seven had not finished the EL saturation, all with 10^5 assertions or more. Stack
+samples of ore_ont_13482 showed first a quadratic duplicate removal of the individuals (removed in
+v0.59.0 by the DL work, which found the same step), then `EL.State.edge` copying the set of
+successors of a role on every edge, because the set was read out of the map while the map still held
+it. Taking it out first: 12 of the 15 classify (5 with v0.59.0 alone), 49 of the 52 in all, none
+wrong. See `docs/note/implemented/2026-12-28-el-saturation-copies.md`.
+
+The last three fixes of the day were the same kind of mistake: a step linear in its input that became
+quadratic through a list index, a duplicate removal by comparison, or a shared value that Lean
+copies before changing it. None shows on ontologies up to 10,000 axioms, which is why ORE's small
+track did not find them. Stack samples found each in a few minutes.
+
 ## Next
 
-The other 15 EL timeouts: saturation speed, and EL with nominal
+The other 3 EL timeouts (ore_ont_1579, 3524, 10749): models the checker refuses or does not finish, and EL with nominal
 merging in the model builder; hybrid classification for Horn DL ontologies (roadmap L7 step 5).

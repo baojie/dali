@@ -163,10 +163,19 @@ def State.add (st : State) (x a : Nat) : State :=
   if st.S[x]!.contains a then st else
     { st with S := st.S.modify x (·.insert a), subs := st.subs.push (x, a) }
 
+/-- Add y to the set of r in m. The set is taken out of the map before the insert, so that it is not
+shared and is updated in place: `m.insert r ((m.getD r {}).insert y)` copied the whole set on every
+edge, quadratic for a node with 10^5 edges of one role (v0.58.3). -/
+def addTo (m : Std.HashMap Role (Std.HashSet Nat)) (r : Role) (y : Nat) :
+    Std.HashMap Role (Std.HashSet Nat) :=
+  let s := m.getD r {}
+  let m := m.erase r
+  m.insert r (s.insert y)
+
 def State.edge (st : State) (x : Nat) (r : Role) (y : Nat) : State :=
   if (st.succ[x]!.getD r {}).contains y then st else
-    { st with succ := st.succ.modify x fun m => m.insert r ((m.getD r {}).insert y)
-              pred := st.pred.modify y fun m => m.insert r ((m.getD r {}).insert x)
+    { st with succ := st.succ.modify x fun m => addTo m r y
+              pred := st.pred.modify y fun m => addTo m r x
               edges := st.edges.push (x, r, y) }
 
 /-- The new subsumer a of x -/

@@ -33,6 +33,18 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.59.1] - 2026-12-28
+
+### Fixed
+- The EL saturation copied the set of successors of a role on every new edge
+  (`m.insert r ((m.getD r {}).insert y)` shares the set); `EL.addTo` takes it out of the map first,
+  so it is updated in place. Quadratic before for a node with 10^5 edges of one role.
+
+### Results
+- Of the 15 EL timeouts of the full track left by v0.58.2, 12 classify at 180 s (5 with v0.59.0),
+  none wrong: 49 of the 52. ORE 2015 up to 10,000 axioms beside v0.59.0: DL the same, EL one more.
+  See `docs/note/implemented/2026-12-28-el-saturation-copies.md`.
+
 ## [0.59.0] - 2026-12-28
 
 ### Added
