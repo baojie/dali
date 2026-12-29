@@ -510,7 +510,7 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
   -- Consistency from the checked EL model, with its nominals (v0.58): a model of K is a witness
   let tr := optOn "trace"
   if let some g := EL.model? K then
-    if 0 < g.n && trace tr (fun _ => s!"consistency: EL model built, {g.n} nodes") (Graph.checkLocal K g) then
+    if 0 < trace tr (fun _ => s!"consistency: EL model built, {g.n} nodes") g.n && Graph.checkLocal K g then
       let h := (classifyCore { K with gcis := K.tboxPart } names0 fuel).1
       return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
   -- A large ABox: a model unfolded from one individual per type (Dali/Abstract.lean). Only a

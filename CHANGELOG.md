@@ -33,6 +33,19 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.61.1] - 2026-12-29
+
+### Fixed
+- The local model checker uses label sets for class membership. This resolves the last of
+  the 52 EL timeouts on ORE 2015, a hierarchy with one node carrying 123,311 labels.
+- Role inclusions can be checked once per distinct edge role. Existentials and role chains
+  look up successors by role. The consistency trace now marks the start of model checking.
+- ORE EL through 10,000 axioms passed 164/165 then 163/165 in the loaded batch.
+  The difference, ore_ont_13621, is at the 180 s deadline. Running alone, both versions
+  passed in 169.09 and 169.79 s respectively, so we count no loss. User CPU time rose
+  8.7% (117.79 to 127.98 s). The cause is uninvestigated. See the
+  [paired results](docs/summary/2026-12-29-el-local-checks.md).
+
 ## [0.61.0] - 2026-12-28
 
 ### Changed

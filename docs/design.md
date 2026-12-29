@@ -1760,3 +1760,18 @@ of K. Blocking tests compare 64-bit signatures of labels before the labels.
 Group tests (v0.48) ramp to 32 names and then probe: four groups of another size (a factor of 4)
 replace it only if a covered name costs a fifth less. The chain rule of `findAwake` keeps the first
 path to each end point and builds the neighbor list once per node.
+
+## Local label and role indexes (v0.61.1)
+
+The local model checker looks up atomic concepts in the same label sets as the indexed checker.
+The index from class to nodes narrows the candidates for an inclusion. The index from node to
+classes bounds the cost of each membership test even when a node carries the entire vocabulary.
+
+A role inclusion holds on the graph if it holds on both role lists contributed by every edge.
+This is a sufficient test on distinct edge roles, with the original neighbor check as fallback
+(`closedRoles_ok`). For chain steps and local existential restrictions, `roleRows` groups
+successors by role at each node, including inverse contributions. Its membership theorem
+identifies the resulting relation with `related`. Bounds checks still exclude out-of-domain nodes.
+After merging nominals, the EL model builder omits edges covered by the forward role
+closure of an edge it already kept on the same pair. This is a search optimization.
+The resulting graph must pass the same checker.

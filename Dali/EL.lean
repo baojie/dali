@@ -275,6 +275,18 @@ def model? (K : KB) : Option Graph := Id.run do
     if !st.S[x]!.contains 1 && rep x != x then node := node.set! x node[rep x]!
   let edges := st.edges.foldl (init := []) fun es (x, r, y) =>
     if st.S[x]!.contains 1 || st.S[y]!.contains 1 then es else (node[x]!, r, node[y]!) :: es
+  -- Several names may now denote the same node. Keep one copy of each edge
+  -- and omit super-roles already supplied by the graph's role closure.
+  let edges := if N.noms.isEmpty then edges else Id.run do
+    let mut seen : Std.HashSet (Nat × Role × Nat) := {}
+    let mut up : Std.HashMap Role (List Role) := {}
+    let mut kept := []
+    for (x, r, y) in edges.reverse do
+      if seen.contains (x, r, y) then continue
+      kept := (x, r, y) :: kept
+      if !up.contains r then up := up.insert r (upF K.rbox r)
+      for s in up.getD r [] do seen := seen.insert (x, s, y)
+    return kept
   -- A nominal denotes the node of its own name; an unsatisfiable nominal makes K inconsistent
   let mut noms : List (String × Nat) := []
   for (a, x) in N.noms.toList do

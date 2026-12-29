@@ -598,36 +598,67 @@ theorem relatedIn_none (rows : Table Row) : relatedIn rows ⟨#[], fun _ => none
   funext i s j
   simp [relatedIn, Table.get]
 
-/-- For each node the nodes it is related to by r -/
-def succTable (rows : Table Row) (adj : Nat → Role → Nat → Bool) (n : Nat) (r : Role) : Table (List Nat) :=
-  table n fun i => (nbrIds rows i).filter (adj i r)
+/-- Successors by role, shared by all chains. The union includes backward
+edges because an inverse role may contribute a successor. -/
+abbrev SuccIndex := Std.HashMap Role (List Nat)
+
+def indexRoles (row : Row) : SuccIndex :=
+  let pairs := (row.forward ++ row.backward).flatMap fun e => e.2.map (fun r => (r, e.1))
+  pairs.foldl (fun m e => m.insert e.1 (e.2 :: m.getD e.1 [])) {}
+
+theorem mem_indexRoles (rows : Table Row) (i k : Nat) (r : Role) :
+    k ∈ (indexRoles (rows.get i)).getD r [] ↔ related rows i r k = true := by
+  have key (l : List (Role × Nat)) (m : SuccIndex) :
+      k ∈ (l.foldl (fun m e => m.insert e.1 (e.2 :: m.getD e.1 [])) m).getD r [] ↔
+      (r, k) ∈ l ∨ k ∈ m.getD r [] := by
+    induction l generalizing m with
+    | nil => simp
+    | cons e l ih =>
+      rcases e with ⟨s, j⟩
+      rw [List.foldl_cons, ih, Std.HashMap.getD_insert]
+      by_cases h : s = r
+      · simp [h, or_left_comm, or_assoc]
+      · have he : (s == r) = false := by simpa using h
+        simp [he, Ne.symm h]
+  rw [indexRoles, key]
+  have pair (a : Nat) (b : List Role) : (∃ t ∈ b, t = r ∧ a = k) ↔ a = k ∧ r ∈ b := by
+    constructor
+    · rintro ⟨_, ht, rfl, ha⟩; exact ⟨ha, ht⟩
+    · rintro ⟨ha, hr⟩; exact ⟨r, hr, rfl, ha⟩
+  simp [List.mem_flatMap, related, List.any_eq_true, pair]
+
+def roleRows (rows : Table Row) (n : Nat) : Table SuccIndex :=
+  table n fun i => indexRoles (rows.get i)
+
+theorem mem_roleRows (rows : Table Row) (n i k : Nat) (r : Role) :
+    k ∈ ((roleRows rows n).get i).getD r [] ↔ related rows i r k = true := by
+  simp only [roleRows, table_eq, mem_indexRoles]
 
 /-- `chainFrom` over the successor tables of the roles of the chain: only the paths there are -/
-def chainSucc (adj : Nat → Role → Nat → Bool) (n x : Nat) (t : Role) : List (Table (List Nat)) → Nat → Bool
+def chainSucc (ix : Table SuccIndex) (adj : Nat → Role → Nat → Bool) (n x : Nat) (t : Role) : List Role → Nat → Bool
   | [], i => adj x t i
-  | s :: ss, i => (s.get i).all fun k => decide (n ≤ k) || chainSucc adj n x t ss k
+  | s :: ss, i => ((ix.get i).getD s []).all fun k => decide (n ≤ k) || chainSucc ix adj n x t ss k
 
 theorem chainSucc_eq (g : Graph) (rows : Table Row) (x : Nat) (t : Role) : ∀ (rs : List Role) (i : Nat),
-    chainSucc (related rows) g.n x t (rs.map (succTable rows (related rows) g.n)) i =
+    chainSucc (roleRows rows g.n) (related rows) g.n x t rs i =
       chainFrom g (related rows) x t rs i := by
   intro rs
   induction rs with
   | nil => intro i; rfl
   | cons r rs ih =>
     intro i
-    simp only [List.map_cons, chainSucc, chainFrom, nodes, ih]
-    simp only [succTable, table_eq]
+    simp only [chainSucc, chainFrom, nodes, ih]
     apply Bool.eq_iff_iff.mpr
-    simp only [List.all_eq_true, List.mem_filter, List.mem_range, Bool.or_eq_true, decide_eq_true_eq,
+    simp only [List.all_eq_true, mem_roleRows, List.mem_range, Bool.or_eq_true, decide_eq_true_eq,
       Bool.not_eq_true']
     constructor
     · intro h k hk
       cases hr : related rows i r k
       · exact Or.inl rfl
-      · rcases h k ⟨related_mem rows i r k hr, hr⟩ with h | h
+      · rcases h k hr with h | h
         · omega
         · exact Or.inr h
-    · intro h k ⟨_, hr⟩
+    · intro h k hr
       by_cases hk : g.n ≤ k
       · exact Or.inl hk
       · rcases h k (by omega) with h | h
@@ -635,13 +666,52 @@ theorem chainSucc_eq (g : Graph) (rows : Table Row) (x : Nat) (t : Role) : ∀ (
         · exact Or.inr h
 
 /-- Every path through the roles `rs` ends at a node related to its start by `t` -/
-def chainOK (g : Graph) (rows : Table Row) (adj : Nat → Role → Nat → Bool) (rs : List Role) (t : Role) : Bool :=
-  let tabs := rs.map (succTable rows adj g.n)
-  g.nodes.all fun i => chainSucc adj g.n i t tabs i
+def chainOK (g : Graph) (ix : Table SuccIndex) (adj : Nat → Role → Nat → Bool) (rs : List Role) (t : Role) : Bool :=
+  g.nodes.all fun i => chainSucc ix adj g.n i t rs i
 
 theorem chainOK_eq (g : Graph) (rows : Table Row) (rs : List Role) (t : Role) :
-    chainOK g rows (related rows) rs t = g.nodes.all fun i => chainFrom g (related rows) i t rs i := by
+    chainOK g (roleRows rows g.n) (related rows) rs t = g.nodes.all fun i => chainFrom g (related rows) i t rs i := by
   simp only [chainOK, chainSucc_eq]
+
+/-- A sufficient test for all role inclusions. Each edge contributes two lists to
+    the relation. If both respect the inclusions, so does their union over edges. -/
+def closedRoles (R : RBox) (g : Graph) : Bool :=
+  R.incl.isEmpty || (Std.HashSet.ofList (g.edges.map (·.2.1))).toList.all fun r =>
+    let u := roleUp R r
+    R.incl.all fun p =>
+      (!u.1.contains p.1 || u.1.contains p.2) && (!u.2.contains p.1 || u.2.contains p.2)
+
+theorem closedRoles_ok (R : RBox) (g : Graph) :
+    (closedRoles R g || checkIncl R g) = checkIncl R g := by
+  cases h : closedRoles R g with
+  | false => simp
+  | true =>
+    simp only [Bool.true_or, eq_comm (a := true), checkIncl, List.all_eq_true]
+    intro p hp i _ j _
+    simp only [closedRoles, Bool.or_eq_true, List.isEmpty_iff, List.all_eq_true] at h
+    rcases h with h | h
+    · simp [h] at hp
+    have step (e : Nat × Role × Nat) (he : e ∈ g.edges) :=
+      h e.2.1 (by
+        simp only [Std.HashSet.mem_toList, Std.HashSet.mem_ofList, List.contains_iff_mem]
+        exact List.mem_map.2 ⟨e, he, rfl⟩) p hp
+    simp only [Bool.or_eq_true, Bool.not_eq_true', roleB, List.any_eq_true, Bool.and_eq_true, upF, upB]
+    by_cases h₁ : g.roleB R p.1 i j = false
+    · left
+      simpa only [roleB, upF, upB] using h₁
+    right
+    simp only [Bool.not_eq_false, roleB, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true] at h₁
+    rcases h₁ with ⟨e, he, hij, hs⟩ | ⟨e, he, hij, hs⟩
+    · left
+      refine ⟨e, he, hij, ?_⟩
+      have ht := (Bool.and_eq_true _ _).mp (step e he) |>.1
+      unfold upF at hs
+      simpa only [hs, Bool.not_true, Bool.false_or] using ht
+    · right
+      refine ⟨e, he, hij, ?_⟩
+      have ht := (Bool.and_eq_true _ _).mp (step e he) |>.2
+      unfold upB at hs
+      simpa only [hs, Bool.not_true, Bool.false_or] using ht
 
 def indexedCheckW {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (K : KB) (g : Graph)
     (hubs : Table Row → Table (Option (Std.HashMap Nat (List Role))) := fun _ => ⟨#[], fun _ => none⟩) :
@@ -649,6 +719,7 @@ def indexedCheckW {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (
   let rows := adjacency K.rbox g
   let maps := hubs rows
   let adj := relatedIn rows maps
+  let ix := roleRows rows g.n
   let ext := extensionW sets mem g rows
   (K.defs.all fun p =>
     let v := ext (.atom p.1)
@@ -658,11 +729,11 @@ def indexedCheckW {σ : Type} (sets : Table σ) (mem : σ → String → Bool) (
     let v := ext p.1
     let w := ext p.2
     g.nodes.all fun i => !v.get i || w.get i) &&
-  (K.rbox.incl.all fun p => g.nodes.all fun i => allNear rows g.n i fun j =>
+  (closedRoles K.rbox g || K.rbox.incl.all fun p => g.nodes.all fun i => allNear rows g.n i fun j =>
     !adj i p.1 j || adj i p.2 j) &&
-  (K.rbox.trans.all fun t => chainOK g rows adj [t, t] t) &&
+  (K.rbox.trans.all fun t => chainOK g ix adj [t, t] t) &&
   (K.rbox.inv.all fun p => g.nodes.all fun i => allNear rows g.n i fun j =>
-    adj i p.1 j == adj j p.2 i) && (K.rbox.chains.all fun p => chainOK g rows adj p.1 p.2) &&
+    adj i p.1 j == adj j p.2 i) && (K.rbox.chains.all fun p => chainOK g ix adj p.1 p.2) &&
   (K.rbox.disj.all fun p => g.nodes.all fun i => allNear rows g.n i fun j => !(adj i p.1 j && adj i p.2 j)) &&
   checkNoms g && checkVals g
 
@@ -676,6 +747,10 @@ def indexedCheck (K : KB) (g : Graph) : Bool := indexedCheckW (labLists g) (fun 
 
 /-- The labels of each node, as hash sets -/
 def labSets (g : Graph) : Table (Std.HashSet String) := table g.n fun i => Std.HashSet.ofList (g.lab i)
+
+theorem labSets_mem (g : Graph) (i : Nat) (a : String) :
+    ((labSets g).get i).contains a = (g.lab i).contains a := by
+  simp [labSets, table_eq, Std.HashSet.contains_ofList]
 
 /-- `indexedCheck` with the labels of each node in a hash set, built once per check (v0.42) -/
 def indexedCheckFast (K : KB) (g : Graph) : Bool :=
@@ -694,7 +769,7 @@ theorem indexedCheckW_eq {σ : Type} (sets : Table σ) (mem : σ → String → 
     intro i
     exact allNear_eq _ g.n i p.1 _ (by intro j h; simp at h; exact h.1)
   have htrans : (K.rbox.trans.all fun t =>
-      chainOK g (adjacency K.rbox g) (related (adjacency K.rbox g)) [t, t] t) =
+      chainOK g (roleRows (adjacency K.rbox g) g.n) (related (adjacency K.rbox g)) [t, t] t) =
       (K.rbox.trans.all fun t => g.nodes.all fun i => g.nodes.all fun j =>
         !related (adjacency K.rbox g) i t j || g.nodes.all fun k =>
           !related (adjacency K.rbox g) j t k || related (adjacency K.rbox g) i t k) := by
@@ -714,7 +789,7 @@ theorem indexedCheckW_eq {σ : Type} (sets : Table σ) (mem : σ → String → 
       exact related_adj_mem K.rbox g i j p.2 (by simpa using h)
     · exact related_mem _ i p.1 j h1
   have hchains : (K.rbox.chains.all fun p =>
-      chainOK g (adjacency K.rbox g) (related (adjacency K.rbox g)) p.1 p.2) =
+      chainOK g (roleRows (adjacency K.rbox g) g.n) (related (adjacency K.rbox g)) p.1 p.2) =
       checkChains K.rbox g (related (adjacency K.rbox g)) := by
     simp only [chainOK_eq, checkChains]
   have hdisj : (K.rbox.disj.all fun p => g.nodes.all fun i => allNear (adjacency K.rbox g) g.n i fun j =>
@@ -730,6 +805,9 @@ theorem indexedCheckW_eq {σ : Type} (sets : Table σ) (mem : σ → String → 
   rw [hincl, htrans, hinv, hchains, hdisj]
   simp only [referenceCheck, checkDefs, checkGCIs, checkIncl, checkTrans, checkInv, extensionW_eq K.rbox g sets mem hm]
   rw [swapAll K.defs g.nodes, swapAll K.gcis g.nodes, adjacency_eq]
+  have hc := closedRoles_ok K.rbox g
+  unfold checkIncl at hc
+  rw [hc]
 
 theorem indexedCheck_eq (K : KB) (g : Graph) : indexedCheck K g = referenceCheck K g :=
   indexedCheckW_eq _ _ K g (labLists_mem g)
@@ -740,8 +818,7 @@ theorem indexedCheck_eq (K : KB) (g : Graph) : indexedCheck K g = referenceCheck
     unfold indexedCheckFast indexedCheckW
     simp only [relatedIn_hubMaps, relatedIn_none]
   rw [indexedCheck_eq, h, indexedCheckW_eq]
-  intro i a
-  simp [labSets, table_eq, Std.HashSet.contains_ofList]
+  exact labSets_mem g
 
 /-- false only if c holds at no node: a name that no node has, and what needs one (v0.29) -/
 def mayHold (g : Graph) : Concept → Bool

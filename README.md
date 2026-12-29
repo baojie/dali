@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.61.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.61.1. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -193,6 +193,8 @@ classify, 17 now do at 200 s (11 with v0.58.2). v0.59.1 removes a copy in the EL
 the 52 EL timeouts classify. v0.60.0 merges the individuals that the EL saturation finds equal into one
 node of the model: 51 of the 52. v0.61.0 probes the size of group satisfiability tests and speeds up the
 chain rule: of the 119 large DL ontologies, 21 classify at 200 s (19 with v0.59.2).
+v0.61.1 indexes labels for local model checks. The last of the 52 EL timeouts now classifies
+within 180 seconds and agrees with ELK.
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
