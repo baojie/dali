@@ -43,6 +43,7 @@ runs tableau tests only for the names that reach a non-EL inclusion.
 3. **Skip the tableau** for EL-closed names: phase 1 and phase 2 of `classifyCore`
    (`Dali/Classify.lean`) already take hits from models and facts from `certSub`; the gain is in not
    generating the candidates of those names at all.
+   Keep the group-size probing of v0.61.0 in phase 1 (the variables `home`, `trial` and `period`).
 
 ## Done when
 
