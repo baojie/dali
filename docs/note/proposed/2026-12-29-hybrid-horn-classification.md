@@ -60,6 +60,34 @@ runs tableau tests only for the names that reach a non-EL inclusion.
   and slides together), a note in `docs/note/implemented/` and a summary in `docs/summary/`.
 - If the measurement of step 1 shows no room, a summary saying so (and a note in `rejected/`) is the result.
 
+## The ontologies of the count
+
+The DL timeouts of the full classification track with v0.52.0 at 180 s, as counted by `scripts/ore-horn.py`
+(`docs/summary/2026-12-27-horn-count.md`).
+
+All Horn (59):
+
+```
+ore_ont_10068 ore_ont_10125 ore_ont_10127 ore_ont_11110 ore_ont_11629 ore_ont_12012
+ore_ont_12203 ore_ont_12208 ore_ont_12448 ore_ont_12528 ore_ont_12901 ore_ont_13581
+ore_ont_13949 ore_ont_14221 ore_ont_14375 ore_ont_14556 ore_ont_14572 ore_ont_14742
+ore_ont_14861 ore_ont_14881 ore_ont_15418 ore_ont_15536 ore_ont_15733 ore_ont_15991
+ore_ont_16586 ore_ont_16596 ore_ont_16669 ore_ont_16701 ore_ont_16744 ore_ont_191
+ore_ont_2121 ore_ont_2302 ore_ont_2454 ore_ont_2578 ore_ont_2622 ore_ont_318
+ore_ont_3274 ore_ont_330 ore_ont_3575 ore_ont_3658 ore_ont_3873 ore_ont_3914
+ore_ont_4187 ore_ont_4510 ore_ont_4737 ore_ont_4755 ore_ont_5059 ore_ont_5481
+ore_ont_5566 ore_ont_6298 ore_ont_6478 ore_ont_6896 ore_ont_6910 ore_ont_7581
+ore_ont_786 ore_ont_8737 ore_ont_8933 ore_ont_9567 ore_ont_9855
+```
+
+With 1 to 10 non-Horn inclusions (14):
+
+```
+ore_ont_10929 ore_ont_1445 ore_ont_14684 ore_ont_14897 ore_ont_1508 ore_ont_15635
+ore_ont_16542 ore_ont_16632 ore_ont_1685 ore_ont_2504 ore_ont_3816 ore_ont_6446
+ore_ont_7584 ore_ont_9684
+```
+
 ## Rules that apply
 
 Lean core only (no Mathlib, `sorry`, `native_decide`); the search may be unproved, the checker stays
