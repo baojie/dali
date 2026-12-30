@@ -33,6 +33,17 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.63.0] - 2026-12-30
+
+### Added
+- Hybrid classification can share a witness for demands at a single source under
+  a globally functional role, including demands on subroles. The whole TBox
+  must accept the graph. The existing certificate and tableau remain available.
+- Four of six selected Horn timeouts completed at 200 s. The answers for
+  11623, 1016 and 16669 matched HermiT. For 786 HermiT produced no reference
+  answer within 900 s, so that result remains unchecked. The two inputs with
+  inverse roles, 11629 and 9855, still timed out.
+
 ## [0.62.0] - 2026-12-29
 
 ### Added

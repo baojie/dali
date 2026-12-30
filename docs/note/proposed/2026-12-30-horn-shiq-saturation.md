@@ -8,6 +8,9 @@ the count classify, and 1 of the 14 nearly Horn ones. On the rest, for example o
 ore_ont_1016, the checked partial model is accepted but the tableau tests left over do not end.
 This note is the brief for whoever takes A7.
 
+The [first step](../implemented/2026-12-30-functional-witnesses.md) covers the model
+side of global functionality in v0.63.0. The certificate rules and the rest of A7 remain open.
+
 ## Idea
 
 The EL certificate (`Dali/ELBuild.lean` writes it, `Dali/ELCert.lean` checks it, `ELCert.check_sound`)

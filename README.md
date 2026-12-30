@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.62.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.63.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -200,6 +200,9 @@ v0.62.0 uses hybrid classification on DL TBoxes. A checked EL certificate proves
 subsumptions. A model built from selected inclusions must pass the checker for the
 whole TBox before it can rule out any pair. Tableau search handles the remaining tests.
 
+v0.63.0 lets two existential requirements on a functional role share one witness at the same source.
+The checker validates the resulting graph against the full TBox before classification uses it.
+
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
 gives the same answer in every version.
@@ -306,6 +309,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.60 | SROIQ(D) + keys | nominal merging in the EL model |
 | 0.61 | SROIQ(D) + keys | probed group size, faster chain rule |
 | 0.62 | SROIQ(D) + keys | hybrid classification with checked models of DL TBoxes |
+| 0.63 | SROIQ(D) + keys | shared witnesses for functional roles |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

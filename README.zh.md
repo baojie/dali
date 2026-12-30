@@ -5,7 +5,7 @@
 [English README](README.md) · [Deutsch](README.de.md) · [教程](docs/tutorial.zh.md) ·
 [推理机优化课程](https://dali.baojie.dev/zh/)
 
-> 状态：预发布，v0.62.0。支持 OWL 2 DL（SROIQ(D) 加 keys），五种 OWL 2 语法均可读取。
+> 状态：预发布，v0.63.0。支持 OWL 2 DL（SROIQ(D) 加 keys），五种 OWL 2 语法均可读取。
 > 不支持 owl:topDataProperty 和 owl:real 上的 facet。由内部原型迁入，历史保留。
 
 ## 为什么叫“大理”
@@ -74,10 +74,14 @@ scripts/dali.py type     FILE Carol "hasAncestor some Noble"   # Carol 是吗？
 v0.62.0 加入混合分类。EL 证书证明包含关系。用部分公理构造的模型经整个术语盒检查后，
 可以排除许多候选包含关系。余下的交给表算法。
 
+v0.63.0 构造模型时，同一节点上对同一函数角色的两个存在限制可以共用一个后继。
+分类前仍须用整个术语盒检查候选图。
+
 | 版本 | 分类改动 |
 |---|---|
 | 0.61 | 按实测代价调整测试组大小 |
 | 0.62 | 混合分类，复用经检查的模型 |
+| 0.63 | 为函数角色合并同源后继 |
 
 完整的测试集结果、文件布局、表达力表和路线图见[英文 README](README.md)。
 

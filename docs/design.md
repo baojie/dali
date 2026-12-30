@@ -1793,3 +1793,20 @@ targets. These are sufficient heuristics for dropping contexts, never proofs of
 unsatisfiability. The graph checker can establish a positive upper bound by verifying
 that all targets coincide (`Graph.oneTarget_bound`). If that fails it counts the
 qualifying nodes in the domain as before.
+
+## Shared witnesses for functional roles (v0.63.0)
+
+Suppose the graph contains two edges from x under r and the TBox makes r
+functional everywhere. Identifying the two target nodes globally could
+transfer facts to unrelated sources. Instead, make a new context whose
+initial subsumers are both fillers. Redirect existential requirements at x
+under r and its subroles to that context. Saturate again so that, for
+example, a conjunction in the new label can trigger further inclusions.
+
+The builder caches contexts by sorted sets of original filler identifiers.
+After at most six saturation passes it gives up. It skips this attempt for
+a functional role with an explicit inverse, since redirecting existential
+requirements alone cannot redirect edges generated backwards. On failure
+the restricted model and tableau paths of v0.62.0 remain available.
+Only a successful whole-TBox check supplies a model. No new proof rule
+or change to the group-size probes was needed for this step.

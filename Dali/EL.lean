@@ -53,6 +53,8 @@ def applies (K : KB) : Bool :=
 /-- The axioms in normal form, indexed by the name that triggers them. Names are numbers:
 0 is ⊤, 1 is ⊥; `atom` gives the original name of a number, `none` for an introduced one. -/
 structure Norm where
+  /-- A functional witness is local to the source, never a global identification of fillers. -/
+  targets : Std.HashMap (Nat × Role) Nat := {}
   atom : Array (Option String) := #[none, none]
   ids : Std.HashMap String Nat := {}
   /-- the introduced names for complex concepts on a left side and on a right side -/
@@ -198,7 +200,9 @@ def onSub (N : Norm) (isNom : Array Bool) (st : State) (x a : Nat) : State := Id
   for b in N.sub[a]! do st := st.add x b
   for (b, c) in N.conj[a]! do
     if st.S[x]!.contains b then st := st.add x c
-  for (r, b) in N.exR[a]! do st := st.edge x r b
+  for (r, b) in N.exR[a]! do
+    let y := if N.targets.isEmpty then b else N.targets.getD (x, r) b
+    st := st.edge x r (if y == b || N.sub[y]!.contains b then y else b)
   if !N.exL[a]!.isEmpty then
     for (r, cs) in N.exL[a]! do
       for y in st.pred[x]!.getD r {} do
@@ -260,11 +264,54 @@ def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000)
     else return some st
   return none
 
+/-- Rebuild with a shared witness for the fillers required at each source.
+Reuse contexts by their seed set, so cycles need not introduce fresh nodes forever.
+The bound limits speculative work. Failure leaves the restricted proposal available. -/
+private def merged? (N : Norm) (R : RBox) (roles : Std.HashSet Role) :
+    Option (Norm × State) := Id.run do
+  -- Redirecting an existential cannot also redirect an incoming inverse edge.
+  if R.inv.any (fun (r, s) => roles.contains r || roles.contains s) then return none
+  let mut N := N
+  let mut cache : Std.HashMap (List Nat) Nat := {}
+  let mut below : Std.HashMap Role (List Role) := {}
+  for r in R.incl.foldl (fun (rs : Std.HashSet Role) p => rs.insert p.1) {} do
+    for s in upF R r do
+      if roles.contains s then below := below.insert s (r :: below.getD s [])
+  let base := N.atom.size
+  for round in [:6] do
+    let some st := saturate N R | return none
+    let mut changed := false
+    for x in [:st.S.size] do
+      if st.S[x]!.contains 1 then continue
+      for (r, ys) in st.succ[x]! do
+        if ys.size < 2 || !roles.contains r then continue
+        let mut labels : Std.HashSet Nat := {}
+        for y in ys do
+          if y < base then labels := labels.insert y
+          else for a in N.sub[y]! do labels := labels.insert a
+        let seeds := labels.toList.mergeSort
+        let mut z := 0
+        if let some y := cache[seeds]? then z := y
+        else
+          let (y, next) := (fresh none).run N
+          N := { next with sub := next.sub.set! y seeds }
+          cache := cache.insert seeds y
+          z := y
+        let mut targets := N.targets.insert (x, r) z
+        for q in below.getD r [] do
+          if st.succ[x]!.contains q then targets := targets.insert (x, q) z
+        N := { N with targets }
+        changed := true
+    if !changed then return if round == 0 then none else some (N, st)
+  return none
+
 /-- A node for ⊤ and each surviving context, labeled with the original names
 among its subsumers. In hybrid mode a missing node proves nothing. -/
-private def buildModel? (K : KB) (functional : Std.HashSet Role := {}) : Option Graph := Id.run do
+private def buildModel? (K : KB) (functional : Std.HashSet Role := {}) (merge := false) :
+    Option Graph := Id.run do
   let N := normalize K
-  let some st := saturate N K.rbox (functional := functional) | return none
+  let some (N, st) := (if merge then merged? N K.rbox functional
+    else (saturate N K.rbox (functional := functional)).map (N, ·)) | return none
   if st.S[0]!.contains 1 then return none
   let n := N.atom.size
   -- x shares the node of the least nominal name in S(x), if there is one (v0.60)
@@ -308,9 +355,10 @@ def model? (K : KB) : Option Graph :=
   if applies K then buildModel? K else none
 
 /-- A model proposal for DL classification. Keep the EL inclusions even if the
-role box or other inclusions are outside the fragment. On a second attempt
-exclude contexts that trigger unsupported right sides. Neither graph is trusted. -/
-def hybrid? (K : KB) (restrict : Bool) : Option Graph :=
+role box or other inclusions are outside the fragment. The merge attempt handles
+global functionality. The restricted attempt excludes contexts that trigger
+unsupported right sides. Every proposal must pass the same whole-KB check. -/
+def hybrid? (K : KB) (restrict : Bool) (merge := false) : Option Graph :=
   let incs := inclusions K
   if restrict && !incs.any (fun p => isEL p.1 && !isELRight p.2) then none else
   let gcis := incs.filterMap fun (c, d) =>
@@ -321,11 +369,12 @@ def hybrid? (K : KB) (restrict : Bool) : Option Graph :=
       | .atMost 1 _ .top => none
       | .all r _ | .atMost _ r _ => some (.and c (.ex r .top), .bot)
       | _ => some (c, .bot)
-  let functional : Std.HashSet Role := if !restrict then {} else
+  let functional : Std.HashSet Role := if !restrict && !merge then {} else
     incs.foldl (fun f p => match p with
-      | (_, .atMost 1 r .top) => f.insert r
+      | (a, .atMost 1 r .top) => if !merge || a == .top then f.insert r else f
       | _ => f) {}
-  buildModel? { K with gcis, defs := [] } functional
+  if merge && functional.isEmpty then none else
+  buildModel? { K with gcis, defs := [] } functional merge
 
 end EL
 

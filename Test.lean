@@ -140,9 +140,23 @@ def hybridTests : IO Unit := do
   if Graph.checkLocal k first || !Graph.checkLocal k second ||
       second.labels.any (·.contains "A") || !second.labels.any (·.contains "D") then
     throw (IO.userError "functional role filter")
+  let some shared := EL.hybrid? k false true | throw (IO.userError "missing shared witness")
+  unless Graph.checkLocal k shared && shared.labels.any (·.contains "A") &&
+      shared.labels.any (fun l => l.contains "B" && l.contains "C") &&
+      shared.labels.any (fun l => l.contains "B" && !l.contains "C") do
+    throw (IO.userError "functional witness escaped its source")
+  let subroles : KB :=
+    { gcis := [(.top, .atMost 1 "r" .top),
+    (.atom "A", .ex "s" (.atom "B")), (.atom "A", .ex "t" (.atom "C")),
+    (.and (.atom "B") (.atom "C"), .atom "D"), (.atom "D", .ex "r" (.atom "B"))],
+      rbox := { incl := [("s", "r"), ("t", "r")] } }
+  let some g := EL.hybrid? subroles false true | throw (IO.userError "missing subrole proposal")
+  unless Graph.checkLocal subroles g && g.labels.any (·.contains "A") &&
+      g.labels.any (fun l => l.contains "B" && l.contains "C" && l.contains "D") do
+    throw (IO.userError "functional super-role did not propagate the joint label")
   let h := classify k ["A", "B", "C", "D", "E"]
   unless h.unk.isEmpty && !h.unsat[2]! && h.has 5 6 && !h.has 2 3 do
-    throw (IO.userError "excluded context must still get a tableau test")
+    throw (IO.userError "functional witness changed the hierarchy")
 
 def main : IO Unit := do
   hybridTests

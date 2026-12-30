@@ -6,7 +6,7 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.62.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
+> Stand: Vorabversion, v0.63.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
 > Facetten auf owl:real, in allen fünf OWL-2-Syntaxen. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
@@ -81,10 +81,14 @@ Seit v0.62.0 kombiniert die Klassifikation EL-Zertifikate mit der Tableau-Suche.
 Ein aus ausgewählten Axiomen erzeugtes Modell darf erst dann Kandidaten ausschließen,
 wenn es die Prüfung gegen die gesamte TBox bestanden hat.
 
+Seit v0.63.0 können zwei Existenzforderungen am selben Knoten für eine funktionale Rolle
+denselben Nachfolger verwenden. Der Prüfer kontrolliert das Ergebnis anhand der gesamten TBox.
+
 | Version | Klassifikation |
 |---|---|
 | 0.61 | Gruppengröße nach gemessenen Kosten |
 | 0.62 | Hybride Klassifikation mit geprüften Modellen |
+| 0.63 | Gemeinsame Nachfolger für funktionale Rollen |
 
 Die vollständigen Testergebnisse, die Dateiübersicht, die Ausdrucksstärke je Version und die Roadmap
 stehen im [englischen README](README.md).

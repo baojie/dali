@@ -269,12 +269,12 @@ private def classificationModel (K : KB) (tr : Bool) : Option (CModel K) := Id.r
     return none
   -- The hybrid attempt targets the TBox after any assertion split.
   if K.gcis.any isAssertion then return none
-  for restrict in [false, true] do
-    let some g := EL.hybrid? K restrict | continue
+  for (restrict, merge) in [(false, false), (false, true), (true, false)] do
+    let some g := EL.hybrid? K restrict merge | continue
     if h : Graph.checkLocal K g = true then
-      return trace tr (fun _ => s!"hybrid: accepted {g.n} nodes, restricted={restrict}")
+      return trace tr (fun _ => s!"hybrid: accepted {g.n} nodes, restricted={restrict}, merge={merge}")
         (some ⟨g, Graph.checkLocal_sound K g h⟩)
-    if trace tr (fun _ => s!"hybrid: rejected, restricted={restrict}: {failedInclusion K g}") restrict then
+    if trace tr (fun _ => s!"hybrid: rejected, restricted={restrict}, merge={merge}: {failedInclusion K g}") restrict then
       return none
   return none
 
