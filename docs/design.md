@@ -1775,3 +1775,21 @@ identifies the resulting relation with `related`. Bounds checks still exclude ou
 After merging nominals, the EL model builder omits edges covered by the forward role
 closure of an edge it already kept on the same pair. This is a search optimization.
 The resulting graph must pass the same checker.
+
+## Hybrid classification of DL TBoxes (v0.62.0)
+
+A certificate can prove a subsumption using any subset of the premises. A counterexample
+must satisfy all of them. After the assertion split, `classificationModel` tries an EL
+projection of the TBox, while `ELBuild` and `ELCert` continue to use the original TBox.
+If the graph passes `Graph.checkLocal` for the original TBox, its nodes witness
+satisfiability and prune candidate rows by the existing model refinement. Unresolved
+tests follow the ordinary tableau path, including group-size probing.
+
+The model builder adds inverse edges to its work list. If the first graph fails, a
+second attempt can exclude a context by putting bottom in its label. An unsupported
+right side can block its source. For a universal or upper bound, require a relevant
+edge before blocking. For a functional restriction, exclude sources with multiple
+targets. These are sufficient heuristics for dropping contexts, never proofs of
+unsatisfiability. The graph checker can establish a positive upper bound by verifying
+that all targets coincide (`Graph.oneTarget_bound`). If that fails it counts the
+qualifying nodes in the domain as before.

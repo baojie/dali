@@ -33,6 +33,18 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.62.0] - 2026-12-29
+
+### Added
+- Hybrid classification for DL TBoxes. The EL model builder follows inverse edges, and
+  can retry without contexts that violate functional restrictions. Only a graph checked
+  against the whole TBox can settle a test. Tracing reports failed inclusions and chains.
+- A proved shortcut for local upper bounds when a role has at most one distinct target.
+
+- On 198 selected DL ontologies, completions rose from 116 to 132 with no losses.
+  The 116 common cases took 2367.05 s before and 990.77 s after. All 16 new
+  answers matched HermiT, including ore_ont_2121 on a longer reference run.
+
 ## [0.61.1] - 2026-12-29
 
 ### Fixed

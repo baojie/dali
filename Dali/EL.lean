@@ -226,10 +226,14 @@ def onEdge (N : Norm) (up : Std.HashMap Role (List Role)) (chains : List (List R
   return st
 
 /-- Run the rules to the closure. `fuel` bounds the facts processed. -/
-def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000) : Option State := Id.run do
+def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000)
+    (functional : Std.HashSet Role := {}) : Option State := Id.run do
   let n := N.atom.size
   let up : Std.HashMap Role (List Role) :=
     R.incl.foldl (fun m p => m.insert p.1 (p.2 :: m.getD p.1 [])) {}
+  let inv : Std.HashMap Role (List Role) := R.inv.foldl (fun m (r, s) =>
+    let m := m.insert r (s :: m.getD r [])
+    m.insert s (r :: m.getD s [])) {}
   let chains := R.chains ++ R.trans.map fun t => ([t, t], t)
   let isNom := N.noms.fold (fun v _ x => v.set! x true) (Array.replicate n false)
   let mut st : State :=
@@ -247,15 +251,20 @@ def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000) : Option State := Id
       let (x, r, y) := st.edges[j]
       j := j + 1
       st := onEdge N up chains st x r y
+      -- Exclude the source of two different targets on a functional role.
+      -- The targets could coincide in another model, so this is only a filter.
+      if functional.contains r && (st.succ[x]!.getD r {}).size > 1 then
+        st := st.add x 1
+      -- A reversed edge can start a chain or satisfy an existential on the left.
+      for s in inv.getD r [] do st := st.edge y s x
     else return some st
   return none
 
-/-- The canonical model: a node for ⊤ and for every satisfiable name, labeled with the names of
-the knowledge base among its subsumers. `none` outside the fragment or if ⊤ is unsatisfiable. -/
-def model? (K : KB) : Option Graph := Id.run do
-  if !applies K then return none
+/-- A node for ⊤ and each surviving context, labeled with the original names
+among its subsumers. In hybrid mode a missing node proves nothing. -/
+private def buildModel? (K : KB) (functional : Std.HashSet Role := {}) : Option Graph := Id.run do
   let N := normalize K
-  let some st := saturate N K.rbox | return none
+  let some st := saturate N K.rbox (functional := functional) | return none
   if st.S[0]!.contains 1 then return none
   let n := N.atom.size
   -- x shares the node of the least nominal name in S(x), if there is one (v0.60)
@@ -293,6 +302,30 @@ def model? (K : KB) : Option Graph := Id.run do
     if st.S[x]!.contains 1 then return none
     noms := (a, node[x]!) :: noms
   return some { labels, edges, noms }
+
+/-- The canonical model proposal for an EL knowledge base. -/
+def model? (K : KB) : Option Graph :=
+  if applies K then buildModel? K else none
+
+/-- A model proposal for DL classification. Keep the EL inclusions even if the
+role box or other inclusions are outside the fragment. On a second attempt
+exclude contexts that trigger unsupported right sides. Neither graph is trusted. -/
+def hybrid? (K : KB) (restrict : Bool) : Option Graph :=
+  let incs := inclusions K
+  if restrict && !incs.any (fun p => isEL p.1 && !isELRight p.2) then none else
+  let gcis := incs.filterMap fun (c, d) =>
+    if !isEL c then none
+    else if isELRight d then some (c, d)
+    else if !restrict then none
+    else match d with
+      | .atMost 1 _ .top => none
+      | .all r _ | .atMost _ r _ => some (.and c (.ex r .top), .bot)
+      | _ => some (c, .bot)
+  let functional : Std.HashSet Role := if !restrict then {} else
+    incs.foldl (fun f p => match p with
+      | (_, .atMost 1 r .top) => f.insert r
+      | _ => f) {}
+  buildModel? { K with gcis, defs := [] } functional
 
 end EL
 

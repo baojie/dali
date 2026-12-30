@@ -123,7 +123,29 @@ def randConceptO : Nat → Rng → Concept × Rng
 def verdict {K c} : KVerdict K c → Option Bool
   | .sat .. => some true | .unsat _ => some false | _ => none
 
+/-- Inverse edges can complete chains. A functional role can require a
+shared witness even though the two EL contexts were constructed separately. -/
+def hybridTests : IO Unit := do
+  let inv : KB :=
+    { gcis := [(.atom "A", .ex "r" (.atom "B"))],
+      rbox := { inv := [("r", "s")], chains := [(["r", "s"], "t")] } }
+  let some g := EL.hybrid? inv false | throw (IO.userError "missing inverse proposal")
+  unless Graph.checkLocal inv g && g.edges.any (fun e => e.2.1 == "t") do
+    throw (IO.userError "inverse chain missing")
+  let k : KB := { gcis := [(.top, .atMost 1 "r" .top),
+    (.atom "A", .ex "r" (.atom "B")), (.atom "A", .ex "r" (.atom "C")),
+    (.atom "D", .atom "E")] }
+  let some first := EL.hybrid? k false | throw (IO.userError "missing first proposal")
+  let some second := EL.hybrid? k true | throw (IO.userError "missing restricted proposal")
+  if Graph.checkLocal k first || !Graph.checkLocal k second ||
+      second.labels.any (·.contains "A") || !second.labels.any (·.contains "D") then
+    throw (IO.userError "functional role filter")
+  let h := classify k ["A", "B", "C", "D", "E"]
+  unless h.unk.isEmpty && !h.unsat[2]! && h.has 5 6 && !h.has 2 3 do
+    throw (IO.userError "excluded context must still get a tableau test")
+
 def main : IO Unit := do
+  hybridTests
   let out ← IO.getStdout
   let mut t ← IO.monoMsNow
   -- 1. Empty knowledge base: old vs. new reasoner

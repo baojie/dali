@@ -109,6 +109,26 @@ theorem exIndexed_eq (rows : Table Row) (n i : Nat) (s : Role) (p : Nat → Bool
   simp only [exIndexed, List.any_eq_true, mem_roleRows, List.mem_range, Bool.and_eq_true, decide_eq_true_eq]
   simp only [and_left_comm]
 
+/-- A single target is enough for every positive upper bound, even with
+parallel edges. Avoid scanning the whole domain for functional roles. -/
+def oneTarget (l : List Nat) : Bool := l.all (· == l.headD 0)
+
+theorem oneTarget_bound (rows : Table Row) (n i : Nat) (r : Role) (p : Fin n → Bool)
+    (h : oneTarget (((roleRows rows n).get i).getD r []) = true) :
+    ((List.finRange n).filter fun j => related rows i r j.val && p j).length ≤ 1 := by
+  have eq (j : Fin n) (hj : j ∈ (List.finRange n).filter fun k => related rows i r k.val && p k) :
+      j.val = (((roleRows rows n).get i).getD r []).headD 0 := by
+    have hr := (Bool.and_eq_true _ _).mp (List.mem_filter.mp hj).2
+    exact beq_iff_eq.mp (List.all_eq_true.mp h _ ((mem_roleRows rows n i j.val r).mpr hr.1))
+  generalize hl : (List.finRange n).filter (fun j => related rows i r j.val && p j) = l at *
+  have hn : l.Nodup := hl ▸ (List.nodup_finRange n).sublist List.filter_sublist
+  cases l with
+  | nil => simp
+  | cons a l =>
+    apply List.Nodup.length_le_of_subset (l₂ := [a]) hn
+    intro b hb
+    exact List.mem_singleton.mpr (Fin.ext ((eq b hb).trans (eq a (by simp)).symm))
+
 /-- `holdsRow` through `exIndexed` and label sets shared across all inclusions -/
 def holdsRowB (g : Graph) (sets : Table (Std.HashSet String)) (rows : Table Row) (roles : Table SuccIndex) : Concept → Nat → Bool
   | .top, _ => true
@@ -122,7 +142,8 @@ def holdsRowB (g : Graph) (sets : Table (Std.HashSet String)) (rows : Table Row)
   | .atLeast n r c, i =>
     n ≤ ((List.finRange g.n).filter fun j => related rows i r j.val && holdsRowB g sets rows roles c j.val).length
   | .atMost n r c, i =>
-    ((List.finRange g.n).filter fun j => related rows i r j.val && holdsRowB g sets rows roles c j.val).length ≤ n
+    (decide (0 < n) && oneTarget ((roles.get i).getD r [])) ||
+      decide (((List.finRange g.n).filter fun j => related rows i r j.val && holdsRowB g sets rows roles c j.val).length ≤ n)
   | .nom a, i => i == g.nomOf a
   | .self r, i => related rows i r i
   | .data a, i => g.inRange a i
@@ -137,7 +158,12 @@ theorem holdsRowB_eq (g : Graph) (rows : Table Row) (c : Concept) :
   | or c d ihc ihd => intro i; simp only [holdsRowB, holdsRow, ihc, ihd]
   | all r c ih => intro i; simp only [holdsRowB, holdsRow, ih]
   | atLeast n r c ih => intro i; simp only [holdsRowB, holdsRow, ih]
-  | atMost n r c ih => intro i; simp only [holdsRowB, holdsRow, ih]
+  | atMost n r c ih =>
+    intro i
+    simp only [holdsRowB, holdsRow, ih]
+    apply Bool.eq_iff_iff.mpr
+    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨fun h => h.elim (fun h => Nat.le_trans (oneTarget_bound rows g.n i r _ h.2) h.1) id, Or.inr⟩
   | _ => intro i; rfl
 
 /-- `c ⊑ d` at the nodes where `c` can hold -/

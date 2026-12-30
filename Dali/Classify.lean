@@ -245,6 +245,39 @@ def groupModels (K : KB) (P : Prep K) (pre : CG) (fuel : Nat) (valueless : Bool 
       | none => split ()
     | none => split ()
 
+/-- Diagnose a rejected candidate only when tracing. Check the original axioms,
+including both directions of definitions. -/
+private def failedInclusion (K : KB) (g : Graph) : String := Id.run do
+  let rows := Graph.adjacency K.rbox g
+  let sets := Graph.labSets g
+  let roles := Graph.roleRows rows g.n
+  let named := Graph.namedIn (Graph.labelIndex g)
+  for (c, d) in EL.inclusions K do
+    if !Graph.inclLocal g sets rows roles named c d then
+      return s!"{repr c} ⊑ {repr d}"
+  let adj := Graph.relatedIn rows (Graph.hubMaps g.n rows)
+  for (rs, t) in K.rbox.chains ++ K.rbox.trans.map (fun r => ([r, r], r)) do
+    if !Graph.chainOK g roles adj rs t then return s!"chain {rs} ⊑ {t}"
+  return "other role or graph constraints"
+
+/-- Only a check against the original KB supplies a witness. In particular,
+the stronger exclusions in the second proposal never prove unsatisfiability. -/
+private def classificationModel (K : KB) (tr : Bool) : Option (CModel K) := Id.run do
+  if EL.applies K then
+    let some g := EL.model? K | return none
+    if h : Graph.checkLocal K g = true then return some ⟨g, Graph.checkLocal_sound K g h⟩
+    return none
+  -- The hybrid attempt targets the TBox after any assertion split.
+  if K.gcis.any isAssertion then return none
+  for restrict in [false, true] do
+    let some g := EL.hybrid? K restrict | continue
+    if h : Graph.checkLocal K g = true then
+      return trace tr (fun _ => s!"hybrid: accepted {g.n} nodes, restricted={restrict}")
+        (some ⟨g, Graph.checkLocal_sound K g h⟩)
+    if trace tr (fun _ => s!"hybrid: rejected, restricted={restrict}: {failedInclusion K g}") restrict then
+      return none
+  return none
+
 /-- `classify`, also returning every checked model behind its answers: each name found
 satisfiable and each refuted pair has a witness node in one of them. -/
 def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
@@ -255,10 +288,8 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let tr := optOn "trace"
   let P := K.prep
   let mut st : Stats := trace tr (fun _ => s!"prepared: {n} names, {K.gcis.length} inclusions, {K.defs.length} definitions") {}
-  -- The checked EL model, built once (v0.58)
-  let elModel : Option (CModel K) := match EL.model? K with
-    | some g => if h : Graph.checkLocal K g = true then some ⟨g, Graph.checkLocal_sound K g h⟩ else none
-    | none => none
+  -- A checked model from EL saturation, possibly on a projection of the TBox.
+  let elModel := classificationModel K tr
   st := trace tr (fun _ => s!"EL model: {elModel.isSome}") st
   -- Pre-model reuse (v0.38): a search from the pre-model first, which can only find models
   let pre := if usePre then K.premodel fuel P else none

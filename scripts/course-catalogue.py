@@ -87,7 +87,7 @@ row('Datalog materialization (OWL RL)','datalog 物化','omqa',N)
 row('Lower and upper bounds with a datalog engine','datalog 上下界','pagoda',N)
 
 sec('Beyond one tableau','超出单一 tableau')
-row('EL and consequence-based saturation','EL 与基于推论的饱和','elk,tenacucala2021sroiq',P,'a checked EL model refutes non-subsumptions; subsumptions are still tested','经检查的 EL 模型否决非包含；成立的包含仍逐个测试')
+row('EL and consequence-based saturation','EL 与基于推论的饱和','elk,tenacucala2021sroiq',P,'checked EL proofs and model proposals for DL classification','用经检查的 EL 证明和候选模型做 DL 分类')
 row('Coupling tableau with saturation','tableau 与饱和耦合','coupling',N)
 row('Reduction to disjunctive datalog','归约到析取 datalog','kaon2',N)
 row('Module extraction and modular combination','模块抽取与组合','modularity,more',N)
