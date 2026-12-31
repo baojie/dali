@@ -33,6 +33,13 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.64.1] - 2026-12-31
+
+### Fixed
+- A blocking status refresh could copy the entire prefix of the status array
+  once per node. Compute just the next entry and index dead and root nodes
+  once when every status must be recomputed.
+
 ## [0.64.0] - 2026-12-30
 
 ### Added

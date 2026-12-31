@@ -1750,13 +1750,12 @@ def CG.hasAtMost (g : CG) : Bool := g.facts.any fun f => match f.2 with | .atMos
 def blocks (sig : Array UInt64) (lab : Array (List Concept)) (st : Array BSt) (w j : Nat) : Bool :=
   sig[j]! &&& sig[w]! == sig[j]! && st[w]! == .live && lab[j]!.all lab[w]!.contains
 
-/-- Append the state of node j to the states of the nodes before it. Nodes are numbered in creation
-order, so a parent always comes first -/
-def CG.status (g : CG) (lab : Array (List Concept)) (par : Array (Option Nat))
+/-- Compute one entry without extending the shared prefix held by refresh. -/
+def CG.statusAt (g : CG) (lab : Array (List Concept)) (par : Array (Option Nat))
     (adj : Array (List (Bool × Role × Nat))) (m : Blocking) (pw : Bool) (sig : Array UInt64) (st : Array BSt)
-    (j : Nat) : Array BSt :=
+    (j : Nat) (dead root : Bool) : BSt :=
   let links := fun j => if m.chains then View.links lab par adj j else []
-  st.push <| if g.dead.contains j then .gone else if g.roots.contains j then .live else match par[j]! with
+  if dead then .gone else if root then .live else match par[j]! with
     | none => .live
     | some p => match st[p]! with
       | .live => if lab[j]!.any Concept.isNom then .live else
@@ -1767,6 +1766,13 @@ def CG.status (g : CG) (lab : Array (List Concept)) (par : Array (Option Nat))
         | some w => .blocked w
         | none => .live
       | _ => .gone
+
+/-- Append the state of node j to the states of the nodes before it. Nodes are numbered in creation
+order, so a parent always comes first -/
+def CG.status (g : CG) (lab : Array (List Concept)) (par : Array (Option Nat))
+    (adj : Array (List (Bool × Role × Nat))) (m : Blocking) (pw : Bool) (sig : Array UInt64) (st : Array BSt)
+    (j : Nat) : Array BSt :=
+  st.push (g.statusAt lab par adj m pw sig st j (g.dead.contains j) (g.roots.contains j))
 
 def CG.view (g : CG) (m : Blocking := {}) : View :=
   let lab := g.facts.foldl (fun a f => a.modify f.1 (f.2 :: ·)) (Array.replicate g.size [])
@@ -2104,11 +2110,17 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
     -- Blocking of a node depends on the node, its ancestors and the edges between them. With role
     -- chains, or when pairwise blocking starts, it can change anywhere
     let all := m.chains || pw != s.pw
+    -- Build the sets here. Returning a predicate from a helper can move
+    -- the construction under the final node argument in compiled code.
+    let dead := if all then Std.HashSet.ofList g.dead else {}
+    let roots := if all then Std.HashSet.ofList g.roots else {}
     let below := (List.range g.size).foldl (fun (a : Array Bool) j =>
       a.push (l.contains j || match par[j]! with | some p => a[p]! | none => false)) #[]
     let sig := fs.foldl (fun a f => a.modify f.1 (· ||| conceptBit f.2)) (s.sig ++ Array.replicate more 0)
     let st := (List.range g.size).foldl (fun (st, ch) j =>
-      let full := fun (_ : Unit) => (g.status lab par adj m pw sig st j)[j]!
+      let full := fun (_ : Unit) => g.statusAt lab par adj m pw sig st j
+        (if all then dead.contains j else g.dead.contains j)
+        (if all then roots.contains j else g.roots.contains j)
       let t := if all || j ≥ s.size || below[j]! then full () else
         if !m.sub then old.st[j]! else
         -- Without inverse roles any earlier node can block j. Only the nodes in `ch`, which changed, can

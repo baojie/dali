@@ -1828,3 +1828,14 @@ with the old filler and all the required names. Redirect that demand only.
 Several sources can use a context with identical seeds. Rebuild the
 closure and check the resulting graph against the original TBox.
 The negative result on inverse functionality is recorded separately.
+
+## Single-entry blocking updates (v0.64.1)
+
+The blocking pass visits parents before children. At node j, the prefix of
+statuses has length j. The old refresh appended a status, read entry j and
+then appended the result to the original prefix. Keeping that prefix alive
+caused a copy for the temporary append. Now `CG.statusAt` returns the entry.
+Both the initial view and the incremental refresh append it once. When
+role chains or a change in pairwise blocking require a full pass, refresh
+also indexes dead nodes and roots for that pass. Search order and the
+proof checker are unchanged.

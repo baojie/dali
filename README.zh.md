@@ -5,7 +5,7 @@
 [English README](README.md) · [Deutsch](README.de.md) · [教程](docs/tutorial.zh.md) ·
 [推理机优化课程](https://dali.baojie.dev/zh/)
 
-> 状态：预发布，v0.64.0。支持 OWL 2 DL（SROIQ(D) 加 keys），五种 OWL 2 语法均可读取。
+> 状态：预发布，v0.64.1。支持 OWL 2 DL（SROIQ(D) 加 keys），五种 OWL 2 语法均可读取。
 > 不支持 owl:topDataProperty 和 owl:real 上的 facet。由内部原型迁入，历史保留。
 
 ## 为什么叫“大理”
@@ -79,6 +79,8 @@ v0.63.0 构造模型时，同一节点上对同一函数角色的两个存在限
 
 v0.64.0 增加一条经证明的规则，把存在限制和全称限制合起来。
 构造模型时，可单独给某个来源的后继增加标签，保留其他来源的原有后继。
+
+v0.64.1 刷新阻塞状态时，逐节点计算新状态，避免反复复制已有的状态数组。
 
 | 版本 | 分类改动 |
 |---|---|

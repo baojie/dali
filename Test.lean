@@ -180,7 +180,21 @@ def universalTests : IO Unit := do
     if (ELCert.check bad #[.ax 0, .ax 1, .exAll 0 1]).isSome then
       throw (IO.userError "incompatible universal premises")
 
+/-- Rebuilding all statuses after a local update must agree with a fresh view. -/
+def refreshTests : IO Unit := do
+  let m : Blocking := { chains := true }
+  let g : CG :=
+    { size := 6, facts := [], edges := [], dead := [1, 1],
+      roots := [3, 3], tree := [(0, 1), (1, 2), (1, 3), (3, 4)] }
+  let s := FState.refresh {} g m
+  let next := { g with edges := [(0, "r", 0)] }
+  let actual := (FState.refresh { s with last := .selfEdge 0 "r" } next m).view.st
+  unless actual == (next.view m).st && actual[1]! == .gone &&
+      actual[2]! == .gone && actual[3]! == .live do
+    throw (IO.userError "refresh changed a blocking status")
+
 def main : IO Unit := do
+  refreshTests
   hybridTests
   universalTests
   let out ← IO.getStdout
