@@ -6,7 +6,7 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.64.1. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
+> Stand: Vorabversion, v0.65.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
 > Facetten auf owl:real, in allen fünf OWL-2-Syntaxen. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
@@ -88,6 +88,12 @@ Seit v0.64.0 verbindet eine geprüfte Regel Existenz- und Allquantoren. Der Mode
 kann die Anforderungen an einen Nachfolger für jeden Ausgangsknoten getrennt behandeln.
 
 Seit v0.64.1 wird beim Aktualisieren der Blockierung das Array der bisherigen Zustände nicht mehr für jeden Knoten kopiert.
+
+Seit v0.65.0 gruppiert Dali bei Inklusionen der Form A ⊑ ∃r.B mit einer einzigen Rolle
+die Namen nach den Ziffern ihrer Nummern. Ein geprüfter Graph trennt alle verschiedenen
+Namen. Scheitert die Prüfung der gesamten Wissensbasis, läuft die bisherige Suche weiter.
+Bei einem inversen Rollenpaar und atomaren Inklusionen verwendet eine zweite Konstruktion
+zwei gemeinsame Zeugen und prüft die atomare Hierarchie mit einem EL-Zertifikat.
 
 | Version | Klassifikation |
 |---|---|

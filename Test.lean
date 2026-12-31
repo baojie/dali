@@ -158,6 +158,39 @@ def hybridTests : IO Unit := do
   unless h.unk.isEmpty && !h.unsat[2]! && h.has 5 6 && !h.has 2 3 do
     throw (IO.userError "functional witness changed the hierarchy")
 
+/-- Cross a digit boundary, include an isolated name and check both directions
+of every pair. An omitted filler must not validate the compact proposal. -/
+def compactTests : IO Unit := do
+  let names := (List.range 35).map fun i => s!"A{i}"
+  let k : KB := { gcis := [(.atom "A0", .ex "r" (.atom "A32"))],
+                  rbox := { inv := [("r", "r")], trans := ["r"] } }
+  let (h, ms) := classifyCore k names
+  unless h.unk.isEmpty && h.stats.satTests == 1 && h.stats.subTests == 0 &&
+      ms.size == 1 && (ms[0]?.map fun m => m.g.n) == some 36 do
+    throw (IO.userError "expected one compact witness")
+  for i in [0:h.names.size] do
+    for j in [0:h.names.size] do
+      unless h.has i j == (i == j || i == 1 || j == 0) do
+        throw (IO.userError s!"unexpected compact relation {i} {j}")
+  let fallback := classify k ["A0"]
+  unless fallback.unk.isEmpty && !fallback.unsat[2]! && !fallback.has 0 2 do
+    throw (IO.userError "missing filler broke fallback")
+
+/-- Keep axiom numbers across skipped existentials. The two witnesses must
+handle both directions and leave unrelated names incomparable. -/
+def inverseWitnessTests : IO Unit := do
+  let a := Concept.atom "A"
+  let b := Concept.atom "B"
+  let c := Concept.atom "C"
+  let d := Concept.atom "D"
+  let k : KB := { gcis := [(a, .ex "r" d), (a, b), (b, .ex "s" d), (b, c), (d, .ex "r" a)],
+                  rbox := { inv := [("r", "s")], trans := ["r", "s"] } }
+  let (h, ms) := classifyCore k ["A", "B", "C", "D"]
+  unless h.unk.isEmpty && h.stats.cert > 0 && h.stats.subTests == 0 &&
+      (ms[0]?.map fun m => m.g.n) == some 7 && h.has 2 3 && h.has 3 4 && h.has 2 4 &&
+      !h.has 4 2 && !h.has 2 5 && !h.has 5 2 && !h.has 0 4 do
+    throw (IO.userError "incorrect inverse witness hierarchy")
+
 def universalTests : IO Unit := do
   let a := Concept.atom "A"
   let b := Concept.atom "B"
@@ -196,6 +229,8 @@ def refreshTests : IO Unit := do
 def main : IO Unit := do
   refreshTests
   hybridTests
+  compactTests
+  inverseWitnessTests
   universalTests
   let out ← IO.getStdout
   let mut t ← IO.monoMsNow

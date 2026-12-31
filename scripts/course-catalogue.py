@@ -71,7 +71,7 @@ row('Classification in definition order','按定义顺序分类','horrocks-ch9,b
 row('No bottom search for primitive names in an unfoldable KB','可展开知识库中原子名不做自底向上搜索','horrocks-ch9',N)
 row('Told disjoints','told disjoint','thp2007',N)
 row('Pseudo-model merging','伪模型合并','horrocks-phd,thp2007',P,'overlay of two checked models','叠合两个已检查模型')
-row('Model-based pruning, known and possible subsumers','模型剪枝与已知/可能父类','glimm2012',Y)
+row('Model-based pruning, known and possible subsumers','模型剪枝与已知/可能父类','glimm2012',Y,'digit partitions for one-role existentials since 0.65','0.65 起对单一角色的存在式按数位分组')
 row('Reading subsumers from node labels','从节点标记读取父类','msh2009,glimm2012',Y)
 row('Clustering','聚类','thp2007',N)
 row('Completely defined concepts','completely defined 概念','thp2007',N)

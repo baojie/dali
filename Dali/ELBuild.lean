@@ -143,8 +143,12 @@ def step (X : Ctx) (b : B) (n : Nat) (pos : Bool) : B := Id.run do
     | _ => pure ()
   return b
 
-def ctxOf (K : KB) : Ctx :=
+def ctxOf (K : KB) (atomicOnly : Bool := false) : Ctx :=
   let incs := (EL.inclusions K).zipIdx
+  -- Keep original axiom numbers for the certificate checker.
+  let incs := if atomicOnly then incs.filter (fun
+    | ((.atom _, .atom _), _) => true
+    | _ => false) else incs
   let left := incs.foldl (fun s (p, _) => leftSubs p.1 s) {}
   { axs := incs.foldl (fun m (p, k) => m.insert p.1 ((k, p.2) :: m.getD p.1 [])) {}
     left
@@ -166,8 +170,9 @@ def ctxOf (K : KB) : Ctx :=
 
 /-- Saturate from the contexts `cs`; `none` out of fuel. The conjunctions on left sides are
 deduplicated per pair: `conjL` may list one twice, which only repeats a lookup. -/
-def build (K : KB) (cs : List Concept) (fuel : Nat := 50000000) : Option B := Id.run do
-  let X := ctxOf K
+def build (K : KB) (cs : List Concept) (fuel : Nat := 50000000)
+    (atomicOnly : Bool := false) : Option B := Id.run do
+  let X := ctxOf K atomicOnly
   let mut b : B := cs.foldl B.context {}
   let mut i := 0
   for _ in [0:fuel] do

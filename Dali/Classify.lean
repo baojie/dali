@@ -260,6 +260,60 @@ private def failedInclusion (K : KB) (g : Graph) : String := Id.run do
     if !Graph.chainOK g roles adj rs t then return s!"chain {rs} ⊑ {t}"
   return "other role or graph constraints"
 
+/-- Separate names by their base-32 digits. Each position gives a partition, so for
+any two distinct names some node carries the first and omits the second. The empty
+node separates top from every name. Put the common witness last, both to refine
+small rows first and to visit it first in the reverse successor index. -/
+private def compactModel (K : KB) (names : Array String) : Option (CModel K) := Id.run do
+  if !K.defs.isEmpty then return none
+  let (.atom _, .ex r (.atom _)) :: _ := K.gcis | return none
+  unless K.gcis.all (fun
+      | (.atom _, .ex s (.atom _)) => r == s
+      | _ => false) do return none
+  let atoms := names.extract 2 names.size
+  let mut labels : Array (List String) := #[[]]
+  let mut stride := 1
+  while stride < atoms.size do
+    let width := min 32 ((atoms.size + stride - 1) / stride)
+    let mut groups := Array.replicate width ([] : List String)
+    for i in [0:atoms.size] do
+      groups := groups.modify (i / stride % width) (atoms[i]! :: ·)
+    labels := labels ++ groups
+    stride := stride * width
+  labels := labels.push atoms.toList
+  let nodes := List.range labels.size
+  let g : Graph := { labels, edges := nodes.flatMap fun i => nodes.map fun j => (i, r, j) }
+  if h : Graph.checkLocal K g = true then return some ⟨g, Graph.checkLocal_sound K g h⟩
+  return none
+
+/-- One node for each name and its atomic superclasses. Use two universal
+witnesses at opposite ends of the inverse pair, so every path of length
+two is already covered. Both the graph and the derivation are checked. -/
+private def inverseModel (K : KB) (names : Array String) :
+    Option (CModel K × ELBuild.B) := Id.run do
+  let [(r, s)] := K.rbox.inv | return none
+  if r == s || !K.defs.isEmpty || K.rbox.trans.isEmpty then return none
+  unless K.gcis.all (fun
+      | (.atom _, .atom _) => true
+      | (.atom _, .ex t (.atom _)) => t == r || t == s
+      | _ => false) do return none
+  let atoms := names.extract 2 names.size
+  let some b := ELBuild.build K (atoms.toList.map Concept.atom) (atomicOnly := true)
+    | return none
+  let mut labels : Array (List String) := #[[]]
+  for a in atoms do
+    let supers := (b.sups.getD (.atom a) []).filterMap fun
+      | (.atom x, _) => some x
+      | _ => none
+    labels := labels.push supers
+  let src := labels.size
+  let dst := src + 1
+  labels := (labels.push atoms.toList).push atoms.toList
+  let edges := (List.range labels.size).flatMap fun i => [(src, r, i), (i, r, dst)]
+  let g : Graph := { labels, edges }
+  if h : Graph.checkLocal K g = true then return some (⟨g, Graph.checkLocal_sound K g h⟩, b)
+  return none
+
 /-- Only a check against the original KB supplies a witness. In particular,
 the exclusions in the restricted proposal never prove unsatisfiability. -/
 private def classificationModel (K : KB) (tr : Bool) : Option (CModel K) := Id.run do
@@ -292,7 +346,9 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   let P := K.prep
   let mut st : Stats := trace tr (fun _ => s!"prepared: {n} names, {K.gcis.length} inclusions, {K.defs.length} definitions") {}
   -- A checked model from EL saturation, possibly on a projection of the TBox.
-  let elModel := classificationModel K tr
+  let compact := compactModel K names
+  let pair := if compact.isSome then none else inverseModel K names
+  let elModel := compact.orElse fun _ => (pair.map Prod.fst).orElse fun _ => classificationModel K tr
   st := trace tr (fun _ => s!"EL model: {elModel.isSome}") st
   -- Pre-model reuse (v0.38): a search from the pre-model first, which can only find models
   let pre := if usePre then K.premodel fuel P else none
@@ -315,7 +371,9 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   -- EL certificate (v0.57): an unproved saturation writes the derivation of every EL subsumption it
   -- finds, `ELCert.check` checks it, and the checked facts between names are answers with proofs
   let cert : Option { out : Array (Concept × Concept) // ELCert.Good K out } :=
-    match ELBuild.build K (names.toList.map nameConcept) with
+    -- The checked partitions already separate every distinct pair of atoms.
+    if compact.isSome then none else
+    match (pair.map Prod.snd).orElse (fun _ => ELBuild.build K (names.toList.map nameConcept)) with
     | some b => match hc : ELCert.check K b.steps with
       | some out => some ⟨out, ELCert.check_sound hc⟩
       | none => none

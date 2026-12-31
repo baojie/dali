@@ -33,6 +33,15 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.65.0] - 2026-12-31
+
+### Added
+- For atomic inclusions A ⊑ ∃r.B with a single role, classification tries a compact
+  graph that separates names by their base-32 digits. Only a successful check
+  against the whole knowledge base lets it skip saturation and certificate generation.
+- With inverse roles and atomic inclusions, two shared witnesses cover both directions.
+  The EL certificate checker verifies the atomic derivations against the original axiom indices.
+
 ## [0.64.1] - 2026-12-31
 
 ### Fixed
