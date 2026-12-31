@@ -53,6 +53,9 @@ def applies (K : KB) : Bool :=
 /-- The axioms in normal form, indexed by the name that triggers them. Names are numbers:
 0 is ⊤, 1 is ⊥; `atom` gives the original name of a number, `none` for an introduced one. -/
 structure Norm where
+  /-- Universal obligations and source-specific witnesses for a model proposal. -/
+  allR : Std.HashMap Nat (List (Role × Nat)) := {}
+  witnesses : Std.HashMap (Nat × Role × Nat) Nat := {}
   /-- A functional witness is local to the source, never a global identification of fillers. -/
   targets : Std.HashMap (Nat × Role) Nat := {}
   atom : Array (Option String) := #[none, none]
@@ -132,6 +135,9 @@ partial def right (a : Nat) : Concept → M Unit
   | .and c d => do
     right a c
     right a d
+  | .all r (.atom b) => do
+    let y ← named b
+    modify fun s => { s with allR := s.allR.insert a ((r, y) :: s.allR.getD a []) }
   | .ex r d => do
     let b ← match d with
       | .top => pure 0
@@ -201,6 +207,7 @@ def onSub (N : Norm) (isNom : Array Bool) (st : State) (x a : Nat) : State := Id
   for (b, c) in N.conj[a]! do
     if st.S[x]!.contains b then st := st.add x c
   for (r, b) in N.exR[a]! do
+    let b := if N.witnesses.isEmpty then b else N.witnesses.getD (x, r, b) b
     let y := if N.targets.isEmpty then b else N.targets.getD (x, r) b
     st := st.edge x r (if y == b || N.sub[y]!.contains b then y else b)
   if !N.exL[a]!.isEmpty then
@@ -305,12 +312,52 @@ private def merged? (N : Norm) (R : RBox) (roles : Std.HashSet Role) :
     if !changed then return if round == 0 then none else some (N, st)
   return none
 
+/-- For a demand x ⊑ ∃r.B, add the fillers of all applicable ∀r.A to
+this witness only. Reuse equal sets of seeds across sources. With no role
+axioms every edge comes from such a demand. Rebuild to propagate new labels. -/
+private def universal? (N : Norm) (R : RBox) : Option (Norm × State) := Id.run do
+  let mut N := N
+  let mut cache : Std.HashMap (List Nat) Nat := {}
+  let base := N.atom.size
+  for round in [:6] do
+    let some st := saturate N R | return none
+    let mut changed := false
+    for x in [:st.S.size] do
+      if st.S[x]!.contains 1 || st.succ[x]!.isEmpty then continue
+      let mut obligations : Std.HashMap Role (List Nat) := {}
+      for a in st.S[x]! do
+        for (r, e) in N.allR.getD a [] do
+          if st.succ[x]!.contains r then
+            obligations := obligations.insert r (e :: obligations.getD r [])
+      if obligations.isEmpty then continue
+      for a in st.S[x]! do
+        for (r, b) in N.exR[a]! do
+          let some es := obligations[r]? | continue
+          let key := (x, r, b)
+          let y := N.witnesses.getD key b
+          -- A second axiom can request the same witness in this pass.
+          if y >= st.S.size || es.all (st.S[y]!.contains ·) then continue
+          let seeds := ((if y == b then [b] else N.sub[y]!) ++ es).mergeSort.eraseReps
+          let mut z := 0
+          if let some v := cache[seeds]? then z := v
+          else
+            if N.atom.size >= 3 * base then return none
+            let (v, next) := (fresh none).run N
+            N := { next with sub := next.sub.set! v seeds }
+            cache := cache.insert seeds v
+            z := v
+          N := { N with witnesses := N.witnesses.insert key z }
+          changed := true
+    if !changed then return if round == 0 then none else some (N, st)
+  return none
+
 /-- A node for ⊤ and each surviving context, labeled with the original names
 among its subsumers. In hybrid mode a missing node proves nothing. -/
 private def buildModel? (K : KB) (functional : Std.HashSet Role := {}) (merge := false) :
     Option Graph := Id.run do
   let N := normalize K
-  let some (N, st) := (if merge then merged? N K.rbox functional
+  let some (N, st) := (if !N.allR.isEmpty then universal? N K.rbox
+    else if merge then merged? N K.rbox functional
     else (saturate N K.rbox (functional := functional)).map (N, ·)) | return none
   if st.S[0]!.contains 1 then return none
   let n := N.atom.size
@@ -353,6 +400,18 @@ private def buildModel? (K : KB) (functional : Std.HashSet Role := {}) (merge :=
 /-- The canonical model proposal for an EL knowledge base. -/
 def model? (K : KB) : Option Graph :=
   if applies K then buildModel? K else none
+
+/-- Add universal restrictions with named fillers on a role box without
+edge-generating axioms. The whole TBox must still accept the graph. -/
+def universalModel? (K : KB) : Option Graph := Id.run do
+  let R := K.rbox
+  if !R.inv.isEmpty || !R.incl.isEmpty || !R.trans.isEmpty || !R.chains.isEmpty then return none
+  let incs := inclusions K
+  if !incs.any (fun p => match p.2 with | .all _ (.atom _) => true | _ => false) then return none
+  let gcis := incs.filter fun (c, d) => isEL c && (isELRight d || match d with
+    | .all _ (.atom _) => true
+    | _ => false)
+  return buildModel? { K with gcis, defs := [] }
 
 /-- A model proposal for DL classification. Keep the EL inclusions even if the
 role box or other inclusions are outside the fragment. The merge attempt handles

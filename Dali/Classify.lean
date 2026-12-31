@@ -261,7 +261,7 @@ private def failedInclusion (K : KB) (g : Graph) : String := Id.run do
   return "other role or graph constraints"
 
 /-- Only a check against the original KB supplies a witness. In particular,
-the stronger exclusions in the second proposal never prove unsatisfiability. -/
+the exclusions in the restricted proposal never prove unsatisfiability. -/
 private def classificationModel (K : KB) (tr : Bool) : Option (CModel K) := Id.run do
   if EL.applies K then
     let some g := EL.model? K | return none
@@ -269,12 +269,15 @@ private def classificationModel (K : KB) (tr : Bool) : Option (CModel K) := Id.r
     return none
   -- The hybrid attempt targets the TBox after any assertion split.
   if K.gcis.any isAssertion then return none
-  for (restrict, merge) in [(false, false), (false, true), (true, false)] do
-    let some g := EL.hybrid? K restrict merge | continue
+  for (restrict, merge, universal) in
+      [(false, false, false), (false, true, false), (false, false, true), (true, false, false)] do
+    let some g := (if universal then EL.universalModel? K else EL.hybrid? K restrict merge)
+      | continue
+    let mode := fun _ : Unit => s!"restricted={restrict}, merge={merge}, universal={universal}"
     if h : Graph.checkLocal K g = true then
-      return trace tr (fun _ => s!"hybrid: accepted {g.n} nodes, restricted={restrict}, merge={merge}")
+      return trace tr (fun _ => s!"hybrid: accepted {g.n} nodes, {mode ()}")
         (some ⟨g, Graph.checkLocal_sound K g h⟩)
-    if trace tr (fun _ => s!"hybrid: rejected, restricted={restrict}, merge={merge}: {failedInclusion K g}") restrict then
+    if trace tr (fun _ => s!"hybrid: rejected, {mode ()}: {failedInclusion K g}") restrict then
       return none
   return none
 

@@ -50,6 +50,8 @@ structure B where
 structure Ctx where
   axs : Std.HashMap Concept (List (Nat × Concept))
   conjL : Std.HashMap Concept (List (Concept × Concept × Bool))
+  /-- Join ∃r.D and ∀r.E only for a requested ∃r.(D ⊓ E). -/
+  exAllL : Std.HashMap Concept (List (Concept × Concept × Bool))
   left : Std.HashSet Concept
   incl : List (Nat × Role × Role)
   chains : List (Nat × Role × Role × Role)
@@ -102,6 +104,9 @@ def step (X : Ctx) (b : B) (n : Nat) (pos : Bool) : B := Id.run do
       for (y, xy, first) in X.conjL.getD d [] do
         if let some m := b.idx[(c, y)]? then
           b := (b.add (if first then .andI n m else .andI m n) (c, xy) false).1
+      for (other, goal, first) in X.exAllL.getD d [] do
+        if let some m := b.idx[(c, other)]? then
+          b := (b.add (if first then .exAll n m else .exAll m n) (c, goal) false).1
       for (a, r, l) in b.linksIn.getD c [] do
         b := linkStep X b l a r d n
       -- Disjointness: C ⊑ D next to C ⊑ ¬D
@@ -140,8 +145,15 @@ def step (X : Ctx) (b : B) (n : Nat) (pos : Bool) : B := Id.run do
 
 def ctxOf (K : KB) : Ctx :=
   let incs := (EL.inclusions K).zipIdx
+  let left := incs.foldl (fun s (p, _) => leftSubs p.1 s) {}
   { axs := incs.foldl (fun m (p, k) => m.insert p.1 ((k, p.2) :: m.getD p.1 [])) {}
-    left := incs.foldl (fun s (p, _) => leftSubs p.1 s) {}
+    left
+    exAllL := left.fold (fun m c => match c with
+      | .ex r (.and d e) =>
+        let a := Concept.ex r d
+        let b := Concept.all r e
+        (m.insert a ((b, c, true) :: m.getD a [])).insert b ((a, c, false) :: m.getD b [])
+      | _ => m) {}
     conjL := incs.foldl (fun m (p, _) =>
       (leftSubs p.1 {}).fold (fun m c => match c with
         | .and x y => (m.insert x ((y, c, true) :: m.getD x [])).insert y ((x, c, false) :: m.getD y [])

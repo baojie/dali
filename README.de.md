@@ -6,7 +6,7 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.63.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
+> Stand: Vorabversion, v0.64.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
 > Facetten auf owl:real, in allen fünf OWL-2-Syntaxen. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
@@ -84,11 +84,15 @@ wenn es die Prüfung gegen die gesamte TBox bestanden hat.
 Seit v0.63.0 können zwei Existenzforderungen am selben Knoten für eine funktionale Rolle
 denselben Nachfolger verwenden. Der Prüfer kontrolliert das Ergebnis anhand der gesamten TBox.
 
+Seit v0.64.0 verbindet eine geprüfte Regel Existenz- und Allquantoren. Der Modellbauer
+kann die Anforderungen an einen Nachfolger für jeden Ausgangsknoten getrennt behandeln.
+
 | Version | Klassifikation |
 |---|---|
 | 0.61 | Gruppengröße nach gemessenen Kosten |
 | 0.62 | Hybride Klassifikation mit geprüften Modellen |
 | 0.63 | Gemeinsame Nachfolger für funktionale Rollen |
+| 0.64 | Allquantoren in Zertifikaten und Modellvorschlägen |
 
 Die vollständigen Testergebnisse, die Dateiübersicht, die Ausdrucksstärke je Version und die Roadmap
 stehen im [englischen README](README.md).

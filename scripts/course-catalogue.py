@@ -87,7 +87,7 @@ row('Datalog materialization (OWL RL)','datalog 物化','omqa',N)
 row('Lower and upper bounds with a datalog engine','datalog 上下界','pagoda',N)
 
 sec('Beyond one tableau','超出单一 tableau')
-row('EL and consequence-based saturation','EL 与基于推论的饱和','elk,tenacucala2021sroiq',P,'checked EL proofs and shared witnesses for functional roles','经检查的 EL 证明与函数角色的共享后继')
+row('EL and consequence-based saturation','EL 与基于推论的饱和','elk,tenacucala2021sroiq',P,'checked proofs and witnesses for functional and universal restrictions','经检查的证明、函数角色及全称限制的见证')
 row('Coupling tableau with saturation','tableau 与饱和耦合','coupling',N)
 row('Reduction to disjunctive datalog','归约到析取 datalog','kaon2',N)
 row('Module extraction and modular combination','模块抽取与组合','modularity,more',N)

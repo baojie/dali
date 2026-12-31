@@ -33,6 +33,23 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.64.0] - 2026-12-30
+
+### Added
+- A checked certificate rule combines an existential and a universal restriction
+  on the same source and role. The proof uses the existing existential witness.
+- Hybrid classification can refine a witness with the named fillers required by
+  universal restrictions at its source. On ORE 12012 a checked model reduced
+  classification from a 200 s timeout to 24.600 s, matching HermiT.
+
+### Regression checks
+- At up to 10,000 axioms EL passed 165 in both versions and DL passed 145 then 144.
+  On 10908 the four-way batch took 141.6 s then timed out at 180 s. In reverse
+  order alone, v0.63.0 took 182.6 s and v0.64.0 took 142.8 s.
+  Both passed. With roughly 40 s variation per binary and the cutoff
+  crossing reversed, we count no reproducible loss. The [summary](docs/summary/2026-12-30-universal-witnesses.md)
+  also accounts for the earlier v0.63.0 baseline of 146.
+
 ## [0.63.0] - 2026-12-30
 
 ### Added

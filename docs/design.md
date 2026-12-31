@@ -1810,3 +1810,21 @@ requirements alone cannot redirect edges generated backwards. On failure
 the restricted model and tableau paths of v0.62.0 remain available.
 Only a successful whole-TBox check supplies a model. No new proof rule
 or change to the group-size probes was needed for this step.
+
+## Universal restrictions in classification (v0.64.0)
+
+The new certificate step `exAll` reads two earlier facts by array index.
+Given an existential and a universal on the same source and role, it
+retains the existential witness and conjoins the two fillers. The proof
+uses the universal on that precise edge. The writer indexes the requested
+conclusions on left sides by both possible incoming facts, so either
+premise can arrive first. It builds no unbounded sequence of conjunctions.
+
+A separate graph proposal handles universal restrictions whose fillers
+are names when no role axioms generate additional edges. For each
+existential demand, collect the applicable universal fillers at the source.
+If the current target lacks any required name, construct a context seeded
+with the old filler and all the required names. Redirect that demand only.
+Several sources can use a context with identical seeds. Rebuild the
+closure and check the resulting graph against the original TBox.
+The negative result on inverse functionality is recorded separately.

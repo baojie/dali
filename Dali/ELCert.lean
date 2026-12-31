@@ -33,6 +33,8 @@ inductive ELStep where
   | andR (i : Nat)
   /-- C ⊑ ∃r.D and D ⊑ E give C ⊑ ∃r.E -/
   | exMono (i j : Nat)
+  /-- C ⊑ ∃r.D and C ⊑ ∀r.E give C ⊑ ∃r.(D ⊓ E) -/
+  | exAll (i j : Nat)
   /-- C ⊑ ∃r.D and the k-th role inclusion r ⊑ s give C ⊑ ∃s.D -/
   | exRole (i k : Nat)
   /-- C ⊑ ∃r.D, D ⊑ ∃s.E and the k-th chain r ∘ s ⊑ t give C ⊑ ∃t.E -/
@@ -70,6 +72,10 @@ def concl (K : KB) (ax : Array (Concept × Concept)) (fs : Array (Concept × Con
     | _ => none
   | .exMono i j => match fs[i]?, fs[j]? with
     | some (c, .ex r d), some (d', e) => if d = d' then some (c, .ex r e) else none
+    | _, _ => none
+  | .exAll i j => match fs[i]?, fs[j]? with
+    | some (c, .ex r d), some (a, .all s e) =>
+      if c = a ∧ r = s then some (c, .ex r (.and d e)) else none
     | _, _ => none
   | .exRole i k => match fs[i]?, K.rbox.incl[k]? with
     | some (c, .ex r d), some (r', s) => if r = r' then some (c, .ex s d) else none
@@ -173,6 +179,19 @@ theorem concl_sound {K : KB} {ax fs : Array (Concept × Concept)}
         intro I hI x hx
         obtain ⟨y, hr, hy⟩ := hfs i _ hi I hI x hx
         exact ⟨y, hr, hfs j _ hj I hI y hy⟩
+      · simp at h
+    · simp at h
+  | exAll i j =>
+    simp only [concl] at h
+    split at h
+    · rename_i c r d a s e hi hj
+      split at h
+      · rename_i eq
+        obtain ⟨rfl, rfl⟩ := eq
+        simp only [Option.some.injEq] at h; subst h
+        intro I hI x hx
+        obtain ⟨y, hr, hy⟩ := hfs i _ hi I hI x hx
+        exact ⟨y, hr, hy, hfs j _ hj I hI x hx y hr⟩
       · simp at h
     · simp at h
   | exRole i k =>

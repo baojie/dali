@@ -9,7 +9,10 @@ ore_ont_1016, the checked partial model is accepted but the tableau tests left o
 This note is the brief for whoever takes A7.
 
 The [first step](../implemented/2026-12-30-functional-witnesses.md) covers the model
-side of global functionality in v0.63.0. The certificate rules and the rest of A7 remain open.
+side of global functionality in v0.63.0. The [universal rule](../implemented/2026-12-30-universal-witnesses.md)
+and a model proposal for named universal fillers followed in v0.64.0.
+[Paired witness copies](../rejected/2026-12-30-inverse-witness-copies.md)
+failed on inverse functionality. Other rules and completeness remain open.
 
 ## Idea
 

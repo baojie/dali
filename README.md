@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.63.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.64.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -203,6 +203,10 @@ whole TBox before it can rule out any pair. Tableau search handles the remaining
 v0.63.0 lets two existential requirements on a functional role share one witness at the same source.
 The checker validates the resulting graph against the full TBox before classification uses it.
 
+v0.64.0 adds a checked rule combining existential and universal restrictions.
+The model builder can specialize a successor for one source without changing
+what other sources require of their successors.
+
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
 gives the same answer in every version.
@@ -310,6 +314,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.61 | SROIQ(D) + keys | probed group size, faster chain rule |
 | 0.62 | SROIQ(D) + keys | hybrid classification with checked models of DL TBoxes |
 | 0.63 | SROIQ(D) + keys | shared witnesses for functional roles |
+| 0.64 | SROIQ(D) + keys | universal restrictions in certificates and model proposals |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

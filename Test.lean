@@ -158,8 +158,31 @@ def hybridTests : IO Unit := do
   unless h.unk.isEmpty && !h.unsat[2]! && h.has 5 6 && !h.has 2 3 do
     throw (IO.userError "functional witness changed the hierarchy")
 
+def universalTests : IO Unit := do
+  let a := Concept.atom "A"
+  let b := Concept.atom "B"
+  let c := Concept.atom "C"
+  let d := Concept.atom "D"
+  let e := Concept.atom "E"
+  let k : KB := { gcis := [(a, .ex "r" b), (a, .all "r" c), (.ex "r" (.and b c), d),
+    (e, .ex "r" b), (a, .atom "F"), (.atom "F", .ex "r" b)] }
+  let some g := EL.universalModel? k | throw (IO.userError "missing universal proposal")
+  unless Graph.checkLocal k g && g.labels.any (fun l => l.contains "A" && l.contains "D") &&
+      g.labels.any (fun l => l.contains "E" && !l.contains "D") do
+    throw (IO.userError "universal obligation escaped its source")
+  for gcis in [k.gcis, k.gcis.reverse] do
+    let kb := { k with gcis }
+    let some cert := ELBuild.build kb [a] | throw (IO.userError "no certificate")
+    let some fs := ELCert.check kb cert.steps | throw (IO.userError "bad universal certificate")
+    unless fs.contains (a, d) do throw (IO.userError "missing universal consequence")
+  for rhs in [(e, Concept.all "r" c), (a, Concept.all "s" c)] do
+    let bad : KB := { gcis := [(a, .ex "r" b), rhs] }
+    if (ELCert.check bad #[.ax 0, .ax 1, .exAll 0 1]).isSome then
+      throw (IO.userError "incompatible universal premises")
+
 def main : IO Unit := do
   hybridTests
+  universalTests
   let out ← IO.getStdout
   let mut t ← IO.monoMsNow
   -- 1. Empty knowledge base: old vs. new reasoner
