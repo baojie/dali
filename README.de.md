@@ -6,7 +6,7 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.72.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
+> Stand: Vorabversion, v0.73.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
 > Facetten auf owl:real, in allen fünf OWL-2-Syntaxen. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
@@ -111,6 +111,8 @@ Seit v0.71.1 endet die Sättigung vorzeitig, sobald die Gesamtzahl der eingereih
 
 Seit v0.72.0 kann die Klassifikation auch bei inversen Rollen frühere aktive Knoten mit passenden Labels wiederverwenden. Verletzt der Graph eine Vorgängerbedingung, verwirft ihn der Prüfer. Offene Einzeltests werden mit Vorfahrenblockierung wiederholt.
 
+Seit v0.73.0 führt jede lokale Tableauregel eine geordnete Menge ausstehender Knoten. Eine neue Kante kann eine zweigliedrige Kette am Nachbarknoten vervollständigen. Erzwungene Verschmelzungen ergänzen die Suchindizes. Der Prüfer bleibt unverändert.
+
 | Version | Klassifikation |
 |---|---|
 | 0.61 | Gruppengröße nach gemessenen Kosten |
@@ -126,6 +128,7 @@ Seit v0.72.0 kann die Klassifikation auch bei inversen Rollen frühere aktive Kn
 | 0.71 | Geprüfte Modelle für Disjunktionen |
 | 0.71.1 | Früher Abbruch bei erschöpftem Budget |
 | 0.72 | Versuchsweise Teilmengenblockierung |
+| 0.73 | Geordnete ausstehende Knoten |
 
 Dali v0.70.0 löste **298/298 EL**- und **194/306 Pure DL**-Klassifikationsaufgaben.
 Alle geprüften Antworten stimmten mit der Referenz überein. Die übrigen Zeilen

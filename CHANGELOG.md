@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.73.0] - 2027-01-02
+
+### Added
+- The memoized rule finder visits ordered sets of pending nodes, indexes domains in both directions, and updates the view incrementally for forced merges. Two-edge chains revisit nearby starts.
+- Updated the architecture case study and slides in both languages.
+
 ## [0.72.0] - 2027-01-02
 
 ### Added

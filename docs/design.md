@@ -1871,3 +1871,7 @@ In v0.71.1 saturation stops as soon as its two queues contain more work than the
 ## Speculative subset blocking with inverses (v0.72.0)
 
 In v0.72.0 classification can try folding repeated labels onto earlier live nodes even with inverse roles. The model checker rejects folds that violate a predecessor constraint. Unresolved individual tests retry with ancestor blocking.
+
+## Pending nodes in the tableau (v0.73.0)
+
+In v0.73.0 each local tableau rule keeps its pending nodes in order. A new edge can complete a two-edge chain starting one hop away. A forced merge copies the new facts and edges into the search indexes. The checker stays unchanged.

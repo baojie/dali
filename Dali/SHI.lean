@@ -1,4 +1,5 @@
 import Std.Data.HashSet
+import Std.Data.TreeSet
 import Dali.Absorb
 
 /-!
@@ -1899,6 +1900,8 @@ structure FCtx where
   tall : List Role
   /-- `rt` in buckets by the hash of the role (v0.21), or empty -/
   rtab : Array (List (Role × List Role × List Role)) := #[]
+  /-- Absorbed domains in rule order for each edge direction. -/
+  domains : Array (List (Role × List (Role × Concept) × List (Role × Concept))) := #[]
   /-- Transitive superroles in tall order for each edge direction. -/
   ttab : Array (List (Role × List Role × List Role)) := #[]
   /-- What ∃r.C at a node adds through domains: (r, (s, e)) (v0.24), in buckets by the hash of r -/
@@ -1949,6 +1952,9 @@ def FCtx.make (K : KB) (T : TB) (fast : Bool := false) : FCtx :=
     ttab := if !fast || tall.isEmpty then #[] else
       rt.foldl (fun q (r, f, b) => q.modify (slot r.hash q.size)
         ((r, tall.filter f.contains, tall.filter b.contains) :: ·)) (Array.replicate (rt.length + 1) [])
+    domains := if !fast || T.dom.isEmpty then #[] else
+      rt.foldl (fun q (r, f, b) => q.modify (slot r.hash q.size)
+        ((r, T.dom.filter (f.contains ·.1), T.dom.filter (b.contains ·.1)) :: ·)) (Array.replicate (rt.length + 1) [])
     dtab := if !fast || T.dom.isEmpty then #[] else
       (rt.flatMap fun (r, up, _) => (T.dom.filter fun p => up.contains p.1).map (r, ·)).foldl
         (fun q e => q.modify (slot e.1.hash q.size) (e :: ·)) (Array.replicate (rt.length + 1) [])
@@ -2008,9 +2014,9 @@ def addNomVal (fs : List (Nat × Concept)) (m : Std.HashMap String (List Nat) ×
     | .data (.value x) => let k := x.hashKey; (a, b.insert k (f.1 :: b.getD k []))
     | _ => (a, b)) m
 
-/-- What the finder remembers between steps (v0.19). `clash`, `data`, `det` and `split` mark nodes
-where that scan found nothing. An entry stays valid until the node, its edges or a neighbor
-changes, so skipping marked nodes never changes the action found.
+/-- What the finder remembers between steps (v0.19).
+Each scan keeps the awake nodes still to inspect in ascending order. A local
+change reinserts the node and, for rules reading adjacent labels, its neighbors.
 
 The view is updated instead of rebuilt (v0.22). Apart from merges, a step only puts facts and edges
 in front of the lists of the graph, so the view needs only those. -/
@@ -2027,21 +2033,21 @@ structure FState where
   pw : Bool := false
   hasData : Bool := false
   twice : Bool := false
-  clash : Array Bool := #[]
-  data : Array Bool := #[]
-  det : Array Bool := #[]
-  split : Array Bool := #[]
-  unit : Array Bool := #[]
-  link : Array Bool := #[]
+  clash : Std.TreeSet Nat := {}
+  data : Std.TreeSet Nat := {}
+  det : Std.TreeSet Nat := {}
+  split : Std.TreeSet Nat := {}
+  unit : Std.TreeSet Nat := {}
+  link : Std.TreeSet Nat := {}
   /-- A satisfied nominal link stays satisfied until a neighbor disappears. -/
   linkC : Array Nat := #[]
   /-- Universal restrictions in label order, including those added by transitivity. -/
   univ : Array (List Concept) := #[]
-  expand : Array Bool := #[]
-  func : Array Bool := #[]
+  expand : Std.TreeSet Nat := {}
+  func : Std.TreeSet Nat := {}
   /-- For each node, how many of the first concepts of its label the local deterministic rules
   (⊓, lazy unfolding, Self, domains of ∃ and ≥) have nothing left to do for (v0.53). Labels and edges
-  only grow until the next merge, which resets the view, so these concepts stay done -/
+  only grow until a merge, which only copies facts and edges or resets the view, so these concepts stay done -/
   locC : Array Nat := #[]
   /-- The label of each node as a hash set, kept with the view when memoizing (v0.53) -/
   labS : Array (Std.HashSet Concept) := #[]
@@ -2054,6 +2060,12 @@ structure FState where
   /-- The nodes that take part (v0.24). The nodes of the nominals sleep until an edge joins them to the
   tested concept, or until nothing else is left to do -/
   awake : Array Bool := #[]
+  active : List Nat := []
+  paths : Std.TreeSet Nat := {}
+  disj : Std.TreeSet Nat := {}
+  limited : Array Bool := #[]
+  nn : Std.TreeSet Nat := {}
+  le : Std.TreeSet Nat := {}
   /-- Disjunctions of recent conflicts, newest first (v0.23) -/
   hot : List (Nat × Concept) := []
   deriving Inhabited
@@ -2066,6 +2078,9 @@ def FState.touched (s : FState) (size : Nat) : Option (List Nat) :=
   | .selfEdge i _ | .new i _ _ | .ge i _ _ _ => some (i :: new)
   | .chain i _ _ ys => some [i, CG.pathEnd i ys]
   | .nomLink i _ j _ => some [i, j]
+  -- Forced merges prepend copies and retire b. A branching merge can
+  -- instead assert inequality, so it still takes the full rebuild.
+  | .valMerge a b _ | .nomMerge a b _ => some [a, b]
   | _ => none
 
 /-- Does a nominal occur at two nodes that are not gone? One pass over the facts -/
@@ -2084,7 +2099,7 @@ def CG.nomTwice (g : CG) (v : View) : Bool :=
     (a.modify k ((o, i) :: ·), hit)) (Array.replicate n [], false)).2
 
 /-- Bring the view and the marks up to date with the graph -/
-def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
+def FState.refresh (s : FState) (g : CG) (m : Blocking) (R : RBox) : FState :=
   -- Counting the facts of a large graph at every step is slow
   let (nf, ne) := match s.last with
     | .add .. | .br .. | .brR .. | .choose .. => (s.facts + 1, s.edges)
@@ -2093,6 +2108,7 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
       if s.size == 0 || (s.touched g.size).isNone then (g.facts.length, g.edges.length)
       else (s.facts + (newPrefix g.facts s.fl).length, s.edges + (newPrefix g.edges s.el).length)
   let isData := fun (f : Nat × Concept) => match f.2 with | .data _ => true | _ => false
+  let bound : Concept → Bool := fun | .atMost .. => true | _ => false
   let universal : Concept → Bool := fun | .all .. => true | _ => false
   match s.touched g.size with
   | none =>
@@ -2103,15 +2119,18 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
       match s.last with
       | .merge a b | .nomMerge a b _ | .valMerge a b _ => if q[a]! || q[b]! then q.setIfInBounds a true else q
       | _ => q
-    { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, fl := g.facts, el := g.edges
+    let active := (List.range g.size).filter (awake[·]!)
+    let todo := Std.TreeSet.ofList active
+    { hot := s.hot, awake, active, paths := todo, disj := todo, nn := todo, le := todo, size := g.size, view := v, facts := nf, edges := ne, fl := g.facts, el := g.edges
+      limited := v.lab.map (·.any bound)
       pw := g.hasAtMost
       hasData := g.facts.any isData, twice := g.nomTwice v, locC := Array.replicate g.size 0
-      linkC := Array.replicate g.size 0, expand := no
+      linkC := Array.replicate g.size 0, expand := todo
       univ := v.lab.map (·.filter universal)
       labS := v.lab.map Std.HashSet.ofList, sig := v.lab.map labSig
       nomAt := (addNomVal (v.lab.zipIdx.foldl (fun l (L, j) => L.foldl (fun l c => (j, c) :: l) l) []) ({}, {})).1
       valAt := (addNomVal (v.lab.zipIdx.foldl (fun l (L, j) => L.foldl (fun l c => (j, c) :: l) l) []) ({}, {})).2
-      clash := no, data := no, det := no, split := no, unit := no, link := no, func := no }
+      clash := todo, data := todo, det := todo, split := todo, unit := todo, link := todo, func := todo }
   | some l =>
     let fs := g.facts.take (nf - s.facts)
     let es := g.edges.take (ne - s.edges)
@@ -2130,7 +2149,10 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
     -- the construction under the final node argument in compiled code.
     let dead := if all then Std.HashSet.ofList g.dead else {}
     let roots := if all then Std.HashSet.ofList g.roots else {}
-    let flat := g.tree.isEmpty && more == 0
+    let merged := match s.last with
+      | .valMerge a b _ | .nomMerge a b _ => some (a, b)
+      | _ => none
+    let flat := g.tree.isEmpty && more == 0 && merged.isNone
     let below := if flat then #[] else (List.range g.size).foldl (fun (a : Array Bool) j =>
       a.push (l.contains j || match par[j]! with | some p => a[p]! | none => false)) #[]
     let sig := fs.foldl (fun a f => a.modify f.1 (· ||| conceptBit f.2)) (s.sig ++ Array.replicate more 0)
@@ -2153,55 +2175,72 @@ def FState.refresh (s : FState) (g : CG) (m : Blocking) : FState :=
       (st.push t, if j ≥ s.size || l.contains j || old.st[j]! != t then j :: ch else ch)) (#[], []) |>.1
     let v : View := { lab, par, adj, st }
     -- A node can also appear or disappear for the rules because blocking changed
-    let moved := if flat then [] else (List.range g.size).filter fun i => (old.st[i]?.getD .gone == .gone) != (st[i]! == .gone)
+    let moved := if flat then [] else (List.range g.size).filter fun i => old.st[i]?.getD .gone != st[i]!
     let dirty := l ++ moved
-    let grow := fun (q : Array Bool) => q ++ Array.replicate (g.size - q.size) false
-    let reset := fun (q : Array Bool) (l : List Nat) => l.foldl (fun q i => q.setIfInBounds i false) q
     let near := dirty.flatMap fun i => i :: adj[i]!.map (·.2.2)
-    let awake := es.foldr (fun e q => if q[e.1]! || q[e.2.2]! then (q.setIfInBounds e.1 true).setIfInBounds e.2.2 true else q)
-      (s.awake ++ Array.replicate more true)
+    let awake := match merged with
+      | some (a, b) => if s.awake[b]! then s.awake.setIfInBounds a true else s.awake
+      | none => es.foldr (fun e q => if q[e.1]! || q[e.2.2]! then (q.setIfInBounds e.1 true).setIfInBounds e.2.2 true else q)
+        (s.awake ++ Array.replicate more true)
     let nv := addNomVal fs (s.nomAt, s.valAt)
-    { hot := s.hot, awake, size := g.size, view := v, facts := nf, edges := ne, pw, fl := g.facts, el := g.edges
+    let active := if more == 0 && es.isEmpty && merged.isNone then s.active else (List.range g.size).filter (awake[·]!)
+    let reset := fun (q : Std.TreeSet Nat) (xs : List Nat) =>
+      xs.foldl (fun q i => if awake[i]! then q.insert i else q) q
+    -- Only ≤ reads neighboring labels in the clash and number rules.
+    let limited := fs.foldl (fun a f => if bound f.2 then a.setIfInBounds f.1 true else a)
+      (s.limited ++ Array.replicate more false)
+    let counts := if pw then near.filter (limited[·]!) else []
+    -- Old edges can propagate a new ∀. Other local additions leave the
+    -- deterministic obligations of all neighboring nodes unchanged.
+    let det := if !es.isEmpty || !moved.isEmpty || fs.any (universal ·.2) then near else dirty
+    -- A new path of length two starts at an endpoint of a new edge or
+    -- one hop away. Longer chains and visibility changes use all starts.
+    let edgeChange := !es.isEmpty || !moved.isEmpty
+    let paths := if R.chains.isEmpty || !edgeChange then s.paths else
+      if moved.any (· < s.size) || R.chains.any (fun p => p.1.length > 2) then Std.TreeSet.ofList active
+      else reset s.paths near
+    let disj := if R.disj.isEmpty || !edgeChange then s.disj else reset s.disj near
+    { hot := s.hot, awake, active, paths, disj, limited, nn := reset s.nn counts, le := reset s.le counts, size := g.size, view := v, facts := nf, edges := ne, pw, fl := g.facts, el := g.edges
       locC := s.locC ++ Array.replicate (g.size - s.locC.size) 0
       labS := fs.foldl (fun a f => a.modify f.1 (·.insert f.2)) (s.labS ++ Array.replicate more {})
       univ := fs.foldr (fun f a => if universal f.2 then a.modify f.1 (· ++ [f.2]) else a)
         (s.univ ++ Array.replicate more [])
       linkC := if moved.isEmpty then s.linkC ++ Array.replicate more 0 else Array.replicate g.size 0
-      expand := reset (grow s.expand) near
+      expand := reset s.expand near
       sig, nomAt := nv.1, valAt := nv.2
       hasData := s.hasData || fs.any isData
       -- From the index: a nominal with two nodes that are not gone (v0.55)
       twice := if s.twice || !moved.isEmpty || fs.any (·.2.isNom) then
         nv.1.fold (fun b _ l => b || ((l.filter (st[·]! != .gone)).dedupNat.length ≥ 2)) false else false
-      clash := reset (grow s.clash) near, data := reset (grow s.data) dirty
-      det := reset (grow s.det) near, split := reset (grow s.split) dirty
-      unit := reset (grow s.unit) dirty
-      link := reset (grow s.link) near, func := reset (grow s.func) near }
+      clash := reset s.clash (dirty ++ counts), data := reset s.data dirty
+      det := reset s.det det, split := reset s.split dirty
+      unit := reset s.unit dirty
+      link := reset s.link near, func := reset s.func counts }
 
-/-- The first result of f on an unmarked live node; nodes without a result are marked -/
-def scan (memo : Bool) (live : Nat → Bool) (nodes : List Nat) (q : Array Bool) (f : Nat → Option Act) : Option Act × Array Bool :=
-  if !memo then (nodes.findSome? fun i => if live i then f i else none, q) else go nodes q
-where
-  go : List Nat → Array Bool → Option Act × Array Bool
-    | [], q => (none, q)
-    | i :: l, q =>
-      if q[i]! || !live i then go l q else
-      match f i with
-      | some a => (some a, q)
-      | none => go l (q.setIfInBounds i true)
+/-- Keep the successful node pending. Its next rule may already be enabled. -/
+def scan (memo : Bool) (live : Nat → Bool) (nodes : List Nat) (q : Std.TreeSet Nat)
+    (f : Nat → Option Act) : Option Act × Std.TreeSet Nat := Id.run do
+  if !memo then return (nodes.findSome? fun i => if live i then f i else none, q)
+  let mut rest := q
+  for i in q do
+    if live i then
+      if let some a := f i then return (some a, rest)
+    rest := rest.erase i
+  return (none, rest)
 
-/-- `scan` for a rule that also moves a cursor per node: f returns the result and the new cursor -/
-def scanC (memo : Bool) (live : Nat → Bool) (nodes : List Nat) (q : Array Bool) (c : Array Nat)
-    (f : Nat → Option Act × Nat) : Option Act × Array Bool × Array Nat :=
-  if !memo then (nodes.findSome? fun i => if live i then (f i).1 else none, q, c) else go nodes q c
-where
-  go : List Nat → Array Bool → Array Nat → Option Act × Array Bool × Array Nat
-    | [], q, c => (none, q, c)
-    | i :: l, q, c =>
-      if q[i]! || !live i then go l q c else
-      match f i with
-      | (some a, k) => (some a, q, c.setIfInBounds i k)
-      | (none, k) => go l (q.setIfInBounds i true) (c.setIfInBounds i k)
+/-- As above, also advancing a cursor per node. -/
+def scanC (memo : Bool) (live : Nat → Bool) (nodes : List Nat) (q : Std.TreeSet Nat) (c : Array Nat)
+    (f : Nat → Option Act × Nat) : Option Act × Std.TreeSet Nat × Array Nat := Id.run do
+  if !memo then return (nodes.findSome? fun i => if live i then (f i).1 else none, q, c)
+  let mut rest := q
+  let mut cur := c
+  for i in q do
+    if live i then
+      let (a, k) := f i
+      cur := cur.setIfInBounds i k
+      if a.isSome then return (a, rest, cur)
+    rest := rest.erase i
+  return (none, rest, cur)
 
 /-- Remember the disjunctions of a conflict, to split them first from now on -/
 def FState.note (s : FState) (g : CG) (l : List (Nat × Concept)) : FState :=
@@ -2220,7 +2259,7 @@ def FCtx.blocking (X : FCtx) (K : KB) : Blocking :=
 /-- The next step among the awake nodes -/
 def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState :=
   let m := X.blocking K
-  let s := if X.memo then s.refresh g m else s
+  let s := if X.memo then s.refresh g m K.rbox else s
   let v := if X.memo then s.view else g.view m
   let done := fun (a : Act) (s : FState) => (a, { s with last := a })
   let R := K.rbox
@@ -2230,8 +2269,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   let upB (_ : RBox) (r : Role) : List Role := match X.role r with
     | some p => p.2
     | none => Dali.upB R r
-  let all := List.range g.size
-  let nodes := if X.memo then all.filter (s.awake[·]!) else all
+  let nodes := if X.memo then s.active else List.range g.size
   -- Label membership: the hash sets of the state when memoizing, the lists otherwise
   let mem := fun (i : Nat) (c : Concept) =>
     if X.memo then (s.labS[i]?.map (·.contains c)).getD false else v.lab[i]!.contains c
@@ -2240,7 +2278,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   -- ∃r.{o}: an edge to the node of o if there is one, instead of a new node merged into it (v0.38)
   let toNom (i : Nat) (r : Role) (o : String) : Act :=
     let target := if X.memo then ((s.nomAt.getD o []).filter isLive).min?
-      else all.find? fun j => isLive j && mem j (.nom o)
+      else nodes.find? fun j => isLive j && mem j (.nom o)
     match target with
     | some j => .nomLink i r j o
     | none => .new i r (.nom o)
@@ -2280,10 +2318,11 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
       | _ => none
   let s := { s with clash := q }
   if let some a := clash then done a s else
-  let clash := if R.disj.isEmpty then none else nodes.findSome? fun i =>
-    if !live i then none else R.disj.findSome? fun (r, s) =>
+  let (clash, q) := if R.disj.isEmpty then (none, s.disj) else scan X.memo live nodes s.disj fun i =>
+    R.disj.findSome? fun (r, s) =>
       let ys := nbrs i s
       ((nbrs i r).find? ys.contains).map fun j => Act.clashDisj i j r s
+  let s := { s with disj := q }
   let hasData := if X.memo then s.hasData else g.facts.any fun | (_, .data _) => true | _ => false
   if let some a := clash then done a s else
   let (clash, q) := if !hasData then (none, s.data) else scan X.memo live nodes (q := s.data) fun i =>
@@ -2313,7 +2352,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     else nodes.findSome? fun i =>
       if !live i then none else
       v.lab[i]!.findSome? fun
-        | .nom o => (all.filter fun j => i != j && live j).findSome? fun j =>
+        | .nom o => (nodes.filter fun j => i != j && live j).findSome? fun j =>
             if mem j (.nom o) then some (Act.nomMerge (min i j) (max i j) o) else none
         | _ => none
   let noms := noms <|> if !hasData then none else if X.memo then
@@ -2379,9 +2418,11 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     -- Domain absorption (v0.6): i has an r-neighbor y
     let doms := if alls.isSome || T.dom.isEmpty then none else v.adj[i]!.findSome? fun (d, r', y) =>
       if !live y then none else
-      T.dom.findSome? fun (s, e) =>
-        if (if d then upF R r' else upB R r').contains s && !Lm e
-        then some (Act.add i e (.dom y s)) else none
+      let applicable := if X.domains.isEmpty then none else X.domains[slot r'.hash X.domains.size]!.lookup r'
+      let ds := match applicable with
+        | some p => if d then p.1 else p.2
+        | none => T.dom.filter fun p => (if d then upF R r' else upB R r').contains p.1
+      ds.findSome? fun (s, e) => if !Lm e then some (Act.add i e (.dom y s)) else none
     (alls <|> doms, cur')
   let s := { s with det := q, locC }
   if let some a := det then done a s else
@@ -2391,8 +2432,9 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   -- so the first path with a missing edge is unchanged (v0.60)
   let paths : List Role → Nat → List (Nat × List Nat) := fun rs i => rs.foldl (fun front r =>
     firstByEnd (front.flatMap fun p => (nbrs p.1 r).map fun y => (y, y :: p.2))) [(i, [])]
-  let chs := if R.chains.isEmpty then none else
-    (R.chains ++ X.tall.map fun t => ([t, t], t)).findSome? fun (rs, t) => nodes.findSome? fun i =>
+  let chs := if R.chains.isEmpty || (X.memo && s.paths.isEmpty) then none else
+    let starts := if X.memo then s.paths.toList else nodes
+    (R.chains ++ X.tall.map fun t => ([t, t], t)).findSome? fun (rs, t) => starts.findSome? fun i =>
       if !live i then none else
       match paths rs i with
       | [] => none
@@ -2401,6 +2443,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
         ps.findSome? fun p =>
           if have_t.contains p.1 then none else some (Act.chain i rs t p.2.reverse)
   if let some a := chs then done a s else
+  let s := { s with paths := {} }
   -- Two r-neighbors in C at a node with ≤1 r.C are the same element: the other branch closes at once,
   -- so this does not wait for the disjunctions (v0.24)
   let (func, q) := if X.memo && !s.pw then (none, s.func) else scan X.memo live nodes (q := s.func) fun i =>
@@ -2425,7 +2468,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   if let some a := ors then done a s else
   -- Then the disjunctions of recent conflicts
   let ors := s.hot.findSome? fun (i, c) =>
-    if !live i || s.split[i]! then none else
+    if !live i || (X.memo && !s.split.contains i) then none else
     let L := v.lab[i]!
     let Lm := mem i
     match c with
@@ -2455,8 +2498,12 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
   let s := { s with split := q }
   if let some a := ors then done a s else
   -- 5. ≤: first choose, then merge
-  let les := nodes.findSome? fun i =>
-    if !live i then none else
+  let (nn, q) := if X.memo && !s.pw then (none, s.nn) else
+    scan X.memo isLive nodes s.nn (nnStep X.geMax X.memo g v nbrs)
+  let s := { s with nn := q }
+  if let some a := nn then done a s else
+  if let some a := (if hasData then dataStep K g v nbrs nodes else none) then done a s else
+  let (les, q) := if X.memo && !s.pw then (none, s.le) else scan X.memo live nodes s.le fun i =>
     v.lab[i]!.findSome? fun
       | .atMost n r c =>
         let ns := nbrs i r
@@ -2469,6 +2516,8 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
              if a < b && !g.isNeq a b then some (Act.merge a b) else none
          else none)
       | _ => none
+  let s := { s with le := q }
+  if let some a := les then done a s else
   -- 6. ∃ and ≥: only on unblocked nodes; do not create successors if suitable neighbors already exist
   let (exs, q) := scan X.memo isLive nodes s.expand fun i =>
     v.lab[i]!.findSome? fun
@@ -2484,8 +2533,7 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
         if n > (if data then max X.geMax 4097 else X.geMax) || n ≤ (greedyNeq g ((nbrs i r).filter fun y => mem y c) n X.memo).length then none
         else some (Act.ge i n r c)
       | _ => none
-  done ((nodes.findSome? (nnStep X.geMax X.memo g v nbrs) <|>
-    (if hasData then dataStep K g v nbrs nodes else none) <|> les <|> exs).getD .done) { s with expand := q }
+  done (exs.getD .done) { s with expand := q }
 
 /-- The next step. When the awake nodes are done, all the others wake up -/
 def findStep (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState :=

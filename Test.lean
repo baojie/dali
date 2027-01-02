@@ -219,21 +219,40 @@ def refreshTests : IO Unit := do
   let g : CG :=
     { size := 6, facts := [], edges := [], dead := [1, 1],
       roots := [3, 3], tree := [(0, 1), (1, 2), (1, 3), (3, 4)] }
-  let s := FState.refresh {} g m
+  let s := FState.refresh {} g m {}
   let next := { g with edges := [(0, "r", 0)] }
-  let actual := (FState.refresh { s with last := .selfEdge 0 "r" } next m).view.st
+  let actual := (FState.refresh { s with last := .selfEdge 0 "r" } next m {}).view.st
   unless actual == (next.view m).st && actual[1]! == .gone &&
       actual[2]! == .gone && actual[3]! == .live do
     throw (IO.userError "refresh changed a blocking status")
 
   let flat : CG := { size := 2, facts := [(0, .all "r" .top)], edges := [] }
-  let first := FState.refresh {} flat m
+  let first := FState.refresh {} flat m {}
   let c := Concept.all "s" .bot
   let next := flat.add 0 c
-  let updated := FState.refresh { first with last := .add 0 c (.lazy .top) } next m
-  unless updated.univ == (FState.refresh {} next m).univ &&
+  let updated := FState.refresh { first with last := .add 0 c (.lazy .top) } next m {}
+  unless updated.univ == (FState.refresh {} next m {}).univ &&
       updated.univ[0]! == [.all "r" .top, c] && updated.view.st == (next.view m).st do
     throw (IO.userError "incremental universal index differs from a rebuild")
+
+  -- A forced merge retires a node and creates the second leg of a path.
+  let R : RBox := { chains := [(["r", "s"], "t")] }
+  let g : CG :=
+    { size := 4, facts := [(1, .nom "a"), (2, .nom "a")],
+      edges := [(0, "r", 1), (2, "s", 3)] }
+  let s := FState.refresh { size := 4, awake := Array.replicate 4 true } g m R
+  let g' := g.mergeInto 1 2
+  let u := FState.refresh { s with paths := {}, last := .nomMerge 1 2 "a" } g' m R
+  let v := g'.view m
+  unless u.view.adj == v.adj && u.view.st == v.st && u.view.lab == v.lab &&
+      u.paths.contains 0 && u.expand.contains 1 do
+    throw (IO.userError "missed path after a forced merge")
+  let h : CG := { size := 4, facts := [], edges := [(0, "r", 1)] }
+  let t := FState.refresh { size := 4, awake := Array.replicate 4 true } h m R
+  let h' := { h with edges := (1, "s", 2) :: h.edges }
+  let w := FState.refresh { t with paths := {}, last := .nomLink 1 "s" 2 "a" } h' m R
+  unless w.paths.toList == [0, 1, 2] do
+    throw (IO.userError "unexpected pending starts for a two-edge chain")
 
 def abstractionTests : IO Unit := do
   let a := Concept.atom "A"
