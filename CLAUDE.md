@@ -22,6 +22,7 @@ Design notes: `docs/design.md`. History: `CHANGELOG.md`.
   `scripts/tour.py --markdown`.
 - **Course** (`course/`): only LaTeX and BibTeX sources of the course material, in an English and a Chinese edition that keep
   the same structure. PDFs are not committed; `scripts/publish-course.sh` uploads them to the GitHub release `course`.
+  Before publishing, set the `\date` of `notes.tex` and `syllabus.tex` in both editions to the revision date and the Dali version.
   Every update changes both editions in the same change; neither is allowed to lag. The only
   language-specific part is the glossary in the Chinese edition.
   Every written lecture has a Beamer deck (`course/<lang>/slides/`). The course home page is
