@@ -1855,3 +1855,7 @@ In v0.68.0 hybrid classification can reject a graph as soon as a functional role
 ## Large ABoxes with functional data properties (v0.69.0)
 
 In v0.69.0 large assertion sets can retain separate subjects for functional data properties. The checker uses an indexed value table for literal assertions and a proved hash-set implementation of the distinctness test.
+
+## Transitive superroles by direction (v0.70.0)
+
+In v0.70.0 the tableau records which transitive roles can carry a universal restriction along each edge direction. It reuses that list across neighboring labels. The checker still checks each propagation against the role axioms.

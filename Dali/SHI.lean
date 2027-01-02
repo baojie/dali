@@ -1899,6 +1899,8 @@ structure FCtx where
   tall : List Role
   /-- `rt` in buckets by the hash of the role (v0.21), or empty -/
   rtab : Array (List (Role × List Role × List Role)) := #[]
+  /-- Transitive superroles in tall order for each edge direction. -/
+  ttab : Array (List (Role × List Role × List Role)) := #[]
   /-- What ∃r.C at a node adds through domains: (r, (s, e)) (v0.24), in buckets by the hash of r -/
   dtab : Array (List (Role × Role × Concept)) := #[]
   lz : List (Concept × List Concept)
@@ -1937,10 +1939,14 @@ def FCtx.make (K : KB) (T : TB) (fast : Bool := false) : FCtx :=
   let pairs := if fast then T.trig.filterMap apart? else []
   -- With few pairs, copying them is cheaper than looking them up
   let few := pairs.length < 500
+  let tall := transAll R
   { rt := rt
     rtab := if !fast then #[] else
       rt.foldl (fun q e => q.modify (slot e.1.hash q.size) (e :: ·)) (Array.replicate (rt.length + 1) [])
-    tall := transAll R
+    tall
+    ttab := if !fast || tall.isEmpty then #[] else
+      rt.foldl (fun q (r, f, b) => q.modify (slot r.hash q.size)
+        ((r, tall.filter f.contains, tall.filter b.contains) :: ·)) (Array.replicate (rt.length + 1) [])
     dtab := if !fast || T.dom.isEmpty then #[] else
       (rt.flatMap fun (r, up, _) => (T.dom.filter fun p => up.contains p.1).map (r, ·)).foldl
         (fun q e => q.modify (slot e.1.hash q.size) (e :: ·)) (Array.replicate (rt.length + 1) [])
@@ -2347,20 +2353,22 @@ def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState
     let cur' := cur + (found.map (·.2)).getD rest.length
     if loc.isSome then (loc, cur') else
     let alls := v.adj[i]!.findSome? fun (d, r, j) =>
-      if !live j then none else (if X.memo then s.univ[j]! else v.lab[j]!).findSome? fun
+      if !live j then none else
+      let us := if X.memo then s.univ[j]! else v.lab[j]!
+      if us.isEmpty then none else
+      let up := if d then upB R r else upF R r
+      let ts := if X.ttab.isEmpty then X.tall.filter up.contains else
+        match X.ttab[slot r.hash X.ttab.size]!.lookup r with
+        | some p => if d then p.2 else p.1
+        | none => X.tall.filter up.contains  -- query-only role
+      us.findSome? fun
         | .all s e =>
-          if !d then
-            -- Edge j —r→ i: propagate downward
-            (if (upF R r).contains s && !Lm e then some (Act.add i e (.allF j r s)) else none) <|>
-            X.tall.findSome? fun t =>
-              if (upF R r).contains t && (upF R t).contains s && !Lm (.all t e)
-              then some (Act.add i (.all t e) (.transF j r t s e)) else none
-          else
-            -- Edge i —r→ j: propagate upward
-            (if (upB R r).contains s && !Lm e then some (Act.add i e (.allB j r s)) else none) <|>
-            X.tall.findSome? fun t =>
-              if (upB R r).contains t && (upF R t).contains s && !Lm (.all t e)
-              then some (Act.add i (.all t e) (.transB j r t s e)) else none
+          if up.contains s && !Lm e then
+            some (Act.add i e (if d then .allB j r s else .allF j r s))
+          else ts.findSome? fun t =>
+            if (upF R t).contains s && !Lm (.all t e) then
+              some (Act.add i (.all t e) (if d then .transB j r t s e else .transF j r t s e))
+            else none
         | _ => none
     -- Domain absorption (v0.6): i has an r-neighbor y
     let doms := if alls.isSome || T.dom.isEmpty then none else v.adj[i]!.findSome? fun (d, r', y) =>

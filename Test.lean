@@ -422,3 +422,12 @@ def main : IO Unit := do
   IO.println s!"Blocking by any node vs. by ancestors, 3000 random SHOQ KBs: both satisfiable {sat}, both unsatisfiable {unsat}, disagree {disagree}, unknown {unk}/{unk'}"
   if disagree != 0 then throw (IO.userError "blocking changed a verdict")
   out.putStrLn s!"  (took {(← IO.monoMsNow) - t} ms)"; out.flush
+
+-- The order of transitive superroles determines the first propagation action.
+#guard
+  let K : KB := { rbox := {
+    incl := [("r", "a"), ("r", "b")],
+    trans := ["b", "other", "a"], inv := [("a", "ai"), ("b", "bi")] } }
+  let X := FCtx.make K K.absorb true
+  let r := "r"
+  X.ttab[slot r.hash X.ttab.size]!.lookup r == some (["b", "a"], ["ai", "bi"])

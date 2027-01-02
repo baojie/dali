@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.70.0] - 2027-01-02
+
+### Added
+- The tableau indexes transitive superroles by edge role and direction, preserving the order of rule proposals.
+- Updated the architecture case study and slides in both languages.
+
 ## [0.69.0] - 2027-01-01
 
 ### Added

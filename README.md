@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.69.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.70.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -223,6 +223,8 @@ In v0.68.0 hybrid classification can reject a graph as soon as a functional role
 
 In v0.69.0 large assertion sets can retain separate subjects for functional data properties. The checker uses an indexed value table for literal assertions and a proved hash-set implementation of the distinctness test.
 
+In v0.70.0 the tableau records which transitive roles can carry a universal restriction along each edge direction. It reuses that list across neighboring labels. The checker still checks each propagation against the role axioms.
+
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
 gives the same answer in every version.
@@ -336,6 +338,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.67 | SROIQ(D) + keys | checked singleton and shared type models |
 | 0.68 | SROIQ(D) + keys | early rejection of functional collisions |
 | 0.69 | SROIQ(D) + keys | indexed literal checks |
+| 0.70 | SROIQ(D) + keys | transitive superrole index |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 
