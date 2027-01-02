@@ -118,6 +118,26 @@ Seit v0.70.0 speichert das Tableau für jede Rolle und Kantenrichtung die transi
 | 0.69 | Indizierte Prüfung von Literalen |
 | 0.70 | Index für transitive Oberrollen |
 
+Dali v0.70.0 löste **298/298 EL**- und **194/306 Pure DL**-Klassifikationsaufgaben.
+Alle geprüften Antworten stimmten mit der Referenz überein. Die übrigen Zeilen
+zeigen die veröffentlichten Ergebnisse der ORE 2015.
+
+| Reasoner | EL (298) | Pure DL (306) |
+|---|---:|---:|
+| **Dali v0.70.0** | **298** | **194** |
+| ELK | 298 | — |
+| Konclude | 294 | 288 |
+| MORe | 294 | 247 |
+| HermiT | 272 | 236 |
+| FaCT++ | 244 | 200 |
+| Pellet | 261 | 187 |
+
+Das Zeitlimit betrug jeweils 180 s pro Ontologie. Dali hatte 12 GiB Speicher,
+die Umwandlung in JSON zählte nicht zur Laufzeit. Im Wettbewerb galt ein Speicherlimit von 10 GB.
+Die Zeit zum Einlesen zählte zur Laufzeit. Die separaten Werte 287/257
+für HermiT stammen vom Vergleich mit Dali v0.47.0 auf demselben Rechner
+am 26. Dezember 2026 mit 10 GB. [Protokoll und Ergebnisse](docs/2026-12-25-performance-comparison.md).
+
 Die vollständigen Testergebnisse, die Dateiübersicht, die Ausdrucksstärke je Version und die Roadmap
 stehen im [englischen README](README.md).
 

@@ -241,10 +241,24 @@ v0.17.0 and 39 times faster than v0.28.0, the first version that sets the ABox a
 Versions before 0.17 do not have the datatypes the task format needs and are not measured. Method, every
 version and the experiments that did not help: [speed by version](docs/2026-12-26-version-speedup.md).
 
-Under the ORE 2015 competition protocol (all 298 EL and 306 DL ontologies, 180 s, 10 GB), Dali
-v0.52.0 solves 246 EL and 144 DL ontologies (v0.47.0: 207 and 110) with no different answer. On the
-same server, HermiT solves 287 and 257 (published: HermiT 272 and 236, ELK 298, Konclude 294 and 288).
-Above 100,000 axioms Dali v0.52.0 finishes 27 ontologies (v0.47.0: 3), HermiT 92. Details: `docs/2026-12-25-performance-comparison.md`.
+Dali v0.70.0 solved **298/298 EL** and **194/306 Pure DL** classification tasks.
+No checked answer disagreed with the reference. The other rows show published ORE 2015 results.
+
+| Reasoner | EL (298) | Pure DL (306) |
+|---|---:|---:|
+| **Dali v0.70.0** | **298** | **194** |
+| ELK | 298 | — |
+| Konclude | 294 | 288 |
+| MORe | 294 | 247 |
+| HermiT | 272 | 236 |
+| FaCT++ | 244 | 200 |
+| Pellet | 261 | 187 |
+
+Both runs allowed 180 s per ontology. Dali used 12 GiB and excluded conversion to JSON.
+The competition used 10 GB and included parsing. HermiT's separate 287/257 result comes
+from the 10 GB run alongside Dali v0.47.0 on December 26, 2026.
+[Protocol and results](docs/2026-12-25-performance-comparison.md).
+
 The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md` (v0.28.0).
 
 ## Layout

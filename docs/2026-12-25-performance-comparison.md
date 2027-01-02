@@ -1,5 +1,7 @@
 # Performance against published results: the ORE 2015 classification tracks (2026-12-25)
 
+Latest comparison: [v0.70.0 on the full tracks](#full-rerun-with-v0700-2027-01-02).
+
 Dali v0.35.0 run under the protocol of the ORE 2015 competition, next to HermiT and ELK run on the
 same machine and the figures published for the competition. Survey of the benchmarks and sources:
 `docs/2026-12-25-benchmark-survey.md`.
@@ -80,7 +82,34 @@ The EL gain over 10,000 axioms comes from the saturation model (v0.49.0) and the
 (v0.50.0); the DL gain from group tests (v0.48.0) and the two merge indexes (v0.51.0, v0.52.0).
 Summary: [`summary/2026-12-27-ore-full-v052.md`](summary/2026-12-27-ore-full-v052.md).
 
-## Reading
+### Full rerun with v0.70.0 (2027-01-02)
+
+Dali v0.70.0 solved **298/298 EL** and **194/306 Pure DL** classification tasks.
+No checked answer disagreed with the reference. The other rows show published ORE 2015 results.
+
+| Reasoner | EL (298) | Pure DL (306) |
+|---|---:|---:|
+| **Dali v0.70.0** | **298** | **194** |
+| ELK | 298 | — |
+| Konclude | 294 | 288 |
+| MORe | 294 | 247 |
+| HermiT | 272 | 236 |
+| FaCT++ | 244 | 200 |
+| Pellet | 261 | 187 |
+
+Both runs allowed 180 s per ontology. Dali used 12 GiB and excluded conversion to JSON.
+The competition used 10 GB and included parsing. HermiT's separate 287/257 result comes
+from the 10 GB run alongside Dali v0.47.0 on December 26, 2026.
+
+The DL column uses the competition list named `pure_dl`. On the separate
+315-input DL list, v0.70.0 passed 263. A pass requires a complete match
+with ELK or HermiT. Five completions in the union had no usable reference
+and were excluded. The competition used majority voting. We ran up to
+32 pairs in parallel, one worker per version in succession within each pair.
+The [full paired run](summary/2027-01-02-ore-full.md) compares v0.62.0
+and v0.70.0 under these same conditions.
+
+## Reading the original results
 
 - Dali is not competitive yet. On DL it is below every reasoner in the published table. On EL it
   would rank after FaCT++. Below 1,000 axioms it is close to the others, except for 15 small DL
@@ -98,7 +127,7 @@ Summary: [`summary/2026-12-27-ore-full-v052.md`](summary/2026-12-27-ore-full-v05
   answer differed from the reference. The published table counts wrong answers for most reasoners,
   for example Konclude 10 and MORe 16 in DL.
 
-## Next
+## Next steps proposed in December 2026
 
 In order of the solved ontologies they are expected to bring, from the size breakdown:
 1. EL saturation for the EL fragment of a TBox. It applies to the 58 large EL ontologies, where
