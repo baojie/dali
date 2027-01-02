@@ -336,6 +336,31 @@ private def classificationModel (K : KB) (tr : Bool) : Option (CModel K) := Id.r
       return none
   return none
 
+/-- Alternatives of a union at the root of an inclusion. -/
+private def unionArms : Concept → List Concept
+  | .or a b => unionArms a ++ unionArms b
+  | c => [c]
+
+/-- Try opposite choices for disjunctions on the right. A stronger
+projection can refute subsumptions only through a model of the original KB. -/
+def unionModels (K : KB) (names : Array String) : Array (CModel K) := Id.run do
+  if !K.rbox.inv.isEmpty || K.gcis.any isAssertion then return #[]
+  let incs := EL.inclusions K
+  if !incs.any (fun | (_, .or ..) => true | _ => false) then return #[]
+  let rows := incs.map fun (a, b) => (unionArms a, unionArms b)
+  if !rows.all (fun (l, r) => l.all EL.isEL && r.all EL.isEL) then return #[]
+  let mut models := #[]
+  for left in [true, false] do
+    let gcis := rows.flatMap fun (l, r) =>
+      let d := (if left then r else r.reverse).headD .top
+      l.map (·, d)
+    -- Retain names that occur only in an unchosen alternative.
+    let gcis := gcis ++ names.toList.map fun n => (Concept.atom n, Concept.atom n)
+    let some g := EL.hybrid? { K with gcis, defs := [] } false | continue
+    if h : Graph.checkLocal K g = true then
+      models := models.push (⟨g, Graph.checkLocal_sound K g h⟩ : CModel K)
+  return models
+
 /-- `classify`, also returning every checked model behind its answers: each name found
 satisfiable and each refuted pair has a witness node in one of them. -/
 def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
@@ -397,6 +422,9 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
   -- EL saturation: for an EL knowledge base its canonical model answers every satisfiability
   -- test and refutes every subsumption that does not hold. Only a candidate: the checker decides.
   if let some m := elModel then if !valueless || m.g.vals.isEmpty then models := models.push m
+  if elModel.isNone && seed.isEmpty then
+    for m in unionModels K names0.toArray do
+      if !valueless || m.g.vals.isEmpty then models := models.push m
   -- 1. satisfiability of every name, collecting checked models
   let mut seen : Std.HashSet String := {}
   let mut anyNode := false

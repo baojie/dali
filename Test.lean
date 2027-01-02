@@ -431,3 +431,11 @@ def main : IO Unit := do
   let X := FCtx.make K K.absorb true
   let r := "r"
   X.ttab[slot r.hash X.ttab.size]!.lookup r == some (["b", "a"], ["ai", "bi"])
+
+-- A nested union gives two checked models separating A from either endpoint.
+#guard
+  let K : KB := { defs := [("A", .or (.atom "B") (.or (.atom "C") (.atom "D")))] }
+  let ms := unionModels K #["A", "B", "C", "D"]
+  let separates := fun (s : String) => ms.any fun m =>
+    m.g.labels.any fun l => l.contains "A" && !l.contains s
+  ms.size == 2 && separates "B" && separates "D"

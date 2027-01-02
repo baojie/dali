@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.71.0] - 2027-01-02
+
+### Added
+- Classification tries two EL model proposals for TBoxes with unions. It checks each graph against the original knowledge base before using it to rule out subsumptions.
+- Updated the saturation case study and slides in both languages.
+
 ## [0.70.0] - 2027-01-02
 
 ### Added

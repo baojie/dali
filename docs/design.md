@@ -1859,3 +1859,7 @@ In v0.69.0 large assertion sets can retain separate subjects for functional data
 ## Transitive superroles by direction (v0.70.0)
 
 In v0.70.0 the tableau records which transitive roles can carry a universal restriction along each edge direction. It reuses that list across neighboring labels. The checker still checks each propagation against the role axioms.
+
+## Checked models for unions (v0.71.0)
+
+In v0.71.0 the classifier can try the first and last alternatives of a union in separate models. Only a checked model can rule out a subsumption. The proof search still handles unresolved pairs.

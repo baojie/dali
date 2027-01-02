@@ -6,7 +6,7 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.70.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
+> Stand: Vorabversion, v0.71.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
 > Facetten auf owl:real, in allen fünf OWL-2-Syntaxen. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
@@ -105,6 +105,8 @@ Seit v0.69.0 können Subjekte funktionaler Datenattribute getrennte Knoten behal
 
 Seit v0.70.0 speichert das Tableau für jede Rolle und Kantenrichtung die transitiven Oberrollen. Bei der Verarbeitung von Allquantoren nutzt es diese Liste erneut. Der Prüfer kontrolliert jeden Schritt anhand der Rollenaxiome.
 
+Seit v0.71.0 kann Dali bei der Klassifikation die erste und die letzte Alternative einer Disjunktion in getrennten Modellen ausprobieren. Nur geprüfte Modelle können Subsumtionen widerlegen. Offene Paare gehen an die Beweissuche.
+
 | Version | Klassifikation |
 |---|---|
 | 0.61 | Gruppengröße nach gemessenen Kosten |
@@ -117,6 +119,7 @@ Seit v0.70.0 speichert das Tableau für jede Rolle und Kantenrichtung die transi
 | 0.68 | Früherkennung von Funktionskonflikten |
 | 0.69 | Indizierte Prüfung von Literalen |
 | 0.70 | Index für transitive Oberrollen |
+| 0.71 | Geprüfte Modelle für Disjunktionen |
 
 Dali v0.70.0 löste **298/298 EL**- und **194/306 Pure DL**-Klassifikationsaufgaben.
 Alle geprüften Antworten stimmten mit der Referenz überein. Die übrigen Zeilen
