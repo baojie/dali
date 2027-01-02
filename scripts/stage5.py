@@ -20,7 +20,6 @@ EXPECTED = {"ConsistencyTest": "true", "InconsistencyTest": "false",
             "PositiveEntailmentTest": "true", "NegativeEntailmentTest": "false"}
 GOALS = {"PositiveEntailmentTest": "ConclusionOntology",
          "NegativeEntailmentTest": "NonConclusionOntology"}
-SPECIAL = {"topDataProperty"}
 
 
 def refs(node, field):
@@ -93,10 +92,6 @@ def problem(t, kind, imports):
 
     kb = document("PremiseOntology")
     goal = document(GOALS[kind]) if kind in GOALS else None
-    terms = {x for triple in kb + (goal or []) for x in triple}
-    missing = sorted(p for p in SPECIAL if OWL + p in terms)
-    if missing:
-        raise Unsupported(",".join(missing))
     return owl.problem(kb, goal, owl2=True)
 
 
@@ -177,10 +172,6 @@ def converted_problem(t, kind, syntax):
             visit(base)
             return list(dict.fromkeys(out))
         docs = [graph_ttl(iri + "/" + f) for f in fields]
-        terms = {x for triple in sum(docs, []) for x in triple}
-        missing = sorted(p for p in SPECIAL if OWL + p in terms)
-        if missing:
-            raise Unsupported(",".join(missing))
         return owl.problem(docs[0], docs[1] if len(docs) > 1 else None, owl2=True)
     reader = READERS[syntax]
     texts = []

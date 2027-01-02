@@ -21,6 +21,7 @@ STRUCT = {RDF + "first", RDF + "rest", OWL + "onProperty", OWL + "onClass",
 REIFIED = [OWL + x for x in ("annotatedSource", "annotatedProperty", "annotatedTarget")]
 UNIVERSAL, EMPTY = OWL + "topObjectProperty", OWL + "bottomObjectProperty"
 EMPTY_DATA = OWL + "bottomDataProperty"
+TOP_DATA = OWL + "topDataProperty"
 METADATA = {RDFS + x for x in ("comment", "label", "seeAlso", "isDefinedBy")} | {
     OWL + x for x in ("versionInfo", "priorVersion", "backwardCompatibleWith", "incompatibleWith")}
 DECL = {OWL + x for x in ("Ontology", "Class", "ObjectProperty", "Restriction",
@@ -85,7 +86,7 @@ def expand_keys(keys, axioms, inverses):
 
 
 def used_data(data, axioms):
-    if OWL + "topDataProperty" in str(axioms):
+    if repr(TOP_DATA) in str(axioms):
         raise Unsupported("top data property")
     text = str(axioms)
     return {r for r in data if repr(r) in text}
@@ -106,6 +107,14 @@ def distinct(noms):
     bits = (len(noms) - 1).bit_length()
     return [(a, ["atom", f"distinct {tag} bit {j}"] if i >> j & 1 else ["neg", ["atom", f"distinct {tag} bit {j}"]])
             for i, a in enumerate(noms) for j in range(bits)]
+
+
+def drop_top_data(axioms):
+    """OWL 2 DL §11.2 allows the top data property only as the superproperty.
+    Every data relation is included in the full object by data product, in
+    premises and conclusions alike. Leave other uses for used_data to reject.
+    """
+    return [x for x in axioms if not (x[0] == "incl" and x[2] == TOP_DATA and x[1] != TOP_DATA)]
 
 
 def drop_trivial_top(axioms):
@@ -573,7 +582,8 @@ def problem(premises, conclusions=None, owl2=False, headers=None):
     # Fresh inverse roles are definitional extensions, including for query-only roles.
     for r in sorted(kb.inverses | query.inverses):
         axioms.append(["inv", r, "inverse " + r])
-    axioms = drop_trivial_top(axioms)
+    axioms = drop_trivial_top(drop_top_data(axioms))
+    goals = drop_top_data(goals)
     axioms += builtins(axioms + goals)
     # Imports can repeat an axiom many times
     axioms = [["sub", simplify(x[1]), simplify(x[2])] if x[0] == "sub" else x for x in axioms]

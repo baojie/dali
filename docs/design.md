@@ -1393,7 +1393,7 @@ did for OWL 2.
 **Found on the way.** `refute` did not see that a time can be neither in `time` nor `zoned`
 (seed 3 of `dalidatatest`). `numVals` took the first bounds instead of the tightest ones.
 
-**Not done.** owl:topDataProperty relates every individual to every data value, and a model of Dali
+**At v0.26.** owl:topDataProperty relates every individual to every data value, and a model of Dali
 has only the data values it needs. Quantifiers over it are statements about whole data ranges,
 which need their own proofs; it stays unsupported. So do datatypes outside the OWL 2 datatype map,
 such as xsd:duration and XSD files.
@@ -1875,3 +1875,7 @@ In v0.72.0 classification can try folding repeated labels onto earlier live node
 ## Pending nodes in the tableau (v0.73.0)
 
 In v0.73.0 each local tableau rule keeps its pending nodes in order. A new edge can complete a two-edge chain starting one hop away. A forced merge copies the new facts and edges into the search indexes. The checker stays unchanged.
+
+## The top data property in OWL 2 DL (v0.74.0)
+
+In v0.74.0 Dali handles owl:topDataProperty in its OWL 2 DL position. Every data property is a subproperty of it, so the reader can discharge that inclusion even in a query.

@@ -10,7 +10,7 @@ import time
 import functional
 import owl
 import syntax
-from rdfxml import OWL, Unsupported, read, write
+from rdfxml import OWL, TYPE, Unsupported, read, write
 from stage3 import closure
 
 # Consistency of the original, unmodified files as asserted in Pellet's
@@ -38,11 +38,8 @@ def load(path, files):
                 Unsupported("unresolved document " + b))))
         return functional.write(parsed)
     graph = closure([uri], files)
-    reserved = {OWL + r for r in ("topDataProperty",)}
-    for triple in graph:
-        for term in triple:
-            if term in reserved:
-                raise Unsupported("built-in property " + term)
+    if (OWL + "topDataProperty", TYPE, OWL + "ObjectProperty") in graph:
+        raise Unsupported("built-in data property declared as an object property")
     if graph != read(write(graph), uri):
         raise RuntimeError("round-trip failure " + path.name)
     return graph

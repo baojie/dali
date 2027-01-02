@@ -68,6 +68,12 @@ class Runner(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             stage4.run(p, self.files, 5)
 
+    def test_data_inclusion(self):
+        p = self.write("misc/data.owl", '<owl:DatatypeProperty rdf:about="urn:p">'
+                       '<rdfs:subPropertyOf rdf:resource="' + OWL + 'topDataProperty"/>'
+                       '</owl:DatatypeProperty>')
+        self.assertEqual(stage4.run(p, self.files, 5)[0], "consistent")
+
     def test_unhandled(self):
         for body, reason in [
             ('<owl:ObjectProperty rdf:about="' + OWL + 'topDataProperty"/>', "built-in"),

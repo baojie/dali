@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.74.0] - 2027-01-02
+
+### Added
+- Both normalization paths discharge subproperty inclusions into owl:topDataProperty in premises and conclusions.
+- Updated the OWL examples and slides in both languages.
+
 ## [0.73.0] - 2027-01-02
 
 ### Added

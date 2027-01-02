@@ -22,6 +22,17 @@ def answer(kb, goal=None):
 
 
 class Literals(unittest.TestCase):
+    def test_top_data_superproperty(self):
+        ax = "SubDataPropertyOf(:p owl:topDataProperty)"
+        self.assertEqual(functional.problem(PREFIX + ax + ")", PREFIX + ax + ")"),
+                         {"premises": [], "conclusions": []})
+        self.assertEqual(answer("", ax), "true")
+        self.assertEqual(answer(ax, "SubDataPropertyOf(:p :q)"), "false")
+        with self.assertRaises(Unsupported):
+            functional.problem(PREFIX + "SubDataPropertyOf(owl:topDataProperty :p))")
+        with self.assertRaises(Unsupported):
+            functional.problem(PREFIX + "FunctionalDataProperty(owl:topDataProperty))")
+
     def test_values(self):
         lit = lambda s, t, l="": datatypes.literal(s, XSD + t if t else "", l)
         self.assertEqual(lit(" +007 ", "int"), lit("7.0", "decimal"))

@@ -3,7 +3,7 @@ from itertools import combinations
 import re
 
 import datatypes
-from owl import EMPTY_DATA, TOP, BOT, builtins, distinct, drop_trivial_top, expand_keys, fold, used_data
+from owl import EMPTY_DATA, TOP_DATA, drop_top_data, TOP, BOT, builtins, distinct, drop_trivial_top, expand_keys, fold, used_data
 from rdfxml import OWL, RDF, RDFS, XSD, Unsupported
 
 TOKEN = re.compile(r'\s+|#[^\n]*|<[^<>\s]*>|"(?:[^"\\]|\\.)*"(?:@[\w-]+|\^\^(?:<[^<>\s]*>|[^()<>"=\s]+))?|[()=]|[^()<>"=\s]+')
@@ -398,7 +398,7 @@ def merge(documents, imports):
 
 
 def normalize(premises, conclusions=None):
-    inverses, objects, data = set(), set(), {EMPTY_DATA}
+    inverses, objects, data = set(), set(), {EMPTY_DATA, TOP_DATA}
     keys, defs = [], {}
     kb = translate(premises, inverses, objects, data, keys, defs)
     goals = None if conclusions is None else translate(conclusions, inverses, objects, data, None, defs)
@@ -406,7 +406,9 @@ def normalize(premises, conclusions=None):
     if objects & data:
         raise Unsupported("property with both object and data values")
     kb.extend(["inv", r, "inverse " + r] for r in sorted(inverses))
-    kb = drop_trivial_top(kb)
+    kb = drop_trivial_top(drop_top_data(kb))
+    if goals is not None:
+        goals = drop_top_data(goals)
     kb.extend(builtins(kb + (goals or [])))
     kb, query = datatypes.separate(kb, goals or [], used_data(data, kb + (goals or [])))
     return {"premises": kb, "conclusions": None if goals is None else query}
