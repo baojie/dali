@@ -6,7 +6,7 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.65.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
+> Stand: Vorabversion, v0.66.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
 > Facetten auf owl:real, in allen fünf OWL-2-Syntaxen. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
@@ -95,12 +95,16 @@ Namen. Scheitert die Prüfung der gesamten Wissensbasis, läuft die bisherige Su
 Bei einem inversen Rollenpaar und atomaren Inklusionen verwendet eine zweite Konstruktion
 zwei gemeinsame Zeugen und prüft die atomare Hierarchie mit einem EL-Zertifikat.
 
+Seit v0.66.0 indiziert das Tableau Allquantoren in Labelreihenfolge und merkt sich erfüllte Verbindungen zu Nominalen. Beim Verschmelzen von Knoten werden beide Indizes neu aufgebaut.
+
 | Version | Klassifikation |
 |---|---|
 | 0.61 | Gruppengröße nach gemessenen Kosten |
 | 0.62 | Hybride Klassifikation mit geprüften Modellen |
 | 0.63 | Gemeinsame Nachfolger für funktionale Rollen |
 | 0.64 | Allquantoren in Zertifikaten und Modellvorschlägen |
+| 0.65 | Kompakte Modelle für Existenzquantoren |
+| 0.66 | Inkrementelle Nachbarsuche |
 
 Die vollständigen Testergebnisse, die Dateiübersicht, die Ausdrucksstärke je Version und die Roadmap
 stehen im [englischen README](README.md).
