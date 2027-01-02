@@ -490,7 +490,7 @@ The alternatives of a nondeterministic choice are independent and could run on d
 Konclude does this: a calculation scheduler hands tasks to calculation units, gives independent
 high-level tasks (different subsumption tests) priority to keep communication small, and cancels the
 sibling branches when one alternative succeeds \cite{konclude}. Two things make it hard. A branch that
-dependency-directed backtracking (lecture 7) proves irrelevant must be cancelled even if it has already
+dependency-directed backtracking (lecture 7) proves irrelevant must be canceled even if it has already
 been given to another thread; and state must be shared between the branches without copying everything,
 which favors persistent or incrementally built graphs \cite{konclude}.
 
@@ -546,8 +546,7 @@ scans. The third raised steps per second about 3.5 times on two hard ontologies,
 that timed out then still timed out: the limit was the search, not the step. (Version 0.24 later
 replaced the proof rebuilding by conflict analysis, lecture 7.)
 
-The ablation study switches one technique off at a time and reports CPU time on the tasks solved
-(14 ORE 2015 tasks and 31 DL'98 hierarchies, in parentheses the number solved if some are lost):
+v0.35.1, CPU off/on on jointly solved inputs. Parentheses count completed tasks with the switch off.
 \begin{center}
 \begin{tabular}{@{}lrr@{}}
 \toprule switched off & ORE & DL'98\\ \midrule
@@ -560,35 +559,8 @@ index of the TBox & 1.16 & 1.01\\
 \end{center}
 Read the table as evidence about these inputs only; effects of different switches are not additive.
 
-\paragraph{Traps of one language.} Dali is written in Lean 4, where an array is updated in place only
-if nothing else refers to it. One function inserted into a table and then read the old table in the
-same expression, so every insertion copied it; reading first cut one ontology from 15.9\,s to
-6.6\,s. A second trap: some theorems run the reasoner inside the proof kernel, which cannot evaluate
-hash sets. The fast code is therefore attached to the plain definition by a proved equation
-(\texttt{@[csimp]}): the kernel sees the list, the compiled program the hash set. A third: reducing a
-64-bit hash through unbounded natural numbers made one test three times slower than the scan it
-replaced. A fourth, fixed in version 0.39: removing duplicates from a list by comparing each entry with
-all the others is quadratic. Lists of 16 entries or more now take one pass with a hash set, proved equal
-to the plain function, and one large EL ontology went from 9.0\,s to 5.7\,s.
+\subsubsection{Sampling runtime with \texttt{perf}} On 14 ORE 2015 tasks (v0.28), group samples by function regardless of caller.
 
-A second example arose in the blocking pass (0.64.1). Suppose the first $j$
-statuses are known. Appending a status to the array just to read entry $j$
-keeps the old array alive when the caller still needs it. Repeating this for
-$n$ nodes can copy $n(n-1)/2$ entries. Compute the status from the prefix,
-then append it once. During a full pass, build membership indexes for dead
-nodes and roots once as well.
-
-Consider a neighbor with label $A,\forall r.B,C,\forall r.D$.
-Only the second and fourth entries can propagate along an $r$ edge.
-Keeping them in that order preserves the first available action. For
-$\exists r.\{a\}$, a cursor can pass a satisfied request while its witness
-remains visible. A change in visibility resets the cursors and a merge
-rebuilds the view.
-
-\subsubsection{Where the time goes: a profile}
-A flat \texttt{perf} profile of Dali classifying 14 ontologies of the ORE 2015 sample (version 0.28)
-gave a result different from what one expects of a theorem prover. The share of samples in three of the
-categories was:
 \begin{center}
 \begin{tabular}{@{}lrrr@{}}
 \toprule ontology & graph evaluation & runtime (memory, closures) & string comparison\\ \midrule
@@ -605,16 +577,25 @@ subsumers. The search itself, expansion and backjumping, was hardly visible. The
 and refining against finite graphs and in plain data-structure overhead: names compared as strings,
 association lists, closures, boxed values.
 
-The first fixes were correspondingly plain. Giving every name a short shared representative, and
-evaluating one association-list lookup once instead of once per node, took one DL ontology from 57\,s to
-3.3\,s and another from 125\,s to 29\,s. The second of these changes was not a data-structure cost but
-an algorithmic bug that no test could see, since the answers were right.
+Which loop repeats work? Count rule proposals and copied entries separately in the Lecture 4 baseline.
 
-The same series produced a measurement error worth remembering. One version used a hash set only for
-graphs of eight or more nodes; the published table had been measured on an earlier build that used it
-always. Since classification mostly checks small models, the released version had only part of the
-claimed gain (13.2\,s instead of 7.1\,s on one ontology). It was found when a later experiment looked
-slower than it should. \emph{Measure the binary you ship.}
+Lean updates an array in place only with exclusive ownership. In v0.37 reading the old table before inserting saved a copy on each update. On ORE DL 6817 time fell from 15.9 s to 6.6 s. The kernel can keep a list while compiled code uses a hash set via a proved \texttt{@[csimp]} equation.
+
+A second example arose in the blocking pass (0.64.1). Suppose the first $j$
+statuses are known. Appending a status to the array just to read entry $j$
+keeps the old array alive when the caller still needs it. Repeating this for
+$n$ nodes can copy $n(n-1)/2$ entries. Compute the status from the prefix,
+then append it once. During a full pass, build membership indexes for dead
+nodes and roots once as well.
+
+\[0+1+\cdots+(n-1)=\sum_{j=0}^{n-1}j=\frac{n(n-1)}2.\]
+
+v0.66.0 Consider a neighbor with label $A,\forall r.B,C,\forall r.D$.
+Only the second and fourth entries can propagate along an $r$ edge.
+Keeping them in that order preserves the first available action. For
+$\exists r.\{a\}$, a cursor can pass a satisfied request while its witness
+remains visible. A change in visibility resets the cursors and a merge
+rebuilds the view.
 
 A flat profile says which functions are expensive, not who calls them. Here call-graph sampling needed
 the library to be rebuilt with frame pointers; with them it showed that half of the run was in the model
@@ -625,17 +606,6 @@ was then fixed.
 its own answers. That cost is part of the design and has to be profiled like the rest. The general
 lesson is older than this project: find the largest cost that is not inherent in the problem, remove it,
 measure again.
-
-\paragraph{Loops over everything.} Later profiles showed a second kind of cost: a loop over the whole
-knowledge base, or over all pairs of nodes, inside a step that needs only a neighborhood. Version 0.45
-groups the axioms once by a name their left side needs, and the check of a graph reads only the groups of
-the names that label its nodes, with a theorem that a positive answer of the indexed check is a positive
-answer of the plain one; the CPU time on the 14 tasks fell from 85.2\,s to 69.1\,s, on one EL ontology from
-15.8\,s to 7.3\,s, while one DL ontology became 18\% slower because of the additional live data. Version 0.47
-closes transitive roles and checks inverse roles over the neighbors of a node instead of all triples or
-pairs of nodes: an ontology of the SWEET family went from 4{,}150\,s to 1{,}214\,s with the same output.
-Measured on the same 14 ontologies, the releases from 0.28 to 0.45 brought the sum from 668\,s to 70\,s of
-user CPU.
 
 \subsection{A lesson from twenty years of systems}
 The handbook's survey of systems, written around 2002, draws this lesson from two decades of building
@@ -684,7 +654,7 @@ and merging two nodes. Test by applying random operations, undoing them and comp
 (Hint: undo in exactly the reverse order.) \end{exercise}
 \begin{exercise} (harder) Sketch how two threads could explore the two alternatives of a disjunction
 on one completion graph. Which structures must be private, which can be shared, and what happens to
-the learned information of a cancelled thread? (Hint: learned facts that are entailed by the knowledge
+the learned information of a canceled thread? (Hint: learned facts that are entailed by the knowledge
 base are valid for everyone.) \end{exercise}
 
 \subsection{Further reading}
