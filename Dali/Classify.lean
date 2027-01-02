@@ -251,9 +251,10 @@ private def failedInclusion (K : KB) (g : Graph) : String := Id.run do
   let rows := Graph.adjacency K.rbox g
   let sets := Graph.labSets g
   let roles := Graph.roleRows rows g.n
+  let values := Graph.valTable g
   let named := Graph.namedIn (Graph.labelIndex g)
   for (c, d) in EL.inclusions K do
-    if !Graph.inclLocal g sets rows roles named c d then
+    if !Graph.inclLocal g sets rows roles named c d values then
       return s!"{repr c} ⊑ {repr d}"
   let adj := Graph.relatedIn rows (Graph.hubMaps g.n rows)
   for (rs, t) in K.rbox.chains ++ K.rbox.trans.map (fun r => ([r, r], r)) do
@@ -590,8 +591,9 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
     let tr := optOn "trace"
     if let some w := Abstract.checked? K fuel tr then
       let KT : KB := { K with gcis := trace tr (fun _ => "abstraction: accepted, data split") K.tboxPart }
-      let seed : Array (CModel KT) := match CModel.of? KT w.seed with
-        | some m => if m.g.vals.isEmpty then #[m] else #[]
+      -- Only valueless seeds can be used with this split.
+      let seed : Array (CModel KT) := if !w.seed.vals.isEmpty then #[] else match CModel.of? KT w.seed with
+        | some m => #[m]
         | none => #[]
       let h := (classifyCore KT names0 fuel (seed := seed) (valueless := true)).1
       if h.unk.isEmpty then return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }

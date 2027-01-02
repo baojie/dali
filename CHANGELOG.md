@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.69.0] - 2027-01-01
+
+### Added
+- A new proposal saturates object assertions separately before attaching literals. The checker uses proved value indexes and a proved hash-set test for distinct values.
+- Updated the ABox case study and slides in both languages.
+
 ## [0.68.0] - 2027-01-01
 
 ### Added

@@ -266,7 +266,22 @@ def collisionTests : IO Unit := do
       !g.labels.any (fun l => l.contains "A" || l.contains "D") do
     throw (IO.userError "invalid restricted model")
 
+def literalTests : IO Unit := do
+  let data := fun s => Concept.ex "p" (.data (.value (.text s "")))
+  let facts := (List.range Abstract.minIndividuals).map fun i =>
+    (Concept.nom (toString i), data (toString (i % 2)))
+  let k : KB := { gcis := [(.top, .atMost 1 "p" .top), (.top, .all "p" (.data .any)),
+    (.ex "p" .top, .atom "Subject")] ++ facts }
+  let some w := Abstract.checked? k 0 | throw (IO.userError "no literal model")
+  unless w.full.vals.length == 2 && w.full.nomOf "0" != w.full.nomOf "1" do
+    throw (IO.userError "functional literals lost")
+  let bad := { w.full with vals := w.full.vals ++ w.full.vals }
+  if Graph.checkLocal k bad then throw (IO.userError "duplicate literal accepted")
+  let wrong := { k with gcis := (.nom "0", data "third") :: k.gcis }
+  if Graph.checkLocal wrong w.full then throw (IO.userError "incorrect literal accepted")
+
 def main : IO Unit := do
+  literalTests
   collisionTests
   abstractionTests
   refreshTests
