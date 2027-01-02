@@ -186,6 +186,45 @@ def singleton? (K : KB) : Option Graph := Id.run do
     if !props.contains r then edges := edges.insert (0, r, 0)
   return some { labels := #[labels.toList] ++ Array.replicate values.size [], edges := edges.toList, vals }
 
+/-- Keep the individuals distinct when their data properties are functional.
+Project object assertions into EL, seeding atomic domains and ranges before
+saturation, then attach one node per literal value. -/
+private def literalModel? (K : KB) (A : ABox) (tbox : List (Concept × Concept)) : Option Graph := Id.run do
+  if !K.defs.isEmpty || !A.order.any (fun a => !(A.inds.getD a {}).data.isEmpty) then return none
+  let mut dom : Std.HashMap Role (List String) := {}
+  let mut ran : Std.HashMap Role (List String) := {}
+  for (c, d) in tbox do
+    match c, d with
+    | .ex r .top, .atom b => dom := dom.insert r (b :: dom.getD r [])
+    | .top, .all r (.atom b) => ran := ran.insert r (b :: ran.getD r [])
+    | .atom _, .atom _ | .atom _, .neg _ | .top, .all .. | .top, .atMost .. => pure ()
+    | _, _ => return none
+  let mut gcis := tbox
+  for a in A.order do
+    let i := A.inds.getD a {}
+    for c in i.concepts do gcis := (.nom a, c) :: gcis
+    for (r, b) in i.out do
+      gcis := (.nom a, .ex r (.nom b)) :: gcis
+      for c in dom.getD r [] do gcis := (.nom a, .atom c) :: gcis
+      for c in ran.getD r [] do gcis := (.nom b, .atom c) :: gcis
+    for (r, _) in i.data do
+      for c in dom.getD r [] do gcis := (.nom a, .atom c) :: gcis
+  let some g := EL.hybrid? { K with gcis } false | return none
+  let nodes := Graph.nomTable g
+  let mut labels := g.labels
+  let mut vals := []
+  let mut edges := g.edges
+  let mut values : Std.HashMap String Nat := {}
+  for a in A.order do
+    for (r, v) in (A.inds.getD a {}).data do
+      let key := (DAtom.value v).toStr
+      if !values.contains key then
+        values := values.insert key labels.size
+        vals := (labels.size, v) :: vals
+        labels := labels.push []
+      edges := (nodes.getD a 0, r, values.getD key 0) :: edges
+  return some { g with labels, vals, edges }
+
 /-- Consistency evidence and a smaller graph to try as a seed for the TBox. -/
 structure Witness (K : KB) where
   full : Graph
@@ -216,6 +255,8 @@ def checked? (K : KB) (fuel : Nat) (tr : Bool := false) : Option (Witness K) := 
     if let some w := accept K g g tr "one object" then return some w
   let A : ABox := abox.foldl (fun A p => match p.1 with | .nom a => A.add a p.2 | _ => A) {}
   if A.order.size < minIndividuals then return none
+  if let some g := literalModel? K A tbox then
+    if let some w := accept K g g tr "literal model" then return some w
   let fixed : Std.HashSet String :=
     (tbox.flatMap (fun p => p.1.noms ++ p.2.noms) ++ K.defs.flatMap (·.2.noms)).foldl (·.insert ·) {}
   let t := types A fixed

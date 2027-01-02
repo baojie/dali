@@ -130,27 +130,28 @@ theorem oneTarget_bound (rows : Table Row) (n i : Nat) (r : Role) (p : Fin n →
     exact List.mem_singleton.mpr (Fin.ext ((eq b hb).trans (eq a (by simp)).symm))
 
 /-- `holdsRow` through `exIndexed` and label sets shared across all inclusions -/
-def holdsRowB (g : Graph) (sets : Table (Std.HashSet String)) (rows : Table Row) (roles : Table SuccIndex) : Concept → Nat → Bool
+def holdsRowB (g : Graph) (values : Table (Option Value)) (sets : Table (Std.HashSet String)) (rows : Table Row) (roles : Table SuccIndex) : Concept → Nat → Bool
   | .top, _ => true
   | .bot, _ => false
   | .atom a, i => (sets.get i).contains a
-  | .neg c, i => !holdsRowB g sets rows roles c i
-  | .and c d, i => holdsRowB g sets rows roles c i && holdsRowB g sets rows roles d i
-  | .or c d, i => holdsRowB g sets rows roles c i || holdsRowB g sets rows roles d i
-  | .ex r c, i => exIndexed roles g.n i r fun j => holdsRowB g sets rows roles c j
-  | .all r c, i => allRow rows g.n i r fun j => holdsRowB g sets rows roles c j
+  | .neg c, i => !holdsRowB g values sets rows roles c i
+  | .and c d, i => holdsRowB g values sets rows roles c i && holdsRowB g values sets rows roles d i
+  | .or c d, i => holdsRowB g values sets rows roles c i || holdsRowB g values sets rows roles d i
+  | .ex r c, i => exIndexed roles g.n i r fun j => holdsRowB g values sets rows roles c j
+  | .all r c, i => allRow rows g.n i r fun j => holdsRowB g values sets rows roles c j
   | .atLeast n r c, i =>
-    n ≤ ((List.finRange g.n).filter fun j => related rows i r j.val && holdsRowB g sets rows roles c j.val).length
+    n ≤ ((List.finRange g.n).filter fun j => related rows i r j.val && holdsRowB g values sets rows roles c j.val).length
   | .atMost n r c, i =>
     (decide (0 < n) && oneTarget ((roles.get i).getD r [])) ||
-      decide (((List.finRange g.n).filter fun j => related rows i r j.val && holdsRowB g sets rows roles c j.val).length ≤ n)
+      decide (((List.finRange g.n).filter fun j => related rows i r j.val && holdsRowB g values sets rows roles c j.val).length ≤ n)
   | .nom a, i => i == g.nomOf a
   | .self r, i => related rows i r i
-  | .data a, i => g.inRange a i
+  | .data a, i => atValue values a i
 
 theorem holdsRowB_eq (g : Graph) (rows : Table Row) (c : Concept) :
-    ∀ i, holdsRowB g (labSets g) rows (roleRows rows g.n) c i = holdsRow g rows c i := by
+    ∀ i, holdsRowB g (valTable g) (labSets g) rows (roleRows rows g.n) c i = holdsRow g rows c i := by
   induction c with
+  | data a => intro i; exact congrFun (atValue_eq g a) i
   | atom a => intro i; exact labSets_mem g i a
   | ex r c ih => intro i; simp only [holdsRowB, holdsRow, ih]; exact exIndexed_eq rows g.n i r _
   | neg c ih => intro i; simp only [holdsRowB, holdsRow, ih]
@@ -168,8 +169,8 @@ theorem holdsRowB_eq (g : Graph) (rows : Table Row) (c : Concept) :
 
 /-- `c ⊑ d` at the nodes where `c` can hold -/
 def inclLocal (g : Graph) (sets : Table (Std.HashSet String)) (rows : Table Row) (roles : Table SuccIndex) (named : String → List Nat)
-    (c d : Concept) : Bool :=
-  let at_ := fun i => !holdsRowB g sets rows roles c i || holdsRowB g sets rows roles d i
+    (c d : Concept) (values : Table (Option Value) := valTable g) : Bool :=
+  let at_ := fun i => !holdsRowB g values sets rows roles c i || holdsRowB g values sets rows roles d i
   match candNodes named (nbrIds rows) g.nomOf c with
   | some l => l.all at_
   | none => g.nodes.all at_
@@ -178,8 +179,8 @@ theorem inclLocal_sound (R : RBox) (g : Graph) (c d : Concept)
     (h : inclLocal g (labSets g) (adjacency R g) (roleRows (adjacency R g) g.n) (namedIn (labelIndex g)) c d = true) :
     ∀ i < g.n, holds R g c i = true → holds R g d i = true := by
   intro i hi hc
-  have at_ : (!holdsRowB g (labSets g) (adjacency R g) (roleRows (adjacency R g) g.n) c i ||
-      holdsRowB g (labSets g) (adjacency R g) (roleRows (adjacency R g) g.n) d i) = true := by
+  have at_ : (!holdsRowB g (valTable g) (labSets g) (adjacency R g) (roleRows (adjacency R g) g.n) c i ||
+      holdsRowB g (valTable g) (labSets g) (adjacency R g) (roleRows (adjacency R g) g.n) d i) = true := by
     unfold inclLocal at h
     split at h
     · rename_i l hl
@@ -196,10 +197,11 @@ def checkLocal (K : KB) (g : Graph) : Bool :=
   let ix := labelIndex g
   let named := namedIn ix
   let roles := roleRows rows g.n
-  (K.defs.all fun p => inclLocal g sets rows roles named (.atom p.1) p.2 && inclLocal g sets rows roles named p.2 (.atom p.1)) &&
+  let values := valTable g
+  (K.defs.all fun p => inclLocal g sets rows roles named (.atom p.1) p.2 values && inclLocal g sets rows roles named p.2 (.atom p.1) values) &&
   -- Assertions {a} ⊑ C through `assertsRef`, which looks nominals up in a hash map (v0.58.1)
   assertsRef K.rbox g (K.gcis.filter isNomGCI) &&
-  ((K.gcis.filter (!isNomGCI ·)).all fun p => inclLocal g sets rows roles named p.1 p.2) &&
+  ((K.gcis.filter (!isNomGCI ·)).all fun p => inclLocal g sets rows roles named p.1 p.2 values) &&
   checkOn { K with gcis := [], defs := [] } g
 
 theorem checkLocal_sound (K : KB) (g : Graph) (h : checkLocal K g = true) : check K g = true := by

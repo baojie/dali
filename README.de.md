@@ -6,7 +6,7 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.68.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
+> Stand: Vorabversion, v0.69.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
 > Facetten auf owl:real, in allen fünf OWL-2-Syntaxen. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
@@ -101,6 +101,8 @@ Seit v0.67.0 können sich alle Individuen einer großen ABox ein Objekt teilen. 
 
 Seit v0.68.0 kann die hybride Klassifikation einen Graphen früh verwerfen, wenn zwei Ziele einer funktionalen Rolle darin verschieden bleiben. Ein weiterer Versuch lässt den Ausgangsknoten weg und prüft den Graphen an der gesamten Wissensbasis.
 
+Seit v0.69.0 können Subjekte funktionaler Datenattribute getrennte Knoten behalten. Der Prüfer verwendet eine Wertetabelle für Literale und eine nachweislich äquivalente Hashmenge zur Prüfung auf doppelte Werte.
+
 | Version | Klassifikation |
 |---|---|
 | 0.61 | Gruppengröße nach gemessenen Kosten |
@@ -111,6 +113,7 @@ Seit v0.68.0 kann die hybride Klassifikation einen Graphen früh verwerfen, wenn
 | 0.66 | Inkrementelle Nachbarsuche |
 | 0.67 | Ein Objekt oder gemeinsame Typvertreter |
 | 0.68 | Früherkennung von Funktionskonflikten |
+| 0.69 | Indizierte Prüfung von Literalen |
 
 Die vollständigen Testergebnisse, die Dateiübersicht, die Ausdrucksstärke je Version und die Roadmap
 stehen im [englischen README](README.md).

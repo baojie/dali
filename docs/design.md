@@ -1851,3 +1851,7 @@ In v0.67.0 a large ABox can use a single object and separate literal nodes. When
 ## Early rejection of functional collisions (v0.68.0)
 
 In v0.68.0 hybrid classification can reject a graph as soon as a functional role has two targets that will remain distinct. A restricted attempt can then omit the source. The checker validates the remaining graph against the entire knowledge base.
+
+## Large ABoxes with functional data properties (v0.69.0)
+
+In v0.69.0 large assertion sets can retain separate subjects for functional data properties. The checker uses an indexed value table for literal assertions and a proved hash-set implementation of the distinctness test.

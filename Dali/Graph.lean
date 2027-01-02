@@ -192,6 +192,26 @@ def checkNoms (g : Graph) : Bool := 0 < g.n && g.noms.all (·.2 < g.n)
 /-- Different nodes stand for different data values -/
 def checkVals (g : Graph) : Bool := decide (g.vals.map (·.2)).Nodup
 
+local instance : Hashable Value := ⟨fun v => hash (DAtom.value v).toStr⟩
+
+private def freshValues (seen : Std.HashSet Value) : List Value → Bool
+  | [] => true
+  | v :: vs => !seen.contains v && freshValues (seen.insert v) vs
+
+private theorem freshValues_iff (seen : Std.HashSet Value) (vs : List Value) :
+    freshValues seen vs = true ↔ vs.Nodup ∧ ∀ v ∈ vs, v ∉ seen := by
+  induction vs generalizing seen with
+  | nil => simp [freshValues]
+  | cons v vs ih =>
+    simp [freshValues, ih, List.nodup_cons, Std.HashSet.mem_insert]
+    grind
+
+def checkValsFast (g : Graph) : Bool := freshValues {} (g.vals.map Prod.snd)
+
+@[csimp] theorem checkVals_fast : @checkVals = @checkValsFast := by
+  funext g
+  exact Bool.eq_iff_iff.mpr (by simp [checkVals, checkValsFast, freshValues_iff])
+
 theorem checkVals_sound {g : Graph} (h : checkVals g = true) {i j : Nat} {v : Value}
     (hi : g.valOf i = some v) (hj : g.valOf j = some v) : i = j := by
   have mem : ∀ {k}, g.valOf k = some v → (k, v) ∈ g.vals := by
@@ -1048,21 +1068,42 @@ theorem holdsRow_eq (R : RBox) (g : Graph) (c : Concept) :
     simp_all only [holdsRow, holds]
     all_goals simp [adjacency_eq]
 
+theorem valTable_get (g : Graph) : (valTable g).get = g.valOf := table_eq _ _
+
+def atValue (values : Table (Option Value)) (a : DAtom) (i : Nat) : Bool :=
+  match values.get i with | some v => a.mem v | none => false
+
+theorem atValue_eq (g : Graph) (a : DAtom) : atValue (valTable g) a = g.inRange a := by
+  funext i
+  simp only [atValue, valTable_get, inRange]
+
+private def assertionRow (g : Graph) (rows : Table Row) (values : Table (Option Value))
+    (c : Concept) (i : Nat) : Bool :=
+  match c with
+  | .ex r (.data a) => exRow rows g.n i r (atValue values a)
+  | .neg (.data a) => !atValue values a i
+  | _ => holdsRow g rows c i
+
+private theorem assertionRow_eq (g : Graph) (rows : Table Row) (c : Concept) (i : Nat) :
+    assertionRow g rows (valTable g) c i = holdsRow g rows c i := by
+  unfold assertionRow
+  split <;> simp [holdsRow, atValue_eq]
+
 /-- `gciAtL` with the node of a nominal looked up in `look` and the rest evaluated by `holdsRow` -/
-def gciAtRow (R : RBox) (look : String → Nat) (g : Graph) (rows : Table Row) (p : Concept × Concept) : Bool :=
+def gciAtRow (R : RBox) (look : String → Nat) (g : Graph) (rows : Table Row) (values : Table (Option Value)) (p : Concept × Concept) : Bool :=
   match p.1 with
   | .nom a => !decide (look a < g.n) || match p.2 with
     | .ex r (.nom b) => decide (look b < g.n) && related rows (look a) r (look b)
     | .neg (.nom b) => !(look a == look b)
     -- {a} ⊑ {b} (same individuals): `holdsRow` would find b in the list of nominals (v0.60)
     | .nom b => look a == look b
-    | c => holdsRow g rows c (look a)
+    | c => assertionRow g rows values c (look a)
   | _ => g.nodes.all fun i => !holds R g p.1 i || holds R g p.2 i
 
 def assertsFast (R : RBox) (g : Graph) (l : List (Concept × Concept)) : Bool :=
   let m := nomTable g
   let rows := adjacency R g
-  l.all (gciAtRow R (fun a => m[a]?.getD 0) g rows)
+  l.all (gciAtRow R (fun a => m[a]?.getD 0) g rows (valTable g))
 
 @[csimp] theorem assertsRef_eq_assertsFast : @assertsRef = @assertsFast := by
   funext R g l
@@ -1074,7 +1115,7 @@ def assertsFast (R : RBox) (g : Graph) (l : List (Concept × Concept)) : Bool :=
   obtain ⟨c, d⟩ := p
   cases c <;> try rfl
   simp only [gciAtL, gciAtRow, holdsAtL]
-  split <;> simp [adjacency_eq, holdsRow_eq]
+  split <;> simp [assertionRow_eq, adjacency_eq, holdsRow_eq]
 
 theorem assertsRef_eq (R : RBox) (g : Graph) (l : List (Concept × Concept)) :
     assertsRef R g l = checkGCIs R g l := by
