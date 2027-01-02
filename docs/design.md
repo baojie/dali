@@ -1879,3 +1879,7 @@ In v0.73.0 each local tableau rule keeps its pending nodes in order. A new edge 
 ## The top data property in OWL 2 DL (v0.74.0)
 
 In v0.74.0 Dali handles owl:topDataProperty in its OWL 2 DL position. Every data property is a subproperty of it, so the reader can discharge that inclusion even in a query.
+
+## Ordered facets on real numbers (v0.75.0)
+
+In v0.75.0 the readers handle bounds on owl:real and accept a quoted tilde in string patterns. Rational endpoints partition irrational values into open intervals shared by premises and queries.

@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.75.0] - 2027-01-02
+
+### Added
+- Lower owl:real bounds to rational comparisons and disjoint irrational intervals shared by premises and goals. Accept an escaped literal tilde in a pattern for compatibility with ORE 9600.
+- Updated the OWL examples and slides in both languages.
+
 ## [0.74.0] - 2027-01-02
 
 ### Added

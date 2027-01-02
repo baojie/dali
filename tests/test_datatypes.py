@@ -102,7 +102,7 @@ class Literals(unittest.TestCase):
         with self.assertRaises(Unsupported):
             datatypes.datatype(XSD + "duration")
         with self.assertRaises(Unsupported):
-            datatypes.restriction(OWL + "real", [(XSD + "minInclusive", ["num", 1, 1])])
+            datatypes.restriction(OWL + "real", [(XSD + "minInclusive", ["text", "1", ""])])
         for text, kind in [("1.5", "decimal"), ("-1", "integer"), ("1", "float"), ("true", "boolean")]:
             with self.subTest(text=text), self.assertRaises(Unsupported):
                 datatypes.cardinality(text, XSD + kind)
@@ -116,6 +116,34 @@ class Reasoning(unittest.TestCase):
         for expected, kb, *goal in cases:
             with self.subTest(kb=kb, goal=goal):
                 self.assertEqual(answer(kb, *goal), expected)
+
+    def test_real_cuts(self):
+        def interval(a, b):
+            return (f'DatatypeRestriction(owl:real xsd:minInclusive "{a}"^^xsd:int '
+                    f'xsd:maxInclusive "{b}"^^xsd:int)')
+
+        def some(c):
+            return f'ClassAssertion(DataSomeValuesFrom(:p {c}) :a)'
+
+        def irrational(c):
+            return f'DataIntersectionOf({c} DataComplementOf(owl:rational))'
+
+        self.check([
+            ("false", some(irrational(interval(1, 1)))),
+            ("true", some(interval(1, 1))),
+            ("true", some(irrational(interval(1, 2)))),
+            ("false", some(interval(2, 1))),
+            ("true", some(irrational(interval(1, 2))), some(interval(0, 3))),
+            ("false", some(irrational(interval(1, 2))), some(interval(2, 3))),
+            ("false", some('DatatypeRestriction(owl:real xsd:minExclusive "1"^^xsd:int '
+                           'xsd:maxInclusive "1"^^xsd:int)')),
+            ("true", 'ClassAssertion(DataMinCardinality(3 :p ' + irrational(interval(1, 2)) + ') :a)'),
+        ])
+
+    def test_quoted_tilde(self):
+        self.assertEqual(datatypes.rx.parse(r"\~"), datatypes.rx.parse("~"))
+        with self.assertRaises(Unsupported):
+            datatypes.rx.parse(r"\q")
 
     def test_ranges(self):
         some = "ClassAssertion(DataSomeValuesFrom(:p {}) :a)".format

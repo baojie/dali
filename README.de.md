@@ -6,8 +6,8 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.74.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne
-> Facetten auf owl:real, in allen fünf OWL-2-Syntaxen. Aus einem internen Prototyp übernommen, die
+> Stand: Vorabversion, v0.75.0. OWL 2 DL (SROIQ(D) mit Schlüsseln) in allen fünf OWL-2-Syntaxen.
+> Die Suche kann unentschieden bleiben. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
 ## Warum „Dali“
@@ -115,6 +115,8 @@ Seit v0.73.0 führt jede lokale Tableauregel eine geordnete Menge ausstehender K
 
 Seit v0.74.0 unterstützt Dali owl:topDataProperty in der von OWL 2 DL zugelassenen Position. Jede Dateneigenschaft ist ihr untergeordnet. Das gilt auch bei Anfragen.
 
+Seit v0.75.0 verarbeiten die Leser Schranken für owl:real und eine maskierte Tilde in Zeichenmustern. Rationale Grenzen teilen die irrationalen Zahlen für Prämissen und Anfragen in dieselben offenen Intervalle ein.
+
 | Version | Klassifikation |
 |---|---|
 | 0.61 | Gruppengröße nach gemessenen Kosten |
@@ -132,6 +134,7 @@ Seit v0.74.0 unterstützt Dali owl:topDataProperty in der von OWL 2 DL zugelasse
 | 0.72 | Versuchsweise Teilmengenblockierung |
 | 0.73 | Geordnete ausstehende Knoten |
 | 0.74 | Oberste Dateneigenschaft |
+| 0.75 | Reelle Grenzen und Muster |
 
 Dali v0.70.0 löste **298/298 EL**- und **194/306 Pure DL**-Klassifikationsaufgaben.
 Alle geprüften Antworten stimmten mit der Referenz überein. Die übrigen Zeilen

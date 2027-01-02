@@ -290,6 +290,11 @@ def restriction(base, facets, base_range=None):
             out.append(["data", "d" + op, kind, k])
         elif kind in ("dateTime", "dateTimeStamp") and v[0] == "time":
             out.append(time_bound(op, strict, v))
+        elif kind == "owl:real" and v[0] == "num":
+            # Endpoints are rational. Split the irrational sort jointly
+            # for premises and conclusions once all endpoints are known.
+            q = Fraction(v[1], v[2])
+            out.append(["or", bound(op, strict, q), ["data", "irr", op, q.numerator, q.denominator]])
         elif (kind in INTEGERS or kind in ("decimal", "owl:rational")) and v[0] == "num":
             out.append(bound(op, strict, Fraction(v[1], v[2])))
         else:
@@ -326,6 +331,8 @@ def names(x, individuals, roles, found):
         individuals.add(x[1])
     elif op == "data":
         found.add("data")
+        if x[1] == "irr":
+            found.add(Fraction(x[3], x[4]))
     elif op in ("ex", "all", "self"):
         roles.add(x[1])
     elif op in ("min", "max", "incl", "inv", "trans", "disj"):
@@ -335,6 +342,38 @@ def names(x, individuals, roles, found):
     for y in x[1:]:
         if op not in ("data", "chain") and isinstance(y, list):
             names(y, individuals, roles, found)
+
+
+def split_irrationals(axioms, goals, endpoints):
+    """Each open interval between successive cuts, including the two
+    unbounded tails, contains infinitely many irrationals. A distinct
+    infinite sort per interval preserves every finite choice of witnesses.
+    No literal denotes an irrational or tests its order inside a cell.
+    """
+    indices = {q: i for i, q in enumerate(sorted(endpoints))}
+    cells = [["data", "sort", "irrational " + str(i)] for i in range(len(indices) + 1)]
+
+    def union(xs):
+        if len(xs) == 1:
+            return xs[0]
+        mid = len(xs) // 2
+        return ["or", union(xs[:mid]), union(xs[mid:])]
+
+    whole = union(cells)
+
+    def lower(x):
+        if not isinstance(x, list) or not x:
+            return x
+        if x == ["data", "sort", "irrational"]:
+            return whole
+        if x[:2] == ["data", "irr"]:
+            cut = indices[Fraction(x[3], x[4])] + 1
+            return union(cells[cut:] if x[2] == "ge" else cells[:cut])
+        if x[0] in ("data", "chain"):
+            return x
+        return [lower(y) for y in x]
+
+    return list(map(lower, axioms)), list(map(lower, goals))
 
 
 def separate(axioms, goals, data_roles):
@@ -347,6 +386,8 @@ def separate(axioms, goals, data_roles):
     individuals, roles, found = set(), set(), set()
     for x in axioms + goals:
         names(x, individuals, roles, found)
+    if cuts := found - {"data"}:
+        axioms, goals = split_irrationals(axioms, goals, cuts)
     if not found and not data_roles:
         return axioms, goals
 

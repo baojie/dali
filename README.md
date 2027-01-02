@@ -6,8 +6,8 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.74.0. OWL 2 DL (SROIQ(D) with keys) without facets
-> on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
+> Status: pre-release, v0.75.0. OWL 2 DL (SROIQ(D) with keys) in all five OWL 2 syntaxes.
+> Search can return unknown. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
 
@@ -235,6 +235,8 @@ In v0.73.0 each local tableau rule keeps its pending nodes in order. A new edge 
 
 In v0.74.0 Dali handles owl:topDataProperty in its OWL 2 DL position. Every data property is a subproperty of it, so the reader can discharge that inclusion even in a query.
 
+In v0.75.0 the readers handle bounds on owl:real and accept a quoted tilde in string patterns. Rational endpoints partition irrational values into open intervals shared by premises and queries.
+
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
 gives the same answer in every version.
@@ -368,6 +370,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.72 | SROIQ(D) + keys | speculative subset blocking |
 | 0.73 | SROIQ(D) + keys | ordered pending nodes |
 | 0.74 | SROIQ(D) + keys | top data superproperty |
+| 0.75 | SROIQ(D) + keys | real bounds and pattern escapes |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -380,7 +383,6 @@ See `docs/design.md`.
 - Speed on real ontologies: EL saturation for large TBoxes, cheaper classification, blocking with
   inverses and number restrictions.
 - Large cardinalities (five WebOnt tests): an algebraic treatment of number restrictions.
-- Facets on owl:real.
 
 See [the roadmap](docs/2026-12-24-roadmap.md), the [work report](docs/2026-12-24-work-report.md)
 (v0.26.0, with later updates) and the [technical report](docs/report/dali.tex).

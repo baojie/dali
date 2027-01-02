@@ -179,7 +179,9 @@ class Parser:
         c = self.take()
         if c in SINGLE:
             return [(SINGLE[c], SINGLE[c])]
-        if c in META:
+        # ORE 9600 also quotes a literal tilde. Accept this spelling
+        # without treating arbitrary unknown escapes as literals.
+        if c in META or c == "~":
             return [(ord(c), ord(c))]
         if c in "pP":
             if self.take() != "{":
