@@ -8,9 +8,15 @@ context: ORE 7237 and 7532
 
 Status: implemented
 
-Version: v0.73.0
+Version: v0.73.0 (599df3c)
 
-A skip bit still costs a visit on every scan. Keep pending awake nodes
+## Problem
+
+A skip bit still costs a visit on every scan.
+
+## Decision
+
+Keep pending awake nodes
 in ordered sets per rule, removing a node only after finding no action.
 On a local change reinsert it and the neighbors whose rules can read
 that change. For example a new universal can enable propagation across
@@ -23,6 +29,15 @@ old nodes changing visibility. A forced merge prepends copies, retires
 one node and may wake the survivor. Update the view and affected sets.
 A branching merge may add inequality instead, so rebuild on that action.
 Waking the whole graph also rebuilds. The kernel path still uses lists.
+
+## Alternatives
+
+| Alternative | Why not |
+|---|---|
+| Replace scan bits alone | 7237 still took 198.55 seconds. |
+| Rebuild on every forced merge | Thousands of data value merges repeat the cost of indexing unchanged labels. |
+
+## Consequences and sources
 
 The [trial](../../summary/2027-01-02-pending-nodes.md) shows why changing
 the queue alone was insufficient. The checker is unchanged.

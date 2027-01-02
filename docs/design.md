@@ -1031,7 +1031,7 @@ restricted, because a class may hold at a data value in a model; without this a 
 be a false counterexample. If a goal is about roles, every role also gets a domain. KBs without data are
 passed on unchanged.
 
-**Datatypes.** Supported: rdfs:Literal, rdf:PlainLiteral, owl:real, owl:rational, xsd:decimal,
+**Datatypes at the initial release of this feature.** Supported: rdfs:Literal, rdf:PlainLiteral, owl:real, owl:rational, xsd:decimal,
 the integer types, xsd:string, xsd:boolean, xsd:float and xsd:double, with the four order facets.
 Irrational numbers have no literals, so owl:real adds them as a sort without an order, and facets
 on owl:real are rejected. Other datatypes and facets, user-defined datatypes and
@@ -1883,3 +1883,7 @@ In v0.74.0 Dali handles owl:topDataProperty in its OWL 2 DL position. Every data
 ## Ordered facets on real numbers (v0.75.0)
 
 In v0.75.0 the readers handle bounds on owl:real and accept a quoted tilde in string patterns. Rational endpoints partition irrational values into open intervals shared by premises and queries.
+
+## Datatype definitions across documents (v0.76.0)
+
+In v0.76.0 a query can use a datatype defined in another document with different prefixes or local RDF nodes. During classification the functional reader can drop isolated data property ranges. An undefined custom datatype that constrains an actual value still needs a definition.

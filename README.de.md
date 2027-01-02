@@ -6,7 +6,7 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.75.0. OWL 2 DL (SROIQ(D) mit Schlüsseln) in allen fünf OWL-2-Syntaxen.
+> Stand: Vorabversion, v0.76.0. OWL 2 DL (SROIQ(D) mit Schlüsseln) in allen fünf OWL-2-Syntaxen.
 > Die Suche kann unentschieden bleiben. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
@@ -117,6 +117,8 @@ Seit v0.74.0 unterstützt Dali owl:topDataProperty in der von OWL 2 DL zugelasse
 
 Seit v0.75.0 verarbeiten die Leser Schranken für owl:real und eine maskierte Tilde in Zeichenmustern. Rationale Grenzen teilen die irrationalen Zahlen für Prämissen und Anfragen in dieselben offenen Intervalle ein.
 
+Seit v0.76.0 können Anfragen Datentypen aus Dokumenten mit anderen Präfixen oder lokalen RDF-Knoten verwenden. Bei der Klassifikation kann der Leser für funktionale Syntax isolierte Wertebereichsaxiome auslassen. Für tatsächlich verwendete Werte bleibt eine Definition des eigenen Datentyps erforderlich.
+
 | Version | Klassifikation |
 |---|---|
 | 0.61 | Gruppengröße nach gemessenen Kosten |
@@ -135,6 +137,7 @@ Seit v0.75.0 verarbeiten die Leser Schranken für owl:real und eine maskierte Ti
 | 0.73 | Geordnete ausstehende Knoten |
 | 0.74 | Oberste Dateneigenschaft |
 | 0.75 | Reelle Grenzen und Muster |
+| 0.76 | Dokumentübergreifende Datentypen |
 
 Dali v0.70.0 löste **298/298 EL**- und **194/306 Pure DL**-Klassifikationsaufgaben.
 Alle geprüften Antworten stimmten mit der Referenz überein. Die übrigen Zeilen

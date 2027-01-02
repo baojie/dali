@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.75.0. OWL 2 DL (SROIQ(D) with keys) in all five OWL 2 syntaxes.
+> Status: pre-release, v0.76.0. OWL 2 DL (SROIQ(D) with keys) in all five OWL 2 syntaxes.
 > Search can return unknown. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -159,7 +159,8 @@ may be (`Dali/Split.lean`): 147 and 110. v0.29.0 needs fewer tests and checks on
 model can violate: 150 and 112, and the ontologies both versions classify take 1,059 s instead of
 3,015 s (EL) and 2,270 s instead of 3,157 s (DL). The median time of a classified ontology is 1.4 s; the
 timeouts are TBoxes with nominals, hard single tests in SRIF and SHOIN(D) ontologies, and large
-TBoxes with many tests. Unsupported: rdfs:Literal as a datatype (2), owl:topDataProperty, SWRL.
+TBoxes with many tests. The v0.48.0 run reported four unsupported inputs involving
+rdfs:Literal (2), owl:topDataProperty (1) and SWRL (1).
 v0.35.0 classifies 4 more DL ontologies (116). v0.38.0 (with v0.36.0) classifies 153 and 127: tests
 start from the model of the ABox when the TBox has nominals, and the checker tests an assertion at its node only. v0.41.0 reads DifferentIndividuals with
 many members as n log n axioms instead of n² pairs (EL 154). v0.42.0 proves unsatisfiability from the TBox alone
@@ -236,6 +237,8 @@ In v0.73.0 each local tableau rule keeps its pending nodes in order. A new edge 
 In v0.74.0 Dali handles owl:topDataProperty in its OWL 2 DL position. Every data property is a subproperty of it, so the reader can discharge that inclusion even in a query.
 
 In v0.75.0 the readers handle bounds on owl:real and accept a quoted tilde in string patterns. Rational endpoints partition irrational values into open intervals shared by premises and queries.
+
+In v0.76.0 a query can use a datatype defined in another document with different prefixes or local RDF nodes. During classification the functional reader can drop isolated data property ranges. An undefined custom datatype that constrains an actual value still needs a definition.
 
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
@@ -371,6 +374,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.73 | SROIQ(D) + keys | ordered pending nodes |
 | 0.74 | SROIQ(D) + keys | top data superproperty |
 | 0.75 | SROIQ(D) + keys | real bounds and pattern escapes |
+| 0.76 | SROIQ(D) + keys | datatype definitions across documents |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

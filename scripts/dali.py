@@ -158,7 +158,7 @@ class Ontology:
             triples = syntax.triples(self.data, self.path.resolve().as_uri())
             kb = owl.problem(triples, headers="ignore")["premises"]
         else:
-            kb = functional.problem(self.text())["premises"]
+            kb = functional.problem(self.text(), classify=True)["premises"]
         names = ore.names_in(kb, set())
         if self.kind not in syntax.TRIPLES:
             names |= set(re.findall(r"Declaration\(\s*Class\(\s*<([^>]*)>\s*\)\s*\)", self.text()))

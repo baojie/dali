@@ -83,10 +83,11 @@ def write(parsed):
     return "\n".join(declarations + [render(("Ontology", entries))])
 
 
-def translate(src, inverses, objects, data, keys=None, defs=None):
+def translate(src, inverses, objects, data, keys=None, defs=None, classify=False):
     """DEFS collects the datatype definitions of the premises (OWL 2 DL requires them to be
     acyclic), and the conclusions use them."""
     prefix, entries = parse(src)
+    ranges = []
     result = []
     defs = {} if defs is None else defs
 
@@ -136,11 +137,11 @@ def translate(src, inverses, objects, data, keys=None, defs=None):
             return datatypes.datatype(name)
         match x:
             case ("DataComplementOf", [c]):
-                return datatypes.complement(data_range(c))
+                return datatypes.complement(data_range(c, path))
             case ("DataOneOf", xs):
                 return fold("or", [datatypes.value(literal(v)) for v in xs])
             case ("DataUnionOf" | "DataIntersectionOf", xs):
-                return fold("or" if x[0] == "DataUnionOf" else "and", list(map(data_range, xs)))
+                return fold("or" if x[0] == "DataUnionOf" else "and", [data_range(c, path) for c in xs])
             case ("DatatypeRestriction", [base, *facets]) if len(facets) % 2 == 0:
                 return datatypes.restriction(iri(base), [
                     (iri(f), literal(v)) for f, v in zip(facets[::2], facets[1::2])])
@@ -203,7 +204,12 @@ def translate(src, inverses, objects, data, keys=None, defs=None):
             args = [x for x in entry[1] if not (isinstance(x, tuple) and x[0] == "Annotation")]
             if len(args) != 2 or iri(args[0]) in defs:
                 raise Unsupported("datatype definition")
-            defs[iri(args[0])] = args[1]
+            # Resolve the defining document's prefixes before a goal
+            # with a different prefix map can use the definition.
+            defs[iri(args[0])] = expand((prefix, [args[1]]))[1][0]
+    if keys is not None:
+        for name in defs:
+            data_range("<" + name + ">")  # also reject unused cycles
     for entry in entries:
         if not isinstance(entry, tuple):
             raise Unsupported("unexpected token in ontology")
@@ -288,7 +294,10 @@ def translate(src, inverses, objects, data, keys=None, defs=None):
             case "DataPropertyDomain", [r, c]:
                 sub(["ex", data_role(r), TOP], concept(c))
             case "DataPropertyRange", [r, c]:
-                sub(TOP, ["all", data_role(r), data_range(c)])
+                if classify and isinstance(c, str):
+                    ranges.append((iri(r), c))
+                else:
+                    sub(TOP, ["all", data_role(r), data_range(c)])
             case "FunctionalDataProperty", [r]:
                 sub(TOP, ["max", 1, data_role(r)])
             case "HasKey", [c, ("", rs), ("", ds)] if rs or ds:
@@ -303,6 +312,21 @@ def translate(src, inverses, objects, data, keys=None, defs=None):
                 sub(TOP, ["max", 1, role(("ObjectInverseOf", [r]))])
             case _:
                 raise Unsupported(op)
+    if ranges:
+        # Named-class classification only. If the only logical uses of
+        # a data property are ranges, assign it the empty relation.
+        # A punned individual with the same IRI keeps its interpretation.
+        declared = {iri(a) for e in entries if isinstance(e, tuple) and e[0] == "Declaration"
+                    for d in e[1] if isinstance(d, tuple) and d[0] == "Datatype" for a in d[1]}
+        used = data | objects
+        for r, c in ranges:
+            name = iri(c)
+            custom = name in declared and not name.startswith((OWL, XSD, RDF, RDFS))
+            if r in used:
+                data.add(r)
+                sub(TOP, ["all", r, data_range(c)])
+            elif not custom:
+                data_range(c)  # validate built-in and undeclared names
     return result
 
 
@@ -397,10 +421,12 @@ def merge(documents, imports):
     return BUILTINS.copy(), out
 
 
-def normalize(premises, conclusions=None):
+def normalize(premises, conclusions=None, *, classify=False):
+    if classify and conclusions is not None:
+        raise ValueError("classification has no property goals")
     inverses, objects, data = set(), set(), {EMPTY_DATA, TOP_DATA}
     keys, defs = [], {}
-    kb = translate(premises, inverses, objects, data, keys, defs)
+    kb = translate(premises, inverses, objects, data, keys, defs, classify)
     goals = None if conclusions is None else translate(conclusions, inverses, objects, data, None, defs)
     kb.extend(expand_keys(keys, kb + (goals or []), inverses))
     if objects & data:
@@ -413,9 +439,10 @@ def normalize(premises, conclusions=None):
     kb, query = datatypes.separate(kb, goals or [], used_data(data, kb + (goals or [])))
     return {"premises": kb, "conclusions": None if goals is None else query}
 
-def problem(premises, conclusions=None):
-    task = normalize(premises, conclusions)
-    other = normalize(write(parse(premises)), None if conclusions is None else write(parse(conclusions)))
+def problem(premises, conclusions=None, *, classify=False):
+    task = normalize(premises, conclusions, classify=classify)
+    other = normalize(write(parse(premises)), None if conclusions is None else write(parse(conclusions)),
+                      classify=classify)
     if task != other:
         raise RuntimeError("Functional Syntax round trip changed the normalized task")
     return task

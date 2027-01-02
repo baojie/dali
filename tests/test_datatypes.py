@@ -33,6 +33,17 @@ class Literals(unittest.TestCase):
         with self.assertRaises(Unsupported):
             functional.problem(PREFIX + "FunctionalDataProperty(owl:topDataProperty))")
 
+    def test_rdf_definition_in_goal(self):
+        from rdfxml import TYPE, RDFS
+        kb = [("urn:D", TYPE, RDFS + "Datatype"),
+              ("urn:D", OWL + "equivalentClass", "_:c"),
+              ("_:c", OWL + "datatypeComplementOf", XSD + "integer"),
+              ("urn:p", TYPE, OWL + "DatatypeProperty")]
+        goal = [("urn:p", RDFS + "range", "urn:D")]
+        task = owl.problem(kb, goal, owl2=True)
+        self.assertIn(["all", "urn:p", datatypes.complement(["data", "int"])],
+                      [a[2] for a in task["conclusions"]])
+
     def test_values(self):
         lit = lambda s, t, l="": datatypes.literal(s, XSD + t if t else "", l)
         self.assertEqual(lit(" +007 ", "int"), lit("7.0", "decimal"))

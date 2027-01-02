@@ -7,6 +7,17 @@ PREFIX = "Prefix(:=<urn:test:>) "
 
 
 class Functional(unittest.TestCase):
+    def test_definition_scope(self):
+        kb = PREFIX + """Ontology(
+          DatatypeDefinition(:A DataUnionOf(:B xsd:int))
+          DatatypeDefinition(:B DataComplementOf(xsd:int)))"""
+        goal = "Ontology(DataPropertyRange(<urn:test:p> <urn:test:A>))"
+        self.assertEqual(functional.problem(kb, goal),
+                         functional.problem(kb, PREFIX + "Ontology(DataPropertyRange(:p :A))"))
+        for expr in ["DataComplementOf(:A)", "DataUnionOf(:A xsd:int)"]:
+            with self.assertRaisesRegex(Unsupported, "cyclic"):
+                functional.problem(PREFIX + "Ontology(DatatypeDefinition(:A " + expr + "))")
+
     def test_object_restriction(self):
         self.assertEqual(functional.problem(PREFIX + """
           Ontology( Declaration(Class(:A))

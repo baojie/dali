@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.76.0] - 2027-01-02
+
+### Added
+- Resolve datatype definitions in the document where they occur. Check nested cycles. For named-class classification, omit isolated data property ranges in the functional reader.
+- Updated the OWL examples and slides in both languages.
+
 ## [0.75.0] - 2027-01-02
 
 ### Added

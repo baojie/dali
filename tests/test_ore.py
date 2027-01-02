@@ -44,6 +44,26 @@ def run(text):
 
 
 class Ore(unittest.TestCase):
+    def test_isolated_ranges(self):
+        src = """Prefix(:=<urn:t:>) Ontology(
+          Declaration(Datatype(:D)) Declaration(DataProperty(:p))
+          DataPropertyRange(:p :D) ClassAssertion(:A :p)
+          SubClassOf(:A :B) %s)"""
+        task, result = run(src % "")
+        with tempfile.TemporaryDirectory() as d:
+            import dali
+            path = Path(d) / "range.ofn"
+            path.write_text(src % "")
+            self.assertTrue(dali.Ontology(path).classify()[0])
+        self.assertIn(["sub", ["nom", "urn:t:p"], ["atom", "urn:t:A"]], task["premises"])
+        self.assertEqual(result, ("consistent", {("urn:t:A", "urn:t:B")}, set(), set()))
+        with self.assertRaises(ore.Unsupported):
+            run(src % 'DataPropertyAssertion(:p :x "a")')
+        with self.assertRaises(ore.Unsupported):
+            run(src % "SubDataPropertyOf(:q :p)")
+        self.assertEqual(run(src.replace("DataPropertyRange(:p :D)", "DataPropertyRange(:p xsd:int)")
+                             % 'DataPropertyAssertion(:p :x "a")')[1][0], "inconsistent")
+
     def test_classify_with_abox(self):
         # With a data range in the TBox (hasValue 1) the ABox is not set aside; without it the names
         # are classified against the TBox after one consistency check (KB.not_sub_of_split)

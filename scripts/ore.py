@@ -44,7 +44,7 @@ def names_in(x, out):
 def task(path):
     """The classification task: the premises and the named classes, all of them objects."""
     src = stage4.load(path, {})
-    kb = functional.normalize(src)["premises"] if isinstance(src, str) else owl.problem(src, headers="ignore")["premises"]
+    kb = functional.normalize(src, classify=True)["premises"] if isinstance(src, str) else owl.problem(src, headers="ignore")["premises"]
     names = names_in(kb, set())
     # Declared classes that no axiom uses are classes too (subclasses of whatever is equivalent to ⊤)
     if isinstance(src, str):

@@ -202,6 +202,7 @@ class Mapping:
         # Datatype definitions (OWL 2 DL requires them to be acyclic); the conclusions use those of
         # the premises
         self.defs = {}
+        self.defined_ranges = {}
         for s, p, o in self.graph:
             if p == OWL + "equivalentClass" and s in self.datatypes and not blank(s):
                 if s in self.defs or conclusion:
@@ -274,6 +275,8 @@ class Mapping:
     def data_range(self, x, path=()):
         if isinstance(x, Literal):
             raise Unsupported("literal as data range")
+        if x in self.defined_ranges:
+            return self.defined_ranges[x]
         if x in path:
             raise Unsupported("cyclic data range")
         if not blank(x):
@@ -574,7 +577,9 @@ def problem(premises, conclusions=None, owl2=False, headers=None):
     query = Mapping(conclusions or [], annotations, True, owl2)
     # Property types may be declared in either document.
     kb.data = query.data = kb.data | query.data
-    query.defs = kb.defs
+    # Expand in the defining graph. A blank node naming the range
+    # belongs to the premises, even when the query uses its name.
+    query.defined_ranges = {name: kb.data_range(name) for name in kb.defs}
     if kb.data & (kb.roles | query.roles):
         raise Unsupported("property with both object and data values")
     axioms, goals = kb.axioms(), query.axioms()
