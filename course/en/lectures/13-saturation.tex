@@ -538,47 +538,9 @@ super-roles \cite{elk}.
 \end{itemize}
 
 \subsection{Case study: Dali}
-Until version 0.48 Dali had no saturation and no coupling; this was its largest known gap. It classified with one
-tableau test per candidate subsumption that pruning could not decide. Under the protocol of the ORE 2015
-competition, version 0.47.0 solved 207 of 298 EL ontologies, while ELK solved all 298. By
-size the picture is sharper: of the 58 EL ontologies with more than 100{,}000 logical axioms Dali solved 3,
-HermiT 47 and ELK 58. No tuning of the tableau was expected to close this.
+From v0.49, saturation can propose a graph. From v0.57, it can also write a derivation. A model must pass the whole KB. A proof may use a subset of its axioms. In the v0.62 hybrid, project the TBox onto supported axioms. For inverse roles $r,s$, enqueue $s(y,x)$ with $r(x,y)$ so $r\circ s\sq t$ can yield $t(x,x)$. For a nominal $\{a\}$ distinguish the individual $a$ from the singleton concept. Sharing contexts may create unwanted edges.
 
-Version 0.49 takes a first step that keeps the rule that soundness lives in checking. For a knowledge base in
-$\mathcal{EL}$ with role chains, an unproved saturation builds the canonical model, and the classifier gives it to
-the model checker. If the checker accepts it, one check certifies all non-subsumptions at once; a mistake in the
-saturation costs a rejected model, never a wrong answer. To make this pay, the checker had to stop scanning all
-nodes: an inclusion is checked only at the nodes that can be in its left side, and this is proved in Lean to imply
-the full check. Against version 0.48 on the ORE 2015 ontologies of up to 10{,}000 axioms it classified 7 more
-with a limit of 180 seconds, lost none and gave the same output elsewhere.
-
-Until version 0.56 the subsumptions that hold were still proved by one tableau test each, and on large
-ontologies a single such test could run for minutes: the refutation of $A\n\neg B$ unfolds much of the
-ontology, while the saturation had derived $A\sq B$ in a few steps. Version 0.57 takes the second step. A second
-unproved saturation, on concepts rather than on normalized names, writes a certificate: a list of steps, each
-concluding $C\sq D$ by one rule (axiom, transitivity, $\n$ in and out, $\exists$ monotone, role inclusion,
-chain of two roles, transitive role, $\exists r.\bot$, $\bot$, and a clash of $D$ with $\neg D$) from earlier
-steps. A checker recomputes every conclusion, and its soundness is proved in Lean once, rule by rule, exactly as
-in the proofs above; no completeness theorem is needed. The checked facts between names are answers with
-proofs. On an $\mathcal{EL}$ ontology of 11{,}300 axioms the certificate has 148{,}000 steps, is written and checked in
-under four seconds, and contains every subsumption between names that the first saturation finds; the
-classification, which had not finished in 300 seconds, takes six. Outside $\mathcal{EL}$ the derived subsumptions
-are still valid, so the certificate is built for every ontology: on one ontology outside $\mathcal{EL}$ it settled the
-classification in seven seconds, which had not finished in 300. Version 0.58 lets the model take nominals and
-disjointness: each individual is a context of its own, and $C\sq\neg D$ is saturated as $C\n D\sq\bot$. Version 0.60
-merges contexts: when the saturation finds $\{a\}$ among the subsumers of $C$, the two have the same subsumers
-from then on and share one node, which is the nominal rule of $\mathcal{EL}^{++}$ for a nonempty $C$. When $C$ is
-empty the merge does not follow; the model then violates an axiom and the checker refuses it, so the
-simplification costs time, never an answer. On an ontology with 66{,}000 \texttt{SameIndividual} axioms the
-model is now accepted and classification takes under a minute instead of timing out.
-
-Version 0.62 tries the model builder on a projection of a DL TBox. For inverse roles $r,s$,
-a proposed edge $r(x,y)$ also puts $s(y,x)$ on the work list. For example, if
-$r\circ s\sq t$, this yields $t(x,x)$. Waiting until model checking to read the edge backwards
-would miss the chain conclusion in the proposed graph. Sharing a filler can also introduce
-unwanted paths. The checker tests the result against the full TBox, and the tableau handles
-unresolved names as in lecture 11.
-
+Consider an $A$ with two existential demands on a functional $r$. A proposal with distinct successors fails. Omitting the $A$ node may still separate other pairs, but leaves $A$ unresolved.\[x:A\xrightarrow{r} y:B,\quad x:A\xrightarrow{r} z:C\quad\Longrightarrow\quad x:A\xrightarrow{r} w:B\sqcap C\]
 \paragraph{One witness for a functional role}
 Suppose $A\sq\exists r.B$, $A\sq\exists r.C$ and $\top\sq{}(\leq 1\;r.\top)$.
 For any $x$ in $A$ the first two inclusions supply witnesses $y$ and $z$.
@@ -594,6 +556,7 @@ use of this construction. The example explains a model proposal.
 The certificate checker has no new rule in this version.
 
 \paragraph{A universal on the same edge (0.64)}
+Now add $A\sq\forall r.C$ to the same example. Unlike the model repair, \texttt{exAll} proves an inclusion. Its second premise concerns the same source and role. By contrast, \texttt{exMono} needs $B\sq C$ to change the filler from $B$ to $C$.
 Suppose $A\sq\exists r.B$ and $A\sq\forall r.C$.
 Take any $x$ in $A$. The first inclusion gives $r(x,y)$ with $y$ in $B$.
 Apply the second to this edge to obtain $C(y)$. Hence
@@ -608,7 +571,13 @@ The obligations on $A$ do not require the witness for $E$ to be a $C$.
 Keep the old $B$ node for $E$ and give $A$ a successor labeled with
 both $B$ and $C$. This can witness $E\not\sqsubseteq D$ if the complete
 graph passes the checker and contains an $E$ outside $D$.
+In v0.65 a checked compact model skips certificate generation. Otherwise use atomic steps from the inverse path if available, or call \texttt{ELBuild}. Check either list against the original KB. Test unresolved inclusions individually by the tableau of Lecture 4 (see Lecture 11). The current rules are
+\begin{center}\small\ttfamily
+refl, top, ax, trans, andI, andL, andR, clash, botE\\
+exMono, exAll, exRole, exChain, exTrans, exBot
+\end{center}
 
+On ORE 12012, v0.64 reduced classification from a 200 s timeout to 24.600 s with a checked model. This measures model construction and classification together.
 \subsection{Summary}
 Saturation computes what follows instead of testing what might follow. For $\mathcal{EL}$ a handful of rules,
 a queue and a few indexes classify ontologies with hundreds of thousands of classes in seconds; the canonical
