@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.66.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.67.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -217,6 +217,8 @@ witnesses and checks the atomic hierarchy with an EL certificate.
 
 In v0.66.0 the tableau keeps universal restrictions in label order and remembers which nominal links already have witnesses. A merge rebuilds both indexes. The checker is unchanged.
 
+In v0.67.0 a large ABox can use a single object and separate literal nodes. When disjoint classes rule this out, EL saturation can supply a shared node per type. Both proposals require a full model check before the assertion split.
+
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
 gives the same answer in every version.
@@ -327,6 +329,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.64 | SROIQ(D) + keys | universal restrictions in certificates and model proposals |
 | 0.65 | SROIQ(D) + keys | compact existential models |
 | 0.66 | SROIQ(D) + keys | incremental neighbor scans |
+| 0.67 | SROIQ(D) + keys | checked singleton and shared type models |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

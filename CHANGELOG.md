@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.67.0] - 2027-01-01
+
+### Added
+- Large ABoxes can share one object across all names or assign names directly to saturated representatives. The full knowledge base must accept either graph before classification sets the assertions aside.
+- Updated the ABox case study and slides in both languages.
+
 ## [0.66.0] - 2027-01-01
 
 ### Added

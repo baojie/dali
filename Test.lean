@@ -235,7 +235,24 @@ def refreshTests : IO Unit := do
       updated.univ[0]! == [.all "r" .top, c] && updated.view.st == (next.view m).st do
     throw (IO.userError "incremental universal index differs from a rebuild")
 
+def abstractionTests : IO Unit := do
+  let a := Concept.atom "A"
+  let b := Concept.atom "B"
+  let facts := (List.range Abstract.minIndividuals).map fun i =>
+    (Concept.nom (toString i), if i % 2 == 0 then a else b)
+  let k : KB := { gcis := (.nom "0", .ex "r" (.data (.value (.text "x" "")))) :: facts }
+  let some w := Abstract.checked? k 0 | throw (IO.userError "one object rejected")
+  unless w.full.n == 2 && w.full.vals.length == 1 do
+    throw (IO.userError "literal merged with its subject")
+  let disjoint : KB := { gcis := (a, .neg b) :: facts }
+  let some w := Abstract.checked? disjoint 0 | throw (IO.userError "representatives rejected")
+  unless w.full.nomOf "0" != w.full.nomOf "1" && w.full.nomOf "0" == w.full.nomOf "2" do
+    throw (IO.userError "wrong representative assignment")
+  let clash := { disjoint with gcis := (.nom "0", b) :: disjoint.gcis }
+  if (Abstract.checked? clash 0).isSome then throw (IO.userError "accepted conflicting assertions")
+
 def main : IO Unit := do
+  abstractionTests
   refreshTests
   hybridTests
   compactTests

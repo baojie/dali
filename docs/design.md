@@ -1843,3 +1843,7 @@ proof checker are unchanged.
 ## Incremental neighbor scans (v0.66.0)
 
 In v0.66.0 the tableau keeps universal restrictions in label order and remembers which nominal links already have witnesses. A merge rebuilds both indexes. The checker is unchanged.
+
+## Checked ABox proposals (v0.67.0)
+
+In v0.67.0 a large ABox can use a single object and separate literal nodes. When disjoint classes rule this out, EL saturation can supply a shared node per type. Both proposals require a full model check before the assertion split.
