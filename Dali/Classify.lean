@@ -588,14 +588,13 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
   -- classified against the TBox with models without data values (v0.59). Kept only if complete
   if !K.splitOKB && K.splitDataB then
     let tr := optOn "trace"
-    if let some (g, small) := Abstract.model? K fuel tr then
-      if 0 < g.n && Graph.checkLocal K (trace tr (fun _ => s!"abstraction: unfolded, {g.n} nodes") g) then
-        let KT : KB := { K with gcis := trace tr (fun _ => "abstraction: accepted, data split") K.tboxPart }
-        let seed : Array (CModel KT) := match CModel.of? KT small with
-          | some m => if m.g.vals.isEmpty then #[m] else #[]
-          | none => #[]
-        let h := (classifyCore KT names0 fuel (seed := seed) (valueless := true)).1
-        if h.unk.isEmpty then return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
+    if let some w := Abstract.checked? K fuel tr then
+      let KT : KB := { K with gcis := trace tr (fun _ => "abstraction: accepted, data split") K.tboxPart }
+      let seed : Array (CModel KT) := match CModel.of? KT w.seed with
+        | some m => if m.g.vals.isEmpty then #[m] else #[]
+        | none => #[]
+      let h := (classifyCore KT names0 fuel (seed := seed) (valueless := true)).1
+      if h.unk.isEmpty then return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
   -- Many nominals in the TBox: search from a pre-model first (v0.38)
   let usePre := 16 ≤ (K.nomsWith .top).length && !K.splitOKB
   if K.gcis.all (!isAssertion ·) || !K.splitOKB then return (classifyCore K names0 fuel (usePre := usePre)).1
@@ -607,15 +606,14 @@ def classify (K : KB) (names0 : List String) (fuel : Nat := defaultFuel) : Hier 
       return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
   -- A large ABox: a model unfolded from one individual per type (Dali/Abstract.lean). Only a
   -- candidate; the checker decides
-  if let some (g, small) := Abstract.model? K fuel tr then
-    if 0 < g.n && trace tr (fun _ => s!"abstraction: unfolded, {g.n} nodes") (Graph.checkLocal K g) then
-      -- The small model is one of the TBox too (checked again): a seed for the satisfiability phase
-      let KT : KB := { K with gcis := trace tr (fun _ => "abstraction: accepted") K.tboxPart }
-      let seed : Array (CModel KT) := match CModel.of? KT small with
-        | some m => #[m]
-        | none => #[]
-      let h := (classifyCore KT names0 fuel (seed := seed)).1
-      return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
+  if let some w := Abstract.checked? K fuel tr then
+    -- The small model is one of the TBox too (checked again): a seed for the satisfiability phase
+    let KT : KB := { K with gcis := trace tr (fun _ => "abstraction: accepted") K.tboxPart }
+    let seed : Array (CModel KT) := match CModel.of? KT w.seed with
+      | some m => #[m]
+      | none => #[]
+    let h := (classifyCore KT names0 fuel (seed := seed)).1
+    return { h with stats := { h.stats with satTests := h.stats.satTests + 1 } }
   match isSatI (trace tr (fun _ => "consistency: tableau next") K) .top fuel with
   | .unsat _ =>
     let names := (["TOP", "BOTTOM"] ++ names0.filter (fun a => a != "TOP" && a != "BOTTOM")).toArray

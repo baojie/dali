@@ -1,3 +1,6 @@
+import Dali.Define
+import Dali.EL
+import Dali.Local
 import Dali.SHI
 import Std.Data.HashMap
 import Std.Data.HashSet
@@ -5,9 +8,11 @@ import Std.Data.HashSet
 /-!
 # ABox abstraction: one model for a large ABox from one individual per type
 
-Individuals with the same asserted concepts and the same kinds of assertions (roles out, roles in,
+Try one object with a separate node per literal first. If that fails,
+individuals with the same asserted concepts and the same kinds of assertions (roles out, roles in,
 data properties) are represented by one of them. The search finds a model of this small knowledge
-base, and the model is unfolded again: every individual gets a node with the labels of its
+base. In the EL fragment we try assigning the original names to their representatives directly.
+Otherwise the model is unfolded again: every individual gets a node with the labels of its
 representative and its own assertions (after Glimm, Kazakov, Liebig, Tran and Vialard, "Abstraction
 refinement for ontology materialization", ISWC 2014, used here to guess a model instead of deriving
 entailments).
@@ -148,26 +153,86 @@ def unfold (A : ABox) (t : Types) (g : Graph) : Graph := Id.run do
 /-- The number of individuals from which an abstraction is worth a try -/
 def minIndividuals : Nat := 1000
 
-/-- A candidate model of K from a model of one individual per type, and that model. `none` for a small ABox, when
-the types are not much fewer than the individuals, or when the search finds no model. -/
-def model? (K : KB) (fuel : Nat) (tr : Bool := false) : Option (Graph × Graph) :=
-  let isAss := fun (p : Concept × Concept) => match p.1 with | .nom _ => true | _ => false
-  let (abox, tbox) := K.gcis.partition isAss
-  if abox.length < minIndividuals then none else
+/-- Guess one object for all individuals, with a separate node per literal.
+Unlisted nominals denote node zero. Give every class and object role its
+full interpretation on that singleton. The full check can reject any of
+these guesses, in particular when two classes are disjoint. -/
+def singleton? (K : KB) : Option Graph := Id.run do
+  let mut labels : Std.HashSet String := {}
+  let mut roles : Std.HashSet Role := {}
+  let mut props : Std.HashSet Role := {}
+  let mut values : Std.HashMap String Nat := {}
+  let mut vals := []
+  let mut edges : Std.HashSet (Nat × Role × Nat) := {}
+  for (a, c) in K.defs do
+    labels := labels.insert a
+    for b in Define.names c do labels := labels.insert b
+    for r in c.roles do roles := roles.insert r
+  for (c, d) in K.gcis do
+    for e in [c, d] do
+      for b in Define.names e do labels := labels.insert b
+      for r in e.roles do roles := roles.insert r
+    if let .ex r (.data (.value v)) := d then
+      props := props.insert r
+      let key := (DAtom.value v).toStr
+      if !values.contains key then
+        let n := values.size + 1
+        -- Bound the work of checking distinct values on a speculative graph.
+        if n > 4096 then return none
+        values := values.insert key n
+        vals := (n, v) :: vals
+      edges := edges.insert (0, r, values.getD key 0)
+  for r in roles do
+    if !props.contains r then edges := edges.insert (0, r, 0)
+  return some { labels := #[labels.toList] ++ Array.replicate values.size [], edges := edges.toList, vals }
+
+/-- Consistency evidence and a smaller graph to try as a seed for the TBox. -/
+structure Witness (K : KB) where
+  full : Graph
+  nonempty : 0 < full.n
+  ok : Graph.check K full = true
+  seed : Graph
+
+private def accept (K : KB) (g seed : Graph) (tr : Bool) (how : String) : Option (Witness K) :=
+  let g := if tr then dbgTrace s!"trace: abstraction: {how}, {g.n} nodes" fun _ => g else g
+  if hn : 0 < g.n then
+    if h : Graph.checkLocal K g = true then some ⟨g, hn, Graph.checkLocal_sound K g h, seed⟩ else none
+  else none
+
+/-- Assign each individual to its representative in the saturated graph.
+Even when types hide differences in the assertions, the original KB must pass. -/
+private def shared? (K small : KB) (A : ABox) (t : Types) (tr : Bool) : Option (Witness K) := do
+  guard ((EL.inclusions small).all fun p => EL.isEL p.1 && EL.isELRight p.2)
+  let g ← EL.hybrid? small false
+  let m := Graph.nomTable g
+  let noms := A.order.toList.map fun a => (a, m.getD t.reps[t.of.getD a 0]! 0)
+  accept K { g with noms := noms ++ g.noms } g tr "shared representatives"
+
+/-- Try increasingly detailed proposals. Only a checked graph licenses a split. -/
+def checked? (K : KB) (fuel : Nat) (tr : Bool := false) : Option (Witness K) := Id.run do
+  let (abox, tbox) := K.gcis.partition fun p => p.1 matches .nom _
+  if abox.length < minIndividuals then return none
+  if let some g := singleton? K then
+    if let some w := accept K g g tr "one object" then return some w
   let A : ABox := abox.foldl (fun A p => match p.1 with | .nom a => A.add a p.2 | _ => A) {}
-  if A.order.size < minIndividuals then none else
+  if A.order.size < minIndividuals then return none
   let fixed : Std.HashSet String :=
     (tbox.flatMap (fun p => p.1.noms ++ p.2.noms) ++ K.defs.flatMap (·.2.noms)).foldl (·.insert ·) {}
   let t := types A fixed
   let t := if tr then dbgTrace s!"trace: abstraction: {A.order.size} individuals, {t.reps.size} types" fun _ => t else t
-  if 4 * t.reps.size > A.order.size then none else
+  if 4 * t.reps.size > A.order.size then return none
   let K' := abstractKB K tbox A t
-  match isSatI K' .top fuel with
+  if let some w := shared? K K' A t tr then return some w
+  return match isSatI K' .top fuel with
   | .sat g _ _ =>
     let g := if tr then dbgTrace s!"trace: abstraction: model of the types, {g.n} nodes" fun _ => g else g
-    some (unfold A t g, g)
+    accept K (unfold A t g) g tr "unfolded"
   | .unsat _ => if tr then dbgTrace "trace: abstraction: unsatisfiable" fun _ => none else none
   | .unknown w => if tr then dbgTrace s!"trace: abstraction: unknown, {w}" fun _ => none else none
+
+/-- The checked full graph and the candidate seed, without the proof fields. -/
+def model? (K : KB) (fuel : Nat) (tr : Bool := false) : Option (Graph × Graph) :=
+  (checked? K fuel tr).map fun w => (w.full, w.seed)
 
 end Abstract
 
