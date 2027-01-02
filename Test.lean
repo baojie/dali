@@ -251,7 +251,23 @@ def abstractionTests : IO Unit := do
   let clash := { disjoint with gcis := (.nom "0", b) :: disjoint.gcis }
   if (Abstract.checked? clash 0).isSome then throw (IO.userError "accepted conflicting assertions")
 
+/-- Discard a bad context, propagate its absence and retain independent names. -/
+def collisionTests : IO Unit := do
+  let a := Concept.atom "A"
+  let b := Concept.atom "B"
+  let c := Concept.atom "C"
+  let k : KB := {
+    rbox := { inv := [("r", "s")], trans := ["t"] },
+    gcis := [(.top, .atMost 1 "r" .top), (a, .ex "r" b), (a, .ex "r" c),
+      (.atom "D", .ex "t" a), (.and b c, .atom "E")] }
+  if (EL.hybrid? k false).isSome then throw (IO.userError "functional collision overlooked")
+  let some g := EL.hybrid? k true | throw (IO.userError "no restricted model")
+  unless Graph.checkLocal k g && g.labels.any (·.contains "B") &&
+      !g.labels.any (fun l => l.contains "A" || l.contains "D") do
+    throw (IO.userError "invalid restricted model")
+
 def main : IO Unit := do
+  collisionTests
   abstractionTests
   refreshTests
   hybridTests
