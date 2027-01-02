@@ -433,32 +433,6 @@ theorem holds_iff (m : FinModel) (c : Concept) :
   | or c d ihc ihd => intro x; simp [holds, Concept.sem, ihc x, ihd x]
 \end{verbatim}}
 \end{frame}
-\begin{frame}[fragile]{The theorem: successors}
-\relax
-{\tiny
-\begin{verbatim}
-  | ex c ih =>
-    intro x
-    simp only [holds, Concept.sem, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
-    constructor
-    · intro ⟨e, he, hx, hc⟩
-      exact ⟨e.2, hx ▸ he, (ih e.2).1 hc⟩
-    · intro ⟨y, hr, hc⟩
-      exact ⟨(x, y), hr, rfl, (ih y).2 hc⟩
-  | all c ih =>
-    intro x
-    simp only [holds, Concept.sem, List.all_eq_true, Bool.or_eq_true, bne_iff_ne]
-    constructor
-    · intro h y hr
-      cases h (x, y) hr with
-      | inl hne => exact absurd rfl hne
-      | inr hc => exact (ih y).1 hc
-    · intro h e he
-      by_cases hx : e.1 = x
-      · exact Or.inr ((ih e.2).2 (h e.2 (hx ▸ he)))
-      · exact Or.inl hx
-\end{verbatim}}
-\end{frame}
 \begin{frame}{Why induction for all elements}
 \begin{itemize}
 \item \texttt{forall x} is part of the goal: the hypothesis is used at a \emph{successor}, not at \texttt{x}.
@@ -466,6 +440,21 @@ theorem holds_iff (m : FinModel) (c : Concept) :
 \item $\exists$: the edge found by \texttt{any} gives the witness, and the witness gives the edge.
 \item $\forall$: the dual.
 \end{itemize}
+\end{frame}
+\begin{frame}[fragile]{The theorem: successors}
+\relax
+{\small
+\begin{verbatim}
+  | ex c ih =>
+    intro x
+    simp only [holds, Concept.sem, List.any_eq_true,
+      Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · intro ⟨e, he, hx, hc⟩
+      exact ⟨e.2, hx ▸ he, (ih e.2).1 hc⟩
+    · intro ⟨y, hr, hc⟩
+      exact ⟨(x, y), hr, rfl, (ih y).2 hc⟩
+\end{verbatim}}
 \end{frame}
 \begin{frame}[fragile]{A proof of satisfiability}
 \relax
@@ -491,6 +480,9 @@ This is the shape of \texttt{Graph.check\_sound} in Dali: the search builds the 
 \end{itemize}
 \end{frame}
 \section{Trust}
+\begin{frame}{Return lab after Lecture 4}
+Stop here on the first pass. Continue with Lecture 1. After Lecture 4, reopen this file and extend the literal checker to trees.
+\end{frame}
 \begin{frame}[fragile]{Negation normal form}
 \relax
 {\scriptsize
@@ -664,18 +656,14 @@ theorem checkProof_sound (I : Interp) (p : Proof) : forall (l : List Concept) (x
 \end{frame}
 \begin{frame}[fragile]{Search: picking a rule}
 \relax
+In $\{A\sqcap B,A\}$ only $B$ is missing. Once both parts occur, skip the conjunction. For $A\sqcup B$, split only if both are absent. A refutation needs both children. \texttt{BEq} lets \texttt{contains} compare syntax trees structurally.
 {\scriptsize
 \begin{verbatim}
+deriving instance BEq for Concept
 def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
   (List.range l.length).findSome? fun i =>
     match (l[i]? : Option Concept) with
     | some (.and c d) => if l.contains c && l.contains d then none else some (i, c, d)
-    | _ => none
-
-def findOr (l : List Concept) : Option (Nat × Concept × Concept) :=
-  (List.range l.length).findSome? fun i =>
-    match (l[i]? : Option Concept) with
-    | some (.or c d) => if l.contains c || l.contains d then none else some (i, c, d)
     | _ => none
 \end{verbatim}}
 \end{frame}
@@ -683,25 +671,12 @@ def findOr (l : List Concept) : Option (Nat × Concept × Concept) :=
 \relax
 {\scriptsize
 \begin{verbatim}
-def search : Nat -> List Concept -> Option Proof
-  | 0, _ => none
-  | fuel + 1, l =>
-    match findClash l with
-    | some k => some (.clash k.pos k.neg)
-    | none =>
-      match findAnd l with
-      | some (i, c, d) => (search fuel (c :: d :: l)).map (.and i)
-      | none =>
         match findOr l with
         | some (i, c, d) => do
           let p <- search fuel (c :: l)
           let q <- search fuel (d :: l)
           return .or i p q
-        | none =>
-          (List.range l.length).findSome? fun i =>
-            match (l[i]? : Option Concept) with
-            | some (.ex c) => (search fuel (c :: universals l)).map (.succ i)
-            | _ => none
+        | none => ...
 \end{verbatim}}
 \end{frame}
 \begin{frame}[fragile]{A proof found and checked}
@@ -731,6 +706,7 @@ theorem bad_unsat (I : Interp) (x : I.D) : Not (bad.sem I x) := by
 \end{itemize}
 \end{frame}
 \begin{frame}[fragile]{Dali's soundness theorem}
+Repository excerpts only.
 \relax
 {\scriptsize
 \begin{verbatim}

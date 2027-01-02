@@ -235,15 +235,13 @@ the correctness of the answer does not depend on the order of rules (termination
 We now state the rules precisely enough to implement them. If there is an edge $\langle x,y\rangle$ labelled
 $r$, then $y$ is an $r$-\emph{successor} of $x$ and $x$ the \emph{predecessor} of $y$. A concept $C$ is in the
 label of $x$, written $C\in\Lab(x)$. A node has a \emph{clash} if its label contains $\bot$, or both $A$ and
-$\neg A$ for a concept name $A$; these are the only clashes of $\mathcal{ALC}$. For a concept without a TBox no
-blocking is needed, so ``not blocked'' and ``not indirectly blocked'' in the conditions below hold for every
-node until the next section.
+$\neg A$ for a concept name $A$; these are the only clashes of $\mathcal{ALC}$.
 
 \paragraph{$\sqcap$-rule} (deterministic: yes; \emph{part of $\mathcal{ALC}$})
 \begin{center}
 \begin{tabular}{@{}lp{12cm}@{}}
 \toprule
-\textbf{if} & $C_1\sqcap C_2\in\Lab(x)$, $x$ not indirectly blocked, and $\{C_1,C_2\}\not\subseteq\Lab(x)$\\
+\textbf{if} & $C_1\sqcap C_2\in\Lab(x)$, and $\{C_1,C_2\}\not\subseteq\Lab(x)$\\
 \textbf{then} & add $C_1$ and $C_2$ to $\Lab(x)$\\
 \bottomrule
 \end{tabular}
@@ -256,7 +254,7 @@ node until the next section.
 \begin{center}
 \begin{tabular}{@{}lp{12cm}@{}}
 \toprule
-\textbf{if} & $C_1\sqcup C_2\in\Lab(x)$, $x$ not indirectly blocked, and $\{C_1,C_2\}\cap\Lab(x)=\emptyset$\\
+\textbf{if} & $C_1\sqcup C_2\in\Lab(x)$, and $\{C_1,C_2\}\cap\Lab(x)=\emptyset$\\
 \textbf{then} & add $C_1$ or $C_2$ to $\Lab(x)$\\
 \bottomrule
 \end{tabular}
@@ -269,7 +267,7 @@ node until the next section.
 \begin{center}
 \begin{tabular}{@{}lp{12cm}@{}}
 \toprule
-\textbf{if} & $\exists r.C\in\Lab(x)$, $x$ not blocked, and $x$ has no $r$-successor $y$ with $C\in\Lab(y)$\\
+\textbf{if} & $\exists r.C\in\Lab(x)$, and $x$ has no $r$-successor $y$ with $C\in\Lab(y)$\\
 \textbf{then} & create a new node $y$ with $\Lab(\langle x,y\rangle)=\{r\}$ and $\Lab(y)=\{C\}$\\
 \bottomrule
 \end{tabular}
@@ -282,7 +280,7 @@ node until the next section.
 \begin{center}
 \begin{tabular}{@{}lp{12cm}@{}}
 \toprule
-\textbf{if} & $\forall r.C\in\Lab(x)$, $x$ not indirectly blocked, and there is an $r$-successor $y$ of $x$ with $C\notin\Lab(y)$\\
+\textbf{if} & $\forall r.C\in\Lab(x)$, and there is an $r$-successor $y$ of $x$ with $C\notin\Lab(y)$\\
 \textbf{then} & add $C$ to $\Lab(y)$\\
 \bottomrule
 \end{tabular}
@@ -296,6 +294,7 @@ cheap, so apply them first and look for a clash; then take a disjunction, the on
 backtracking; create successors last. Any order gives the right answer.
 
 \subsection{The procedure}
+With an empty TBox a complete, clash-free graph gives a model.
 \begin{verbatim}
 expand(G):
     apply the rules "and", "forall" while they add something
@@ -303,7 +302,7 @@ expand(G):
     if a disjunction D or E at x is open:
         if expand(copy of G with D at x) finds a model: return it
         return expand(G with E at x)
-    if some "exists" at an unblocked x is open:
+    if some "exists" at x is open:
         add the successor; return expand(G)
     return the model read off G
 \end{verbatim}
@@ -403,6 +402,7 @@ Example~\ref{ex:block} this gives one element with a loop.
 \begin{center}
 \input{../common/figures/tab-blocking.tex}
 \end{center}
+For cyclic TBoxes create successors only at unblocked nodes. Skip all rules below blocked nodes.
 
 \subsubsection{Why subset blocking is enough for ALC}
 Build the model from a complete clash-free graph \emph{with} blocked nodes: the elements are the unblocked
@@ -459,14 +459,14 @@ no rule needs to apply to an indirectly blocked one. This is all the blocking th
 \end{center}
 \paragraph{lazy unfolding} (deterministic: yes; \emph{$\mathcal{ALC}$ with a general TBox})
 \begin{center}
-\begin{tabular}{@{}lp{12cm}@{}}
+\begin{tabular}{@{}ll@{}}
 \toprule
-\textbf{if} & $A\in\Lab(x)$ with $A$ an atom that has a definition $A\sqsubseteq C$ (or $A\equiv C$), and $C\notin\Lab(x)$\\
-\textbf{then} & add $C$ to $\Lab(x)$; for $A\equiv C$ also add the NNF of $\neg C$ when $\neg A\in\Lab(x)$\\
+$A\sqsubseteq C$ / $A\equiv C$ & $A\in\Lab(x)\Rightarrow +N(C)$\\
+$A\equiv C$ & $\neg A\in\Lab(x)\Rightarrow +N(\neg C)$\\
 \bottomrule
 \end{tabular}
 \end{center}
-\emph{Reading.} A definition is looked up only at nodes that actually have the name, and no disjunction is created. \emph{Why it is needed.} It is the optimization that makes real TBoxes feasible; it is sound only if the definitions are unique and acyclic, or the axioms have been absorbed (lecture 6, \cite{horrocks-ch9}).
+$N$ denotes NNF. Add only missing conclusions. Both implications hold even in cycles. Dropping the GCI requires a completeness argument (unique acyclic definitions in Lecture 6). We avoid the guard $\neg A\sqcup C$, but $C$ itself may branch.
 \begin{center}
 \input{../common/figures/l04-r-unfold.tex}
 \end{center}
@@ -988,13 +988,7 @@ merging is implemented as a branch that assumes two nodes are the same element, 
 the other without deleting anything, and a branch that records them as distinct; in the proof the copied
 facts hold trivially.
 
-\paragraph{A blocking bug.} Dali 0.24 added anywhere subset blocking for KBs without inverse roles and
-role chains. Its first model construction gave a blocked node a copy of all edges of its blocker. The
-extra edges brought in domain axioms that the copy did not satisfy, so the model check rejected the
-models. The random tests had missed it, because every generator used inverse roles. A checker turns
-such a bug into ``unknown'' instead of a wrong answer, and a test generator is only as good as the
-fragments it produces. In the ablation study, switching anywhere blocking off costs a factor of 1.67
-in CPU time on 14 ORE 2015 tasks and nothing on the 31 DL'98 hierarchies.
+\paragraph{Blocking.} In early testing of v0.24 the checker rejected a proposed model with extra edges. Search lost an answer. Lecture 8 traces the violated domain axiom.
 
 \paragraph{The cost of finding a rule.} Because the finder is unproved, it can be optimized freely, and
 on large graphs it is where the time goes: it looks for the next applicable rule at every step. On one
@@ -1010,6 +1004,7 @@ kept with the search state, and the local rules a cursor per node; on an ontolog
 subsumption tests that took the run from 202\,s to 93\,s. Several other changes that looked as promising in the profile (memoizing more rules,
 hash sets for labels, resume points for the $\forall$ rule) gained nothing when measured side by side.
 
+Return to Lecture 0 at negation normal form and run the tree search through \texttt{bad\_unsat}. Keep this baseline for Lecture 5.
 \subsection{Summary}
 A tableau procedure searches for a model by expanding the labels of a completion graph. The rules follow
 the semantics of the constructors; only the $\U$, choose and merge rules involve real choices. Soundness is

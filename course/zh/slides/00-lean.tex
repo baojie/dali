@@ -433,32 +433,6 @@ theorem holds_iff (m : FinModel) (c : Concept) :
   | or c d ihc ihd => intro x; simp [holds, Concept.sem, ihc x, ihd x]
 \end{verbatim}}
 \end{frame}
-\begin{frame}[fragile]{定理：后继}
-\relax
-{\tiny
-\begin{verbatim}
-  | ex c ih =>
-    intro x
-    simp only [holds, Concept.sem, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
-    constructor
-    · intro ⟨e, he, hx, hc⟩
-      exact ⟨e.2, hx ▸ he, (ih e.2).1 hc⟩
-    · intro ⟨y, hr, hc⟩
-      exact ⟨(x, y), hr, rfl, (ih y).2 hc⟩
-  | all c ih =>
-    intro x
-    simp only [holds, Concept.sem, List.all_eq_true, Bool.or_eq_true, bne_iff_ne]
-    constructor
-    · intro h y hr
-      cases h (x, y) hr with
-      | inl hne => exact absurd rfl hne
-      | inr hc => exact (ih y).1 hc
-    · intro h e he
-      by_cases hx : e.1 = x
-      · exact Or.inr ((ih e.2).2 (h e.2 (hx ▸ he)))
-      · exact Or.inl hx
-\end{verbatim}}
-\end{frame}
 \begin{frame}{为什么要对所有元素归纳}
 \begin{itemize}
 \item \texttt{forall x} 是目标的一部分：归纳假设用在\emph{后继}上，不是 \texttt{x} 上。
@@ -466,6 +440,21 @@ theorem holds_iff (m : FinModel) (c : Concept) :
 \item $\exists$：\texttt{any} 找到的边给出见证，见证给出边。
 \item $\forall$：对偶。
 \end{itemize}
+\end{frame}
+\begin{frame}[fragile]{定理：后继}
+\relax
+{\small
+\begin{verbatim}
+  | ex c ih =>
+    intro x
+    simp only [holds, Concept.sem, List.any_eq_true,
+      Bool.and_eq_true, beq_iff_eq]
+    constructor
+    · intro ⟨e, he, hx, hc⟩
+      exact ⟨e.2, hx ▸ he, (ih e.2).1 hc⟩
+    · intro ⟨y, hr, hc⟩
+      exact ⟨(x, y), hr, rfl, (ih y).2 hc⟩
+\end{verbatim}}
 \end{frame}
 \begin{frame}[fragile]{可满足性的证明}
 \relax
@@ -491,6 +480,9 @@ Dali 的 \texttt{Graph.check\_sound} 就是这个形状：搜索建图，检查�
 \end{itemize}
 \end{frame}
 \section{信任}
+\begin{frame}{第 4 讲后的回访实验}
+初读到这里，接着读第 1 讲。学完第 4 讲再回到这里，接着用原文件把文字冲突检查器扩展到反驳树。
+\end{frame}
 \begin{frame}[fragile]{否定范式}
 \relax
 {\scriptsize
@@ -664,18 +656,14 @@ theorem checkProof_sound (I : Interp) (p : Proof) : forall (l : List Concept) (x
 \end{frame}
 \begin{frame}[fragile]{搜索：挑规则}
 \relax
+$\{A\sqcap B,A\}$ 还缺 $B$，两项齐了就跳过合取。遇到 $A\sqcup B$，只有两项都缺才分支，反驳要封闭两支。派生 \texttt{BEq} 后，\texttt{contains} 就能按语法树结构比较概念。
 {\scriptsize
 \begin{verbatim}
+deriving instance BEq for Concept
 def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
   (List.range l.length).findSome? fun i =>
     match (l[i]? : Option Concept) with
     | some (.and c d) => if l.contains c && l.contains d then none else some (i, c, d)
-    | _ => none
-
-def findOr (l : List Concept) : Option (Nat × Concept × Concept) :=
-  (List.range l.length).findSome? fun i =>
-    match (l[i]? : Option Concept) with
-    | some (.or c d) => if l.contains c || l.contains d then none else some (i, c, d)
     | _ => none
 \end{verbatim}}
 \end{frame}
@@ -683,25 +671,12 @@ def findOr (l : List Concept) : Option (Nat × Concept × Concept) :=
 \relax
 {\scriptsize
 \begin{verbatim}
-def search : Nat -> List Concept -> Option Proof
-  | 0, _ => none
-  | fuel + 1, l =>
-    match findClash l with
-    | some k => some (.clash k.pos k.neg)
-    | none =>
-      match findAnd l with
-      | some (i, c, d) => (search fuel (c :: d :: l)).map (.and i)
-      | none =>
         match findOr l with
         | some (i, c, d) => do
           let p <- search fuel (c :: l)
           let q <- search fuel (d :: l)
           return .or i p q
-        | none =>
-          (List.range l.length).findSome? fun i =>
-            match (l[i]? : Option Concept) with
-            | some (.ex c) => (search fuel (c :: universals l)).map (.succ i)
-            | _ => none
+        | none => ...
 \end{verbatim}}
 \end{frame}
 \begin{frame}[fragile]{找到并检查的证明}
@@ -731,6 +706,7 @@ theorem bad_unsat (I : Interp) (x : I.D) : Not (bad.sem I x) := by
 \end{itemize}
 \end{frame}
 \begin{frame}[fragile]{Dali 的可靠性定理}
+以下签名摘自仓库。
 \relax
 {\scriptsize
 \begin{verbatim}

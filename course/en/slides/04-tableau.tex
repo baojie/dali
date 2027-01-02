@@ -158,7 +158,7 @@ The same clash four times; $n$ disjunctions give $2^n$. Remedies: successors fir
 \begin{frame}{$\mathcal{ALC}$ rules: and, or}
 {\scriptsize
 \textbf{$\sqcap$-rule}\quad deterministic: yes; part of $\mathcal{ALC}$\\
-\textbf{if} $C_1\sqcap C_2\in\Lab(x)$, $x$ not indirectly blocked, and $\{C_1,C_2\}\not\subseteq\Lab(x)$\\
+\textbf{if} $C_1\sqcap C_2\in\Lab(x)$, and $\{C_1,C_2\}\not\subseteq\Lab(x)$\\
 \textbf{then} add $C_1$ and $C_2$ to $\Lab(x)$\\
 An element of a conjunction is an element of both parts, so both are recorded.
 \begin{center}
@@ -166,7 +166,7 @@ An element of a conjunction is an element of both parts, so both are recorded.
 \end{center}
 \medskip
 \textbf{$\sqcup$-rule}\quad deterministic: no: which disjunct; part of $\mathcal{ALC}$\\
-\textbf{if} $C_1\sqcup C_2\in\Lab(x)$, $x$ not indirectly blocked, and $\{C_1,C_2\}\cap\Lab(x)=\emptyset$\\
+\textbf{if} $C_1\sqcup C_2\in\Lab(x)$, and $\{C_1,C_2\}\cap\Lab(x)=\emptyset$\\
 \textbf{then} add $C_1$ or $C_2$ to $\Lab(x)$\\
 The element must be in one of the two; the algorithm does not know which, so it tries one and keeps the other for backtracking.
 \begin{center}
@@ -177,7 +177,7 @@ The element must be in one of the two; the algorithm does not know which, so it 
 \begin{frame}{$\mathcal{ALC}$ rules: exists, forall}
 {\footnotesize
 \textbf{$\exists$-rule}\quad deterministic: yes (generating); part of $\mathcal{ALC}$\\
-\textbf{if} $\exists r.C\in\Lab(x)$, $x$ not blocked, and $x$ has no $r$-successor $y$ with $C\in\Lab(y)$\\
+\textbf{if} $\exists r.C\in\Lab(x)$, and $x$ has no $r$-successor $y$ with $C\in\Lab(y)$\\
 \textbf{then} create a new node $y$ with $\Lab(\langle x,y\rangle)=\{r\}$ and $\Lab(y)=\{C\}$\\
 The element needs a successor in $C$; if there is none yet, make one.
 \begin{center}
@@ -185,7 +185,7 @@ The element needs a successor in $C$; if there is none yet, make one.
 \end{center}
 \medskip
 \textbf{$\forall$-rule}\quad deterministic: yes; part of $\mathcal{ALC}$\\
-\textbf{if} $\forall r.C\in\Lab(x)$, $x$ not indirectly blocked, and there is an $r$-successor $y$ of $x$ with $C\notin\Lab(y)$\\
+\textbf{if} $\forall r.C\in\Lab(x)$, and there is an $r$-successor $y$ of $x$ with $C\notin\Lab(y)$\\
 \textbf{then} add $C$ to $\Lab(y)$\\
 All successors must be in $C$, so tell each of them.
 \begin{center}
@@ -203,6 +203,7 @@ All successors must be in $C$, so tell each of them.
 \end{frame}
 \begin{frame}[fragile]{The procedure}
 \relax
+With an empty TBox a complete, clash-free graph gives a model.
 {\small
 \begin{verbatim}
 expand(G):
@@ -211,7 +212,7 @@ expand(G):
     if a disjunction D or E at x is open:
         if expand(copy of G with D at x) finds a model: return it
         return expand(G with E at x)
-    if some "exists" at an unblocked x is open:
+    if some "exists" at x is open:
         add the successor; return expand(G)
     return the model read off G
 \end{verbatim}}
@@ -276,6 +277,7 @@ $C_1=\ex rA\n\ex r{\neg A}$, $C_{k+1}=C_1\n\all r{C_k}$: linear size, $2^{k+1}-1
 \item If a new node asks for nothing that an earlier node does not provide, use the earlier one.
 \item For $\mathcal{ALC}$: do not expand $y$ if an earlier unblocked $w$ has $\Lab(y)\subseteq\Lab(w)$.
 \item Labels grow, so blocked nodes can become unblocked.
+\item For cyclic TBoxes create successors only at unblocked nodes. Skip all rules below blocked nodes.
 \item In the model, edges to $y$ go to $w$.
 \item Blocker: an ancestor, or \emph{any earlier} node (anywhere blocking, smaller models).
 \end{itemize}
@@ -319,13 +321,15 @@ Every element must satisfy every inclusion: either it is not in $C$, or it is in
 \end{center}
 \medskip
 \textbf{lazy unfolding}\quad deterministic: yes; $\mathcal{ALC}$ with a general TBox\\
-\textbf{if} $A\in\Lab(x)$ with $A$ an atom that has a definition $A\sqsubseteq C$ (or $A\equiv C$), and $C\notin\Lab(x)$\\
-\textbf{then} add $C$ to $\Lab(x)$; for $A\equiv C$ also add the NNF of $\neg C$ when $\neg A\in\Lab(x)$\\
-A definition is looked up only at nodes that actually have the name, and no disjunction is created.
+\begin{tabular}{ll}$A\sqsubseteq C$ / $A\equiv C$ & $A\in\Lab(x)\Rightarrow +N(C)$\\
+$A\equiv C$ & $\neg A\in\Lab(x)\Rightarrow +N(\neg C)$\\\end{tabular}
 \begin{center}
 \input{../../common/figures/l04-r-unfold.tex}
 \end{center}
 }
+\end{frame}
+\begin{frame}{Why two guards?}
+$N$ denotes NNF. Add only missing conclusions. Both implications hold even in cycles. Dropping the GCI requires a completeness argument (unique acyclic definitions in Lecture 6). We avoid the guard $\neg A\sqcup C$, but $C$ itself may branch.
 \end{frame}
 \begin{frame}{$\mathcal{ALC}$ with an ABox}
 \begin{itemize}
@@ -676,8 +680,11 @@ def tab : Nat → List Concept → List Concept → Result
 \item A blocked node copied all edges of its blocker; the extra edges broke domain axioms.
 \item The checker rejected the models: ``unknown'', not a wrong answer.
 \item Random tests had missed it: all generators used inverse roles.
-\item Ablation: without anywhere blocking, 1.67 times the CPU time on 14 ORE 2015 tasks.
+\item See Lecture 8 for the domain test.
 \end{itemize}
+\end{frame}
+\begin{frame}{Return lab after Lecture 4}
+Return to Lecture 0 at negation normal form and run the tree search through \texttt{bad\_unsat}. Keep this baseline for Lecture 5.
 \end{frame}
 \section{Wrap-up}
 \begin{frame}{Summary}
