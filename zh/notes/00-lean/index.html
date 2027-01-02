@@ -10,10 +10,16 @@
 <nav><span><a href="/zh/">← 课程主页</a></span><span><a href="/zh/slides/00-lean/">课件</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-00-lean-zh.pdf">PDF</a><a href="/notes/00-lean/">English</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="lean-语言入门" class="level2">
 <h1>第 0 讲：Lean 语言入门</h1>
+<section id="分两次学" class="level5">
+<h5>分两次学。</h5>
+<p>先运行文字冲突检查器，验证一个满足要求的解释。学完第 4
+讲后从否定范式接着做，把直到 <code>bad_unsat</code>
+的代码块依次放进同一文件。</p>
 <p>本课程的案例来自 Dali——一个用 Lean 4 写的推理机，有些论证直接用 Lean
 代码陈述最清楚。本讲教到能
 <em>读懂</em>这些代码、并能自己写一小段为止。假定你会用某种语言编程、了解一阶逻辑；不假定你接触过函数式
 编程或证明助手。</p>
+</section>
 <section id="学习目标" class="level5">
 <h5>学习目标。</h5>
 <p>学完本讲，你应当能够：</p>
@@ -499,6 +505,13 @@ def witness : FinModel := { atoms := [(0, 1)], edges := [(0, 1), (0, 2)] }
 <code>true</code>，对元素 1 则打印 <code>false</code>。同样，一个算出
 <code>true</code>
 的程序，在有定理把它和语义连起来之前，什么也没证明。</p>
+<p>归纳时要对所有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+证明命题。沿
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>→</mo><mi>y</mi></mrow><annotation encoding="application/x-tex">x\to y</annotation></semantics></math>
+走一步，就得在
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+处用归纳假设。读全称情形时，试找出证明在哪一步排除了起点不同的边。</p>
 <pre><code>theorem holds_iff (m : FinModel) (c : Concept) :
     forall x : Nat, holds m c x = true &lt;-&gt; c.sem m.toInterp x := by
   induction c with
@@ -556,6 +569,11 @@ theorem twoSucc_sat : Exists fun I : Interp =&gt; Exists fun y : I.D =&gt; twoSu
 <p>两种证书并不对称。一个模型就是说明可满足性的单个对象。说明不可满足的理由则必须覆盖构造模型的一切可能
 方式，所以对带析取的概念，它是一整棵分情形的树（第 4
 讲）；我们微缩版里的单个冲突只是这样一棵树的一片 叶子。</p>
+<section id="第-4-讲后的回访实验" class="level5">
+<h5>第 4 讲后的回访实验</h5>
+<p>初读到这里，接着读第 1 讲。学完第 4
+讲再回到这里，接着用原文件把文字冲突检查器扩展到反驳树。</p>
+</section>
 </section>
 <section id="带证明的否定范式" class="level3">
 <h3>带证明的否定范式</h3>
@@ -733,8 +751,15 @@ def checkProof : List Concept -&gt; Proof -&gt; Bool
 </section>
 <section id="产生证书的搜索" class="level3">
 <h3>产生证书的搜索</h3>
-<p>另一半是搜索：任何返回 <code>Proof</code> 的程序都行。</p>
-<pre><code>def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
+<p>另一半是搜索：任何返回 <code>Proof</code> 的程序都行。
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>,</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqcap B,A\}</annotation></semantics></math>
+还缺
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>，两项齐了就跳过合取。遇到
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcup B</annotation></semantics></math>，只有两项都缺才分支，反驳要封闭两支。派生
+<code>BEq</code> 后，<code>contains</code>
+就能按语法树结构比较概念。</p>
+<pre><code>deriving instance BEq for Concept
+def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
   (List.range l.length).findSome? fun i =&gt;
     match (l[i]? : Option Concept) with
     | some (.and c d) =&gt; if l.contains c &amp;&amp; l.contains d then none else some (i, c, d)
@@ -802,7 +827,8 @@ theorem bad_unsat (I : Interp) (x : I.D) : Not (bad.sem I x) := by
 </section>
 <section id="读-dali-的定理" class="level3">
 <h3>读 Dali 的定理</h3>
-<p>Dali 中同样的形状以完整规模出现 <span class="citation"
+<p>可运行的文件到 <code>bad_unsat</code> 为止。下面的定理签名摘自仓库。
+Dali 中同样的形状以完整规模出现 <span class="citation"
 data-cites="certalg">(<a href="#ref-certalg"
 role="doc-biblioref">McConnell 等
 2011</a>)</span>。图引擎的主可靠性定理是</p>

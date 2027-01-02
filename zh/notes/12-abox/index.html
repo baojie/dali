@@ -1185,44 +1185,58 @@ ABox：先按连通性划分数据。</p></li>
 </section>
 <section id="案例dali" class="level3">
 <h3>案例：Dali</h3>
-<p>Dali
-<em>没有</em>查询回答、实例检索服务、摘要、改写或物化。实例检查就是包含
+<p>Dali <em>没有</em>查询回答、实例检索服务、改写或物化（ABox
+摘要只用来猜模型，见下）。实例检查就是包含
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>。ABox
 在分类中对它有 影响。</p>
-<section id="丢开-abox" class="level5">
-<h5>丢开 ABox。</h5>
-<p>有几百条断言时，每次测试都把它们全展开。当 TBox 与定义不含 nominal
-和数据值域时，Dali 检查一次一致性，然后只对 TBox 分类。上面的引理对 Dali
-的语义在 Lean 中证明过（<code>Dali/Split.lean</code>，定理
-<code>KB.not_sub_of_split</code> 与
-<code>KB.sat_of_split</code>），所以运行时不花任何代价。一个本体从 48
-秒降到 15 秒，另一个从超时降到 1.2 秒。消融实验中关掉它，在 14 个 ORE
-2015 任务（解出 13 个）上代价是 2.20 倍。早先一个
-版本在运行时构造并集再让模型检查器接受：可靠，但比不拆分还慢。排除数据值域是因为两部分中相等的值必须被视为
-同一个。</p>
+<p>先确认整个知识库一致。若有
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo>¬</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(a),\neg A(a)</annotation></semantics></math>，即使
+TBox 为空，单看它也会漏掉由矛盾推出的结论。ABox
+中用单元素概念表示个体名很正常。常规拆分要求 TBox
+和定义不含单元素概念和数据值域。有数据值域时，v0.59 要求 TBox
+的见证模型不含数据值，完整模型仍可含值。 v0.35.1 在双方完成的 ORE
+任务上，CPU 时间比（关／开）为 2.20，关闭拆分后完成 13/14。</p>
+<section id="每个类型取一个个体" class="level5">
+<h5>每个类型取一个个体。</h5>
+<p>大 ABox 里个体的种类往往很少：某个测试本体有 75
+万个个体，而断言的概念、 角色和数据属性组合只有 4 种。Dali（版本
+0.59）只为每一类的一个个体搜索模型，把它的标签和后继复制给同类的
+其他个体，加上各自的断言，再交给模型检查器。抽象本身不需要任何证明：检查器不接受的图直接丢弃。</p>
+<p>v0.67 在大 ABox 的抽象检查中先尝试共享。没有唯一名称假设时，
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>B</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(a), B(b), r(a,b)</annotation></semantics></math>
+允许两个名字指向同一个带有两种标记和自环的对象
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>u</mi><annotation encoding="application/x-tex">u</annotation></semantics></math>。
+字面量的值仍要分开。加上
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg B</annotation></semantics></math>
+后，这个模型就不成立了。
+条件允许时，下一步让各个名字直接指向饱和得到的同类代表，再不行就按 v0.59
+的方法展开类型模型。
+每张候选图都须通过整个知识库的检查。检查失败仍可继续常规搜索。
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>,</mo><mi>b</mi><mo>↦</mo><mi>u</mi><mo>:</mo><mi>A</mi><mo>,</mo><mi>B</mi><mspace width="1.0em"></mspace><mover><mo>→</mo><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi></mrow></mover><mspace width="1.0em"></mspace><mi>a</mi><mo>↦</mo><mi>x</mi><mo>:</mo><mi>A</mi><mover><mo>→</mo><mi>r</mi></mover><mi>y</mi><mo>:</mo><mi>B</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>b</mi><mo>↦</mo><mi>y</mi></mrow><annotation encoding="application/x-tex">a,b\mapsto u:A,B\quad\xrightarrow{A\sqsubseteq\neg B}\quad a\mapsto x:A\xrightarrow{r}y:B,\ b\mapsto y</annotation></semantics></math></p>
+<p>v0.69 在尝试单个对象之后、共享 EL
+代表之前，对适用的输入尝试带字面量的模型。若地址是函数型数据属性，两家地址不同的旅馆就不能共用主体节点。先对对象断言做饱和，再为每个不同的地址值建一个节点，连到相应的旅馆。按节点编号查值、用哈希集合查重，两项都有与列表定义等价的证明。整张图可以证明一致性，但含值的图不能用作无值拆分的初始模型。</p>
 </section>
-<section id="拆分不适用时" class="level5">
-<h5>拆分不适用时。</h5>
-<p>当无法丢开 ABox 且 TBox 至少有 16 个 nominal
-时，测试现在从一致性检查的图出发
-（<em>预模型复用</em>）；只有检查器接受的模型才使用，否则从头再跑。断言
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>
-只在
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
-的节点上检查。再加 上把
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\exists r.\{o\}</annotation></semantics></math>
-当作一条边、加快这类断言的测试，这使一个有 415 个个体的本体从 180
-秒超时降到 21 秒。一个有 1<span>,</span>063
-个个体、大量“个体互异”断言的本体曾因
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
-对公理超时；把每个个体写成
+<section id="逐项测试的回退顺序" class="level5">
+<h5>逐项测试的回退顺序。</h5>
+<p>若 <code>splitOKB</code> 失败且整个知识库中至少有 16
+个不同的单元素概念（计入断言），就按下图测试
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>。每步无定论时再往下走。
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right"><mi>T</mi></mtd><mtd columnalign="center" style="text-align: center"><mover><mo>→</mo><mrow><mi mathvariant="normal">u</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">t</mi></mrow></mover></mtd><mtd columnalign="left" style="text-align: left"><mi>A</mi><mo>⊑</mo><mi>B</mi></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right"><mo>↓</mo></mtd><mtd columnalign="center" style="text-align: center"></mtd><mtd columnalign="left" style="text-align: left"></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right"><msub><mi>G</mi><mrow><mi mathvariant="normal">p</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi></mrow></msub></mtd><mtd columnalign="center" style="text-align: center"><mover><mo>→</mo><mrow><mi mathvariant="normal">c</mi><mi mathvariant="normal">h</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">k</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">d</mi><mspace width="0.222em"></mspace><mi mathvariant="normal">m</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">l</mi></mrow></mover></mtd><mtd columnalign="left" style="text-align: left"><mi>A</mi><mo>⋢</mo><mi>B</mi></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right"><mo>↓</mo></mtd><mtd columnalign="center" style="text-align: center"></mtd><mtd columnalign="left" style="text-align: left"></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right"><mi>K</mi></mtd><mtd columnalign="center" style="text-align: center"><mo>→</mo></mtd><mtd columnalign="left" style="text-align: left"><mrow><mi mathvariant="normal">y</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">/</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">/</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">k</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">w</mi><mi mathvariant="normal">n</mi></mrow></mtd></mtr></mtable><annotation encoding="application/x-tex">\begin{array}{rcl}
+T &amp;\xrightarrow{\mathrm{unsat}}&amp; A\sqsubseteq B\\
+\downarrow &amp;&amp;\\
+G_{\mathrm{pre}} &amp;\xrightarrow{\mathrm{checked\ model}}&amp; A\not\sqsubseteq B\\
+\downarrow &amp;&amp;\\
+K &amp;\longrightarrow&amp; \mathrm{yes/no/unknown}
+\end{array}</annotation></semantics></math> TBox
+模型可能违反断言，预模型的冲突可能源于先前的选择。必要时从头测试整个知识库。</p>
+</section>
+<section id="互异编码" class="level5">
+<h5>互异编码。</h5>
+<p>给
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+个互异个体分配不同的二进制编码，用
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">⌈</mo><msub><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mn>2</mn></msub><mi>n</mi><mo stretchy="false" form="postfix">⌉</mo></mrow><annotation encoding="application/x-tex">\lceil\log_2 n\rceil</annotation></semantics></math>
-个新名字上的二进制位 （保守扩展）后用时 139
-秒。预模型复用只能找到模型，而分类的测试多数是成立的包含关系。<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
-的每个模型都是更少公理的模型， 所以只对 TBox 不可满足的测试在
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
-中也不可满足（<code>KB.unsat_of_gcis</code>）；先只用 TBox
-试，再让检查器用哈希集合查标签， 同一本体降到约 70 秒。</p>
+个新概念表示各位。任取两个编码，总有一位不同，一个个体属于该概念，另一个属于其补集，二者不可能相同。</p>
 </section>
 </section>
 <section id="小结" class="level3">

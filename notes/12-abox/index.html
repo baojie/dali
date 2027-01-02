@@ -1429,53 +1429,71 @@ component: partition the data by connectivity first.</p></li>
 <section id="case-study-dali" class="level3">
 <h3>Case study: Dali</h3>
 <p>Dali has <em>no</em> query answering, no instance retrieval service,
-no summarization, rewriting or materialization. An instance check is a
-subsumption
+no rewriting or materialization; it uses a summary of the ABox only to
+guess a model (below). An instance check is a subsumption
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>.
 The ABox matters to it in classification.</p>
-<section id="setting-the-abox-aside." class="level5">
-<h5>Setting the ABox aside.</h5>
-<p>With hundreds of assertions, each test expanded all of them. When the
-TBox and definitions have no nominal and no data range, Dali checks
-consistency once and then classifies against the TBox alone. The lemma
-above is proved in Lean for Dali’s semantics
-(<code>Dali/Split.lean</code>, theorems <code>KB.not_sub_of_split</code>
-and <code>KB.sat_of_split</code>), so the check costs nothing at run
-time. One ontology went from 48 s to 15 s, another from a timeout to
-1.2 s. In the ablation study, switching this off costs a factor of 2.20
-on 14 ORE 2015 tasks (13 solved). An earlier version built the union at
-run time and let the model checker accept it: sound, but slower than not
-splitting at all. Data ranges are excluded because equal values would
-have to be identified across the two parts.</p>
+<p>First establish consistency of the full KB. With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mo>¬</mo><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(a),\neg A(a)</annotation></semantics></math>
+even an empty TBox would miss consequences of the contradiction. ABox
+names encoded as nominals are expected. The ordinary split excludes
+nominals and data ranges in the TBox and definitions. With data ranges,
+v0.59 permits a TBox witness with no data values. The full model may
+contain values. v0.35.1, ORE CPU off/on on joint solves was 2.20 (13/14
+finished with splitting off).</p>
+<section id="one-individual-per-type." class="level5">
+<h5>One individual per type.</h5>
+<p>Large ABoxes often have very few kinds of individuals: one test
+ontology has 750<span>,</span>000 individuals and 4 sets of asserted
+concepts, roles and data properties. Dali (version 0.59) searches a
+model for one individual of each kind, copies its labels and successors
+to all others, adds their own assertions and hands the graph to the
+model checker. Nothing about the abstraction needs a proof: a graph the
+checker refuses is dropped.</p>
+<p>In v0.67 the large-ABox check first tries sharing. Without unique
+names,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>B</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mi>r</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">A(a), B(b), r(a,b)</annotation></semantics></math>
+allow a single object
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>u</mi><annotation encoding="application/x-tex">u</annotation></semantics></math>
+carrying both labels and a loop. Literal values remain separate. With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqsubseteq\neg B</annotation></semantics></math>
+the loop model fails. For eligible inputs try shared EL representatives
+next, then unfold a model of the types as in v0.59. Check every proposal
+against the full KB. Rejection leaves ordinary search available.
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>,</mo><mi>b</mi><mo>↦</mo><mi>u</mi><mo>:</mo><mi>A</mi><mo>,</mo><mi>B</mi><mspace width="1.0em"></mspace><mover><mo>→</mo><mrow><mi>A</mi><mo>⊑</mo><mo>¬</mo><mi>B</mi></mrow></mover><mspace width="1.0em"></mspace><mi>a</mi><mo>↦</mo><mi>x</mi><mo>:</mo><mi>A</mi><mover><mo>→</mo><mi>r</mi></mover><mi>y</mi><mo>:</mo><mi>B</mi><mo>,</mo><mspace width="0.222em"></mspace><mi>b</mi><mo>↦</mo><mi>y</mi></mrow><annotation encoding="application/x-tex">a,b\mapsto u:A,B\quad\xrightarrow{A\sqsubseteq\neg B}\quad a\mapsto x:A\xrightarrow{r}y:B,\ b\mapsto y</annotation></semantics></math></p>
+<p>In v0.69, eligible inputs get a literal model attempt between the
+single object and shared EL representatives. Two hotels with different
+values of a functional address property cannot share a subject. Saturate
+object assertions first, then connect each hotel to the node for its
+address. The node-to-value index and hash-set distinctness check are
+proved equivalent to the list definitions. The full graph can establish
+consistency but cannot seed the valueless split if it contains
+values.</p>
 </section>
-<section id="when-the-split-does-not-apply." class="level5">
-<h5>When the split does not apply.</h5>
-<p>When the ABox cannot be set aside and the TBox has at least 16
-nominals, a test now starts from the graph of the consistency check
-(<em>pre-model reuse</em>); only a model the checker accepts is used,
-and otherwise the test runs again from scratch. An assertion
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo><mo>⊑</mo><mi>C</mi></mrow><annotation encoding="application/x-tex">\{a\}\sqsubseteq C</annotation></semantics></math>
-is checked at the node of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
-only. Together with treating
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>o</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\exists r.\{o\}</annotation></semantics></math>
-as an edge and faster tests of such assertions, this took one ontology
-with 415 individuals from a timeout at 180 s to 21 s. An ontology with
-1<span>,</span>063 individuals and many different-individual assertions
-timed out on the
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>n</mi><mn>2</mn></msup><annotation encoding="application/x-tex">n^2</annotation></semantics></math>
-pairs; written as the binary digits of each individual on
+<section id="per-query-fallback." class="level5">
+<h5>Per-query fallback.</h5>
+<p>If <code>splitOKB</code> fails and the KB contains at least 16
+distinct nominals (including assertions), try these tests in order for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊓</mo><mo>¬</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcap\neg B</annotation></semantics></math>.
+Continue on any inconclusive result.
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mtable><mtr><mtd columnalign="right" style="text-align: right"><mi>T</mi></mtd><mtd columnalign="center" style="text-align: center"><mover><mo>→</mo><mrow><mi mathvariant="normal">u</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">t</mi></mrow></mover></mtd><mtd columnalign="left" style="text-align: left"><mi>A</mi><mo>⊑</mo><mi>B</mi></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right"><mo>↓</mo></mtd><mtd columnalign="center" style="text-align: center"></mtd><mtd columnalign="left" style="text-align: left"></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right"><msub><mi>G</mi><mrow><mi mathvariant="normal">p</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi></mrow></msub></mtd><mtd columnalign="center" style="text-align: center"><mover><mo>→</mo><mrow><mi mathvariant="normal">c</mi><mi mathvariant="normal">h</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">k</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">d</mi><mspace width="0.222em"></mspace><mi mathvariant="normal">m</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">l</mi></mrow></mover></mtd><mtd columnalign="left" style="text-align: left"><mi>A</mi><mo>⋢</mo><mi>B</mi></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right"><mo>↓</mo></mtd><mtd columnalign="center" style="text-align: center"></mtd><mtd columnalign="left" style="text-align: left"></mtd></mtr><mtr><mtd columnalign="right" style="text-align: right"><mi>K</mi></mtd><mtd columnalign="center" style="text-align: center"><mo>→</mo></mtd><mtd columnalign="left" style="text-align: left"><mrow><mi mathvariant="normal">y</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">/</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">/</mi><mi mathvariant="normal">u</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">k</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">w</mi><mi mathvariant="normal">n</mi></mrow></mtd></mtr></mtable><annotation encoding="application/x-tex">\begin{array}{rcl}
+T &amp;\xrightarrow{\mathrm{unsat}}&amp; A\sqsubseteq B\\
+\downarrow &amp;&amp;\\
+G_{\mathrm{pre}} &amp;\xrightarrow{\mathrm{checked\ model}}&amp; A\not\sqsubseteq B\\
+\downarrow &amp;&amp;\\
+K &amp;\longrightarrow&amp; \mathrm{yes/no/unknown}
+\end{array}</annotation></semantics></math> A TBox model may violate
+assertions. A pre-model clash may depend on prior choices. Restart on
+the full KB if necessary.</p>
+</section>
+<section id="encoding-inequality." class="level5">
+<h5>Encoding inequality.</h5>
+<p>For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+pairwise distinct individuals, assign different binary codes using
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">⌈</mo><msub><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mn>2</mn></msub><mi>n</mi><mo stretchy="false" form="postfix">⌉</mo></mrow><annotation encoding="application/x-tex">\lceil\log_2 n\rceil</annotation></semantics></math>
-fresh names (a conservative extension) it took 139 s. Pre-model reuse
-finds only models, and most tests of classification are subsumptions
-that hold. Since every model of
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
-is a model of fewer axioms, a test that is unsatisfiable against the
-TBox alone is unsatisfiable in
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
-(<code>KB.unsat_of_gcis</code>); trying the TBox first, and looking up
-labels in hash sets in the checker, brought the same ontology to about
-70 s.</p>
+fresh concepts. At a differing bit one individual satisfies the concept
+and the other its negation. They cannot coincide.</p>
 </section>
 </section>
 <section id="summary" class="level3">

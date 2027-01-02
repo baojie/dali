@@ -10,12 +10,18 @@
 <nav><span><a href="/">← Course</a></span><span><a href="/slides/00-lean/">Slides</a><a href="https://github.com/baojie/dali/releases/download/course/reasoner-optimization-notes-00-lean-en.pdf">PDF</a><a href="/zh/notes/00-lean/">中文</a><a href="https://github.com/baojie/dali">GitHub</a></span></nav>
 <section id="a-short-introduction-to-lean" class="level2">
 <h1>Lecture 0: A short introduction to Lean</h1>
+<section id="two-passes." class="level5">
+<h5>Two passes.</h5>
+<p>First run the literal clash checker and the passing interpretation.
+After Lecture 4 resume at negation normal form. Paste the blocks through
+<code>bad_unsat</code> into one file.</p>
 <p>The case studies of this course come from Dali, a reasoner written in
 Lean 4, and some of the arguments are easiest to state as Lean code.
 This lecture teaches enough to <em>read</em> that code, and to write
 small pieces of it. It assumes that you can program in some language and
 know first-order logic; it does not assume functional programming or
 proof assistants.</p>
+</section>
 <section id="learning-goals." class="level5">
 <h5>Learning goals.</h5>
 <p>After this lecture you should be able to</p>
@@ -581,6 +587,14 @@ either starts elsewhere or leads into <code>c</code>. Here is a model of
 <code>true</code>, and for element 1 it prints <code>false</code>.
 Again, a program that computes <code>true</code> proves nothing until a
 theorem connects it with the semantics.</p>
+<p>Keep
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>
+universally quantified. Following an edge
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>→</mo><mi>y</mi></mrow><annotation encoding="application/x-tex">x\to y</annotation></semantics></math>
+requires the induction hypothesis at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>.
+In the universal case, check how edges starting elsewhere are
+discarded.</p>
 <pre><code>theorem holds_iff (m : FinModel) (c : Concept) :
     forall x : Nat, holds m c x = true &lt;-&gt; c.sem m.toInterp x := by
   induction c with
@@ -644,6 +658,11 @@ that shows satisfiability. A reason for unsatisfiability must cover all
 ways a model could be built, so for concepts with disjunctions it is a
 whole tree of cases (lecture 4); the single clash of our miniature is
 one leaf of such a tree.</p>
+<section id="return-lab-after-lecture-4" class="level5">
+<h5>Return lab after Lecture 4</h5>
+<p>Stop here on the first pass. Continue with Lecture 1. After Lecture
+4, reopen this file and extend the literal checker to trees.</p>
+</section>
 </section>
 <section id="negation-normal-form-proved" class="level3">
 <h3>Negation normal form, proved</h3>
@@ -845,8 +864,17 @@ the proof was found appears anywhere.</p>
 <section id="a-search-that-produces-certificates" class="level3">
 <h3>A search that produces certificates</h3>
 <p>The search is the other half: any program that returns a
-<code>Proof</code> will do.</p>
-<pre><code>def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
+<code>Proof</code> will do. In
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>A</mi><mo>⊓</mo><mi>B</mi><mo>,</mo><mi>A</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{A\sqcap B,A\}</annotation></semantics></math>
+only
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>
+is missing. Once both parts occur, skip the conjunction. For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>⊔</mo><mi>B</mi></mrow><annotation encoding="application/x-tex">A\sqcup B</annotation></semantics></math>,
+split only if both are absent. A refutation needs both children.
+<code>BEq</code> lets <code>contains</code> compare syntax trees
+structurally.</p>
+<pre><code>deriving instance BEq for Concept
+def findAnd (l : List Concept) : Option (Nat × Concept × Concept) :=
   (List.range l.length).findSome? fun i =&gt;
     match (l[i]? : Option Concept) with
     | some (.and c d) =&gt; if l.contains c &amp;&amp; l.contains d then none else some (i, c, d)
@@ -918,8 +946,9 @@ correct.</p>
 </section>
 <section id="reading-dalis-theorems" class="level3">
 <h3>Reading Dali’s theorems</h3>
-<p>The same shape appears in Dali at full size <span class="citation"
-data-cites="certalg">(<a href="#ref-certalg"
+<p>The runnable file ends at <code>bad_unsat</code>. The signatures
+below are repository excerpts. The same shape appears in Dali at full
+size <span class="citation" data-cites="certalg">(<a href="#ref-certalg"
 role="doc-biblioref">McConnell et al. 2011</a>)</span>. Its main
 soundness theorem for the graph engine is</p>
 <pre><code>theorem run_sound {K : KB} {T : TB} {I : Interp} (hI : K.Models I)

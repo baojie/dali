@@ -1224,7 +1224,7 @@ small, and cancels the sibling branches when one alternative succeeds
 <span class="citation" data-cites="konclude">(<a href="#ref-konclude"
 role="doc-biblioref">Steigmiller, Liebig, and Glimm 2014</a>)</span>.
 Two things make it hard. A branch that dependency-directed backtracking
-(lecture 7) proves irrelevant must be cancelled even if it has already
+(lecture 7) proves irrelevant must be canceled even if it has already
 been given to another thread; and state must be shared between the
 branches without copying everything, which favors persistent or
 incrementally built graphs <span class="citation"
@@ -1297,33 +1297,27 @@ search.</p>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;">tables per query (role closures,
-triggers)</td>
-<td style="text-align: left;">time per step on one DL’98 ontology 0.4 ms
-to 0.05 ms</td>
+<td style="text-align: left;">per-query tables</td>
+<td style="text-align: left;">v0.7, DL’98 bike1: cheaper steps, still
+timed out</td>
 </tr>
 <tr>
 <td style="text-align: left;">scan memory</td>
-<td style="text-align: left;">one ontology 238 s to 33 s; 30 of 31 DL’98
-finish (25 before)</td>
+<td style="text-align: left;">v0.19, DL’98 bike4: 238 s to 33 s</td>
 </tr>
 <tr>
-<td style="text-align: left;">view updated, proof rebuilt once</td>
-<td style="text-align: left;">DL’98 total 624 s to 401 s (both changes
-together)</td>
+<td style="text-align: left;">incremental view and late rebuild</td>
+<td style="text-align: left;">v0.22, DL’98 total: 624 s to 401 s</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>The second change came from a profile: two thirds of the time was
-concept comparison in repeated scans. The third raised steps per second
-about 3.5 times on two hard ontologies, while the four tasks that timed
-out then still timed out: the limit was the search, not the step.
-(Version 0.24 later replaced the proof rebuilding by conflict analysis,
-lecture 7.)</p>
-<p>The ablation study switches one technique off at a time and reports
-CPU time on the tasks solved (14 ORE 2015 tasks and 31 DL’98
-hierarchies, in parentheses the number solved if some are lost):</p>
+<p>Repeated comparisons motivated scan memory. In v0.22 Wine and Galen
+still timed out despite faster steps. Count steps as well as time per
+step. In v0.24 conflict analysis replaced late proof reconstruction
+(Lecture 7).</p>
+<p>v0.35.1, CPU off/on on jointly solved inputs. Parentheses count
+completed tasks with the switch off.</p>
 <div class="center">
 <table>
 <thead>
@@ -1359,29 +1353,10 @@ hierarchies, in parentheses the number solved if some are lost):</p>
 </div>
 <p>Read the table as evidence about these inputs only; effects of
 different switches are not additive.</p>
-<section id="traps-of-one-language." class="level5">
-<h5>Traps of one language.</h5>
-<p>Dali is written in Lean 4, where an array is updated in place only if
-nothing else refers to it. One function inserted into a table and then
-read the old table in the same expression, so every insertion copied it;
-reading first cut one ontology from 15.9 s to 6.6 s. A second trap: some
-theorems run the reasoner inside the proof kernel, which cannot evaluate
-hash sets. The fast code is therefore attached to the plain definition
-by a proved equation (<code>@[csimp]</code>): the kernel sees the list,
-the compiled program the hash set. A third: reducing a 64-bit hash
-through unbounded natural numbers made one test three times slower than
-the scan it replaced. A fourth, fixed in version 0.39: removing
-duplicates from a list by comparing each entry with all the others is
-quadratic. Lists of 16 entries or more now take one pass with a hash
-set, proved equal to the plain function, and one large EL ontology went
-from 9.0 s to 5.7 s.</p>
-</section>
-<section id="where-the-time-goes-a-profile" class="level4">
-<h4>Where the time goes: a profile</h4>
-<p>A flat <code>perf</code> profile of Dali classifying 14 ontologies of
-the ORE 2015 sample (version 0.28) gave a result different from what one
-expects of a theorem prover. The share of samples in three of the
-categories was:</p>
+<section id="sampling-runtime-with-perf" class="level4">
+<h4>Sampling runtime with <code>perf</code></h4>
+<p>On 14 ORE 2015 tasks (v0.28), group samples by function regardless of
+caller.</p>
 <div class="center">
 <table>
 <thead>
@@ -1432,19 +1407,37 @@ expansion and backjumping, was hardly visible. The time was in checking
 and refining against finite graphs and in plain data-structure overhead:
 names compared as strings, association lists, closures, boxed
 values.</p>
-<p>The first fixes were correspondingly plain. Giving every name a short
-shared representative, and evaluating one association-list lookup once
-instead of once per node, took one DL ontology from 57 s to 3.3 s and
-another from 125 s to 29 s. The second of these changes was not a
-data-structure cost but an algorithmic bug that no test could see, since
-the answers were right.</p>
-<p>The same series produced a measurement error worth remembering. One
-version used a hash set only for graphs of eight or more nodes; the
-published table had been measured on an earlier build that used it
-always. Since classification mostly checks small models, the released
-version had only part of the claimed gain (13.2 s instead of 7.1 s on
-one ontology). It was found when a later experiment looked slower than
-it should. <em>Measure the binary you ship.</em></p>
+<p>Which loop repeats work? Count rule proposals and copied entries
+separately in the Lecture 4 baseline.</p>
+<p>Lean updates an array in place only with exclusive ownership. In
+v0.37 reading the old table before inserting saved a copy on each
+update. On ORE DL 6817 time fell from 15.9 s to 6.6 s. The kernel can
+keep a list while compiled code uses a hash set via a proved
+<code>@[csimp]</code> equation.</p>
+<p>A second example arose in the blocking pass (0.64.1). Suppose the
+first
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>j</mi><annotation encoding="application/x-tex">j</annotation></semantics></math>
+statuses are known. Appending a status to the array just to read entry
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>j</mi><annotation encoding="application/x-tex">j</annotation></semantics></math>
+keeps the old array alive when the caller still needs it. Repeating this
+for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+nodes can copy
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">n(n-1)/2</annotation></semantics></math>
+entries. Compute the status from the prefix, then append it once. During
+a full pass, build membership indexes for dead nodes and roots once as
+well.</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>+</mo><mn>1</mn><mo>+</mo><mi>⋯</mi><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mo>=</mo><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></munderover><mi>j</mi><mo>=</mo><mfrac><mrow><mi>n</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><mn>2</mn></mfrac><mi>.</mi></mrow><annotation encoding="application/x-tex">0+1+\cdots+(n-1)=\sum_{j=0}^{n-1}j=\frac{n(n-1)}2.</annotation></semantics></math></p>
+<p>In v0.66.0 consider a neighbor with label
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><mo>,</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>B</mi><mo>,</mo><mi>C</mi><mo>,</mo><mo>∀</mo><mi>r</mi><mi>.</mi><mi>D</mi></mrow><annotation encoding="application/x-tex">A,\forall r.B,C,\forall r.D</annotation></semantics></math>.
+Only the second and fourth entries can propagate along an
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>r</mi><annotation encoding="application/x-tex">r</annotation></semantics></math>
+edge. Keeping them in that order preserves the first available action.
+For
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∃</mo><mi>r</mi><mi>.</mi><mo stretchy="false" form="prefix">{</mo><mi>a</mi><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\exists r.\{a\}</annotation></semantics></math>,
+a cursor can pass a satisfied request while its witness remains visible.
+A change in visibility resets the cursors and a merge rebuilds the
+view.</p>
 <p>A flat profile says which functions are expensive, not who calls
 them. Here call-graph sampling needed the library to be rebuilt with
 frame pointers; with them it showed that half of the run was in the
@@ -1457,23 +1450,6 @@ verifies its own answers. That cost is part of the design and has to be
 profiled like the rest. The general lesson is older than this project:
 find the largest cost that is not inherent in the problem, remove it,
 measure again.</p>
-</section>
-<section id="loops-over-everything." class="level5">
-<h5>Loops over everything.</h5>
-<p>Later profiles showed a second kind of cost: a loop over the whole
-knowledge base, or over all pairs of nodes, inside a step that needs
-only a neighborhood. Version 0.45 groups the axioms once by a name their
-left side needs, and the check of a graph reads only the groups of the
-names that label its nodes, with a theorem that a positive answer of the
-indexed check is a positive answer of the plain one; the CPU time on the
-14 tasks fell from 85.2 s to 69.1 s, on one EL ontology from 15.8 s to
-7.3 s, while one DL ontology became 18% slower because of the additional
-live data. Version 0.47 closes transitive roles and checks inverse roles
-over the neighbors of a node instead of all triples or pairs of nodes:
-an ontology of the SWEET family went from 4<span>,</span>150 s to
-1<span>,</span>214 s with the same output. Measured on the same 14
-ontologies, the releases from 0.28 to 0.45 brought the sum from 668 s to
-70 s of user CPU.</p>
 </section>
 </section>
 </section>
@@ -1585,7 +1561,7 @@ with a copy. (Hint: undo in exactly the reverse order.)</em></p>
 <p><strong>Exercise 11</strong>. <em>(harder) Sketch how two threads
 could explore the two alternatives of a disjunction on one completion
 graph. Which structures must be private, which can be shared, and what
-happens to the learned information of a cancelled thread? (Hint: learned
+happens to the learned information of a canceled thread? (Hint: learned
 facts that are entailed by the knowledge base are valid for
 everyone.)</em></p>
 </div>
