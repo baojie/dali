@@ -238,7 +238,10 @@ def onEdge (N : Norm) (up : Std.HashMap Role (List Role)) (chains : List (List R
 
 /-- Run the rules to the closure. `fuel` bounds the facts processed. -/
 def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000)
-    (functional : Std.HashSet Role := {}) : Option State := Id.run do
+    (functional : Std.HashSet Role := {}) (reject : Bool := false) : Option State := Id.run do
+  -- Only the restricted proposal can discard contexts early. Without
+  -- nominals no surviving node needs labels from a discarded context.
+  let prune := !functional.isEmpty && !reject && N.noms.isEmpty
   let n := N.atom.size
   let up : Std.HashMap Role (List Role) :=
     R.incl.foldl (fun m p => m.insert p.1 (p.2 :: m.getD p.1 [])) {}
@@ -257,15 +260,19 @@ def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000)
     if h : i < st.subs.size then
       let (x, a) := st.subs[i]
       i := i + 1
-      st := onSub N isNom st x a
+      if !prune || a == 1 || !st.S[x]!.contains 1 then st := onSub N isNom st x a
     else if h : j < st.edges.size then
       let (x, r, y) := st.edges[j]
       j := j + 1
-      st := onEdge N up chains st x r y
-      -- Exclude the source of two different targets on a functional role.
-      -- The targets could coincide in another model, so this is only a filter.
+      if prune && st.S[x]!.contains 1 then continue
       if functional.contains r && (st.succ[x]!.getD r {}).size > 1 then
-        st := st.add x 1
+        -- A collision rejects this proposal only. Another interpretation
+        -- may identify the two targets.
+        if reject && x != 1 && !(st.succ[x]!.getD r {}).contains 1 then return none
+        if !reject then
+          st := st.add x 1
+          if prune then continue
+      st := onEdge N up chains st x r y
       -- A reversed edge can start a chain or satisfy an existential on the left.
       for s in inv.getD r [] do st := st.edge y s x
     else return some st
@@ -353,12 +360,12 @@ private def universal? (N : Norm) (R : RBox) : Option (Norm × State) := Id.run 
 
 /-- A node for ⊤ and each surviving context, labeled with the original names
 among its subsumers. In hybrid mode a missing node proves nothing. -/
-private def buildModel? (K : KB) (functional : Std.HashSet Role := {}) (merge := false) :
+private def buildModel? (K : KB) (functional : Std.HashSet Role := {}) (merge := false) (reject := false) :
     Option Graph := Id.run do
   let N := normalize K
   let some (N, st) := (if !N.allR.isEmpty then universal? N K.rbox
     else if merge then merged? N K.rbox functional
-    else (saturate N K.rbox (functional := functional)).map (N, ·)) | return none
+    else (saturate N K.rbox (functional := functional) (reject := reject)).map (N, ·)) | return none
   if st.S[0]!.contains 1 then return none
   let n := N.atom.size
   -- x shares the node of the least nominal name in S(x), if there is one (v0.60)
@@ -413,6 +420,12 @@ def universalModel? (K : KB) : Option Graph := Id.run do
     | _ => false)
   return buildModel? { K with gcis, defs := [] }
 
+private def positive : Concept → Bool
+  | .atom _ | .top => true
+  | .and a b => positive a && positive b
+  | .ex _ c => positive c
+  | _ => false
+
 /-- A model proposal for DL classification. Keep the EL inclusions even if the
 role box or other inclusions are outside the fragment. The merge attempt handles
 global functionality. The restricted attempt excludes contexts that trigger
@@ -428,12 +441,16 @@ def hybrid? (K : KB) (restrict : Bool) (merge := false) : Option Graph :=
       | .atMost 1 _ .top => none
       | .all r _ | .atMost _ r _ => some (.and c (.ex r .top), .bot)
       | _ => some (c, .bot)
-  let functional : Std.HashSet Role := if !restrict && !merge then {} else
+  -- In a positive projection with no nominals, distinct non-bottom
+  -- contexts remain distinct nodes. A functional collision is permanent.
+  let reject := !restrict && !merge && !K.rbox.inv.isEmpty && !K.rbox.trans.isEmpty &&
+    gcis.all (fun p => positive p.1 && positive p.2)
+  let functional : Std.HashSet Role := if !restrict && !merge && !reject then {} else
     incs.foldl (fun f p => match p with
-      | (a, .atMost 1 r .top) => if !merge || a == .top then f.insert r else f
+      | (a, .atMost 1 r .top) => if restrict || a == .top then f.insert r else f
       | _ => f) {}
   if merge && functional.isEmpty then none else
-  buildModel? { K with gcis, defs := [] } functional merge
+  buildModel? { K with gcis, defs := [] } functional merge reject
 
 end EL
 

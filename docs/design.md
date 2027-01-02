@@ -1847,3 +1847,7 @@ In v0.66.0 the tableau keeps universal restrictions in label order and remembers
 ## Checked ABox proposals (v0.67.0)
 
 In v0.67.0 a large ABox can use a single object and separate literal nodes. When disjoint classes rule this out, EL saturation can supply a shared node per type. Both proposals require a full model check before the assertion split.
+
+## Early rejection of functional collisions (v0.68.0)
+
+In v0.68.0 hybrid classification can reject a graph as soon as a functional role has two targets that will remain distinct. A restricted attempt can then omit the source. The checker validates the remaining graph against the entire knowledge base.
