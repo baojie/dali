@@ -388,6 +388,7 @@ Dali 是带证书的，检查器用 Lean 写。搜索对 completion graph 施加
 \emph{对任意规则查找函数都成立}：
 \begin{verbatim}
   def run (K) (T) (find : CG → Act) : Nat → CG → GRes
+    | 0, _ => .unknown
     | n+1, g => match exec K T g (find g) with
       | .clash     => .unsat
       | .one g'    => run K T find n g'
@@ -398,6 +399,12 @@ Dali 是带证书的，检查器用 Lean 写。搜索对 completion graph 施加
 参数 \texttt{find} 就是整个搜索策略，而定理对它全称量化。默认使用的搜索带回跳和学习，有同类定理
 \texttt{runLearn\_sound}。“可满足”答案要求有限图通过 \texttt{Graph.check}，而 \texttt{Graph.check\_sound} 说通过
 检查的图是知识库的模型。其余部分（启发式、阻塞、模型构造）都未证明。更快的带索引检查器被证明与朴素版本相等。
+未经证明的生成器提出正向推导。
+\[
+\texttt{ELBuild}\longrightarrow\texttt{ELCert.check}
+\xrightarrow{\mathrm{success}}\texttt{ELCert.check\_sound}
+\]
+若只有第 0、1 条事实，\texttt{exAll 0 2} 就引用了不存在的前提。检查失败，包含关系仍待判定。要否定它，还需经检查的反例。
 
 \paragraph{这套机制抓到过什么。}
 \begin{center}
@@ -414,10 +421,10 @@ anywhere 阻塞复制了阻塞者的全部边 & 模型失败：未知\\
 
 \paragraph{它覆盖不了什么。}把 OWL 翻译成知识库的读取器是未经证明的 Python（KRSS 与 DIG 读取器在 Lean 里，但也
 未证明）：证明说的是翻译后的公理。设计笔记记录过一个错误答案（从结论里丢掉了本体头）正是出在这里。编译运行时结果
-类型携带的证明被擦除，所以还要信任 Lean 编译器；作为定理的例子由内核检查。完备性和终止性没有证明，超出预算时
+类型携带的证明被擦除，所以还要信任 Lean 编译器；作为定理的例子由内核检查。无限制搜索的完备性和终止性没有证明，超出预算时
 Dali 回答“未知”。主要定理只用到 Lean 的三条标准公理。
 
-\paragraph{证书之上的测试。}证书并没有取消测试，而是改变了测试的目的：从找错误答案变为找缺失答案。Dali 的随机
+\paragraph{分层测试。}对核心检查漏答和伪造证书。对读取器，换用等价编码并与独立推理机对照，检查翻译是否保留语义。随机
 测试程序有 9 组、每组 3000 例，其中若干是差分或蜕变测试：两个引擎互相对照；$\exists,\forall$ 对
 ${\geq}1,{\leq}0$；ABox 对等价概念；两种阻塞策略对照。任何计数变化都必须解释。另有测试给 \texttt{exec} 和证明
 检查器喂伪造步骤，它们必须被拒绝。
