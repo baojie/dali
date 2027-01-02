@@ -257,6 +257,9 @@ def saturate (N : Norm) (R : RBox) (fuel : Nat := 20000000)
   let mut i := 0
   let mut j := 0
   for _ in [0:fuel] do
+    -- Both queues retain processed facts. Each entry needs one iteration,
+    -- and returning the closure needs one more to observe empty queues.
+    if st.subs.size + st.edges.size >= fuel then return none
     if h : i < st.subs.size then
       let (x, a) := st.subs[i]
       i := i + 1

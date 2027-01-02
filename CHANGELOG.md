@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.71.1] - 2027-01-02
+
+### Fixed
+- EL saturation stops when the facts already enqueued cannot fit in its iteration budget. This prevents an out-of-memory failure on ORE 9835. Classification still times out.
+- Updated the saturation case study and slides in both languages.
+
 ## [0.71.0] - 2027-01-02
 
 ### Added

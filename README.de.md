@@ -6,7 +6,7 @@ einem Beweis oder einem geprüften Gegenmodell.**
 [English README](README.md) · [中文说明](README.zh.md) · [Tutorial (en/zh)](docs/tutorial.md) ·
 [Kurs über Reasoner-Optimierung (en/zh)](https://dali.baojie.dev)
 
-> Stand: Vorabversion, v0.71.0. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
+> Stand: Vorabversion, v0.71.1. OWL 2 DL (SROIQ(D) mit Schlüsseln), ohne owl:topDataProperty und
 > Facetten auf owl:real, in allen fünf OWL-2-Syntaxen. Aus einem internen Prototyp übernommen, die
 > Geschichte bleibt erhalten.
 
@@ -107,6 +107,8 @@ Seit v0.70.0 speichert das Tableau für jede Rolle und Kantenrichtung die transi
 
 Seit v0.71.0 kann Dali bei der Klassifikation die erste und die letzte Alternative einer Disjunktion in getrennten Modellen ausprobieren. Nur geprüfte Modelle können Subsumtionen widerlegen. Offene Paare gehen an die Beweissuche.
 
+Seit v0.71.1 endet die Sättigung vorzeitig, sobald die Gesamtzahl der eingereihten Fakten das Iterationsbudget erreicht. Bei ORE 9835 erreicht die Klassifikation mit 12 GiB die Tableau-Suche, überschreitet aber das Zeitlimit.
+
 | Version | Klassifikation |
 |---|---|
 | 0.61 | Gruppengröße nach gemessenen Kosten |
@@ -120,6 +122,7 @@ Seit v0.71.0 kann Dali bei der Klassifikation die erste und die letzte Alternati
 | 0.69 | Indizierte Prüfung von Literalen |
 | 0.70 | Index für transitive Oberrollen |
 | 0.71 | Geprüfte Modelle für Disjunktionen |
+| 0.71.1 | Früher Abbruch bei erschöpftem Budget |
 
 Dali v0.70.0 löste **298/298 EL**- und **194/306 Pure DL**-Klassifikationsaufgaben.
 Alle geprüften Antworten stimmten mit der Referenz überein. Die übrigen Zeilen

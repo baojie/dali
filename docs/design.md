@@ -1863,3 +1863,7 @@ In v0.70.0 the tableau records which transitive roles can carry a universal rest
 ## Checked models for unions (v0.71.0)
 
 In v0.71.0 the classifier can try the first and last alternatives of a union in separate models. Only a checked model can rule out a subsumption. The proof search still handles unresolved pairs.
+
+## Early exit for exhausted saturation budgets (v0.71.1)
+
+In v0.71.1 saturation stops as soon as its two queues contain more work than the iteration budget allows. On ORE 9835 this lets classification reach the tableau within 12 GiB. The task still times out.

@@ -439,3 +439,6 @@ def main : IO Unit := do
   let separates := fun (s : String) => ms.any fun m =>
     m.g.labels.any fun l => l.contains "A" && !l.contains s
   ms.size == 2 && separates "B" && separates "D"
+
+-- Three initial facts and one final iteration to observe completion.
+#guard (EL.saturate {} {} 3).isNone && (EL.saturate {} {} 4).isSome
