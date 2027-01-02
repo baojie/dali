@@ -1839,3 +1839,7 @@ Both the initial view and the incremental refresh append it once. When
 role chains or a change in pairwise blocking require a full pass, refresh
 also indexes dead nodes and roots for that pass. Search order and the
 proof checker are unchanged.
+
+## Incremental neighbor scans (v0.66.0)
+
+In v0.66.0 the tableau keeps universal restrictions in label order and remembers which nominal links already have witnesses. A merge rebuilds both indexes. The checker is unchanged.

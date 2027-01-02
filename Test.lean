@@ -226,6 +226,15 @@ def refreshTests : IO Unit := do
       actual[2]! == .gone && actual[3]! == .live do
     throw (IO.userError "refresh changed a blocking status")
 
+  let flat : CG := { size := 2, facts := [(0, .all "r" .top)], edges := [] }
+  let first := FState.refresh {} flat m
+  let c := Concept.all "s" .bot
+  let next := flat.add 0 c
+  let updated := FState.refresh { first with last := .add 0 c (.lazy .top) } next m
+  unless updated.univ == (FState.refresh {} next m).univ &&
+      updated.univ[0]! == [.all "r" .top, c] && updated.view.st == (next.view m).st do
+    throw (IO.userError "incremental universal index differs from a rebuild")
+
 def main : IO Unit := do
   refreshTests
   hybridTests
