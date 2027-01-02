@@ -442,3 +442,11 @@ def main : IO Unit := do
 
 -- Three initial facts and one final iteration to observe completion.
 #guard (EL.saturate {} {} 3).isNone && (EL.saturate {} {} 4).isSome
+
+-- A cyclic existential with an inverse can fold back to its root.
+#guard
+  let K : KB := { gcis := [(.atom "A", .ex "r" (.atom "A"))], rbox := { inv := [("r", "s")] } }
+  let P := K.prep
+  match isSatI K (.atom "A") 32 (P := { P with X := { P.X with foldInv := true } }) with
+  | .sat g _ _ => g.n == 1
+  | _ => false

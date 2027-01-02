@@ -1908,6 +1908,8 @@ structure FCtx where
   tab : Array (List (Concept × List Concept)) := #[]
   /-- The pairs (a, b) with an inclusion {a} ⊑ ¬{b}, in buckets by `pairKey` -/
   apart : Array (List (String × String)) := #[]
+  /-- Speculative subset blocking during classification (v0.72). -/
+  foldInv : Bool := false
   /-- Try the side of a disjunction that needs no new successors first (v0.18) -/
   easy : Bool := true
   /-- Remember scans without a result (v0.19). Proofs that run the reasoner in the kernel turn this off:
@@ -2211,9 +2213,13 @@ def firstByEnd {α : Type} (l : List (Nat × α)) : List (Nat × α) :=
   (l.foldl (fun (acc : List Nat × List (Nat × α)) p =>
     if acc.1.contains p.1 then acc else (p.1 :: acc.1, p :: acc.2)) ([], [])).2.reverse
 
+/-- Use the same blocking policy for proposal search and graph extraction. -/
+def FCtx.blocking (X : FCtx) (K : KB) : Blocking :=
+  if X.foldInv then { K.blocking with sub := true } else K.blocking
+
 /-- The next step among the awake nodes -/
 def findAwake (K : KB) (T : TB) (X : FCtx) (s : FState) (g : CG) : Act × FState :=
-  let m := K.blocking
+  let m := X.blocking K
   let s := if X.memo then s.refresh g m else s
   let v := if X.memo then s.view else g.view m
   let done := fun (a : Act) (s : FState) => (a, { s with last := a })
@@ -2815,7 +2821,7 @@ def isSatWith (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (memo easy : Bool
   | .sat t =>
     let fin (g0 : Graph) := fixDefsI K.rbox K.defs P.dix (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
-    let m := K.blocking
+    let m := X.blocking K
     match (fin (t.toGraph m)).verdictI K P.rel c with
     | some v => v
     | none => match (fin (t.toGraphCopy K.rbox m)).verdictI K P.rel c with
@@ -2871,7 +2877,7 @@ def isSatFrom (K : KB) (c : Concept) (fuel : Nat) (P : Prep K) (pre : CG) : Opti
   | (.sat t, _) =>
     let fin (g0 : Graph) := fixDefsI K.rbox K.defs P.dix (K.defs.length + 1)
       (transClose K.rbox ((g0.n + 1) * (K.rbox.chains.length + 1)) g0.joinVals)
-    let m := K.blocking
+    let m := X.blocking K
     match (fin (t.toGraph m)).verdictI K P.rel c with
     | some v => some v
     | none => (fin (t.toGraphCopy K.rbox m)).verdictI K P.rel c
@@ -2898,7 +2904,7 @@ def satGroupFrom (K : KB) (cs : List Concept) (fuel : Nat) (P : Prep K) (pre : C
   let g0 := { p with facts := new ++ p.facts }
   match searchLearn K (findStep K T X) FState.note (FState.pre X) X.memo fuel {} g0 [] { T } with
   | (.sat t, _) =>
-    let g := t.toGraph K.blocking
+    let g := t.toGraph (X.blocking K)
     some (fixDefsI K.rbox K.defs P.dix (K.defs.length + 1)
       (transClose K.rbox ((g.n + 1) * (K.rbox.chains.length + 1)) g.joinVals))
   | _ => none

@@ -388,12 +388,19 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
       | .unsat h => some (KVerdict.unsat (KB.unsat_of_gcis K.tboxPart_sub h) : KVerdict K c)
       | _ => none
     | none => none
+  -- Try folding repeated subtrees across branches even with inverse roles.
+  -- A failed model check or exhausted search falls back to ancestor blocking.
+  let foldInv := !usePre && !K.rbox.inv.isEmpty && K.rbox.chains.isEmpty
+  let proposal := if foldInv then { P with X := { P.X with foldInv := true } } else P
   -- 0: from scratch, 1: from the pre-model, 2: from the TBox alone
   let satQ := fun (c : Concept) => match tboxQ c with
     | some v => (v, 2)
     | none => match pre.bind (isSatFrom K c fuel P ·) with
       | some v => (v, 1)
-      | none => (isSatI K c fuel (P := P), 0)
+      | none =>
+        let v := isSatI K c fuel (P := proposal)
+        if foldInv && (v matches .unknown _) then (isSatI K c fuel (P := P), 0)
+        else (v, 0)
   -- EL certificate (v0.57): an unproved saturation writes the derivation of every EL subsumption it
   -- finds, `ELCert.check` checks it, and the checked facts between names are answers with proofs
   let cert : Option { out : Array (Concept × Concept) // ELCert.Good K out } :=
@@ -473,7 +480,7 @@ def classifyCore (K : KB) (names0 : List String) (fuel : Nat := defaultFuel)
       if 2 ≤ grp.length then
         let before := models.size
         let seen0 := seen.size
-        let (ms, dt) := timed fun _ => groupModels K P base fuel valueless 6 grp models
+        let (ms, dt) := timed fun _ => groupModels K proposal base fuel valueless 6 grp models
         models := ms
         st := { st with groups := st.groups + 1 }
         for m in models.extract before models.size do

@@ -6,7 +6,7 @@ or checked counter-models.**
 [中文说明](README.zh.md) · [Deutsch](README.de.md) · [Tutorial](docs/tutorial.md) · [中文教程](docs/tutorial.zh.md) ·
 [Course on reasoner optimization](https://dali.baojie.dev) ([中文](https://dali.baojie.dev/zh/))
 
-> Status: pre-release, v0.71.1. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
+> Status: pre-release, v0.72.0. OWL 2 DL (SROIQ(D) with keys) without owl:topDataProperty and facets
 > on owl:real, in all five OWL 2 syntaxes. Migrated from an internal prototype; its history is kept.
 
 ## Quick start
@@ -229,6 +229,8 @@ In v0.71.0 the classifier can try the first and last alternatives of a union in 
 
 In v0.71.1 saturation stops as soon as its two queues contain more work than the iteration budget allows. On ORE 9835 this lets classification reach the tableau within 12 GiB. The task still times out.
 
+In v0.72.0 classification can try folding repeated labels onto earlier live nodes even with inverse roles. The model checker rejects folds that violate a predecessor constraint. Unresolved individual tests retry with ancestor blocking.
+
 Speed by version: the same 14 ORE 2015 ontologies (8 EL, 6 DL), the same machine and toolchain, the
 executable built from each release tag, user CPU seconds, limit 150 s per ontology. Every finished run
 gives the same answer in every version.
@@ -359,6 +361,7 @@ The corpus is CC BY-NC-ND and is not part of the repository; see `docs/design.md
 | 0.70 | SROIQ(D) + keys | transitive superrole index |
 | 0.71 | SROIQ(D) + keys | checked models for unions |
 | 0.71.1 | SROIQ(D) + keys | stop over-budget saturation |
+| 0.72 | SROIQ(D) + keys | speculative subset blocking |
 
 Details per version: [CHANGELOG.md](CHANGELOG.md).
 

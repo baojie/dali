@@ -1867,3 +1867,7 @@ In v0.71.0 the classifier can try the first and last alternatives of a union in 
 ## Early exit for exhausted saturation budgets (v0.71.1)
 
 In v0.71.1 saturation stops as soon as its two queues contain more work than the iteration budget allows. On ORE 9835 this lets classification reach the tableau within 12 GiB. The task still times out.
+
+## Speculative subset blocking with inverses (v0.72.0)
+
+In v0.72.0 classification can try folding repeated labels onto earlier live nodes even with inverse roles. The model checker rejects folds that violate a predecessor constraint. Unresolved individual tests retry with ancestor blocking.

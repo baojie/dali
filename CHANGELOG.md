@@ -33,6 +33,12 @@ in git. Design notes for each version are in [docs/design.md](docs/design.md).
 - `skills/gene/DOC1-docs-follow-code.md`: how tutorial, course, README and changelog are kept in step with
   the code.
 
+## [0.72.0] - 2027-01-02
+
+### Added
+- During classification, try subset blocking on inverse roles without role chains or pre-model search. Validate each proposed model and fall back to ancestor blocking on an unresolved single query.
+- Updated the tableau case study and slides in both languages.
+
 ## [0.71.1] - 2027-01-02
 
 ### Fixed
